@@ -1,0 +1,233 @@
+//! The verse map's data, with no interface: where every book and verse sits
+//! on the map, which verses match a search, and which links join them.
+//! See docs/ARCH-verse-map.md.
+
+use crate::crossrefs_data::VLink;
+
+/// The map is laid out in these units; the view scales it to the window.
+pub const MAP_W: f64 = 1000.0;
+pub const MAP_H: f64 = 640.0;
+/// Rows of books, gaps between blocks.
+const ROWS: usize = 7;
+const GAP_X: f64 = 3.0;
+const GAP_Y: f64 = 5.0;
+/// Space for a block's title, in map units.
+pub const TITLE_H: f64 = 14.0;
+
+/// One book's block on the map.
+#[derive(Clone, Debug)]
+pub struct Block {
+    pub book: String,
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
+    /// index of its first chapter in the Bible's chapter list
+    pub first_ch: usize,
+    /// verses per chapter
+    pub verses: Vec<u16>,
+}
+
+impl Block {
+    pub fn total(&self) -> usize {
+        self.verses.iter().map(|&v| v as usize).sum()
+    }
+
+    /// The text area under the title.
+    pub fn inner(&self) -> (f64, f64, f64, f64) {
+        let top = if self.w >= 40.0 { TITLE_H } else { 2.0 };
+        (self.x + 2.0, self.y + top, (self.w - 4.0).max(1.0), (self.h - top - 2.0).max(1.0))
+    }
+
+    /// How many lines of verses the block holds, and verses per line, so a
+    /// block reads left to right, top to bottom, roughly square cells.
+    pub fn grid(&self) -> (usize, usize) {
+        let (_, _, w, h) = self.inner();
+        let n = self.total().max(1) as f64;
+        let per_line = ((n * w / h).sqrt()).ceil().max(1.0) as usize;
+        let lines = (n / per_line as f64).ceil().max(1.0) as usize;
+        (lines, per_line)
+    }
+
+    /// Where verse `v` of chapter `c` (1-based, counted from this book's
+    /// first chapter) sits: its cell's rectangle.
+    pub fn cell(&self, c: usize, v: u16) -> Option<(f64, f64, f64, f64)> {
+        if c == 0 || c > self.verses.len() || v == 0 || v > self.verses[c - 1] {
+            return None;
+        }
+        let i = self.verses[..c - 1].iter().map(|&x| x as usize).sum::<usize>() + v as usize - 1;
+        let (lines, per_line) = self.grid();
+        let (x, y, w, h) = self.inner();
+        let (cw, ch) = (w / per_line as f64, h / lines as f64);
+        Some((x + (i % per_line) as f64 * cw, y + (i / per_line) as f64 * ch, cw, ch))
+    }
+
+    /// The verse (chapter, verse) at a point inside the block.
+    pub fn verse_at(&self, px: f64, py: f64) -> Option<(usize, u16)> {
+        let (x, y, w, h) = self.inner();
+        if px < x || py < y || px >= x + w || py >= y + h {
+            return None;
+        }
+        let (lines, per_line) = self.grid();
+        let col = ((px - x) / (w / per_line as f64)) as usize;
+        let row = ((py - y) / (h / lines as f64)) as usize;
+        let mut i = row * per_line + col;
+        for (c, &n) in self.verses.iter().enumerate() {
+            if i < n as usize {
+                return Some((c + 1, i as u16 + 1));
+            }
+            i -= n as usize;
+        }
+        None
+    }
+}
+
+/// Lay the books out as blocks in reading order, packed into rows so each
+/// row holds about the same number of verses and every block's area follows
+/// its verse count. `chapters` is the Bible's (book, chapter, verses) list.
+pub fn layout(chapters: &[(String, u16, u16)]) -> Vec<Block> {
+    let mut books: Vec<Block> = vec![];
+    for (i, (b, _c, v)) in chapters.iter().enumerate() {
+        match books.last_mut() {
+            Some(last) if &last.book == b => last.verses.push(*v),
+            _ => books.push(Block { book: b.clone(), x: 0.0, y: 0.0, w: 0.0, h: 0.0, first_ch: i, verses: vec![*v] }),
+        }
+    }
+    let total: usize = books.iter().map(|b| b.total()).sum();
+    let rows = ROWS.min(books.len().max(1));
+    let row_h = (MAP_H - GAP_Y * (rows - 1) as f64) / rows as f64;
+    // split into rows in reading order, close to equal verses per row
+    let mut row_of = vec![0usize; books.len()];
+    let mut acc = 0usize;
+    let mut row = 0usize;
+    for (i, b) in books.iter().enumerate() {
+        if acc as f64 >= total as f64 / rows as f64 * (row + 1) as f64 && row + 1 < rows {
+            row += 1;
+        }
+        row_of[i] = row;
+        acc += b.total();
+    }
+    for r in 0..rows {
+        let idx: Vec<usize> = (0..books.len()).filter(|&i| row_of[i] == r).collect();
+        let sum: usize = idx.iter().map(|&i| books[i].total()).sum();
+        let avail = MAP_W - GAP_X * (idx.len().saturating_sub(1)) as f64;
+        let mut x = 0.0;
+        for &i in &idx {
+            let w = avail * books[i].total() as f64 / sum.max(1) as f64;
+            let b = &mut books[i];
+            b.x = x;
+            b.y = r as f64 * (row_h + GAP_Y);
+            b.w = w;
+            b.h = row_h;
+            x += w + GAP_X;
+        }
+    }
+    books
+}
+
+/// The block holding chapter index `ch`, and the chapter within its book.
+pub fn locate(blocks: &[Block], ch: usize) -> Option<(&Block, usize)> {
+    let b = blocks.iter().rev().find(|b| b.first_ch <= ch)?;
+    let c = ch - b.first_ch + 1;
+    (c <= b.verses.len()).then_some((b, c))
+}
+
+/// The links whose both ends are among `marked` verses (chapter index, verse),
+/// each pair once.
+pub fn links_between(links: &[VLink], marked: &std::collections::HashSet<(u16, u16)>) -> Vec<VLink> {
+    let mut out: Vec<VLink> = links
+        .iter()
+        .filter(|l| marked.contains(&(l[0], l[1])) && marked.contains(&(l[2], l[3])))
+        .map(|l| if (l[0], l[1]) <= (l[2], l[3]) { *l } else { [l[2], l[3], l[0], l[1]] })
+        .collect();
+    out.sort();
+    out.dedup();
+    out
+}
+
+/// The links that start or end in the chapters `from..=to`.
+pub fn links_of_range(links: &[VLink], from: u16, to: u16) -> Vec<VLink> {
+    links.iter().filter(|l| (from..=to).contains(&l[0]) || (from..=to).contains(&l[2])).copied().collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn bible() -> Vec<(String, u16, u16)> {
+        // three books: 2 chapters of 10, 1 of 5, 3 of 20
+        let mut v = vec![];
+        for c in 1..=2 {
+            v.push(("Gen".to_string(), c, 10));
+        }
+        v.push(("Ruth".to_string(), 1, 5));
+        for c in 1..=3 {
+            v.push(("Ps".to_string(), c, 20));
+        }
+        v
+    }
+
+    #[test]
+    fn every_book_gets_one_block_in_reading_order() {
+        let b = layout(&bible());
+        let names: Vec<&str> = b.iter().map(|b| b.book.as_str()).collect();
+        assert_eq!(names, ["Gen", "Ruth", "Ps"]);
+        assert_eq!(b[2].first_ch, 3);
+        assert_eq!(b[2].total(), 60);
+    }
+
+    #[test]
+    fn blocks_stay_on_the_map_and_never_overlap() {
+        let b = layout(&bible());
+        for x in &b {
+            assert!(x.x >= 0.0 && x.y >= 0.0 && x.x + x.w <= MAP_W + 0.01 && x.y + x.h <= MAP_H + 0.01, "{x:?}");
+        }
+        for (i, a) in b.iter().enumerate() {
+            for c in &b[i + 1..] {
+                let apart = a.x + a.w <= c.x || c.x + c.w <= a.x || a.y + a.h <= c.y || c.y + c.h <= a.y;
+                assert!(apart, "{} and {} overlap", a.book, c.book);
+            }
+        }
+    }
+
+    #[test]
+    fn every_verse_has_its_own_cell_and_is_found_again() {
+        let b = layout(&bible());
+        for blk in &b {
+            for (c, &n) in blk.verses.iter().enumerate() {
+                for v in 1..=n {
+                    let (x, y, w, h) = blk.cell(c + 1, v).unwrap();
+                    assert_eq!(blk.verse_at(x + w / 2.0, y + h / 2.0), Some((c + 1, v)), "{} {}:{}", blk.book, c + 1, v);
+                }
+            }
+        }
+        assert!(b[0].cell(3, 1).is_none() && b[0].cell(1, 11).is_none());
+    }
+
+    #[test]
+    fn chapters_are_found_in_their_book() {
+        let b = layout(&bible());
+        let (blk, c) = locate(&b, 4).unwrap();
+        assert_eq!((blk.book.as_str(), c), ("Ps", 2));
+        assert!(locate(&b, 9).is_none());
+    }
+
+    #[test]
+    fn links_between_marked_verses_count_once() {
+        let marked: std::collections::HashSet<(u16, u16)> = [(0, 1), (3, 5)].into_iter().collect();
+        let links = vec![[0, 1, 3, 5], [3, 5, 0, 1], [0, 1, 2, 2]];
+        assert_eq!(links_between(&links, &marked), vec![[0, 1, 3, 5]]);
+        assert_eq!(links_of_range(&links, 2, 2).len(), 1);
+    }
+
+    #[test]
+    fn the_real_bible_fills_seven_rows() {
+        crate::testutil::isolate();
+        let lib = bible_sword::Library::scan();
+        let Some(m) = lib.get("engKJV2006eb").or_else(|| lib.get("KJV")) else { return };
+        let b = layout(&crate::crossrefs_data::chapters(&m));
+        assert_eq!(b.len(), 66);
+        let rows: std::collections::BTreeSet<i64> = b.iter().map(|x| x.y.round() as i64).collect();
+        assert_eq!(rows.len(), 7);
+    }
+}

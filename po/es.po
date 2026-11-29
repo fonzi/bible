@@ -837,3 +837,12 @@ msgstr "Recorrido de lectura: pasajes abiertos esta vez"
 
 msgid "Clear trail"
 msgstr "Borrar recorrido"
+
+msgid "Verse map"
+msgstr "Mapa de versículos"
+
+msgid "Highlight a word or phrase"
+msgstr "Resaltar una palabra o frase"
+
+msgid "Whole Bible"
+msgstr "Toda la Biblia"

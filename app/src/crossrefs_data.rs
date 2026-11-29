@@ -51,6 +51,33 @@ pub(crate) fn prune_cache(keep: &std::path::Path, module: &str) {
     }
 }
 
+/// This Bible's links: from the cache when there is one, else worked out and
+/// saved. Blocking; run it off the main thread.
+pub(crate) fn load_or_compute(m: &Module) -> (Vec<VLink>, String) {
+    if let Ok(text) = std::fs::read_to_string(cache_path(m)) {
+        let mut lines = text.lines();
+        let source = lines.next().unwrap_or("").to_string();
+        let links = lines
+            .filter_map(|l| {
+                let mut p = l.split('\t').map(|x| x.parse::<u16>().ok());
+                Some([p.next()??, p.next()??, p.next()??, p.next()??])
+            })
+            .collect();
+        return (links, source);
+    }
+    let (links, source) = compute(m, &|_| {});
+    let mut text = format!("{source}\n");
+    for l in &links {
+        text.push_str(&format!("{}\t{}\t{}\t{}\n", l[0], l[1], l[2], l[3]));
+    }
+    let path = cache_path(m);
+    if let Some(d) = path.parent() {
+        let _ = std::fs::create_dir_all(d);
+    }
+    let _ = std::fs::write(&path, text);
+    (links, source)
+}
+
 /// One verse-to-verse cross-reference: [from chapter index, from verse,
 /// to chapter index, to verse].
 pub(crate) type VLink = [u16; 4];

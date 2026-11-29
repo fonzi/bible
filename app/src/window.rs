@@ -3,7 +3,7 @@
 use crate::ctx::{Ctx, Section};
 use crate::{
     about, bookmarks, books, crossrefs, fathers, fasting, library, notes_view, plans, prefs, reader, search,
-    timeline, today, wordstudy,
+    timeline, today, versemap, wordstudy,
 };
 use adw::prelude::*;
 use gtk::gdk;
@@ -54,6 +54,7 @@ pub fn build(app: &adw::Application, present: bool) -> Rc<Ctx> {
         books::Books::new(&ctx),
         plans::PlansView::new(&ctx),
         timeline::TimelineView::new(&ctx),
+        versemap::VerseMap::new(&ctx),
         search::Search::new(&ctx),
         notes_view::NotesView::new(&ctx),
         bookmarks::BookmarksView::new(&ctx),

@@ -36,6 +36,8 @@ mod searchprovider;
 mod theme;
 mod timeline;
 mod trail;
+mod versemap;
+mod versemap_data;
 mod today;
 mod window;
 mod update;
