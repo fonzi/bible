@@ -76,3 +76,19 @@ range. Verse at a point = per-book grid lookup in the layout.
 - `app/src/versemap.rs`: the view (layer "view" in architecture.rs).
 - `app/src/versemap_data.rs`: layout, themes, link index (layer "helper").
 - Add both to the README diagram; the architecture test requires it.
+
+## Learned from trekhleb/bible-cross-references (MIT)
+
+- Vote filter: hide only down-voted links by default (~0.4%), with a
+  Filters menu to raise the minimum votes. Use OpenBible votes the same way
+  for the thread cap.
+- Direction toggle: outgoing, incoming, or both links for a passage.
+- Deep links: a URL/state like `?ref=John.3.16` with filters; for us, a
+  `bible://` link or "Copy link" that reopens the same view.
+- Data pipeline: keep raw upstream files unchanged with SHA-256 pins and
+  generate app data from them; re-index links to KJV numbering and
+  validate against all 31,102 verses.
+- Bidirectional link index (from → to and to → from), so incoming links are
+  as fast as outgoing.
+- Visualizations isolated from each other; shared domain code free of UI.
+- Credit them in "Built on the work of others".
