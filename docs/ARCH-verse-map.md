@@ -83,8 +83,6 @@ range. Verse at a point = per-book grid lookup in the layout.
   Filters menu to raise the minimum votes. Use OpenBible votes the same way
   for the thread cap.
 - Direction toggle: outgoing, incoming, or both links for a passage.
-- Deep links: a URL/state like `?ref=John.3.16` with filters; for us, a
-  `bible://` link or "Copy link" that reopens the same view.
 - Data pipeline: keep raw upstream files unchanged with SHA-256 pins and
   generate app data from them; re-index links to KJV numbering and
   validate against all 31,102 verses.
@@ -92,3 +90,20 @@ range. Verse at a point = per-book grid lookup in the layout.
   as fast as outgoing.
 - Visualizations isolated from each other; shared domain code free of UI.
 - Credit them in "Built on the work of others".
+
+### Their architecture, and what to copy
+- Domain code free of UI, shared by the app and the data pipeline
+  (books, versification, references; dataset formats and validation).
+  For us: keep verse-map layout, link index and theme parsing in
+  versemap_data.rs / bible-core with no GTK, so they're unit-testable.
+- One registry per data kind (translations, cross-reference sources),
+  each source a plugin with a manifest. For us: a small `ThemeSource`
+  trait (Nave's, Torrey's, OpenBible) behind one registry, so adding a
+  source is one file.
+- One folder per visualization; they never import each other, one file
+  lists them, and a test enforces it. We already enforce views not calling
+  each other (architecture.rs); keep the verse map's modes (Pages, Columns)
+  as separate drawers behind one view.
+- A data pipeline with one importer per source and raw files pinned by
+  SHA-256, validated against all 31,102 KJV verses.
+- Not needed for us: URL state and the web service worker (we're offline).
