@@ -1,14 +1,15 @@
 # Changelog
 
-## Unreleased
+## 0.12.0
 
-- New: Verse map in the sidebar, under Explore. It holds the rainbow and the other cross-reference views, and a new verse map view. The whole Bible in one box, every book
-  a bordered block of its verses; scroll to zoom from the whole Bible down
-  to readable verses, drag to move. Type a word or phrase to highlight its
-  verses and see the cross-references between them as threads in the
-  accent colour; click a book to see its connections to the rest; double-
-  click a verse to read it. Topic lists from Nave's, Torrey's and
-  OpenBible.info come next.
+- New: Verse map in the sidebar, under Explore. It holds the rainbow and
+  the other cross-reference views, and a new verse map view: the whole
+  Bible in one box, every book a bordered block of its verses. Scroll to
+  zoom from the whole Bible down to readable verses, drag to move. Type a
+  word or phrase to highlight its verses and see the cross-references
+  between them as threads in the accent colour; click a book to see its
+  connections to the rest; double-click a verse to read it. Topic lists
+  from Nave's, Torrey's and OpenBible.info come next.
 - Cross-references: picking a chapter or verse opens a drawer listing its
   links, nearest first, each with a dot in its arc's colour; a row shows
   the verse's text with a Read button.

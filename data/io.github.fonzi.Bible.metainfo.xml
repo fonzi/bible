@@ -39,6 +39,15 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.12.0" date="2026-11-29">
+      <description>
+        <ul>
+          <li>New: Verse map in the sidebar, under Explore. It holds the rainbow and the other cross-reference views, and a new verse map view: the whole Bible in one box, every book a bordered block of its verses. Scroll to zoom from the whole Bible down to readable verses, drag to move. Type a word or phrase to highlight its verses and see the cross-references between them as threads in the accent colour; click a book to see its connections to the rest; double-click a verse to read it. Topic lists from Nave's, Torrey's and OpenBible.info come next.</li>
+          <li>Cross-references: picking a chapter or verse opens a drawer listing its links, nearest first, each with a dot in its arc's colour; a row shows the verse's text with a Read button.</li>
+          <li>Reading trail: a bar under the reader's and the cross-reference views' header shows the passages you've opened, newest last; older ones fold into a menu. Click one to go back. It starts fresh each time and is never saved.</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.11.3" date="2026-11-29">
       <description>
         <ul>
@@ -194,15 +203,6 @@
         <ul>
           <li>Personal copies. Many modern translations are still under copyright, so they can't be offered for download. If you already have one as a SWORD module (.zip), add it from Downloads, Start here, Personal copies. It stays on your computer.</li>
           <li>Plans for reading the Quran and seeing its story parallels with the Bible (in docs/quran.md); not in the app yet.</li>
-        </ul>
-      </description>
-    </release>
-    <release version="0.9.8" date="2026-11-23">
-      <description>
-        <ul>
-          <li>Downloads, a category at a time. Browse now has a list on the left: Start here, Bibles, Commentaries, Books, Devotionals, and Dictionaries and lexicons, each with a count. Search still looks through everything.</li>
-          <li>Languages by name. The language menu shows every language's name instead of codes such as "ckb" or "tpi", in alphabetical order, with how many works each has, and you can type to find one.</li>
-          <li>A little more space under the search bar.</li>
         </ul>
       </description>
     </release>
