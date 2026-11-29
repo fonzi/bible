@@ -49,82 +49,84 @@ fn rounded(cr: &cairo::Context, x: f64, y: f64, w: f64, h: f64, r: f64) {
 }
 
 /// A short note on a bucket label, shown on hover.
+/// What each group in the cross-reference views means, by its name.
+const BUCKET_HELP: &[(&str, &str)] = &[
+    // age
+    ("Before 1200 BC", "The oldest layer by traditional dating: Job and the five books of Moses, and Joshua, from the time of the exodus and conquest."),
+    ("United kingdom, 1050–930 BC", "Written under Samuel, Saul, David and Solomon, when Israel was one kingdom: the Psalms, the wisdom books and the early histories."),
+    ("Divided kingdom, 930–586 BC", "After Solomon the kingdom split into Israel (north) and Judah (south). The prophets who warned both before Assyria and Babylon conquered them."),
+    ("Exile, 586–538 BC", "Written after Babylon destroyed Jerusalem and the temple and took Judah’s leaders into exile."),
+    ("Persian period, 538–400 BC", "Persia let the exiles return and rebuild the temple. The last books of the Old Testament were written then."),
+    ("Roman era, AD 45–95", "The whole New Testament, written within about fifty years under Roman rule, in the order scholars traditionally date it: James and Galatians first, John’s writings last."),
+    // writers
+    ("Moses", "Jewish and Christian tradition credits Moses with the Torah, the first five books."),
+    ("Joshua", "The Talmud (Bava Batra 15a) credits Joshua with the book named after him."),
+    ("Samuel", "The Talmud credits the prophet Samuel with Judges, Ruth and the first book of Samuel."),
+    ("Nathan and Gad", "1 Chronicles 29:29 says the prophets Nathan and Gad recorded David’s reign, so tradition credits them with finishing Samuel’s work."),
+    ("Jeremiah", "The Talmud credits Jeremiah with Kings and Lamentations as well as his own book."),
+    ("Ezra", "Tradition credits Ezra the scribe with Chronicles and the book of Ezra."),
+    ("Nehemiah", "Nehemiah’s memoir, written in the first person."),
+    ("David and others", "About half the psalms are titled “of David”; others are by Asaph, the sons of Korah, Solomon, Moses, Heman, Ethan and unnamed writers."),
+    ("Solomon", "Proverbs, Ecclesiastes and the Song of Songs are linked to Solomon by their opening lines."),
+    ("Isaiah", "Isaiah son of Amoz, prophet in Jerusalem in the 700s BC."),
+    ("Ezekiel", "A priest taken to Babylon in 597 BC, who prophesied among the exiles."),
+    ("Daniel", "Daniel, a young noble taken to Babylon, who served its kings and then Persia’s."),
+    ("The Twelve", "The twelve shorter prophetic books, Hosea to Malachi. In the Hebrew Bible they fit on one scroll and count as one book; “minor” refers to their length, not their importance."),
+    ("Unknown", "Books whose writer isn’t named and on whom tradition doesn’t agree: Esther and Job."),
+    ("Matthew", "Matthew (Levi), the tax collector who became one of the Twelve apostles."),
+    ("Mark", "John Mark, who early writers say set down Peter’s preaching in Rome."),
+    ("Peter", "Simon Peter, leader of the Twelve apostles."),
+    ("Luke", "Luke the physician, Paul’s companion, wrote both his gospel and its sequel, Acts, for a man named Theophilus."),
+    ("John", "John son of Zebedee, the “beloved disciple”, traditionally wrote the fourth gospel, three letters and Revelation."),
+    ("Paul", "Paul (Saul of Tarsus), the Pharisee who became the apostle to the Gentiles. Thirteen letters carry his name."),
+    ("Hebrews (unknown)", "Long counted with Paul’s letters, but it names no author; Origen said only God knows who wrote it. Apollos and Barnabas are other guesses."),
+    ("James", "James, the brother of Jesus and leader of the church in Jerusalem."),
+    ("Jude", "Jude (Judas), another brother of Jesus and of James."),
+    // language
+    ("Hebrew", "Biblical Hebrew, the language of ancient Israel, written right to left in consonants only; the vowel marks were added in the Middle Ages."),
+    ("Hebrew and Aramaic", "Mostly Hebrew, but Ezra 4:8–6:18 and 7:12–26 and Daniel 2:4–7:28 are in Aramaic, the shared language of the Babylonian and Persian empires. (Jeremiah 10:11 is a single Aramaic verse.)"),
+    ("Koine Greek", "The everyday “common” Greek spoken around the eastern Mediterranean after Alexander the Great, the language the whole New Testament was written in."),
+    // culture
+    ("Ancient Near East", "The world of the patriarchs, between Mesopotamia, Canaan and Egypt, before Israel was a nation."),
+    ("Egypt and the wilderness", "Israel’s slavery in Egypt, the exodus and forty years in the Sinai desert."),
+    ("Israel among the Canaanites", "Settling the land among Canaanite peoples and the Philistines, up to the kingdom of David and Solomon."),
+    ("Israel and Judah under Assyria", "The divided kingdoms in the shadow of the Assyrian empire, which destroyed Israel in 722 BC."),
+    ("Judah under Babylon", "Judah’s last years as Babylon rose, and the fall of Jerusalem in 586 BC."),
+    ("Exiles in Babylon and Persia", "Jews living as a minority in the courts and cities of Babylon and Persia."),
+    ("Persian Judea", "The return from exile to a small Persian province and the rebuilding of Jerusalem."),
+    ("Roman Judea and Galilee", "The Jewish homeland under Rome and the Herods: the setting of Jesus’ life, and letters to Jewish Christians."),
+    ("The Greco-Roman world", "The cities of the Roman Empire, from Jerusalem to Rome, where the church spread among Jews and Gentiles."),
+    // genre
+    ("Law", "Torah: God’s instruction to Israel, with the story of how it was given. In Literary form, chapters that are mainly commandments and regulations."),
+    ("History", "Israel’s story from the conquest of Canaan to the return from exile."),
+    ("Poetry and wisdom", "Hebrew poetry, built on parallel lines, and wisdom: how to live well and why the righteous suffer."),
+    ("Major prophets", "The long prophetic books (plus Lamentations, traditionally by Jeremiah)."),
+    ("Minor prophets", "The twelve shorter prophetic books; “minor” means short, not less important."),
+    ("Apocalyptic", "Visions of the end of history in vivid symbols: beasts, numbers, heavenly courts."),
+    ("Gospels", "Four accounts of the life, death and resurrection of Jesus."),
+    ("Church history", "Acts: how the church spread from Jerusalem to Rome."),
+    ("Paul’s letters", "Letters from Paul to churches and friends, ordered in the Bible longest first."),
+    ("General letters", "Letters to the wider church by Peter, John, James, Jude and the author of Hebrews."),
+    // Hebrew Bible
+    ("Torah", "Torah means “instruction”: the five books of Moses."),
+    ("Nevi’im (Prophets)", "The Former Prophets (Joshua to Kings) and the Latter Prophets (Isaiah, Jeremiah, Ezekiel and the Twelve)."),
+    ("Ketuvim (Writings)", "Psalms, wisdom, the five festival scrolls (Song, Ruth, Lamentations, Ecclesiastes, Esther), Daniel, Ezra–Nehemiah and Chronicles."),
+    ("New Testament", "The 27 books of the New Testament in their usual order."),
+    // literary form
+    ("Songs and poems", "Psalms and hymns, laments and love poems, plus songs inside the stories: Moses and Miriam at the sea, Deborah, Hannah, Mary’s Magnificat, the hymns of Revelation."),
+    ("Parables", "Chapters with parables: short stories that make one sharp point, like the Good Samaritan, the Prodigal Son and the Sower, and earlier ones told by Jotham, Nathan and Ezekiel."),
+    ("Prayers", "Chapters built around a long prayer, like Solomon at the temple, Daniel’s confession and Jesus’ prayer in John 17."),
+    ("Sermons and speeches", "Long addresses: Moses in Deuteronomy, the Sermon on the Mount, Jesus’ farewell discourse, Peter, Stephen and Paul in Acts."),
+    ("Wisdom sayings", "Proverbs and the reflections of Ecclesiastes."),
+    ("Prophecy", "Prophets’ oracles: warnings, calls to return and promises of restoration."),
+    ("Visions", "Dreams and visions: Isaiah in the temple, Ezekiel’s wheels and dry bones, Daniel’s beasts, Zechariah’s night visions, Revelation."),
+    ("Genealogies", "Family trees, from Adam to Noah to the lists of returning exiles and the ancestry of Jesus."),
+    ("Letters", "Letters written to churches and to people."),
+    ("Narrative", "Stories: everything else told as events, from creation to Paul in Rome."),
+];
+
 fn bucket_help(name: &str) -> Option<&'static str> {
-    Some(match name {
-        // age
-        "Before 1200 BC" => "The oldest layer by traditional dating: Job and the five books of Moses, and Joshua, from the time of the exodus and conquest.",
-        "United kingdom, 1050–930 BC" => "Written under Samuel, Saul, David and Solomon, when Israel was one kingdom: the Psalms, the wisdom books and the early histories.",
-        "Divided kingdom, 930–586 BC" => "After Solomon the kingdom split into Israel (north) and Judah (south). The prophets who warned both before Assyria and Babylon conquered them.",
-        "Exile, 586–538 BC" => "Written after Babylon destroyed Jerusalem and the temple and took Judah’s leaders into exile.",
-        "Persian period, 538–400 BC" => "Persia let the exiles return and rebuild the temple. The last books of the Old Testament were written then.",
-        "Roman era, AD 45–95" => "The whole New Testament, written within about fifty years under Roman rule, in the order scholars traditionally date it: James and Galatians first, John’s writings last.",
-        // writers
-        "Moses" => "Jewish and Christian tradition credits Moses with the Torah, the first five books.",
-        "Joshua" => "The Talmud (Bava Batra 15a) credits Joshua with the book named after him.",
-        "Samuel" => "The Talmud credits the prophet Samuel with Judges, Ruth and the first book of Samuel.",
-        "Nathan and Gad" => "1 Chronicles 29:29 says the prophets Nathan and Gad recorded David’s reign, so tradition credits them with finishing Samuel’s work.",
-        "Jeremiah" => "The Talmud credits Jeremiah with Kings and Lamentations as well as his own book.",
-        "Ezra" => "Tradition credits Ezra the scribe with Chronicles and the book of Ezra.",
-        "Nehemiah" => "Nehemiah’s memoir, written in the first person.",
-        "David and others" => "About half the psalms are titled “of David”; others are by Asaph, the sons of Korah, Solomon, Moses, Heman, Ethan and unnamed writers.",
-        "Solomon" => "Proverbs, Ecclesiastes and the Song of Songs are linked to Solomon by their opening lines.",
-        "Isaiah" => "Isaiah son of Amoz, prophet in Jerusalem in the 700s BC.",
-        "Ezekiel" => "A priest taken to Babylon in 597 BC, who prophesied among the exiles.",
-        "Daniel" => "Daniel, a young noble taken to Babylon, who served its kings and then Persia’s.",
-        "The Twelve" => "The twelve shorter prophetic books, Hosea to Malachi. In the Hebrew Bible they fit on one scroll and count as one book; “minor” refers to their length, not their importance.",
-        "Unknown" => "Books whose writer isn’t named and on whom tradition doesn’t agree: Esther and Job.",
-        "Matthew" => "Matthew (Levi), the tax collector who became one of the Twelve apostles.",
-        "Mark" => "John Mark, who early writers say set down Peter’s preaching in Rome.",
-        "Peter" => "Simon Peter, leader of the Twelve apostles.",
-        "Luke" => "Luke the physician, Paul’s companion, wrote both his gospel and its sequel, Acts, for a man named Theophilus.",
-        "John" => "John son of Zebedee, the “beloved disciple”, traditionally wrote the fourth gospel, three letters and Revelation.",
-        "Paul" => "Paul (Saul of Tarsus), the Pharisee who became the apostle to the Gentiles. Thirteen letters carry his name.",
-        "Hebrews (unknown)" => "Long counted with Paul’s letters, but it names no author; Origen said only God knows who wrote it. Apollos and Barnabas are other guesses.",
-        "James" => "James, the brother of Jesus and leader of the church in Jerusalem.",
-        "Jude" => "Jude (Judas), another brother of Jesus and of James.",
-        // language
-        "Hebrew" => "Biblical Hebrew, the language of ancient Israel, written right to left in consonants only; the vowel marks were added in the Middle Ages.",
-        "Hebrew and Aramaic" => "Mostly Hebrew, but Ezra 4:8–6:18 and 7:12–26 and Daniel 2:4–7:28 are in Aramaic, the shared language of the Babylonian and Persian empires. (Jeremiah 10:11 is a single Aramaic verse.)",
-        "Koine Greek" => "The everyday “common” Greek spoken around the eastern Mediterranean after Alexander the Great, the language the whole New Testament was written in.",
-        // culture
-        "Ancient Near East" => "The world of the patriarchs, between Mesopotamia, Canaan and Egypt, before Israel was a nation.",
-        "Egypt and the wilderness" => "Israel’s slavery in Egypt, the exodus and forty years in the Sinai desert.",
-        "Israel among the Canaanites" => "Settling the land among Canaanite peoples and the Philistines, up to the kingdom of David and Solomon.",
-        "Israel and Judah under Assyria" => "The divided kingdoms in the shadow of the Assyrian empire, which destroyed Israel in 722 BC.",
-        "Judah under Babylon" => "Judah’s last years as Babylon rose, and the fall of Jerusalem in 586 BC.",
-        "Exiles in Babylon and Persia" => "Jews living as a minority in the courts and cities of Babylon and Persia.",
-        "Persian Judea" => "The return from exile to a small Persian province and the rebuilding of Jerusalem.",
-        "Roman Judea and Galilee" => "The Jewish homeland under Rome and the Herods: the setting of Jesus’ life, and letters to Jewish Christians.",
-        "The Greco-Roman world" => "The cities of the Roman Empire, from Jerusalem to Rome, where the church spread among Jews and Gentiles.",
-        // genre
-        "Law" => "Torah: God’s instruction to Israel, with the story of how it was given. In Literary form, chapters that are mainly commandments and regulations.",
-        "History" => "Israel’s story from the conquest of Canaan to the return from exile.",
-        "Poetry and wisdom" => "Hebrew poetry, built on parallel lines, and wisdom: how to live well and why the righteous suffer.",
-        "Major prophets" => "The long prophetic books (plus Lamentations, traditionally by Jeremiah).",
-        "Minor prophets" => "The twelve shorter prophetic books; “minor” means short, not less important.",
-        "Apocalyptic" => "Visions of the end of history in vivid symbols: beasts, numbers, heavenly courts.",
-        "Gospels" => "Four accounts of the life, death and resurrection of Jesus.",
-        "Church history" => "Acts: how the church spread from Jerusalem to Rome.",
-        "Paul’s letters" => "Letters from Paul to churches and friends, ordered in the Bible longest first.",
-        "General letters" => "Letters to the wider church by Peter, John, James, Jude and the author of Hebrews.",
-        // Hebrew Bible
-        "Torah" => "Torah means “instruction”: the five books of Moses.",
-        "Nevi’im (Prophets)" => "The Former Prophets (Joshua to Kings) and the Latter Prophets (Isaiah, Jeremiah, Ezekiel and the Twelve).",
-        "Ketuvim (Writings)" => "Psalms, wisdom, the five festival scrolls (Song, Ruth, Lamentations, Ecclesiastes, Esther), Daniel, Ezra–Nehemiah and Chronicles.",
-        "New Testament" => "The 27 books of the New Testament in their usual order.",
-        // literary form
-        "Songs and poems" => "Psalms and hymns, laments and love poems, plus songs inside the stories: Moses and Miriam at the sea, Deborah, Hannah, Mary’s Magnificat, the hymns of Revelation.",
-        "Parables" => "Chapters with parables: short stories that make one sharp point, like the Good Samaritan, the Prodigal Son and the Sower, and earlier ones told by Jotham, Nathan and Ezekiel.",
-        "Prayers" => "Chapters built around a long prayer, like Solomon at the temple, Daniel’s confession and Jesus’ prayer in John 17.",
-        "Sermons and speeches" => "Long addresses: Moses in Deuteronomy, the Sermon on the Mount, Jesus’ farewell discourse, Peter, Stephen and Paul in Acts.",
-        "Wisdom sayings" => "Proverbs and the reflections of Ecclesiastes.",
-        "Prophecy" => "Prophets’ oracles: warnings, calls to return and promises of restoration.",
-        "Visions" => "Dreams and visions: Isaiah in the temple, Ezekiel’s wheels and dry bones, Daniel’s beasts, Zechariah’s night visions, Revelation.",
-        "Genealogies" => "Family trees, from Adam to Noah to the lists of returning exiles and the ancestry of Jesus.",
-        "Letters" => "Letters written to churches and to people.",
-        "Narrative" => "Stories: everything else told as events, from creation to Paul in Rome.",
-        _ => return None,
-    })
+    BUCKET_HELP.iter().find(|(n, _)| *n == name).map(|(_, h)| *h)
 }
 
 /// Where each chapter sits along the drawing; shared with the drawing thread.
@@ -1860,6 +1862,21 @@ impl Section for CrossRefs {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn group_help_is_found_by_name() {
+        assert!(super::bucket_help("Narrative").is_some_and(|h| h.starts_with("Stories")));
+        assert_eq!(super::bucket_help("No such group"), None);
+    }
+
+    #[test]
+    fn every_group_name_is_listed_once() {
+        let mut names: Vec<&str> = super::BUCKET_HELP.iter().map(|b| b.0).collect();
+        names.sort();
+        names.dedup();
+        assert_eq!(names.len(), super::BUCKET_HELP.len());
+        assert!(super::BUCKET_HELP.iter().all(|(_, h)| h.ends_with('.') || h.ends_with(".)")));
+    }
+
     use super::*;
     use std::collections::HashSet;
 

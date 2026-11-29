@@ -291,3 +291,96 @@ impl Reader {
         });
     }
 }
+
+/// The Original pane's widgets: header with verse arrows, the words, and the download and loading states.
+pub(super) struct Pane {
+    pub il_title: gtk::Label,
+    pub il_sub: gtk::Label,
+    pub il_prev: gtk::Button,
+    pub il_next: gtk::Button,
+    pub il_flow: gtk::FlowBox,
+    pub il_missing: adw::StatusPage,
+    pub il_dl_btn: gtk::Button,
+    pub il_progress: gtk::ProgressBar,
+    pub il_stack: gtk::Stack,
+    pub il_box: gtk::Box,
+    pub il_revealer: gtk::Revealer,
+}
+
+pub(super) fn pane() -> Pane {
+
+    let il_title = gtk::Label::new(None);
+    il_title.add_css_class("heading");
+    il_title.set_xalign(0.0);
+    let il_sub = gtk::Label::new(None);
+    il_sub.add_css_class("caption");
+    il_sub.add_css_class("dim-label");
+    il_sub.set_xalign(0.0);
+    let il_titles = gtk::Box::new(gtk::Orientation::Vertical, 2);
+    il_titles.set_hexpand(true);
+    il_titles.append(&il_title);
+    il_titles.append(&il_sub);
+    let il_prev = icon_button("go-up-symbolic", "Previous verse");
+    il_prev.add_css_class("flat");
+    let il_next = icon_button("go-down-symbolic", "Next verse");
+    il_next.add_css_class("flat");
+    let il_head = gtk::Box::new(gtk::Orientation::Horizontal, 4);
+    il_head.set_margin_start(16);
+    il_head.set_margin_end(8);
+    il_head.set_margin_top(10);
+    il_head.set_margin_bottom(10);
+    il_head.append(&il_titles);
+    il_head.append(&il_prev);
+    il_head.append(&il_next);
+    let il_flow = gtk::FlowBox::new();
+    il_flow.set_selection_mode(gtk::SelectionMode::None);
+    il_flow.set_max_children_per_line(12);
+    il_flow.set_min_children_per_line(2);
+    il_flow.set_row_spacing(6);
+    il_flow.set_column_spacing(6);
+    il_flow.set_valign(gtk::Align::Start);
+    il_flow.set_margin_start(12);
+    il_flow.set_margin_end(12);
+    il_flow.set_margin_top(12);
+    il_flow.set_margin_bottom(24);
+    let il_scroll = gtk::ScrolledWindow::builder()
+        .child(&il_flow)
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .vexpand(true)
+        .build();
+    let il_missing = adw::StatusPage::builder()
+        .icon_name("bibleapp-words-symbolic")
+        .title(crate::i18n::t("Interlinear not downloaded").as_str())
+        .build();
+    il_missing.add_css_class("compact");
+    let il_dl_btn = gtk::Button::with_label(crate::i18n::t("Download").as_str());
+    il_dl_btn.add_css_class("pill");
+    il_dl_btn.add_css_class("suggested-action");
+    il_dl_btn.set_halign(gtk::Align::Center);
+    let il_progress = gtk::ProgressBar::new();
+    il_progress.set_visible(false);
+    let il_dl_box = gtk::Box::new(gtk::Orientation::Vertical, 12);
+    il_dl_box.append(&il_dl_btn);
+    il_dl_box.append(&il_progress);
+    il_missing.set_child(Some(&il_dl_box));
+    let il_loading = crate::loader::new(72);
+    let il_stack = gtk::Stack::new();
+    il_stack.set_transition_type(gtk::StackTransitionType::Crossfade);
+    il_stack.add_named(&il_scroll, Some("words"));
+    il_stack.add_named(&il_missing, Some("missing"));
+    il_stack.add_named(&il_loading, Some("loading"));
+    il_stack.set_vexpand(true);
+    let il_box = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    il_box.add_css_class("il-pane");
+    il_box.set_width_request(380);
+    il_box.append(&il_head);
+    il_box.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+    il_box.append(&il_stack);
+    let il_revealer = gtk::Revealer::builder()
+        .child(&il_box)
+        .transition_type(gtk::RevealerTransitionType::SlideLeft)
+        .transition_duration(280)
+        .reveal_child(false)
+        .build();
+    Pane { il_title, il_sub, il_prev, il_next, il_flow, il_missing, il_dl_btn, il_progress, il_stack, il_box, il_revealer }
+}

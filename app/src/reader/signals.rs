@@ -1,0 +1,428 @@
+//! The reader's signals: what each button, menu and list does once the
+//! Reader exists.
+
+use super::*;
+
+/// The controls that act on the Reader but aren't kept in it.
+#[derive(Clone)]
+pub(super) struct Controls {
+    pub arcs_b: gtk::Button,
+    pub back: gtk::Button,
+    pub com_get: gtk::Button,
+    pub copy_ch_b: gtk::Button,
+    pub empty_btn: gtk::Button,
+    pub export_b: gtk::Button,
+    pub go_entry: gtk::SearchEntry,
+    pub il_dl_btn: gtk::Button,
+    pub il_next: gtk::Button,
+    pub il_prev: gtk::Button,
+    pub il_toggle: gtk::ToggleButton,
+    pub listen_b: gtk::Button,
+    pub more_pop: gtk::Popover,
+    pub next: gtk::Button,
+    pub present_b: gtk::Button,
+    pub prev: gtk::Button,
+    pub tip_btn: gtk::Button,
+    pub tip_close: gtk::Button,
+    pub tip_label: gtk::Label,
+    pub verse_pop: gtk::Popover,
+    pub w_search: gtk::Button,
+}
+
+pub(super) fn connect(r: Rc<Reader>, ctx: &Rc<Ctx>, c: Controls) -> Rc<Reader> {
+    *r.me.borrow_mut() = Rc::downgrade(&r);
+    original_pane(&r, ctx, &c);
+    navigation(&r, &c);
+    panel_and_tips(&r, ctx, &c);
+    menus(&r, ctx, &c);
+    test_hooks(&r);
+    r
+}
+
+/// The Original pane: opening it, its verse arrows, its download, and word search.
+fn original_pane(r: &Rc<Reader>, ctx: &Rc<Ctx>, c: &Controls) {
+    let Controls { il_dl_btn, il_next, il_prev, il_toggle, w_search, .. } = c.clone();
+    let w = Rc::downgrade(r);
+    il_toggle.connect_toggled(move |t| {
+        let Some(r) = w.upgrade() else { return };
+        if t.is_active() {
+            // make room first, so the window never has to grow
+            r.side_was.set(r.ctx.set_sidebar(false));
+            r.il_revealer.set_visible(true);
+            r.il_revealer.set_reveal_child(true);
+            r.update_interlinear();
+        } else {
+            r.il_revealer.set_reveal_child(false);
+            if r.side_was.get() {
+                r.ctx.set_sidebar(true);
+            }
+        }
+    });
+    // once the slide-out finishes, take the pane out of the layout so the text gets the room
+    r.il_revealer.set_visible(false);
+    r.il_revealer.connect_child_revealed_notify(|rv| {
+        if !rv.is_child_revealed() && !rv.reveals_child() {
+            rv.set_visible(false);
+        }
+    });
+    let w = Rc::downgrade(r);
+    il_prev.connect_clicked(move |_| {
+        if let Some(r) = w.upgrade() {
+            r.step_verse(-1);
+        }
+    });
+    let w = Rc::downgrade(r);
+    il_next.connect_clicked(move |_| {
+        if let Some(r) = w.upgrade() {
+            r.step_verse(1);
+        }
+    });
+    let w = Rc::downgrade(r);
+    il_dl_btn.connect_clicked(move |_| {
+        if let Some(r) = w.upgrade() {
+            r.download_pack();
+        }
+    });
+    let c = ctx.clone();
+    w_search.connect_clicked({
+        let w = Rc::downgrade(r);
+        move |_| {
+            if let Some(r) = w.upgrade() {
+                let q = r.w_query.borrow().clone();
+                c.open_word_study(&q);
+            }
+        }
+    });
+    {
+        let lbl = &r.w_def;
+        let c = ctx.clone();
+        lbl.connect_activate_link(move |_, uri| {
+            if let Some(rf) = Ref::from_uri(uri) {
+                c.open_ref(&rf);
+            }
+            glib::Propagation::Stop
+        });
+    }
+}
+
+/// Moving around: chapter arrows, the version and side-by-side menus, the commentary choice, and the passage picker.
+fn navigation(r: &Rc<Reader>, c: &Controls) {
+    let Controls { back, go_entry, next, prev, .. } = c.clone();
+    let w = Rc::downgrade(r);
+    prev.connect_clicked(move |_| {
+        if let Some(r) = w.upgrade() {
+            r.step_chapter(-1)
+        }
+    });
+    let w = Rc::downgrade(r);
+    next.connect_clicked(move |_| {
+        if let Some(r) = w.upgrade() {
+            r.step_chapter(1)
+        }
+    });
+    let w = Rc::downgrade(r);
+    r.version_dd.connect_selected_notify(move |dd| {
+        if let Some(r) = w.upgrade() {
+            if r.filling.get() {
+                return;
+            }
+            if let Some(name) = r.versions.borrow().get(dd.selected() as usize) {
+                r.ctx.config.borrow_mut().bible = name.clone();
+            }
+            r.ctx.save_config();
+            r.fill_books();
+            r.render();
+        }
+    });
+    let w = Rc::downgrade(r);
+    r.par_toggle.connect_toggled(move |t| {
+        if let Some(r) = w.upgrade() {
+            r.par_dd.set_visible(t.is_active());
+            // two versions need the width, so the study panel steps aside
+            if t.is_active() {
+                r.panel_toggle.set_active(false);
+            }
+            r.clamp
+                .set_maximum_size(if t.is_active() { 1200 } else { 760 });
+            r.render();
+        }
+    });
+    let w = Rc::downgrade(r);
+    r.par_dd.connect_selected_notify(move |dd| {
+        if let Some(r) = w.upgrade() {
+            if r.filling.get() {
+                return;
+            }
+            if let Some(name) = r.versions.borrow().get(dd.selected() as usize) {
+                r.ctx.config.borrow_mut().parallel = name.clone();
+            }
+            r.ctx.save_config();
+            r.render();
+        }
+    });
+    let w = Rc::downgrade(r);
+    r.com_dd.connect_selected_notify(move |dd| {
+        if let Some(r) = w.upgrade() {
+            if r.filling.get() {
+                return;
+            }
+            if let Some(name) = r.coms.borrow().get(dd.selected() as usize) {
+                r.ctx.config.borrow_mut().commentary = name.clone();
+            }
+            r.ctx.save_config();
+            r.update_commentary();
+        }
+    });
+    let w = Rc::downgrade(r);
+    r.list.connect_row_activated(move |_, row| {
+        if let Some(r) = w.upgrade() {
+            r.verse_clicked(row);
+        }
+    });
+    let w = Rc::downgrade(r);
+    r.book_list.connect_row_activated(move |_, row| {
+        if let Some(r) = w.upgrade() {
+            let name = row.widget_name().to_string();
+            r.show_chapters(&name);
+        }
+    });
+    let ps = r.picker_stack.clone();
+    back.connect_clicked(move |_| ps.set_visible_child_name("books"));
+    let w = Rc::downgrade(r);
+    r.passage_popover.connect_show(move |_| {
+        if let Some(r) = w.upgrade() {
+            r.picker_stack.set_visible_child_name("books");
+        }
+    });
+    let w = Rc::downgrade(r);
+    go_entry.connect_activate(move |e| {
+        if let Some(r) = w.upgrade() {
+            if let Some(rf) = bible_core::refs::parse(&e.text()) {
+                r.passage_popover.popdown();
+                e.set_text("");
+                r.open(&rf);
+            }
+        }
+    });
+}
+
+/// The study panel's links and notes, the tip bar, and opening references from other pages.
+fn panel_and_tips(r: &Rc<Reader>, ctx: &Rc<Ctx>, c: &Controls) {
+    let Controls { com_get, empty_btn, tip_btn, tip_close, tip_label, .. } = c.clone();
+    let c = ctx.clone();
+    empty_btn.connect_clicked(move |_| c.go("library"));
+    let c = ctx.clone();
+    com_get.connect_clicked(move |_| c.go("library"));
+    let c = ctx.clone();
+    let tipr = r.tip.clone();
+    tip_btn.connect_clicked(move |_| {
+        tipr.set_reveal_child(false);
+        c.config
+            .borrow_mut()
+            .dismissed_tips
+            .push("commentary".into());
+        c.save_config();
+        c.go("library");
+    });
+    let c = ctx.clone();
+    let tipr = r.tip.clone();
+    tip_close.connect_clicked(move |_| {
+        tipr.set_reveal_child(false);
+        c.config
+            .borrow_mut()
+            .dismissed_tips
+            .push("commentary".into());
+        c.save_config();
+    });
+    tip_label.set_markup("<b>Commentaries can sit beside the text.</b> Download Calvin, Matthew Henry and others from Downloads when you want them.");
+    let w = Rc::downgrade(r);
+    r.note_view.buffer().connect_changed(move |_| {
+        if let Some(r) = w.upgrade() {
+            r.schedule_note_save();
+        }
+    });
+    let c = ctx.clone();
+    r.com_text.connect_activate_link(move |_, uri| {
+        if let Some(rf) = Ref::from_uri(uri) {
+            c.open_ref(&rf);
+        }
+        glib::Propagation::Stop
+    });
+
+    let w = Rc::downgrade(r);
+    ctx.set_open_ref(move |rf| {
+        if let Some(r) = w.upgrade() {
+            r.open(rf);
+        }
+    });
+
+}
+
+/// First fill, then the More menu, listening and the keyboard.
+fn menus(r: &Rc<Reader>, ctx: &Rc<Ctx>, c: &Controls) {
+    let Controls { arcs_b, copy_ch_b, export_b, listen_b, more_pop, present_b, verse_pop, .. } = c.clone();
+    r.fill_versions();
+    r.fill_books();
+    r.render();
+    {
+        let pl = r.player.clone();
+        r.listen_toggle.connect_toggled(move |t| {
+            if t.is_active() {
+                pl.show();
+            } else if pl.is_shown() {
+                pl.hide();
+            }
+        });
+        let lt = r.listen_toggle.clone();
+        r.player
+            .root
+            .connect_reveal_child_notify(move |rv| lt.set_active(rv.reveals_child()));
+        let w = Rc::downgrade(r);
+        r.player.set_on_next(move || {
+            if let Some(r) = w.upgrade() {
+                r.step_chapter(1);
+            }
+        });
+        let w = Rc::downgrade(r);
+        r.player.set_on_prev(move || {
+            if let Some(r) = w.upgrade() {
+                r.step_chapter(-1);
+            }
+        });
+        let w = Rc::downgrade(r);
+        ctx.set_play_audio(move |book, chapter| {
+            if let Some(r) = w.upgrade() {
+                r.open(&Ref::new(book, chapter, 0));
+                r.player.play_now();
+            }
+        });
+    }
+    {
+        let c = r.ctx.clone();
+        let p = more_pop.clone();
+        arcs_b.connect_clicked(move |_| {
+            p.popdown();
+            c.go("crossrefs");
+        });
+        let lt = r.listen_toggle.clone();
+        let p = more_pop.clone();
+        listen_b.connect_clicked(move |_| {
+            p.popdown();
+            lt.set_active(true);
+        });
+        let w = Rc::downgrade(r);
+        let p = more_pop.clone();
+        present_b.connect_clicked(move |_| {
+            p.popdown();
+            if let Some(r) = w.upgrade() {
+                if let Some(m) = r.primary() {
+                    let st = r.state.borrow();
+                    crate::present::present(&r.ctx, m, &st.book, st.chapter.max(1), st.sel);
+                }
+            }
+        });
+        let w = Rc::downgrade(r);
+        let p = more_pop.clone();
+        export_b.connect_clicked(move |_| {
+            p.popdown();
+            if let Some(r) = w.upgrade() {
+                if let Some(m) = r.primary() {
+                    let (b, c) = {
+                        let st = r.state.borrow();
+                        (st.book.clone(), st.chapter.max(1))
+                    };
+                    crate::export::export_chapter(&r.ctx, &m, &b, c);
+                }
+            }
+        });
+        let w = Rc::downgrade(r);
+        let p = more_pop.clone();
+        copy_ch_b.connect_clicked(move |b| {
+            p.popdown();
+            if let Some(r) = w.upgrade() {
+                if let Some(m) = r.primary() {
+                    let (bk, c) = {
+                        let st = r.state.borrow();
+                        (st.book.clone(), st.chapter.max(1))
+                    };
+                    let name = Ref::new(&bk, c, 0).book_name();
+                    let mut text = format!("{name} {c} ({})\n\n", m.abbreviation());
+                    for (v, _) in m.chapter(&bk, c) {
+                        if let Some(t) = m.verse_plain(&bk, c, v) {
+                            text.push_str(&format!("{v} {}\n", t.trim()));
+                        }
+                    }
+                    b.clipboard().set_text(&text);
+                    r.ctx.toast(crate::i18n::t("Chapter copied").as_str());
+                }
+            }
+        });
+    }
+    {
+        let w = Rc::downgrade(r);
+        verse_pop.connect_show(move |_| {
+            if let Some(r) = w.upgrade() {
+                r.fill_verses();
+            }
+        });
+    }
+}
+
+/// For screenshots and tests: BIBLE_APP_* variables open parts of the reader at start.
+fn test_hooks(r: &Rc<Reader>) {
+    if std::env::var("BIBLE_APP_PRESENT").is_ok() {
+        let rr = r.clone();
+        glib::timeout_add_local_once(std::time::Duration::from_millis(800), move || {
+            if let Some(m) = rr.primary() {
+                let st = rr.state.borrow();
+                crate::present::present(&rr.ctx, m, &st.book, st.chapter.max(1), st.sel);
+            }
+        });
+    }
+    if std::env::var("BIBLE_APP_AUDIO").is_ok() {
+        r.player.show();
+    }
+    if std::env::var("BIBLE_APP_PARALLEL").is_ok() {
+        r.par_toggle.set_active(true);
+    }
+    if std::env::var("BIBLE_APP_INTERLINEAR").is_ok() {
+        r.il_toggle.set_active(true);
+    }
+    if let Ok(t) = std::env::var("BIBLE_APP_TAB") {
+        r.panel_stack.set_visible_child_name(&t);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_reader_builds_and_wires_itself() {
+        if std::env::var_os("DISPLAY").is_none() && std::env::var_os("WAYLAND_DISPLAY").is_none() {
+            eprintln!("skipped: no display (run under xvfb-run)");
+            return;
+        }
+        gtk::test_synced(|| {
+            let _ = adw::init();
+            let ctx = Ctx::new();
+            let r = Reader::new(&ctx);
+            let me = r.me.borrow().upgrade().expect("the reader knows itself");
+            assert!(Rc::ptr_eq(&me, &r));
+            assert!(!r.il_revealer.is_visible(), "the Original pane is out of the layout until opened");
+            // the picker's back button returns to the book list
+            r.picker_stack.set_visible_child_name("chapters");
+            let mut w = r.picker_stack.child_by_name("chapters").and_then(|p| p.first_child());
+            while let Some(c) = w.clone() {
+                if let Ok(b) = c.clone().downcast::<gtk::Box>() {
+                    if let Some(btn) = b.first_child().and_then(|f| f.downcast::<gtk::Button>().ok()) {
+                        btn.emit_clicked();
+                        break;
+                    }
+                }
+                w = c.next_sibling();
+            }
+            assert_eq!(r.picker_stack.visible_child_name().as_deref(), Some("books"));
+        });
+    }
+}

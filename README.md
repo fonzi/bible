@@ -156,6 +156,59 @@ cargo install cargo-deb && cargo deb -p bible-app
 - `tools`: the scripts that build the bundled data
 - `docs/TODO.md`: what's planned next
 
+## How it fits together
+
+`main` builds the `window`, which holds the sidebar and one page per view.
+Views share state and talk to each other only through `ctx`. They are built
+from shared helpers, and the helpers sit on the three library crates. A
+view never calls another view, and a helper never calls a view;
+`cargo test` checks this against the real code (app/src/architecture.rs),
+and also checks that every module is named here.
+
+```mermaid
+flowchart TB
+  main --> window & ctx
+  window --> Views
+  ctx --> Views
+  subgraph Views["Views (one page each)"]
+    direction LR
+    subgraph Reading
+      reader["reader (interlinear, intro)"]
+      books["books (Reading room)"]
+      fathers
+      wordstudy
+    end
+    subgraph Discover
+      today
+      timeline
+      crossrefs
+      plans
+      fasting
+    end
+    subgraph Yours["Your things"]
+      notes_view
+      bookmarks
+      search
+    end
+    subgraph Setup
+      library["library (Downloads)"]
+      prefs
+      about
+    end
+  end
+  Views --> Helpers
+  subgraph Helpers
+    direction LR
+    render; i18n; loader; config; log; theme
+    wiki; history; fathers_data; crossrefs_data
+    audio; mpris; sounds; map; xref3d
+    splash; searchprovider; export; present; initial; update
+  end
+  Helpers --> core["bible-core: references, calendars, plans"]
+  Helpers --> sword["bible-sword: SWORD modules, markup, installs"]
+  Helpers --> step["bible-step: lexicons, morphology"]
+```
+
 ## Credits
 
 Data and media come from many generous projects. The full list is on the

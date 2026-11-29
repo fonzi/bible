@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: Hebrew word details read the last letter of a noun's code twice,
+  so a construct noun showed as "masculine plural common, construct"; it now
+  reads "masculine plural, construct".
+- Under the hood: a code cleanup with no visible change. Pages no longer call
+  each other directly, the largest functions were split into smaller parts,
+  unused code was removed, and the README has a diagram of how the app fits
+  together, which the tests now check against the code. About 35 new tests.
+
 ## 0.11.1
 
 - Fixed: choosing another Bible in the cross-reference views' version menu

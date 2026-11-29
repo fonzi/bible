@@ -636,7 +636,7 @@ impl Section for Books {
         }
         let mods = self.modules();
         let mut groups = Vec::new();
-        if mods.is_empty() && crate::fathers::installed().is_empty() {
+        if mods.is_empty() && crate::fathers_data::installed().is_empty() {
             let g = adw::PreferencesGroup::new();
             let row = adw::ActionRow::builder()
                 .title(crate::i18n::t("No books yet").as_str())
@@ -730,9 +730,9 @@ impl Section for Books {
             groups.push(g);
         }
         // the church fathers, downloaded volume by volume
-        let fathers: Vec<&str> = crate::fathers::installed()
+        let fathers: Vec<&str> = crate::fathers_data::installed()
             .into_iter()
-            .filter(|id| *id != crate::fathers::QURAN)
+            .filter(|id| *id != crate::fathers_data::QURAN)
             .collect();
         if !fathers.is_empty() {
             let g = adw::PreferencesGroup::builder()
@@ -741,9 +741,9 @@ impl Section for Books {
                 .build();
             for id in fathers {
                 let row = adw::ActionRow::builder()
-                    .title(glib::markup_escape_text(crate::fathers::title_of(id)).as_str())
+                    .title(glib::markup_escape_text(crate::fathers_data::title_of(id)).as_str())
                     .subtitle(
-                        crate::fathers::VOLUMES
+                        crate::fathers_data::VOLUMES
                             .iter()
                             .find(|v| v.0 == id)
                             .map(|v| v.1)
@@ -756,14 +756,14 @@ impl Section for Books {
                 row.add_prefix(&icon);
                 row.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
                 let c = self.ctx.clone();
-                row.connect_activated(move |_| crate::fathers::open(&c, id));
+                row.connect_activated(move |_| c.open_volume(id));
                 g.add(&row);
             }
             self.list.add(&g);
             groups.push(g);
         }
         // the Quran has its own place, last, apart from the church fathers
-        if crate::fathers::is_installed(crate::fathers::QURAN) {
+        if crate::fathers_data::is_installed(crate::fathers_data::QURAN) {
             let g = adw::PreferencesGroup::builder()
                 .title(crate::i18n::t("The Quran").as_str())
                 .description(crate::i18n::t("For study and comparison").as_str())
@@ -778,7 +778,7 @@ impl Section for Books {
             row.add_prefix(&icon);
             row.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
             let c = self.ctx.clone();
-            row.connect_activated(move |_| crate::fathers::open(&c, crate::fathers::QURAN));
+            row.connect_activated(move |_| c.open_volume(crate::fathers_data::QURAN));
             g.add(&row);
             self.list.add(&g);
             groups.push(g);

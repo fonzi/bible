@@ -8,30 +8,6 @@ use gtk::glib;
 use std::cell::RefCell;
 use std::rc::Rc;
 
-pub fn is_bookmarked(ctx: &Ctx, osis: &str) -> bool {
-    ctx.config.borrow().bookmarks.iter().any(|b| b.osis == osis)
-}
-
-/// Add or remove a bookmark; returns whether it is now bookmarked.
-pub fn toggle(ctx: &Ctx, osis: &str) -> bool {
-    let now = {
-        let mut c = ctx.config.borrow_mut();
-        if c.bookmarks.iter().any(|b| b.osis == osis) {
-            c.bookmarks.retain(|b| b.osis != osis);
-            false
-        } else {
-            c.bookmarks.push(Bookmark {
-                osis: osis.to_string(),
-                tags: vec![],
-                added: chrono::Local::now().format("%Y-%m-%d").to_string(),
-            });
-            true
-        }
-    };
-    ctx.save_config();
-    now
-}
-
 fn parse_tags(s: &str) -> Vec<String> {
     let mut t: Vec<String> = s
         .split([',', ' '])
@@ -305,7 +281,8 @@ impl BookmarksView {
             let osis = bm.osis.clone();
             let w = self.me.borrow().clone();
             rm.connect_clicked(move |_| {
-                toggle(&ctx, &osis);
+                ctx.config.borrow_mut().toggle_bookmark(&osis);
+                ctx.save_config();
                 if let Some(v) = w.upgrade() {
                     v.render();
                 }

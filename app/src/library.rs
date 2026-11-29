@@ -239,7 +239,7 @@ impl LibraryView {
             .build();
         g.set_widget_name("libgroup");
         let mut series: Vec<(&str, adw::ExpanderRow)> = Vec::new();
-        for (id, ser, title) in crate::fathers::VOLUMES {
+        for (id, ser, title) in crate::fathers_data::VOLUMES {
             let exp = match series.iter().find(|s| s.0 == ser) {
                 Some(s) => s.1.clone(),
                 None => {
@@ -253,11 +253,11 @@ impl LibraryView {
             exp.add_row(&row);
         }
         for (ser, e) in &series {
-            let n = crate::fathers::VOLUMES
+            let n = crate::fathers_data::VOLUMES
                 .iter()
-                .filter(|v| v.1 == *ser && crate::fathers::is_installed(v.0))
+                .filter(|v| v.1 == *ser && crate::fathers_data::is_installed(v.0))
                 .count();
-            let total = crate::fathers::VOLUMES.iter().filter(|v| v.1 == *ser).count();
+            let total = crate::fathers_data::VOLUMES.iter().filter(|v| v.1 == *ser).count();
             e.set_subtitle(&format!("{n} of {total} volumes downloaded"));
         }
         self.installed.add(&g);
@@ -976,7 +976,7 @@ impl LibraryView {
     /// A downloadable book (a church fathers volume, the Quran) with its
     /// Download / Remove button, updated in place.
     fn volume_row(&self, id: &'static str, title: &str) -> adw::ActionRow {
-            let installed = crate::fathers::is_installed(id);
+            let installed = crate::fathers_data::is_installed(id);
             let row = adw::ActionRow::builder()
                 .title(glib::markup_escape_text(title).as_str())
                 .subtitle(if installed { crate::i18n::ts("Downloaded · in the Reading room") } else { crate::i18n::ts("Not downloaded") })
@@ -994,14 +994,14 @@ impl LibraryView {
             let ctx = self.ctx.clone();
             let sub = row.clone();
             btn.connect_clicked(move |b| {
-                if crate::fathers::is_installed(id) {
+                if crate::fathers_data::is_installed(id) {
                     if b.label().as_deref() == Some("Remove") {
                         b.set_label(crate::i18n::t("Confirm remove").as_str());
                         b.add_css_class("destructive-action");
                         b.remove_css_class("flat");
                         return;
                     }
-                    crate::fathers::remove(id);
+                    crate::fathers_data::remove(id);
                     ctx.toast(crate::i18n::t("Removed the volume").as_str());
                     // update this row in place, so the list stays open
                     b.set_label(crate::i18n::t("Download").as_str());
@@ -1020,7 +1020,7 @@ impl LibraryView {
                 let sub = sub.clone();
                 glib::spawn_future_local(async move {
                     let res = gio::spawn_blocking(move || {
-                        crate::fathers::download(id, &mut |_, _| {}).map_err(|e| e.to_string())
+                        crate::fathers_data::download(id, &mut |_, _| {}).map_err(|e| e.to_string())
                     })
                     .await;
                     spin.set_visible(false);
@@ -1055,9 +1055,9 @@ impl LibraryView {
         g.set_title(crate::i18n::t("The Quran").as_str());
         g.set_description(Some(&format!(
             "For study and comparison: the Arabic text with an English translation, verse by verse, read in the Reading room. {}",
-            crate::fathers::QURAN_CREDIT
+            crate::fathers_data::QURAN_CREDIT
         )));
-        g.add(&self.volume_row(crate::fathers::QURAN, "The Quran, Arabic and English"));
+        g.add(&self.volume_row(crate::fathers_data::QURAN, "The Quran, Arabic and English"));
         g
     }
 

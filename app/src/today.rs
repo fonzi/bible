@@ -131,7 +131,8 @@ impl Today {
         done.add_css_class("pill");
         let ctx = self.ctx.clone();
         done.connect_clicked(move |_| {
-            crate::plans::set_done(&ctx, next, true);
+            ctx.config.borrow_mut().set_plan_day(next, true);
+            ctx.save_config();
             ctx.refresh_all();
         });
         let all = gtk::Button::with_label(&crate::i18n::t("Whole plan"));

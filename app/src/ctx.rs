@@ -40,6 +40,7 @@ pub struct Ctx {
     pub update_banner: OnceCell<adw::Banner>,
     open_ref_cb: RefCell<Option<Box<dyn Fn(&Ref)>>>,
     open_book_cb: RefCell<Option<Box<dyn Fn(&str, Option<&str>)>>>,
+    open_volume_cb: RefCell<Option<Box<dyn Fn(&str)>>>,
     open_search_cb: RefCell<Option<Box<dyn Fn(&str)>>>,
     open_time_cb: RefCell<Option<Box<dyn Fn(i32, i32, &str)>>>,
     play_audio_cb: RefCell<Option<Box<dyn Fn(&str, u16)>>>,
@@ -61,6 +62,7 @@ impl Ctx {
             update_banner: OnceCell::new(),
             open_ref_cb: RefCell::new(None),
             open_book_cb: RefCell::new(None),
+            open_volume_cb: RefCell::new(None),
             open_search_cb: RefCell::new(None),
             open_time_cb: RefCell::new(None),
             play_audio_cb: RefCell::new(None),
@@ -189,6 +191,17 @@ impl Ctx {
         }
     }
 
+    pub fn set_open_volume(&self, f: impl Fn(&str) + 'static) {
+        *self.open_volume_cb.borrow_mut() = Some(Box::new(f));
+    }
+
+    /// Open a downloaded church fathers volume, or the Quran, in its reader.
+    pub fn open_volume(&self, id: &str) {
+        if let Some(f) = self.open_volume_cb.borrow().as_ref() {
+            f(id);
+        }
+    }
+
     pub fn set_open_word_study(&self, f: impl Fn(&str) + 'static) {
         *self.word_study_cb.borrow_mut() = Some(Box::new(f));
     }
@@ -251,7 +264,7 @@ impl Ctx {
             c.text_size
         };
         self.save_config();
-        crate::window::load_css(self);
+        crate::theme::load_css(self);
         for f in self.zoom_listeners.borrow().iter() {
             f(size);
         }
@@ -437,5 +450,37 @@ pub fn label_icon_buttons(w: &gtk::Widget) {
     while let Some(ch) = c {
         c = ch.next_sibling();
         label_icon_buttons(&ch);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::Cell;
+
+    #[test]
+    fn opening_a_volume_reaches_the_page_that_registered() {
+        let ctx = Ctx::new();
+        let got = Rc::new(RefCell::new(String::new()));
+        let g = got.clone();
+        ctx.set_open_volume(move |id| *g.borrow_mut() = id.to_string());
+        ctx.open_volume("anf01");
+        assert_eq!(*got.borrow(), "anf01");
+    }
+
+    #[test]
+    fn opening_a_volume_before_any_page_registers_is_harmless() {
+        Ctx::new().open_volume("quran");
+    }
+
+    #[test]
+    fn the_last_registered_page_wins() {
+        let ctx = Ctx::new();
+        let hits = Rc::new(Cell::new(0));
+        let h = hits.clone();
+        ctx.set_open_volume(|_| panic!("replaced"));
+        ctx.set_open_volume(move |_| h.set(h.get() + 1));
+        ctx.open_volume("npnf101");
+        assert_eq!(hits.get(), 1);
     }
 }

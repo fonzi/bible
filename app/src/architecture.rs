@@ -1,0 +1,215 @@
+//! Keeps the code in line with the architecture diagram in README.md.
+//!
+//! Every module of the app sits in one layer. A view may use helpers, the
+//! shell's `ctx` and the library crates, but never another view; a helper
+//! never uses a view. These tests read each module's `crate::` paths and fail
+//! when one crosses a line, or when a module is missing from the diagram.
+
+use std::collections::BTreeSet;
+use std::path::Path;
+
+/// Starts the app and holds what every view shares.
+const SHELL: &[&str] = &["main", "window", "ctx"];
+
+/// The pages in the sidebar, one module each.
+const VIEWS: &[&str] = &[
+    "today", "reader", "books", "plans", "timeline", "search", "notes_view", "bookmarks",
+    "library", "prefs", "about", "wordstudy", "fasting", "crossrefs", "fathers",
+];
+
+/// Shared code and widgets the views are built from.
+const HELPERS: &[&str] = &[
+    "render", "i18n", "loader", "config", "log", "theme", "wiki", "history", "audio",
+    "mpris", "sounds", "splash", "searchprovider", "export", "present", "initial", "update",
+    "map", "xref3d", "crossrefs_data", "fathers_data", "architecture",
+];
+
+fn layer(m: &str) -> Option<&'static str> {
+    if SHELL.contains(&m) {
+        Some("shell")
+    } else if VIEWS.contains(&m) {
+        Some("view")
+    } else if HELPERS.contains(&m) {
+        Some("helper")
+    } else {
+        None
+    }
+}
+
+fn src() -> std::path::PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("src")
+}
+
+/// Each module's name and its source, without its tests. Files in a folder
+/// (reader/) belong to the folder's module.
+fn modules() -> Vec<(String, String)> {
+    let mut out = vec![];
+    let mut walk = vec![src()];
+    while let Some(dir) = walk.pop() {
+        for e in std::fs::read_dir(&dir).unwrap().flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                walk.push(p);
+                continue;
+            }
+            if p.extension().is_none_or(|x| x != "rs") {
+                continue;
+            }
+            let rel = p.strip_prefix(src()).unwrap();
+            let name = rel
+                .components()
+                .next()
+                .unwrap()
+                .as_os_str()
+                .to_string_lossy()
+                .trim_end_matches(".rs")
+                .to_string();
+            let text = std::fs::read_to_string(&p).unwrap();
+            out.push((name, without_tests(&text)));
+        }
+    }
+    out
+}
+
+/// `text` with each `#[cfg(test)] mod … { … }` block taken out, wherever it is.
+fn without_tests(text: &str) -> String {
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(i) = rest.find("#[cfg(test)]") {
+        out.push_str(&rest[..i]);
+        let after = &rest[i..];
+        let Some(open) = after.find('{') else { return out };
+        let mut depth = 0;
+        let mut end = after.len();
+        for (k, c) in after[open..].char_indices() {
+            match c {
+                '{' => depth += 1,
+                '}' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        end = open + k + 1;
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        rest = &after[end..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// The modules `text` names with `crate::name` or `use crate::{a, b::c}`.
+fn uses(text: &str) -> BTreeSet<String> {
+    let mut out = BTreeSet::new();
+    let mut rest = text;
+    while let Some(i) = rest.find("crate::") {
+        rest = &rest[i + 7..];
+        if let Some(group) = rest.strip_prefix('{') {
+            // top-level names in a braced group
+            let mut depth = 0;
+            let mut word = String::new();
+            let mut at_start = true;
+            for c in group.chars() {
+                match c {
+                    '{' => depth += 1,
+                    '}' if depth == 0 => break,
+                    '}' => depth -= 1,
+                    ',' if depth == 0 => at_start = true,
+                    c if depth == 0 && at_start && (c.is_alphanumeric() || c == '_') => {
+                        word.push(c)
+                    }
+                    _ if !word.is_empty() => {
+                        out.insert(std::mem::take(&mut word));
+                        at_start = false;
+                    }
+                    _ => {}
+                }
+            }
+            if !word.is_empty() {
+                out.insert(word);
+            }
+        } else {
+            let w: String = rest.chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect();
+            out.insert(w);
+        }
+    }
+    out
+}
+
+/// Every `crate::` path that crosses a line, as "from -> to".
+fn crossings() -> BTreeSet<String> {
+    let mut bad = BTreeSet::new();
+    for (from, text) in modules() {
+        let Some(lf) = layer(&from) else { continue };
+        for to in uses(&text) {
+            let Some(lt) = layer(&to) else { continue }; // a function in main.rs
+            if to == from {
+                continue;
+            }
+            let ok = match (lf, lt) {
+                ("shell", _) => true,
+                (_, "shell") => to == "ctx" || to == "main",
+                ("view", "helper") | ("helper", "helper") => true,
+                _ => false,
+            };
+            if !ok {
+                bad.insert(format!("{from} ({lf}) -> {to} ({lt})"));
+            }
+        }
+    }
+    bad
+}
+
+#[test]
+fn views_and_helpers_keep_to_their_layers() {
+    let bad = crossings();
+    assert!(
+        bad.is_empty(),
+        "these modules cross the layers in README.md's diagram:\n  {}",
+        bad.into_iter().collect::<Vec<_>>().join("\n  ")
+    );
+}
+
+#[test]
+fn every_module_is_in_the_diagram() {
+    let readme = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../README.md")).unwrap();
+    let section = readme
+        .split("## How it fits together")
+        .nth(1)
+        .expect("README.md has a 'How it fits together' section")
+        .split("\n## ")
+        .next()
+        .unwrap();
+    let mut missing = vec![];
+    let mut seen = BTreeSet::new();
+    for (name, _) in modules() {
+        if !seen.insert(name.clone()) {
+            continue;
+        }
+        if layer(&name).is_none() {
+            missing.push(format!("{name}: not in SHELL, VIEWS or HELPERS"));
+        } else if name != "architecture" && name != "main" && !section.contains(&name) {
+            missing.push(format!("{name}: not named in README.md's diagram"));
+        }
+    }
+    for m in SHELL.iter().chain(VIEWS).chain(HELPERS) {
+        if !seen.contains(*m) {
+            missing.push(format!("{m}: listed here but has no file"));
+        }
+    }
+    assert!(missing.is_empty(), "{}", missing.join("\n"));
+}
+
+#[test]
+fn skips_test_blocks_anywhere() {
+    let t = without_tests("a\n#[cfg(test)]\nmod t { fn x() { crate::b::y(); } }\nc crate::d::e");
+    assert_eq!(uses(&t).into_iter().collect::<Vec<_>>(), ["d"]);
+}
+
+#[test]
+fn reads_braced_imports() {
+    let u = uses("use crate::{config::Config, i18n::t};\nlet x = crate::render::spans(a);");
+    assert_eq!(u.into_iter().collect::<Vec<_>>(), ["config", "i18n", "render"]);
+}

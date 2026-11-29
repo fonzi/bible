@@ -1,7 +1,7 @@
 //! Turn module markup (OSIS, GBF, ThML) into a flat list of styled spans
 //! that the interface can render however it likes.
 
-use bible_core::refs::{canonical_book, find_refs, parse, parse_osis, Ref};
+use bible_core::refs::{find_refs, parse, parse_osis, Ref};
 
 /// A footnote or cross-reference attached to the text.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -669,11 +669,6 @@ pub fn plain(source_type: &str, src: &str) -> String {
         out.push_str(&s.text);
     }
     out.trim().to_string()
-}
-
-/// Is `name` a recognised book? (re-exported for callers that only have this crate)
-pub fn is_book(name: &str) -> bool {
-    canonical_book(name).is_some()
 }
 
 #[cfg(test)]

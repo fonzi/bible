@@ -82,7 +82,7 @@ pub struct Config {
     /// loading animation: an id from loader::STYLES
     pub loader: String,
     /// accent colour: "season" (follows the liturgical colour of the day),
-    /// "system" (the desktop's), or one of window::ACCENTS
+    /// "system" (the desktop's), or one of theme::ACCENTS
     pub accent: String,
     /// a short hymn when the app opens (opt in): an id from sounds::SOUNDS
     pub startup_sound: String,
@@ -170,6 +170,35 @@ fn path() -> PathBuf {
 }
 
 impl Config {
+    pub fn is_bookmarked(&self, osis: &str) -> bool {
+        self.bookmarks.iter().any(|b| b.osis == osis)
+    }
+
+    /// Add or remove a bookmark; returns whether it is now bookmarked.
+    pub fn toggle_bookmark(&mut self, osis: &str) -> bool {
+        if self.is_bookmarked(osis) {
+            self.bookmarks.retain(|b| b.osis != osis);
+            false
+        } else {
+            self.bookmarks.push(Bookmark {
+                osis: osis.to_string(),
+                tags: vec![],
+                added: chrono::Local::now().format("%Y-%m-%d").to_string(),
+            });
+            true
+        }
+    }
+
+    /// Mark a day of the current reading plan finished or not.
+    pub fn set_plan_day(&mut self, day: usize, done: bool) {
+        let Some(p) = self.plan.as_mut() else { return };
+        p.done.retain(|d| *d as usize != day);
+        if done {
+            p.done.push(day as u16);
+            p.done.sort();
+        }
+    }
+
     pub fn load() -> Config {
         let mut c: Config = std::fs::read_to_string(path())
             .ok()
@@ -210,5 +239,72 @@ impl Config {
                 enabled: true,
             })
             .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn with_plan() -> Config {
+        Config {
+            plan: Some(bible_core::plans::PlanState { id: "x".into(), start: "2026-01-01".into(), done: vec![] }),
+            ..Config::default()
+        }
+    }
+
+    #[test]
+    fn a_bookmark_toggles_on_and_off() {
+        let mut c = Config::default();
+        assert!(!c.is_bookmarked("John.3.16"));
+        assert!(c.toggle_bookmark("John.3.16"));
+        assert!(c.is_bookmarked("John.3.16"));
+        assert_eq!(c.bookmarks.len(), 1);
+        assert!(!c.toggle_bookmark("John.3.16"));
+        assert!(!c.is_bookmarked("John.3.16"));
+        assert!(c.bookmarks.is_empty());
+    }
+
+    #[test]
+    fn a_new_bookmark_is_dated_today_with_no_tags() {
+        let mut c = Config::default();
+        c.toggle_bookmark("Ps.23.1");
+        let b = &c.bookmarks[0];
+        assert!(b.tags.is_empty());
+        assert_eq!(b.added, chrono::Local::now().format("%Y-%m-%d").to_string());
+    }
+
+    #[test]
+    fn bookmarks_are_kept_apart_by_verse() {
+        let mut c = Config::default();
+        c.toggle_bookmark("Gen.1.1");
+        c.toggle_bookmark("Gen.1.2");
+        c.toggle_bookmark("Gen.1.1");
+        assert!(!c.is_bookmarked("Gen.1.1"));
+        assert!(c.is_bookmarked("Gen.1.2"));
+    }
+
+    #[test]
+    fn plan_days_stay_sorted_and_unique() {
+        let mut c = with_plan();
+        c.set_plan_day(5, true);
+        c.set_plan_day(2, true);
+        c.set_plan_day(5, true);
+        assert_eq!(c.plan.as_ref().unwrap().done, [2, 5]);
+    }
+
+    #[test]
+    fn a_plan_day_can_be_unmarked() {
+        let mut c = with_plan();
+        c.set_plan_day(3, true);
+        c.set_plan_day(3, false);
+        assert!(c.plan.as_ref().unwrap().done.is_empty());
+    }
+
+    #[test]
+    fn marking_a_day_without_a_plan_does_nothing() {
+        let mut c = Config { plan: None, ..Config::default() };
+        c.set_plan_day(1, true);
+        assert!(c.plan.is_none());
     }
 }

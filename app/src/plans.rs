@@ -31,16 +31,8 @@ pub fn start(ctx: &Ctx, id: &str) {
 }
 
 /// Mark a day finished or not.
-pub fn set_done(ctx: &Ctx, day: usize, done: bool) {
-    {
-        let mut c = ctx.config.borrow_mut();
-        let Some(p) = c.plan.as_mut() else { return };
-        p.done.retain(|d| *d as usize != day);
-        if done {
-            p.done.push(day as u16);
-            p.done.sort();
-        }
-    }
+fn set_done(ctx: &Ctx, day: usize, done: bool) {
+    ctx.config.borrow_mut().set_plan_day(day, done);
     ctx.save_config();
 }
 

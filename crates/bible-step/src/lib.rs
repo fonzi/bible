@@ -110,78 +110,33 @@ pub struct LexEntry {
     pub definition: String,
 }
 
+/// STEP's three-letter book codes that differ from what canonical_book reads.
+const STEP_BOOKS: &[(&str, &str)] = &[
+    ("Gen", "Gen"), ("Exo", "Exod"), ("Lev", "Lev"), ("Num", "Num"),
+    ("Deu", "Deut"), ("Jos", "Josh"), ("Jdg", "Judg"), ("Rut", "Ruth"),
+    ("1Sa", "1Sam"), ("2Sa", "2Sam"), ("1Ki", "1Kgs"), ("2Ki", "2Kgs"),
+    ("1Ch", "1Chr"), ("2Ch", "2Chr"), ("Ezr", "Ezra"), ("Neh", "Neh"),
+    ("Est", "Esth"), ("Job", "Job"), ("Psa", "Ps"), ("Pro", "Prov"),
+    ("Ecc", "Eccl"), ("Sng", "Song"), ("Isa", "Isa"), ("Jer", "Jer"),
+    ("Lam", "Lam"), ("Ezk", "Ezek"), ("Dan", "Dan"), ("Hos", "Hos"),
+    ("Jol", "Joel"), ("Amo", "Amos"), ("Oba", "Obad"), ("Jon", "Jonah"),
+    ("Mic", "Mic"), ("Nam", "Nah"), ("Hab", "Hab"), ("Zep", "Zeph"),
+    ("Hag", "Hag"), ("Zec", "Zech"), ("Mal", "Mal"), ("Mat", "Matt"),
+    ("Mrk", "Mark"), ("Luk", "Luke"), ("Jhn", "John"), ("Act", "Acts"),
+    ("Rom", "Rom"), ("1Co", "1Cor"), ("2Co", "2Cor"), ("Gal", "Gal"),
+    ("Eph", "Eph"), ("Php", "Phil"), ("Col", "Col"), ("1Th", "1Thess"),
+    ("2Th", "2Thess"), ("1Ti", "1Tim"), ("2Ti", "2Tim"), ("Tit", "Titus"),
+    ("Phm", "Phlm"), ("Heb", "Heb"), ("Jas", "Jas"), ("1Pe", "1Pet"),
+    ("2Pe", "2Pet"), ("1Jn", "1John"), ("2Jn", "2John"), ("3Jn", "3John"),
+    ("Jud", "Jude"), ("Rev", "Rev"),
+];
+
 /// STEP's three-letter book codes to OSIS ids.
 fn step_book(code: &str) -> Option<String> {
-    let osis = match code {
-        "Gen" => "Gen",
-        "Exo" => "Exod",
-        "Lev" => "Lev",
-        "Num" => "Num",
-        "Deu" => "Deut",
-        "Jos" => "Josh",
-        "Jdg" => "Judg",
-        "Rut" => "Ruth",
-        "1Sa" => "1Sam",
-        "2Sa" => "2Sam",
-        "1Ki" => "1Kgs",
-        "2Ki" => "2Kgs",
-        "1Ch" => "1Chr",
-        "2Ch" => "2Chr",
-        "Ezr" => "Ezra",
-        "Neh" => "Neh",
-        "Est" => "Esth",
-        "Job" => "Job",
-        "Psa" => "Ps",
-        "Pro" => "Prov",
-        "Ecc" => "Eccl",
-        "Sng" => "Song",
-        "Isa" => "Isa",
-        "Jer" => "Jer",
-        "Lam" => "Lam",
-        "Ezk" => "Ezek",
-        "Dan" => "Dan",
-        "Hos" => "Hos",
-        "Jol" => "Joel",
-        "Amo" => "Amos",
-        "Oba" => "Obad",
-        "Jon" => "Jonah",
-        "Mic" => "Mic",
-        "Nam" => "Nah",
-        "Hab" => "Hab",
-        "Zep" => "Zeph",
-        "Hag" => "Hag",
-        "Zec" => "Zech",
-        "Mal" => "Mal",
-        "Mat" => "Matt",
-        "Mrk" => "Mark",
-        "Luk" => "Luke",
-        "Jhn" => "John",
-        "Act" => "Acts",
-        "Rom" => "Rom",
-        "1Co" => "1Cor",
-        "2Co" => "2Cor",
-        "Gal" => "Gal",
-        "Eph" => "Eph",
-        "Php" => "Phil",
-        "Col" => "Col",
-        "1Th" => "1Thess",
-        "2Th" => "2Thess",
-        "1Ti" => "1Tim",
-        "2Ti" => "2Tim",
-        "Tit" => "Titus",
-        "Phm" => "Phlm",
-        "Heb" => "Heb",
-        "Jas" => "Jas",
-        "1Pe" => "1Pet",
-        "2Pe" => "2Pet",
-        "1Jn" => "1John",
-        "2Jn" => "2John",
-        "3Jn" => "3John",
-        "Jud" => "Jude",
-        "Rev" => "Rev",
-        other => return canonical_book(other),
-    };
-    Some(osis.to_string())
+    match STEP_BOOKS.iter().find(|(c, _)| *c == code) {
+        Some((_, osis)) => Some(osis.to_string()),
+        None => canonical_book(code),
+    }
 }
 
 /// "Jhn.3.16#01=NKO" or "Gen.31.55(32.1)#01=L" -> "John.3.16" (English numbering)
@@ -643,6 +598,30 @@ impl Interlinear {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn step_codes_that_differ_map_to_osis() {
+        assert_eq!(super::step_book("Exo").as_deref(), Some("Exod"));
+        assert_eq!(super::step_book("Jhn").as_deref(), Some("John"));
+        assert_eq!(super::step_book("Jud").as_deref(), Some("Jude"));
+    }
+
+    #[test]
+    fn other_step_codes_fall_back_to_the_book_reader() {
+        assert_eq!(super::step_book("Genesis").as_deref(), Some("Gen"));
+        assert_eq!(super::step_book("Nope"), None);
+    }
+
+    #[test]
+    fn every_step_code_is_listed_once_and_maps_to_a_real_book() {
+        let mut codes: Vec<&str> = super::STEP_BOOKS.iter().map(|b| b.0).collect();
+        codes.sort();
+        codes.dedup();
+        assert_eq!(codes.len(), super::STEP_BOOKS.len());
+        for (code, osis) in super::STEP_BOOKS {
+            assert_eq!(bible_core::refs::canonical_book(osis).as_deref(), Some(*osis), "{code}");
+        }
+    }
+
     use super::*;
 
     const GREEK: &str = "Jhn.3.16#03=NKO\tἠγάπησεν (ēgapēsen)\tloved\tG0025=V-AAI-3S\tἀγαπάω=to love\tNA28+NA27+Tyn+SBL+WH+Treg+TR+Byz\t\t\tamó\tto love\t#03\tG0025";

@@ -14,6 +14,7 @@ mod ctx;
 mod export;
 mod fasting;
 mod fathers;
+mod fathers_data;
 mod history;
 mod initial;
 mod library;
@@ -32,6 +33,7 @@ mod search;
 mod sounds;
 mod splash;
 mod searchprovider;
+mod theme;
 mod timeline;
 mod today;
 mod window;
@@ -39,6 +41,8 @@ mod update;
 mod wiki;
 mod wordstudy;
 mod xref3d;
+#[cfg(test)]
+mod architecture;
 
 use adw::prelude::*;
 use std::cell::RefCell;

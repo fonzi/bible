@@ -311,31 +311,6 @@ pub fn find_refs(text: &str) -> Vec<Found> {
 }
 
 /// Parse a typed reference ("john 3:16", "Ps 23"). Used by the "go to" box.
-/// A quick "go to" typed while reading `book` `chapter`:
-/// "16" is a verse here, "3:16" or "3:" a chapter of this book,
-/// anything else a full reference ("Rom 8:28", "ps 23").
-pub fn parse_relative(text: &str, book: &str, chapter: u16) -> Option<Ref> {
-    let t = text.trim().trim_start_matches(['v', 'V']).trim();
-    if t.is_empty() {
-        return None;
-    }
-    if t.chars().all(|c| c.is_ascii_digit()) {
-        let v: u16 = t.parse().ok()?;
-        return Some(Ref::new(book, chapter.max(1), v.max(1)));
-    }
-    if let Some((c, v)) = t.split_once([':', '.']) {
-        if c.chars().all(|x| x.is_ascii_digit())
-            && v.chars().all(|x| x.is_ascii_digit())
-            && !c.is_empty()
-        {
-            let c: u16 = c.parse().ok()?;
-            let v: u16 = v.parse().unwrap_or(0);
-            return Some(Ref::new(book, c.max(1), v));
-        }
-    }
-    parse(text)
-}
-
 pub fn parse(text: &str) -> Option<Ref> {
     let t = text.trim();
     let mut cap = String::new();
@@ -399,23 +374,5 @@ mod tests {
         };
         assert_eq!(r.uri(), "bible://John.3.16-18");
         assert_eq!(Ref::from_uri(&r.uri()).unwrap().verse_end, 18);
-    }
-}
-
-#[cfg(test)]
-mod relative_tests {
-    use super::*;
-
-    #[test]
-    fn quick_goto() {
-        let r = parse_relative("16", "John", 3).unwrap();
-        assert_eq!((r.book.as_str(), r.chapter, r.verse), ("John", 3, 16));
-        let r = parse_relative("4:7", "John", 3).unwrap();
-        assert_eq!((r.chapter, r.verse), (4, 7));
-        let r = parse_relative("5:", "John", 3).unwrap();
-        assert_eq!((r.chapter, r.verse), (5, 0));
-        let r = parse_relative("Rom 8:28", "John", 3).unwrap();
-        assert_eq!((r.book.as_str(), r.chapter, r.verse), ("Rom", 8, 28));
-        assert!(parse_relative("", "John", 3).is_none());
     }
 }
