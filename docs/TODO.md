@@ -77,3 +77,13 @@ Mocks: the "Cross-reference drawer mocks" canvas, row F.
 - Red letters a little less saturated in dark mode.
 - Build drawer C and reading trail D.
 
+## Writings outside the canon (asked for: opt in)
+
+- A Downloads section, off until switched on in Preferences, for books
+  outside the canons: 1 Enoch, Jubilees, the Gospel of Thomas, etc.
+- Only public-domain or freely licensed translations (CrossWire modules
+  where they exist), each with its source and a neutral note on which
+  traditions, if any, read it.
+- Clearly labelled as outside the canon wherever it appears; never mixed
+  into Bible search or the verse map unless chosen.
+
