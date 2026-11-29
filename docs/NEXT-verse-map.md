@@ -1,6 +1,7 @@
 # Next: drawer, reading trail, verse map
 
 Designs: the "Cross-reference drawer mocks" canvas (rows C, D, F).
+Architecture of the verse map: docs/ARCH-verse-map.md.
 Build in this order; each with tests (testutil::gtk_test) before moving on.
 
 ## 1. Drawer C (app/src/crossrefs.rs)
