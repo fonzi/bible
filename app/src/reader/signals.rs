@@ -48,9 +48,11 @@ fn original_pane(r: &Rc<Reader>, ctx: &Rc<Ctx>, c: &Controls) {
         if t.is_active() {
             // make room first, so the window never has to grow
             r.side_was.set(r.ctx.set_sidebar(false));
+            r.fit_width_with(380); // the Original pane's width (interlinear::pane)
             r.il_revealer.set_visible(true);
             r.il_revealer.set_reveal_child(true);
             r.update_interlinear();
+            r.fit_soon();
         } else {
             r.il_revealer.set_reveal_child(false);
             if r.side_was.get() {
@@ -141,10 +143,12 @@ fn navigation(r: &Rc<Reader>, c: &Controls) {
             // two versions need the width, so the study panel steps aside
             if t.is_active() {
                 r.panel_toggle.set_active(false);
+                r.fit_width_with(r.text_min());
             }
             r.clamp
                 .set_maximum_size(if t.is_active() { 1200 } else { 760 });
             r.render();
+            r.fit_soon();
         }
     });
     let w = Rc::downgrade(r);
@@ -420,4 +424,26 @@ mod tests {
             assert_eq!(r.picker_stack.visible_child_name().as_deref(), Some("books"));
         });
     }
+
+    #[test]
+    fn opening_the_original_never_overflows_the_window() {
+        crate::testutil::gtk_test(|| {
+            let ctx = crate::testutil::ctx();
+            let r = Reader::new(&ctx);
+            let win = gtk::Window::builder().default_width(1000).default_height(700).child(&r.root).build();
+            win.present();
+            r.split.set_show_sidebar(true);
+            r.il_revealer.set_visible(true);
+            r.il_revealer.set_reveal_child(true);
+            for _ in 0..20 {
+                crate::testutil::pump();
+            }
+            r.fit_width();
+            let (app, reader, panel) = r.needed();
+            let width = r.window_width().expect("in a window");
+            assert!(app + reader + panel <= width, "needs {app}+{reader}+{panel} px, has {width}");
+            assert!(!r.split.shows_sidebar(), "the study panel stepped aside");
+        });
+    }
 }
+

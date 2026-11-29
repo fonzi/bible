@@ -79,6 +79,8 @@ pub struct Reader {
     il_dl_btn: gtk::Button,
     il_progress: gtk::ProgressBar,
     side_was: Cell<bool>,
+    /// the window's resize signal is connected (once, when first shown)
+    fit_hooked: Cell<bool>,
     // words tab
     w_stack: gtk::Stack,
     w_lemma: gtk::Label,
@@ -200,6 +202,7 @@ impl Reader {
             il_dl_btn: il_dl_btn.clone(),
             il_progress,
             side_was: Cell::new(false),
+            fit_hooked: Cell::new(false),
             w_stack,
             w_lemma,
             w_sub,
@@ -1614,11 +1617,93 @@ impl Section for Reader {
     /// The reading Bible may have been changed elsewhere (the cross-reference
     /// views' version menu): catch up when shown.
     fn shown(&self) {
+        self.hook_fit();
         let want = self.ctx.config.borrow().bible.clone();
         let showing = self.versions.borrow().get(self.version_dd.selected() as usize).cloned();
         if showing.as_deref() != Some(want.as_str()) {
             self.refresh();
         }
+    }
+}
+
+impl Reader {
+    /// How wide the window is, once the reader is in one.
+    fn window_width(&self) -> Option<i32> {
+        let win = self.root.root()?.downcast::<gtk::Window>().ok()?;
+        let w = if win.width() > 0 { win.width() } else { win.default_width() };
+        (w > 0).then_some(w)
+    }
+
+    /// The narrowest each part can be: the app's sidebar (when shown), the
+    /// reader with the Original pane or a second version, and the study panel
+    /// (when shown). Added up directly, so a panel that is still sliding
+    /// out doesn't count.
+    fn needed(&self) -> (i32, i32, i32) {
+        let min = |w: Option<gtk::Widget>| w.map(|w| w.measure(gtk::Orientation::Horizontal, -1).0).unwrap_or(0);
+        let app = match self.ctx.split.get() {
+            Some(s) if s.shows_sidebar() && !s.is_collapsed() => min(s.sidebar()),
+            _ => 0,
+        };
+        let panel = if self.split.shows_sidebar() && !self.split.is_collapsed() { min(self.split.sidebar()) } else { 0 };
+        (app, min(self.split.content()), panel)
+    }
+
+    /// Make what's open fit the window: when the Original pane or a second
+    /// version needs more room than there is, the study panel steps aside,
+    /// then the app's sidebar. Nothing is ever cut off at the edge.
+    pub(super) fn fit_width(&self) {
+        self.fit_width_with(0);
+    }
+
+    /// The same, before something `extra` pixels wide opens, so the window
+    /// never has to be too narrow even for a moment.
+    pub(super) fn fit_width_with(&self, extra: i32) {
+        let Some(width) = self.window_width() else { return };
+        let (app, reader, panel) = self.needed();
+        let reader = reader.max(self.text_min() + extra);
+        if app + reader + panel > width && panel > 0 {
+            self.split.set_show_sidebar(false);
+        }
+        if app + reader > width && app > 0 {
+            self.ctx.set_sidebar(false);
+        }
+    }
+
+    /// The narrowest the text column alone can be.
+    fn text_min(&self) -> i32 {
+        self.content_stack.measure(gtk::Orientation::Horizontal, -1).0
+    }
+
+    /// Check the fit again whenever the window changes size.
+    fn hook_fit(&self) {
+        if self.fit_hooked.get() {
+            return;
+        }
+        let Some(win) = self.root.root().and_then(|r| r.downcast::<gtk::Window>().ok()) else { return };
+        self.fit_hooked.set(true);
+        let w = self.me.borrow().clone();
+        let check = move || {
+            let w = w.clone();
+            glib::idle_add_local_once(move || {
+                if let Some(r) = w.upgrade() {
+                    r.fit_width();
+                }
+            });
+        };
+        let c = check.clone();
+        win.connect_default_width_notify(move |_| c());
+        win.connect_maximized_notify(move |_| check());
+    }
+
+    /// After something opens, check the fit once GTK has laid it out.
+    pub(super) fn fit_soon(&self) {
+        self.hook_fit();
+        let w = self.me.borrow().clone();
+        glib::idle_add_local_once(move || {
+            if let Some(r) = w.upgrade() {
+                r.fit_width();
+            }
+        });
     }
 }
 

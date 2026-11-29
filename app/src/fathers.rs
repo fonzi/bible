@@ -94,9 +94,39 @@ impl FathersView {
         let ll = gtk::Label::new(Some(crate::i18n::t("Opening the volume…").as_str()));
         ll.add_css_class("title-4");
         loading.append(&ll);
+        // nothing open yet: say what this page is for and where to start
+        let to_room = gtk::Button::builder()
+            .label(crate::i18n::t("Open the Reading room").as_str())
+            .halign(gtk::Align::Center)
+            .css_classes(["pill", "suggested-action"])
+            .build();
+        let c = ctx.clone();
+        to_room.connect_clicked(move |_| c.go("books"));
+        let empty = adw::StatusPage::builder()
+            .icon_name("accessories-dictionary-symbolic")
+            .title(crate::i18n::t("Nothing open yet").as_str())
+            .description(crate::i18n::t("Church fathers and the Quran open here. Pick a volume in the Reading room; volumes you haven't downloaded are in Downloads.").as_str())
+            .child(&to_room)
+            .build();
         let stack = gtk::Stack::new();
+        stack.add_named(&empty, Some("empty"));
         stack.add_named(&scroll, Some("text"));
         stack.add_named(&loading, Some("loading"));
+        stack.set_visible_child_name("empty");
+        toc_btn.set_active(false);
+        // the contents button and arrows only mean something once a volume is open
+        stack
+            .bind_property("visible-child-name", &toc_btn, "visible")
+            .transform_to(|_, n: Option<String>| Some(n.as_deref() != Some("empty")))
+            .sync_create()
+            .build();
+        for b in [&prev, &next] {
+            stack
+                .bind_property("visible-child-name", b, "visible")
+                .transform_to(|_, n: Option<String>| Some(n.as_deref() != Some("empty")))
+                .sync_create()
+                .build();
+        }
         toc_pop.set_content(Some(&stack));
         root.set_content(Some(&toc_pop));
 
@@ -172,6 +202,9 @@ impl FathersView {
         self.title.set_title(title_of(id));
         self.title.set_subtitle("");
         self.stack.set_visible_child_name("loading");
+        if !self.toc_pop.is_collapsed() {
+            self.toc_pop.set_show_sidebar(true);
+        }
         let id2 = id.to_string();
         let w = Rc::downgrade(self);
         glib::spawn_future_local(async move {
@@ -333,3 +366,31 @@ impl Section for FathersView {
         false
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testutil::{button, gtk_test, has_text};
+
+    #[test]
+    fn with_nothing_open_the_page_says_where_to_start() {
+        gtk_test(|| {
+            let v = FathersView::new(&crate::testutil::ctx());
+            assert_eq!(v.stack.visible_child_name().as_deref(), Some("empty"));
+            assert!(has_text(v.root.upcast_ref(), "Nothing open yet"));
+            assert!(!v.prev.is_visible() && !v.next.is_visible(), "no arrows with nothing to step through");
+            assert!(button(v.root.upcast_ref(), "Open the Reading room").is_some());
+        });
+    }
+
+    #[test]
+    fn opening_a_volume_leaves_the_empty_page() {
+        gtk_test(|| {
+            let v = FathersView::new(&crate::testutil::ctx());
+            v.open("anf01");
+            assert_ne!(v.stack.visible_child_name().as_deref(), Some("empty"));
+            assert!(v.prev.is_visible());
+        });
+    }
+}
+

@@ -822,3 +822,12 @@ msgstr "Empezar"
 
 msgid "Switch"
 msgstr "Cambiar"
+
+msgid "Open the Reading room"
+msgstr "Abrir la sala de lectura"
+
+msgid "Nothing open yet"
+msgstr "Aún no hay nada abierto"
+
+msgid "Church fathers and the Quran open here. Pick a volume in the Reading room; volumes you haven't downloaded are in Downloads."
+msgstr "Aquí se abren los padres de la Iglesia y el Corán. Elige un volumen en la sala de lectura; los que no has descargado están en Descargas."

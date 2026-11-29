@@ -284,9 +284,11 @@ impl CrossRefs {
         read.set_margin_bottom(12);
         read.set_visible(false);
         info.set_hexpand(true);
-        // one line, never widening the window; the ⓘ panel holds the explanations
+        // up to two lines, never widening the window; the ⓘ panel holds the explanations
         info.set_max_width_chars(1);
-        info.set_wrap(false);
+        info.set_wrap(true);
+        info.set_wrap_mode(gtk::pango::WrapMode::WordChar);
+        info.set_lines(2);
         info.set_ellipsize(gtk::pango::EllipsizeMode::End);
         let foot = gtk::Box::new(gtk::Orientation::Horizontal, 12);
         foot.append(&info);

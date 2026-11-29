@@ -48,3 +48,32 @@ spinner on the cross-reference map.
 An animation of the cross-reference views through time: books appear in the
 order they were written, and their links light up as each one arrives.
 Suggested 2026-11-21.
+
+## Verse map (designed, not built)
+
+Mocks: the "Cross-reference drawer mocks" canvas, row F.
+
+- The whole Bible as pages, one bordered block per book, or as columns;
+  zoom continuously from the whole Bible to readable verses.
+- Themes from trusted sources the reader picks (Nave's Topical Bible,
+  Torrey's New Topical Textbook, OpenBible.info topics), grouped by
+  category (God, Christ, Spiritual beings incl. Satan, ...). Divine council
+  needs its own sourced list. Credit each source on screen.
+- Theme verses highlighted in the theme's colour; threads between them,
+  node-graph style, in the accent colour; all cross-references faint behind.
+- Pick any book or passage to see its connections. Keep it light: links
+  stay in memory as compact arrays, only visible wires are drawn, cached
+  per zoom level.
+- "Save image" for sharing.
+
+## From the design critique (left for later)
+
+- Downloads: put installed works first in "Installed", move packs not yet
+  downloaded to Browse.
+- Commentary label shows the range an entry covers (John 3:1-8), not one verse.
+- Reader opens with the chapter heading or a pinned title in view.
+- Fasting legend: brighter swatches plus a mark, not colour alone.
+- Reading room: hide the section list when there is only one section.
+- Red letters a little less saturated in dark mode.
+- Build drawer C and reading trail D.
+

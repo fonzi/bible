@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Fixed: with the Original pane or a second version open, the reader no
+  longer runs off the right edge of a smaller window; the study panel steps
+  aside, then the sidebar, so everything fits.
+- The church fathers page says what it's for when nothing is open, with a
+  button to the Reading room, instead of showing an empty page.
+- The cross-reference views' status line wraps onto a second line instead
+  of being cut off.
+- Under the hood: tests for every page, coverage measured in CI (54%).
 - Fixed: zooming far into the timeline, or opening a short passage on it,
   could close the app; GTK can't draw anything wider than 32,767 pixels.
   The timeline's zoom now stops before that.
