@@ -125,6 +125,9 @@ const BUCKET_HELP: &[(&str, &str)] = &[
     ("Narrative", "Stories: everything else told as events, from creation to Paul in Rome."),
 ];
 
+/// The views menu's last entry opens the verse map page.
+const VERSE_MAP: u32 = 6;
+
 fn bucket_help(name: &str) -> Option<&'static str> {
     BUCKET_HELP.iter().find(|(n, _)| *n == name).map(|(_, h)| *h)
 }
@@ -341,6 +344,7 @@ impl CrossRefs {
             "Cube (3D)",
             "Globe (3D)",
             "Möbius strip (3D)",
+            "Verse map",
         ]);
         modes.set_tooltip_text(Some(crate::i18n::t("How to draw the cross-references").as_str()));
         let zin = gtk::Button::from_icon_name("zoom-in-symbolic");
@@ -507,8 +511,17 @@ impl CrossRefs {
             });
         });
         let w = Rc::downgrade(&x);
+        let last_mode = Rc::new(Cell::new(0u32));
         modes.connect_selected_notify(move |d| {
             let Some(x) = w.upgrade() else { return };
+            // the verse map is its own page: open it, and keep this menu on the view that was showing
+            if d.selected() == VERSE_MAP {
+                x.ctx.go("versemap");
+                let (d, back) = (d.clone(), last_mode.get());
+                glib::idle_add_local_once(move || d.set_selected(back));
+                return;
+            }
+            last_mode.set(d.selected());
             let shape = match d.selected() {
                 3 => Some(crate::xref3d::Shape::Cube),
                 4 => Some(crate::xref3d::Shape::Globe),

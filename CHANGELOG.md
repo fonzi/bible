@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- New: the verse map, under Explore. The whole Bible in one box, every book
+- New: the verse map, in the cross-reference views' menu next to Rainbow. The whole Bible in one box, every book
   a bordered block of its verses; scroll to zoom from the whole Bible down
   to readable verses, drag to move. Type a word or phrase to highlight its
   verses and see the cross-references between them as threads in the

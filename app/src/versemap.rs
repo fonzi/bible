@@ -67,6 +67,11 @@ impl VerseMap {
             .placeholder_text(crate::i18n::t("Highlight a word or phrase").as_str())
             .width_chars(22)
             .build();
+        let back = gtk::Button::from_icon_name("go-previous-symbolic");
+        back.set_tooltip_text(Some(crate::i18n::t("Back to the other cross-reference views").as_str()));
+        let c = ctx.clone();
+        back.connect_clicked(move |_| c.go("crossrefs"));
+        hb.pack_start(&back);
         hb.pack_start(&search);
         let zout = gtk::Button::from_icon_name("zoom-out-symbolic");
         let zfit = gtk::Button::from_icon_name("zoom-fit-best-symbolic");
@@ -453,6 +458,10 @@ impl Section for VerseMap {
     fn shown(&self) {
         self.load();
     }
+    /// Opened from the cross-reference views' menu, not the sidebar.
+    fn in_sidebar(&self) -> bool {
+        false
+    }
     fn refresh(&self) {
         self.loaded_for.borrow_mut().clear();
     }
@@ -545,4 +554,14 @@ mod tests {
             assert!(((mx - ox) * s - 200.0).abs() < 0.01 && ((my - oy) * s - 150.0).abs() < 0.01);
         });
     }
+
+    #[test]
+    fn it_opens_from_the_cross_reference_views_not_the_sidebar() {
+        gtk_test(|| {
+            let v = VerseMap::new(&crate::testutil::ctx());
+            assert!(!v.in_sidebar());
+            assert!(crate::testutil::button(v.root.upcast_ref(), "Back to the other").is_some());
+        });
+    }
 }
+
