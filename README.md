@@ -182,6 +182,7 @@ flowchart TB
     end
     subgraph Explore
       timeline["timeline (Timeline)"]
+      crossrefs["crossrefs (Verse map: rainbow and other views)"]
       search["search (Search)"]
     end
     subgraph Yours
@@ -192,8 +193,7 @@ flowchart TB
       library["library (Downloads)"]
     end
     subgraph Opened["Opened from other pages"]
-      crossrefs["crossrefs (Cross-references)"]
-      versemap["versemap (Verse map, from the views menu)"]
+      versemap["versemap (verse map page, from its menu)"]
       wordstudy["wordstudy (Word study)"]
       fathers["fathers (church fathers and Quran reader)"]
       fasting["fasting (Fasting)"]

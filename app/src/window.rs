@@ -54,7 +54,7 @@ pub fn build(app: &adw::Application, present: bool) -> Rc<Ctx> {
         books::Books::new(&ctx),
         plans::PlansView::new(&ctx),
         timeline::TimelineView::new(&ctx),
-        versemap::VerseMap::new(&ctx),
+        crossrefs::CrossRefs::new(&ctx),
         search::Search::new(&ctx),
         notes_view::NotesView::new(&ctx),
         bookmarks::BookmarksView::new(&ctx),
@@ -63,7 +63,7 @@ pub fn build(app: &adw::Application, present: bool) -> Rc<Ctx> {
         about::About::new(&ctx),
         wordstudy::WordStudy::new(&ctx),
         fasting::FastingView::new(&ctx),
-        crossrefs::CrossRefs::new(&ctx),
+        versemap::VerseMap::new(&ctx),
         fathers::FathersView::new(&ctx),
     ];
     for s in &sections {

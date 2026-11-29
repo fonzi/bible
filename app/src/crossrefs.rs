@@ -1964,15 +1964,14 @@ impl Section for CrossRefs {
     fn id(&self) -> &'static str {
         "crossrefs"
     }
-    fn title(&self) -> &'static str { crate::i18n::ts("Cross-references") }
+    // in the sidebar as "Verse map": the rainbow and the other views live here,
+    // and the menu opens the verse map page itself
+    fn title(&self) -> &'static str { crate::i18n::ts("Verse map") }
     fn icon(&self) -> &'static str {
-        "emblem-shared-symbolic"
+        "view-grid-symbolic"
     }
     fn widget(&self) -> gtk::Widget {
         self.root.clone().upcast()
-    }
-    fn in_sidebar(&self) -> bool {
-        false
     }
     fn shown(&self) {
         // tests: BIBLE_APP_XREF_SWITCH=<module> picks another Bible in the
