@@ -6,7 +6,7 @@
 
 use crate::crossrefs_data::{chapters, load_or_compute, VLink};
 use crate::ctx::{page, Ctx, Section};
-use crate::versemap_data::{layout, links_between, links_of_range, locate, Block, MAP_H, MAP_W};
+use crate::versemap_data::{layout, links_between, links_of_range, locate, mark_refs, theme_refs, topical_sources, Block, MAP_H, MAP_W};
 use adw::prelude::*;
 use gtk::{gio, glib};
 use std::cell::{Cell, RefCell};
@@ -15,6 +15,8 @@ use std::rc::{Rc, Weak};
 
 /// At most this many threads are drawn; the info line says how many more.
 const MAX_WIRES: usize = 2000;
+/// A verse's words show once its cell is this wide on screen.
+const TEXT_FROM: f64 = 60.0;
 /// Deepest zoom: a verse's cell is large enough to read.
 const MAX_ZOOM: f64 = 400.0;
 
@@ -36,6 +38,19 @@ pub struct VerseMap {
     zoom: Cell<f64>,
     centre: Cell<(f64, f64)>,
     loaded_for: RefCell<String>,
+    /// which Bible to map, as in the rainbow's header
+    ver_dd: gtk::DropDown,
+    ver_names: RefCell<Vec<String>>,
+    ver_filling: Cell<bool>,
+    /// themes from topical indexes: the source menu, the topic list and its filter
+    theme_src: gtk::DropDown,
+    theme_srcs: RefCell<Vec<std::sync::Arc<bible_sword::Module>>>,
+    theme_find: gtk::SearchEntry,
+    theme_list: gtk::ListBox,
+    theme_keys: RefCell<Vec<String>>,
+    theme_empty: gtk::Box,
+    /// the theme shown now: (source description, topic)
+    theme: RefCell<Option<(String, String)>>,
     me: RefCell<Weak<VerseMap>>,
 }
 
@@ -47,7 +62,7 @@ impl VerseMap {
             .xalign(0.0)
             .wrap(true)
             .css_classes(["dim-label", "caption"])
-            .label(crate::i18n::t("Text: your reading Bible · Cross-references: OpenBible.info, CC BY 4.0, from the Treasury of Scripture Knowledge").as_str())
+            .label(crate::i18n::t("Text: your reading Bible · Cross-references: OpenBible.info, CC BY 4.0, from the Treasury of Scripture Knowledge · Themes: the topical index you choose").as_str())
             .build();
         let foot = gtk::Box::new(gtk::Orientation::Vertical, 2);
         foot.set_margin_start(12);
@@ -72,7 +87,38 @@ impl VerseMap {
         let c = ctx.clone();
         back.connect_clicked(move |_| c.go("crossrefs"));
         hb.pack_start(&back);
+        let ver_dd = gtk::DropDown::from_strings(&[]);
+        ver_dd.set_tooltip_text(Some(crate::i18n::t("Bible version").as_str()));
+        hb.pack_start(&ver_dd);
         hb.pack_start(&search);
+        // themes: pick a topical index and a topic
+        let theme_src = gtk::DropDown::from_strings(&[]);
+        let theme_find = gtk::SearchEntry::builder().placeholder_text(crate::i18n::t("Find a theme").as_str()).build();
+        let theme_list = gtk::ListBox::new();
+        theme_list.add_css_class("navigation-sidebar");
+        let theme_sc = gtk::ScrolledWindow::builder().child(&theme_list).min_content_height(320).hscrollbar_policy(gtk::PolicyType::Never).build();
+        let theme_empty = gtk::Box::new(gtk::Orientation::Vertical, 8);
+        let note = gtk::Label::builder()
+            .label(crate::i18n::t("Themes come from topical indexes such as Nave's Topical Bible and Torrey's Topical Textbook. Download one from Downloads, under Dictionaries.").as_str())
+            .wrap(true)
+            .max_width_chars(34)
+            .xalign(0.0)
+            .build();
+        let to_dl = gtk::Button::builder().label(crate::i18n::t("Open Downloads").as_str()).css_classes(["pill"]).build();
+        let c = ctx.clone();
+        to_dl.connect_clicked(move |_| c.go("library"));
+        theme_empty.append(&note);
+        theme_empty.append(&to_dl);
+        let tbox = gtk::Box::new(gtk::Orientation::Vertical, 8);
+        tbox.set_size_request(300, -1);
+        for w in [theme_src.clone().upcast::<gtk::Widget>(), theme_find.clone().upcast(), theme_sc.upcast(), theme_empty.clone().upcast()] {
+            tbox.append(&w);
+        }
+        let themes_btn = gtk::MenuButton::builder()
+            .label(crate::i18n::t("Themes").as_str())
+            .popover(&gtk::Popover::builder().child(&tbox).build())
+            .build();
+        hb.pack_start(&themes_btn);
         let zout = gtk::Button::from_icon_name("zoom-out-symbolic");
         let zfit = gtk::Button::from_icon_name("zoom-fit-best-symbolic");
         let zin = gtk::Button::from_icon_name("zoom-in-symbolic");
@@ -99,6 +145,16 @@ impl VerseMap {
             zoom: Cell::new(1.0),
             centre: Cell::new((MAP_W / 2.0, MAP_H / 2.0)),
             loaded_for: RefCell::new(String::new()),
+            ver_dd: ver_dd.clone(),
+            ver_names: RefCell::new(vec![]),
+            ver_filling: Cell::new(false),
+            theme_src,
+            theme_srcs: RefCell::new(vec![]),
+            theme_find,
+            theme_list,
+            theme_keys: RefCell::new(vec![]),
+            theme_empty,
+            theme: RefCell::new(None),
             me: RefCell::new(Weak::new()),
         });
         *v.me.borrow_mut() = Rc::downgrade(&v);
@@ -128,8 +184,112 @@ impl VerseMap {
                 v.find();
             }
         });
+        let w = Rc::downgrade(&v);
+        v.ver_dd.connect_selected_notify(move |d| {
+            let Some(v) = w.upgrade() else { return };
+            if v.ver_filling.get() {
+                return;
+            }
+            let Some(name) = v.ver_names.borrow().get(d.selected() as usize).cloned() else { return };
+            v.ctx.config.borrow_mut().bible = name;
+            v.ctx.save_config();
+            // reload after the menu's own handler returns (changing things inside it can hang GTK)
+            let w = Rc::downgrade(&v);
+            glib::idle_add_local_once(move || {
+                if let Some(v) = w.upgrade() {
+                    v.load();
+                }
+            });
+        });
+        let w = Rc::downgrade(&v);
+        v.theme_src.connect_selected_notify(move |_| {
+            if let Some(v) = w.upgrade() {
+                v.fill_themes();
+            }
+        });
+        let w = Rc::downgrade(&v);
+        v.theme_find.connect_search_changed(move |_| {
+            if let Some(v) = w.upgrade() {
+                v.fill_themes();
+            }
+        });
+        let w = Rc::downgrade(&v);
+        v.theme_list.connect_row_activated(move |_, row| {
+            let Some(v) = w.upgrade() else { return };
+            let key = v.theme_keys.borrow().get(row.index() as usize).cloned();
+            if let Some(k) = key {
+                v.show_theme(&k);
+            }
+        });
         v.connect_input();
         v
+    }
+
+    /// The installed topical indexes in the source menu.
+    fn fill_sources(&self) {
+        let srcs = topical_sources(&self.ctx.lib());
+        let labels: Vec<String> = srcs.iter().map(|m| m.description().to_string()).collect();
+        let lab: Vec<&str> = labels.iter().map(|s| s.as_str()).collect();
+        self.theme_src.set_model(Some(&gtk::StringList::new(&lab)));
+        let none = srcs.is_empty();
+        *self.theme_srcs.borrow_mut() = srcs;
+        self.theme_empty.set_visible(none);
+        self.theme_src.set_visible(!none);
+        self.theme_find.set_visible(!none);
+        self.fill_themes();
+    }
+
+    /// The chosen source's topics, filtered by the search, at most 300.
+    fn fill_themes(&self) {
+        while let Some(c) = self.theme_list.first_child() {
+            self.theme_list.remove(&c);
+        }
+        let Some(m) = self.theme_srcs.borrow().get(self.theme_src.selected() as usize).cloned() else {
+            self.theme_keys.borrow_mut().clear();
+            return;
+        };
+        let Some(ld) = m.ld() else { return };
+        let q = self.theme_find.text().to_lowercase();
+        let keys: Vec<String> = ld.keys().filter(|k| q.is_empty() || k.to_lowercase().contains(&q)).take(300).map(String::from).collect();
+        for k in &keys {
+            let l = gtk::Label::builder().label(k).xalign(0.0).build();
+            self.theme_list.append(&l);
+        }
+        *self.theme_keys.borrow_mut() = keys;
+    }
+
+    /// Highlight a topic's verses, from the chosen source, and thread them.
+    fn show_theme(&self, key: &str) {
+        let Some(m) = self.theme_srcs.borrow().get(self.theme_src.selected() as usize).cloned() else { return };
+        let Some((_, raw)) = m.ld().and_then(|ld| ld.get(key)) else { return };
+        let refs = theme_refs(&raw, m.source_type());
+        let marked = mark_refs(&self.chapters.borrow(), &refs);
+        *self.wires.borrow_mut() = links_between(&self.links.borrow(), &marked);
+        *self.marked.borrow_mut() = marked;
+        *self.theme.borrow_mut() = Some((m.description().to_string(), key.to_string()));
+        self.picked.set(None);
+        self.describe();
+        self.area.queue_draw();
+    }
+
+    /// The installed Bibles in the version menu, the reading one chosen.
+    fn fill_versions(&self) {
+        let lib = self.ctx.lib();
+        let mut bibles: Vec<_> = lib.of_kind(bible_sword::Kind::Bible).into_iter().filter(|m| m.is_readable()).collect();
+        bibles.sort_by_key(|m| m.abbreviation().to_lowercase());
+        let names: Vec<String> = bibles.iter().map(|m| m.name.clone()).collect();
+        let current = self.ctx.config.borrow().bible.clone();
+        self.ver_filling.set(true);
+        if *self.ver_names.borrow() != names {
+            let labels: Vec<String> = bibles.iter().map(|m| m.abbreviation()).collect();
+            let lab: Vec<&str> = labels.iter().map(|s| s.as_str()).collect();
+            self.ver_dd.set_model(Some(&gtk::StringList::new(&lab)));
+            *self.ver_names.borrow_mut() = names.clone();
+        }
+        if let Some(i) = names.iter().position(|n| *n == current) {
+            self.ver_dd.set_selected(i as u32);
+        }
+        self.ver_filling.set(false);
     }
 
     fn connect_input(self: &Rc<Self>) {
@@ -138,7 +298,8 @@ impl VerseMap {
         scroll.connect_scroll(move |c, _, dy| {
             let Some(v) = w.upgrade() else { return glib::Propagation::Proceed };
             let at = c.current_event().and_then(|e| e.position());
-            v.zoom_by(if dy < 0.0 { 1.25 } else { 0.8 }, at);
+            // in proportion to the scroll, so touchpads' small steps zoom smoothly
+            v.zoom_by(1.2f64.powf(-dy.clamp(-5.0, 5.0)), at);
             glib::Propagation::Stop
         });
         self.area.add_controller(scroll);
@@ -202,11 +363,24 @@ impl VerseMap {
         *self.blocks.borrow_mut() = layout(&chs);
         *self.chapters.borrow_mut() = chs;
         *self.links.borrow_mut() = links;
+        // screenshots and tests: BIBLE_APP_VERSEMAP_FIND=<word>,
+        // BIBLE_APP_VERSEMAP_ZOOM="<zoom> <x> <y>" (map units)
+        if let Ok(q) = std::env::var("BIBLE_APP_VERSEMAP_FIND") {
+            self.search.set_text(&q);
+        }
+        if let Ok(z) = std::env::var("BIBLE_APP_VERSEMAP_ZOOM") {
+            let p: Vec<f64> = z.split_whitespace().filter_map(|x| x.parse().ok()).collect();
+            if let [zz, x, y] = p[..] {
+                self.zoom.set(zz.clamp(1.0, MAX_ZOOM));
+                self.centre.set(self.clamp_centre(x, y));
+            }
+        }
         self.find();
     }
 
     /// Mark the verses containing the search text, and thread their links.
     fn find(&self) {
+        *self.theme.borrow_mut() = None;
         let q = self.search.text().trim().to_lowercase();
         let mut marked = HashSet::new();
         if q.chars().count() >= 3 {
@@ -232,6 +406,8 @@ impl VerseMap {
         let text = if let Some(i) = self.picked.get() {
             let b = &blocks[i];
             format!("{}: {} links to other books · click elsewhere to clear", bible_core::refs::Ref::new(&b.book, 1, 0).book_name(), self.wires.borrow().len())
+        } else if let Some((src, key)) = self.theme.borrow().clone() {
+            format!("{key} ({src}): {} verses, {} cross-references between them", self.marked.borrow().len(), self.wires.borrow().len())
         } else if !self.marked.borrow().is_empty() {
             let w = self.wires.borrow().len();
             let more = if w > MAX_WIRES { format!(" (showing {MAX_WIRES})") } else { String::new() };
@@ -375,7 +551,7 @@ impl VerseMap {
             let (ix, iy, iw, ih) = b.inner();
             let line_h = ih / lines as f64 * s;
             let cell_w = iw / per_line as f64 * s;
-            if line_h >= 2.0 && cell_w < 120.0 {
+            if line_h >= 2.0 && cell_w < TEXT_FROM {
                 cr.set_source_rgba(fg.red() as f64, fg.green() as f64, fg.blue() as f64, 0.18);
                 for li in 0..lines {
                     let ly = sy(iy) + li as f64 * line_h;
@@ -390,7 +566,7 @@ impl VerseMap {
                 let ch = (b.first_ch + c) as u16;
                 for vv in 1..=n {
                     let hit = marked.contains(&(ch, vv));
-                    if !hit && cell_w < 120.0 {
+                    if !hit && cell_w < TEXT_FROM {
                         continue;
                     }
                     let Some((cx, cy, cw, chh)) = b.cell(c + 1, vv) else { continue };
@@ -403,7 +579,7 @@ impl VerseMap {
                         cr.rectangle(px, py, pw.max(1.5), ph.max(1.5));
                         let _ = cr.fill();
                     }
-                    if cell_w >= 120.0 {
+                    if cell_w >= TEXT_FROM {
                         self.verse_text(cr, &pango_ctx, &b.book, c as u16 + 1, vv, (px, py, pw, ph), &fg);
                     }
                 }
@@ -430,7 +606,11 @@ impl VerseMap {
         let text = m.verse_plain(book, c, v).unwrap_or_default();
         let layout = gtk::pango::Layout::new(pc);
         let mut font = gtk::pango::FontDescription::from_string("Serif");
-        font.set_absolute_size((r.3 / 7.0).clamp(6.0, 16.0) * gtk::pango::SCALE as f64);
+        // a size that fills the cell with this verse's words
+        // one size for every verse (a typical verse's length), so the page reads evenly
+        let chars = 150.0;
+        let size = ((r.2 - 8.0).max(1.0) * (r.3 - 6.0).max(1.0) / (chars * 0.5 * 1.35)).sqrt();
+        font.set_absolute_size(size.clamp(4.0, 22.0) * gtk::pango::SCALE as f64);
         layout.set_font_description(Some(&font));
         layout.set_width(((r.2 - 8.0).max(10.0) * gtk::pango::SCALE as f64) as i32);
         layout.set_height(((r.3 - 6.0).max(10.0) * gtk::pango::SCALE as f64) as i32);
@@ -456,6 +636,8 @@ impl Section for VerseMap {
         self.root.clone().upcast()
     }
     fn shown(&self) {
+        self.fill_versions();
+        self.fill_sources();
         self.load();
     }
     /// Opened from the cross-reference views' menu, not the sidebar.
@@ -561,6 +743,54 @@ mod tests {
             let v = VerseMap::new(&crate::testutil::ctx());
             assert!(!v.in_sidebar());
             assert!(crate::testutil::button(v.root.upcast_ref(), "Back to the other").is_some());
+        });
+    }
+
+    #[test]
+    fn the_version_menu_lists_bibles_and_switches_the_map() {
+        gtk_test(|| {
+            let ctx = crate::testutil::ctx();
+            let v = VerseMap::new(&ctx);
+            v.fill_versions();
+            let names = v.ver_names.borrow().clone();
+            if names.len() < 2 {
+                return;
+            }
+            let other = (v.ver_dd.selected() as usize + 1) % names.len();
+            v.ver_dd.set_selected(other as u32);
+            assert_eq!(ctx.config.borrow().bible, names[other]);
+        });
+    }
+
+    #[test]
+    fn without_a_topical_index_themes_point_to_downloads() {
+        gtk_test(|| {
+            let v = VerseMap::new(&crate::testutil::ctx());
+            v.fill_sources();
+            if v.theme_srcs.borrow().is_empty() {
+                assert!(v.theme_empty.is_visible());
+                assert!(crate::testutil::button(v.theme_empty.upcast_ref(), "Open Downloads").is_some());
+            }
+        });
+    }
+
+    #[test]
+    fn a_theme_from_a_topical_index_marks_its_verses() {
+        gtk_test(|| {
+            let ctx = crate::testutil::ctx_with_books();
+            let Some(m) = ctx.bible() else { return };
+            let v = VerseMap::new(&ctx);
+            let (links, _) = load_or_compute(&m);
+            v.set_data(chapters(&m), links);
+            v.fill_sources();
+            let i = v.theme_srcs.borrow().iter().position(|m| m.name == "TestNave").expect("the test index is offered");
+            v.theme_src.set_selected(i as u32);
+            v.theme_find.set_text("trin");
+            v.fill_themes();
+            assert_eq!(v.theme_keys.borrow().as_slice(), ["TRINITY"]);
+            v.show_theme("TRINITY");
+            assert_eq!(v.marked.borrow().len(), 3, "Gen 1:26, Matt 28:19, 2 Cor 13:14");
+            assert!(v.info.text().starts_with("TRINITY (Test Topical Bible)"), "{}", v.info.text());
         });
     }
 }

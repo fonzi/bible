@@ -401,6 +401,7 @@ impl CrossRefs {
         let links_title = gtk::Label::builder().xalign(0.0).wrap(true).css_classes(["title-3"]).build();
         let links_list = gtk::ListBox::new();
         links_list.add_css_class("navigation-sidebar");
+        links_list.set_selection_mode(gtk::SelectionMode::Browse);
         let links_sc = gtk::ScrolledWindow::builder().child(&links_list).hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).build();
         let preview = gtk::Label::builder().xalign(0.0).wrap(true).selectable(true).css_classes(["body"]).build();
         let preview_read = gtk::Button::builder().css_classes(["suggested-action", "pill"]).visible(false).build();
@@ -658,6 +659,13 @@ impl CrossRefs {
         let w = Rc::downgrade(&x);
         x.links_list.connect_row_activated(move |_, row| {
             if let Some(x) = w.upgrade() {
+                x.show_preview(row.index() as usize);
+            }
+        });
+        // moving through the list with the keyboard shows each verse at once
+        let w = Rc::downgrade(&x);
+        x.links_list.connect_row_selected(move |_, row| {
+            if let (Some(x), Some(row)) = (w.upgrade(), row) {
                 x.show_preview(row.index() as usize);
             }
         });
@@ -2109,6 +2117,19 @@ mod tests {
             assert!(x.preview_read.is_visible());
             assert!(x.preview_read.label().is_some_and(|l| l.starts_with("Read ")));
             assert!(x.preview.text().lines().count() >= 2, "reference then text");
+        });
+    }
+
+    #[test]
+    fn moving_through_the_drawer_shows_each_verse_without_a_click() {
+        crate::testutil::gtk_test(|| {
+            let Some(x) = loaded() else { return };
+            let esth5 = x.chs.borrow().iter().position(|(b, c, _)| b == "Esth" && *c == 5).unwrap() as u16;
+            x.selected.set(Some((esth5, None)));
+            x.describe();
+            let row = x.links_list.row_at_index(1).unwrap();
+            x.links_list.select_row(Some(&row));
+            assert!(x.preview_read.is_visible(), "selecting a row previews it");
         });
     }
 

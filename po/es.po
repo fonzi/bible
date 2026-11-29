@@ -846,3 +846,12 @@ msgstr "Resaltar una palabra o frase"
 
 msgid "Whole Bible"
 msgstr "Toda la Biblia"
+
+msgid "Themes"
+msgstr "Temas"
+
+msgid "Find a theme"
+msgstr "Buscar un tema"
+
+msgid "Open Downloads"
+msgstr "Abrir Descargas"

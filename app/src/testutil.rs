@@ -68,6 +68,11 @@ pub fn ctx_with_books() -> Rc<Ctx> {
             "Description=Test Devotional\nCategory=Daily Devotional\nSourceType=Plaintext\n",
             &[("01.01", "The first day of the year."), ("12.25", "Christmas Day.")],
         );
+        write_rawld(
+            "TestNave",
+            "Description=Test Topical Bible\nSourceType=Plaintext\n",
+            &[("ANGELS", "Heb 1:14; Ps 91:11"), ("TRINITY", "Gen 1:26; Matt 28:19; 2 Cor 13:14")],
+        );
     });
     Ctx::new()
 }

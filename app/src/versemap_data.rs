@@ -231,3 +231,78 @@ mod tests {
         assert_eq!(rows.len(), 7);
     }
 }
+
+/// Installed topical indexes the verse map can take themes from: Nave's
+/// Topical Bible, Torrey's New Topical Textbook and others like them.
+pub fn topical_sources(lib: &bible_sword::Library) -> Vec<std::sync::Arc<bible_sword::Module>> {
+    let mut out: Vec<_> = lib
+        .of_kind(bible_sword::Kind::Lexicon)
+        .into_iter()
+        .filter(|m| {
+            let d = m.description().to_lowercase();
+            let n = m.name.to_lowercase();
+            n.contains("nave") || n.contains("torrey") || d.contains("topical")
+        })
+        .collect();
+    out.sort_by_key(|m| m.description().to_lowercase());
+    out
+}
+
+/// The verses a topical entry lists: its tagged references (osisRef or
+/// passage attributes) and any references written in its text.
+pub fn theme_refs(raw: &str, source_type: &str) -> Vec<bible_core::refs::Ref> {
+    use bible_core::refs::{find_refs, parse_osis};
+    let mut out: Vec<bible_core::refs::Ref> = vec![];
+    for attr in ["osisRef=\"", "passage=\""] {
+        let mut rest = raw;
+        while let Some(i) = rest.find(attr) {
+            rest = &rest[i + attr.len()..];
+            let end = rest.find('"').unwrap_or(rest.len());
+            for one in rest[..end].split([' ', ';']) {
+                let first = one.split('-').next().unwrap_or("");
+                if let Some(r) = parse_osis(first) {
+                    out.push(r);
+                }
+            }
+        }
+    }
+    let plain = bible_sword::markup::plain(source_type, raw);
+    out.extend(find_refs(&plain).into_iter().map(|f| f.r));
+    out.retain(|r| r.chapter > 0);
+    out.sort_by(|a, b| (a.book.as_str(), a.chapter, a.verse).cmp(&(b.book.as_str(), b.chapter, b.verse)));
+    out.dedup_by(|a, b| a.book == b.book && a.chapter == b.chapter && a.verse == b.verse);
+    out
+}
+
+/// Mark these references on the map: (chapter index, verse), with a whole
+/// chapter marked by its first verse.
+pub fn mark_refs(chapters: &[(String, u16, u16)], refs: &[bible_core::refs::Ref]) -> std::collections::HashSet<(u16, u16)> {
+    let index: std::collections::HashMap<(&str, u16), usize> =
+        chapters.iter().enumerate().map(|(i, (b, c, _))| ((b.as_str(), *c), i)).collect();
+    refs.iter()
+        .filter_map(|r| index.get(&(r.book.as_str(), r.chapter)).map(|&i| (i as u16, r.verse.max(1))))
+        .collect()
+}
+
+#[cfg(test)]
+mod theme_tests {
+    use super::*;
+
+    #[test]
+    fn tagged_and_written_references_are_both_read() {
+        let raw = r#"<scripRef passage="Gen 1:26">Ge 1:26</scripRef> and <reference osisRef="Matt.28.19-Matt.28.20">Mt 28:19</reference>; see also 2 Cor 13:14."#;
+        let refs = theme_refs(raw, "ThML");
+        let names: Vec<String> = refs.iter().map(|r| format!("{}.{}.{}", r.book, r.chapter, r.verse)).collect();
+        assert!(names.contains(&"Matt.28.19".to_string()), "{names:?}");
+        assert!(names.contains(&"2Cor.13.14".to_string()), "{names:?}");
+        assert_eq!(names.len(), names.iter().collect::<std::collections::HashSet<_>>().len(), "no duplicates");
+    }
+
+    #[test]
+    fn references_land_on_their_chapters() {
+        let chs = vec![("Gen".to_string(), 1, 31), ("Matt".to_string(), 28, 20)];
+        let refs = vec![bible_core::refs::Ref::new("Matt", 28, 19), bible_core::refs::Ref::new("Rev", 1, 1)];
+        let m = mark_refs(&chs, &refs);
+        assert_eq!(m.into_iter().collect::<Vec<_>>(), vec![(1, 19)], "a book this Bible lacks is skipped");
+    }
+}
