@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: zooming far into the timeline, or opening a short passage on it,
+  could close the app; GTK can't draw anything wider than 32,767 pixels.
+  The timeline's zoom now stops before that.
+
 ## 0.11.2
 
 - Fixed: Hebrew word details read the last letter of a noun's code twice,

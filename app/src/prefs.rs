@@ -928,7 +928,7 @@ mod tests {
             let ctx = crate::testutil::ctx();
             let cfg = ctx.config.borrow().clone();
             assert!(has_text(today_group(&ctx, &cfg).upcast_ref(), "Daily card"));
-            assert!(calendar_group(&ctx, &cfg).title().len() > 0);
+            assert!(!calendar_group(&ctx, &cfg).title().is_empty());
             assert!(updates_group(&ctx, &cfg).title().contains("Updates"));
             assert!(intro_articles_group().title().contains("introductions"));
             let _ = download_options_group(&ctx, &cfg);
@@ -943,7 +943,7 @@ mod tests {
             let p = Prefs::new(&ctx);
             let n = ctx.config.borrow().sources.len();
             assert!(n > 0, "CrossWire and others by default");
-            assert_eq!(p.source_rows.borrow().len() >= n, true);
+            assert!(p.source_rows.borrow().len() >= n);
             let first = ctx.config.borrow().sources[0].name.clone();
             let row = switch_titled(p.sources_group.upcast_ref(), &first);
             row.set_active(false);

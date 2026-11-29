@@ -28,6 +28,50 @@ pub fn isolate() {
     });
 }
 
+/// Write a small RawLD module (key, text pairs) into the test's ~/.sword.
+fn write_rawld(name: &str, conf_extra: &str, entries: &[(&str, &str)]) {
+    let home = std::path::PathBuf::from(std::env::var_os("HOME").unwrap());
+    let lower = name.to_lowercase();
+    let dir = home.join(".sword/modules/lexdict/rawld").join(&lower);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::create_dir_all(home.join(".sword/mods.d")).unwrap();
+    let (mut idx, mut dat) = (Vec::new(), Vec::new());
+    for (k, v) in entries {
+        let e = format!("{k}\n{v}");
+        idx.extend_from_slice(&(dat.len() as u32).to_le_bytes());
+        idx.extend_from_slice(&(e.len() as u16).to_le_bytes());
+        dat.extend_from_slice(e.as_bytes());
+    }
+    std::fs::write(dir.join(format!("{lower}.idx")), idx).unwrap();
+    std::fs::write(dir.join(format!("{lower}.dat")), dat).unwrap();
+    std::fs::write(
+        home.join(format!(".sword/mods.d/{lower}.conf")),
+        format!("[{name}]\nDataPath=./modules/lexdict/rawld/{lower}/{lower}\nModDrv=RawLD\nLang=en\nEncoding=UTF-8\n{conf_extra}"),
+    )
+    .unwrap();
+}
+
+static BOOKS: Once = Once::new();
+
+/// A Ctx whose library also has a small dictionary and a small daily
+/// devotional, so the Reading room has something to open.
+pub fn ctx_with_books() -> Rc<Ctx> {
+    isolate();
+    BOOKS.call_once(|| {
+        write_rawld(
+            "TestDict",
+            "Description=Test Dictionary\nSourceType=Plaintext\n",
+            &[("AARON", "The brother of Moses."), ("ABBA", "Father."), ("ZION", "A hill in Jerusalem.")],
+        );
+        write_rawld(
+            "TestDaily",
+            "Description=Test Devotional\nCategory=Daily Devotional\nSourceType=Plaintext\n",
+            &[("01.01", "The first day of the year."), ("12.25", "Christmas Day.")],
+        );
+    });
+    Ctx::new()
+}
+
 /// A fresh Ctx with settings kept in the test's own folder.
 pub fn ctx() -> Rc<Ctx> {
     isolate();
@@ -109,4 +153,15 @@ pub fn button(root: &gtk::Widget, text: &str) -> Option<gtk::Button> {
             || b.tooltip_text().is_some_and(|t| t.contains(text))
             || label_texts(b.upcast_ref()).iter().any(|t| t.contains(text))
     })
+}
+
+/// Put `child` in a 1280×800 window and show it, so it gets a real size.
+pub fn in_window(child: &impl IsA<gtk::Widget>) -> gtk::Window {
+    let w = gtk::Window::builder().default_width(1280).default_height(800).child(child).build();
+    w.present();
+    for _ in 0..20 {
+        pump();
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    w
 }

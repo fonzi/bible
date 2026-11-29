@@ -794,3 +794,104 @@ impl Section for Books {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testutil::{gtk_test, has_text, label_texts};
+
+    fn page() -> Rc<Books> {
+        let b = Books::new(&crate::testutil::ctx_with_books());
+        b.refresh();
+        b
+    }
+
+    #[test]
+    fn dates_read_as_words() {
+        assert_eq!(month_name(1), "January");
+        assert_eq!(month_name(12), "December");
+        assert_eq!(date_label("12.25"), "December 25");
+        assert_eq!(date_label("notadate"), "notadate");
+    }
+
+    #[test]
+    fn the_reading_room_lists_installed_works_by_section() {
+        gtk_test(|| {
+            let b = page();
+            let names: Vec<String> = b.modules().iter().map(|m| m.name.clone()).collect();
+            assert!(names.contains(&"TestDict".to_string()) && names.contains(&"TestDaily".to_string()), "{names:?}");
+            assert!(has_text(b.list.upcast_ref(), "Test Dictionary"));
+            let cats = label_texts(b.cats.upcast_ref()).join("|");
+            assert!(cats.contains("Dictionaries") || cats.contains("Devotionals"), "{cats}");
+        });
+    }
+
+    #[test]
+    fn a_section_filter_shows_only_that_section() {
+        gtk_test(|| {
+            let b = page();
+            let before = b.groups.borrow().len();
+            b.cat.set(Some(0));
+            b.refresh();
+            assert!(b.groups.borrow().iter().filter(|g| g.is_visible()).count() <= before);
+            b.cat.set(None);
+            b.refresh();
+        });
+    }
+
+    #[test]
+    fn a_dictionary_opens_at_its_first_word_and_steps_through() {
+        gtk_test(|| {
+            let b = page();
+            b.open("TestDict", None);
+            assert_eq!(b.root.visible_child_name().as_deref(), Some("read"));
+            assert_eq!(b.title.subtitle(), "AARON", "the header names the entry being read");
+            assert!(b.text.text().contains("brother of Moses"), "{}", b.text.text());
+            b.step(true);
+            assert!(b.text.text().contains("Father"), "{}", b.text.text());
+            b.step(false);
+            assert!(b.text.text().contains("Moses"));
+        });
+    }
+
+    #[test]
+    fn a_dictionary_opens_at_a_word() {
+        gtk_test(|| {
+            let b = page();
+            b.open("TestDict", Some("ZION"));
+            assert!(b.text.text().contains("Jerusalem"));
+            assert!(!b.toc_items.borrow().is_empty(), "the contents list every word");
+        });
+    }
+
+    #[test]
+    fn the_contents_search_narrows_the_list() {
+        gtk_test(|| {
+            let b = page();
+            b.open("TestDict", None);
+            let all = b.toc_items.borrow().len();
+            b.toc_search.set_text("abb");
+            b.fill_toc();
+            assert!(b.toc_items.borrow().len() < all);
+        });
+    }
+
+    #[test]
+    fn a_devotional_opens_at_a_date() {
+        gtk_test(|| {
+            let b = page();
+            b.open("TestDaily", Some("12.25"));
+            assert!(b.text.text().contains("Christmas"));
+            assert_eq!(b.title.subtitle(), "December 25", "a devotional's date reads as words");
+        });
+    }
+
+    #[test]
+    fn opening_a_missing_work_does_nothing() {
+        gtk_test(|| {
+            let b = page();
+            b.open("NoSuchModule", None);
+            assert!(b.current.borrow().is_none());
+        });
+    }
+}

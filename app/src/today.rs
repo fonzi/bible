@@ -764,3 +764,91 @@ impl Section for Today {
         self.body.append(&foot);
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testutil::{button, gtk_test, has_text};
+    use chrono::NaiveDate;
+
+    fn page() -> Rc<Today> {
+        Today::new(&crate::testutil::ctx())
+    }
+
+    fn date(y: i32, m: u32, d: u32) -> NaiveDate {
+        NaiveDate::from_ymd_opt(y, m, d).unwrap()
+    }
+
+    #[test]
+    fn today_fills_with_cards() {
+        gtk_test(|| {
+            let t = page();
+            t.refresh();
+            assert!(t.body.first_child().is_some());
+            assert!(t.title.subtitle().contains(&chrono::Local::now().format("%Y").to_string()));
+        });
+    }
+
+    #[test]
+    fn without_a_plan_today_offers_one() {
+        gtk_test(|| {
+            let t = page();
+            let mut cfg = t.ctx.config.borrow().clone();
+            cfg.plan = None;
+            let card = t.plan_card(&cfg);
+            assert!(button(card.upcast_ref(), "Choose a plan").is_some());
+        });
+    }
+
+    #[test]
+    fn with_a_plan_today_shows_the_next_reading() {
+        gtk_test(|| {
+            let t = page();
+            let mut cfg = t.ctx.config.borrow().clone();
+            let id = bible_core::plans::PLANS[0].id.to_string();
+            cfg.plan = Some(bible_core::plans::PlanState { id, start: chrono::Local::now().format("%Y-%m-%d").to_string(), done: vec![] });
+            *t.ctx.config.borrow_mut() = cfg.clone();
+            let card = t.plan_card(&cfg);
+            let done = button(card.upcast_ref(), "Mark as done").expect("a Mark as done button");
+            done.emit_clicked();
+            assert!(!t.ctx.config.borrow().plan.as_ref().unwrap().done.is_empty(), "the day is marked");
+        });
+    }
+
+    #[test]
+    fn the_passage_card_has_a_reference_and_actions() {
+        gtk_test(|| {
+            let t = page();
+            if t.ctx.bible().is_none() {
+                return;
+            }
+            for d in [date(2026, 12, 25), date(2026, 4, 3), date(2026, 7, 14)] {
+                let card = t.passage_card(d, Tradition::Western).expect("a passage of the day");
+                assert!(button(card.upcast_ref(), "Read in context").is_some(), "{d}");
+            }
+        });
+    }
+
+    #[test]
+    fn fasting_and_church_history_cards_build_for_any_day() {
+        gtk_test(|| {
+            let t = page();
+            for trad in [Tradition::Western, Tradition::Orthodox] {
+                for d in [date(2026, 2, 18), date(2026, 4, 10), date(2026, 12, 3)] {
+                    let _ = t.fasting_card(d, trad);
+                    let h = t.history_card(d);
+                    assert!(has_text(h.upcast_ref(), "church history") || h.first_child().is_some());
+                }
+            }
+        });
+    }
+
+    #[test]
+    fn a_chapter_with_a_date_tells_its_story() {
+        gtk_test(|| {
+            let t = page();
+            let s = t.story("John", 1).expect("John has a date on the timeline");
+            assert!(has_text(s.upcast_ref(), "AD"), "the date shows");
+        });
+    }
+}

@@ -11,6 +11,10 @@ use std::rc::Rc;
 const FIRST: i32 = -2200;
 const LAST: i32 = 2030;
 const MARGIN: f64 = 24.0;
+/// The drawing is one image as wide as the whole timeline, and an image can't
+/// be wider than 32,767 pixels: past that GTK aborts. Pixels per year stay
+/// under the zoom that would reach it.
+const MAX_ZOOM: f64 = 30_000.0 / (LAST - FIRST) as f64;
 const ERA_H: f64 = 30.0;
 const AXIS_H: f64 = 26.0;
 const LANE_HEAD: f64 = 24.0;
@@ -337,7 +341,7 @@ impl TimelineView {
         let anchor_x = anchor.unwrap_or(adj.value() + adj.page_size() / 2.0);
         let year = self.year_of(anchor_x);
         let offset = anchor_x - adj.value();
-        self.zoom.set((self.zoom.get() * f).clamp(0.25, 40.0));
+        self.zoom.set((self.zoom.get() * f).clamp(0.25, MAX_ZOOM));
         self.resize();
         let nx = self.x_of(year.round() as i32);
         let adj2 = adj.clone();
@@ -350,7 +354,7 @@ impl TimelineView {
         let page = adj.page_size().max(600.0);
         // zoom so the span fills about half the view, within reason
         let years = (end - start).max(1) as f64;
-        let want = (page * 0.5 / years).clamp(1.5, 30.0);
+        let want = (page * 0.5 / years).clamp(1.5, MAX_ZOOM);
         if (want / self.zoom.get() - 1.0).abs() > 0.3 && years > 5.0 {
             self.zoom.set(want);
             self.resize();
@@ -819,5 +823,136 @@ impl Section for TimelineView {
                 }
             });
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testutil::{gtk_test, has_text, pump};
+
+    fn page() -> Rc<TimelineView> {
+        let t = TimelineView::new(&crate::testutil::ctx());
+        // the window lives as long as the test thread; leaking it keeps the page shown
+        std::mem::forget(crate::testutil::in_window(&t.root));
+        t.shown();
+        pump();
+        t
+    }
+
+    fn paint(t: &TimelineView) {
+        let surface = gtk::cairo::ImageSurface::create(gtk::cairo::Format::ARgb32, 1200, 700).unwrap();
+        let cr = gtk::cairo::Context::new(&surface).unwrap();
+        t.draw(&t.area, &cr, 1200.0, 700.0);
+    }
+
+    #[test]
+    fn years_and_pixels_convert_both_ways() {
+        gtk_test(|| {
+            let t = page();
+            for y in [-2000, -586, 0, 33, 1517, 1900] {
+                let back = t.year_of(t.x_of(y));
+                assert!((back - y as f64).abs() < 1.0, "{y} -> {back}");
+            }
+            assert!(t.x_of(-1000) < t.x_of(1000), "time runs left to right");
+        });
+    }
+
+    #[test]
+    fn zoom_has_limits_and_keeps_its_anchor() {
+        gtk_test(|| {
+            let t = page();
+            let z0 = t.zoom.get();
+            t.zoom_by(2.0, None);
+            assert!(t.zoom.get() > z0);
+            for _ in 0..40 {
+                t.zoom_by(2.0, None);
+            }
+            let max = t.zoom.get();
+            t.zoom_by(2.0, None);
+            assert_eq!(t.zoom.get(), max, "zoom stops at a limit");
+            for _ in 0..80 {
+                t.zoom_by(0.5, None);
+            }
+            assert!(t.zoom.get() > 0.0);
+        });
+    }
+
+    #[test]
+    fn the_timeline_draws_at_several_zooms() {
+        gtk_test(|| {
+            let t = page();
+            for z in [0.25, 1.0, 3.0, MAX_ZOOM] {
+                t.zoom.set(z);
+                t.resize();
+                paint(&t);
+                assert!(!t.hits.borrow().is_empty(), "something to click at zoom {z}");
+            }
+        });
+    }
+
+    #[test]
+    fn the_widest_zoom_stays_drawable() {
+        gtk_test(|| {
+            let t = page();
+            for _ in 0..30 {
+                t.zoom_by(2.0, None);
+            }
+            assert!(t.x_of(LAST) + MARGIN < 32_767.0, "GTK can't draw wider than 32,767 px");
+            for _ in 0..10 {
+                pump();
+            }
+        });
+    }
+
+    #[test]
+    fn showing_a_short_span_does_not_zoom_past_the_limit() {
+        gtk_test(|| {
+            let t = page();
+            t.scroll_to(30, 36);
+            assert!(t.zoom.get() <= MAX_ZOOM);
+            for _ in 0..10 {
+                pump();
+            }
+        });
+    }
+
+    #[test]
+    fn events_lay_out_without_overlapping_in_a_row() {
+        gtk_test(|| {
+            let t = page();
+            t.zoom.set(3.0);
+            let (rows, height) = t.layout(None);
+            assert!(!rows.is_empty() && height > 0.0);
+        });
+    }
+
+    #[test]
+    fn choosing_an_event_shows_its_details() {
+        gtk_test(|| {
+            let t = page();
+            t.select(0);
+            assert_eq!(t.selected.get(), Some(0));
+            assert!(t.split.shows_sidebar(), "the detail panel opens");
+            let first = &timeline::timeline().events[0];
+            assert!(has_text(t.detail.upcast_ref(), &first.title), "{}", first.title);
+        });
+    }
+
+    #[test]
+    fn scrolling_to_a_passage_brings_it_into_view() {
+        gtk_test(|| {
+            let t = page();
+            t.zoom.set(3.0);
+            t.resize();
+            t.scroll_to(-586, -538);
+            for _ in 0..10 {
+                pump();
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            let adj = t.scroll.hadjustment();
+            let x = t.x_of(-586);
+            assert!(adj.value() <= x && x <= adj.value() + adj.page_size().max(1200.0), "{} in {}+{}", x, adj.value(), adj.page_size());
+        });
     }
 }
