@@ -13,6 +13,8 @@ with GTK 4 and libadwaita. Free software under the GPL-3.0-or-later.
 |---|---|
 | ![Today in light mode](website/screenshots/today-light.png) | ![Today in dark mode](website/screenshots/today-dark.png) |
 | ![Reading in light mode](website/screenshots/reader-light.png) | ![Reading in dark mode](website/screenshots/reader-dark.png) |
+| ![Cross-references with the links drawer, light](website/screenshots/rainbow-light.png) | ![Cross-references with the links drawer, dark](website/screenshots/rainbow-dark.png) |
+| ![The verse map, light](website/screenshots/versemap-light.png) | ![The verse map, dark](website/screenshots/versemap-dark.png) |
 
 ## Why
 
