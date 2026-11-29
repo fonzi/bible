@@ -6,7 +6,7 @@
 
 use crate::crossrefs_data::{chapters, load_or_compute, VLink};
 use crate::ctx::{page, Ctx, Section};
-use crate::versemap_data::{layout, links_between, links_of_range, locate, mark_refs, theme_refs, topical_sources, Block, MAP_H, MAP_W};
+use crate::versemap_data::{layout, layout_columns, links_between, links_of_range, locate, mark_refs, theme_refs, topical_sources, Block, MAP_H, MAP_W};
 use adw::prelude::*;
 use gtk::{gio, glib};
 use std::cell::{Cell, RefCell};
@@ -49,6 +49,8 @@ pub struct VerseMap {
     theme_list: gtk::ListBox,
     theme_keys: RefCell<Vec<String>>,
     theme_empty: gtk::Box,
+    /// books as pages (blocks packed in rows) or as columns side by side
+    columns: Cell<bool>,
     /// the theme shown now: (source description, topic)
     theme: RefCell<Option<(String, String)>>,
     me: RefCell<Weak<VerseMap>>,
@@ -129,6 +131,13 @@ impl VerseMap {
             zoom_box.append(b);
         }
         hb.pack_end(&zoom_box);
+        let pages_b = gtk::ToggleButton::builder().label(crate::i18n::t("Pages").as_str()).active(true).build();
+        let cols_b = gtk::ToggleButton::builder().label(crate::i18n::t("Columns").as_str()).group(&pages_b).build();
+        let lay_box = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        lay_box.add_css_class("linked");
+        lay_box.append(&pages_b);
+        lay_box.append(&cols_b);
+        hb.pack_end(&lay_box);
         let v = Rc::new(VerseMap {
             ctx: ctx.clone(),
             root,
@@ -154,6 +163,7 @@ impl VerseMap {
             theme_list,
             theme_keys: RefCell::new(vec![]),
             theme_empty,
+            columns: Cell::new(false),
             theme: RefCell::new(None),
             me: RefCell::new(Weak::new()),
         });
@@ -202,6 +212,12 @@ impl VerseMap {
             });
         });
         let w = Rc::downgrade(&v);
+        cols_b.connect_toggled(move |b| {
+            if let Some(v) = w.upgrade() {
+                v.set_columns(b.is_active());
+            }
+        });
+        let w = Rc::downgrade(&v);
         v.theme_src.connect_selected_notify(move |_| {
             if let Some(v) = w.upgrade() {
                 v.fill_themes();
@@ -223,6 +239,14 @@ impl VerseMap {
         });
         v.connect_input();
         v
+    }
+
+    /// Lay the books out as pages or as columns; what's marked stays marked.
+    fn set_columns(&self, on: bool) {
+        self.columns.set(on);
+        let chs = self.chapters.borrow().clone();
+        *self.blocks.borrow_mut() = if on { layout_columns(&chs) } else { layout(&chs) };
+        self.reset();
     }
 
     /// The installed topical indexes in the source menu.
@@ -360,7 +384,7 @@ impl VerseMap {
 
     /// Use these chapters and links (also how tests fill the map).
     fn set_data(&self, chs: Vec<(String, u16, u16)>, links: Vec<VLink>) {
-        *self.blocks.borrow_mut() = layout(&chs);
+        *self.blocks.borrow_mut() = if self.columns.get() { layout_columns(&chs) } else { layout(&chs) };
         *self.chapters.borrow_mut() = chs;
         *self.links.borrow_mut() = links;
         // screenshots and tests: BIBLE_APP_VERSEMAP_FIND=<word>,
@@ -791,6 +815,22 @@ mod tests {
             v.show_theme("TRINITY");
             assert_eq!(v.marked.borrow().len(), 3, "Gen 1:26, Matt 28:19, 2 Cor 13:14");
             assert!(v.info.text().starts_with("TRINITY (Test Topical Bible)"), "{}", v.info.text());
+        });
+    }
+
+    #[test]
+    fn pages_and_columns_both_draw_and_keep_what_is_marked() {
+        gtk_test(|| {
+            let Some(v) = map() else { return };
+            v.search.set_text("lamb");
+            v.find();
+            let marked = v.marked.borrow().len();
+            v.set_columns(true);
+            assert!(v.blocks.borrow().windows(2).all(|w| w[0].x < w[1].x), "side by side");
+            assert_eq!(v.marked.borrow().len(), marked);
+            paint(&v);
+            v.set_columns(false);
+            paint(&v);
         });
     }
 }

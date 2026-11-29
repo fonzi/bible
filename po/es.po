@@ -855,3 +855,9 @@ msgstr "Buscar un tema"
 
 msgid "Open Downloads"
 msgstr "Abrir Descargas"
+
+msgid "Pages"
+msgstr "Páginas"
+
+msgid "Columns"
+msgstr "Columnas"

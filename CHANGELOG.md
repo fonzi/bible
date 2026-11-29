@@ -6,6 +6,8 @@
   Topical Bible, Torrey's Topical Textbook) and a topic such as Trinity,
   Angels or Satan: its verses light up across the Bible with threads
   between them, and the source is named under the map.
+- Verse map: Pages or Columns. Columns stands the 66 books side by side,
+  each as tall as its verse count; zoom, themes and threads work in both.
 - Verse map: a Bible version menu, as in the rainbow; the words show sooner
   and evenly sized as you zoom in, and touchpads zoom smoothly.
 - Cross-references drawer: moving through the list with the keyboard

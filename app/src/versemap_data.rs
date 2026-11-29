@@ -125,6 +125,23 @@ pub fn layout(chapters: &[(String, u16, u16)]) -> Vec<Block> {
     books
 }
 
+/// The other layout: the books as columns side by side in reading order,
+/// each as tall as its verse count (the longest book fills the height).
+pub fn layout_columns(chapters: &[(String, u16, u16)]) -> Vec<Block> {
+    let mut books = layout(chapters);
+    let n = books.len().max(1);
+    let gap = 2.0;
+    let w = (MAP_W - gap * (n - 1) as f64) / n as f64;
+    let tallest = books.iter().map(|b| b.total()).max().unwrap_or(1) as f64;
+    for (i, b) in books.iter_mut().enumerate() {
+        b.x = i as f64 * (w + gap);
+        b.y = 0.0;
+        b.w = w;
+        b.h = (MAP_H * b.total() as f64 / tallest).max(TITLE_H + 4.0);
+    }
+    books
+}
+
 /// The block holding chapter index `ch`, and the chapter within its book.
 pub fn locate(blocks: &[Block], ch: usize) -> Option<(&Block, usize)> {
     let b = blocks.iter().rev().find(|b| b.first_ch <= ch)?;
@@ -202,6 +219,20 @@ mod tests {
             }
         }
         assert!(b[0].cell(3, 1).is_none() && b[0].cell(1, 11).is_none());
+    }
+
+    #[test]
+    fn columns_stand_side_by_side_as_tall_as_their_books() {
+        let b = layout_columns(&bible());
+        assert!(b.windows(2).all(|w| w[0].x + w[0].w <= w[1].x), "left to right, no overlap");
+        let ps = b.iter().find(|x| x.book == "Ps").unwrap();
+        assert!((ps.h - MAP_H).abs() < 0.01, "the longest book fills the height");
+        let gen = b.iter().find(|x| x.book == "Gen").unwrap();
+        assert!(gen.h < ps.h);
+        for blk in &b {
+            let (x, y, w, h) = blk.cell(1, 1).unwrap();
+            assert_eq!(blk.verse_at(x + w / 2.0, y + h / 2.0), Some((1, 1)));
+        }
     }
 
     #[test]
