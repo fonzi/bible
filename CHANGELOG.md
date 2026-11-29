@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.11.2
 
 - Fixed: Hebrew word details read the last letter of a noun's code twice,
   so a construct noun showed as "masculine plural common, construct"; it now

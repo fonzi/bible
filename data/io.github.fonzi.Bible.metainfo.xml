@@ -39,14 +39,22 @@
     </screenshot>
   </screenshots>
   <releases>
-    <release version="0.11.1" date="2026-11-27">
+    <release version="0.11.2" date="2026-11-29">
+      <description>
+        <ul>
+          <li>Fixed: Hebrew word details read the last letter of a noun's code twice, so a construct noun showed as "masculine plural common, construct"; it now reads "masculine plural, construct".</li>
+          <li>Under the hood: a code cleanup with no visible change. Pages no longer call each other directly, the largest functions were split into smaller parts, unused code was removed, and the README has a diagram of how the app fits together, which the tests now check against the code. About 35 new tests.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.11.1" date="2026-11-29">
       <description>
         <ul>
           <li>Fixed: choosing another Bible in the cross-reference views' version menu froze the app. A new automatic test switches Bibles there on every build.</li>
         </ul>
       </description>
     </release>
-    <release version="0.11.0" date="2026-11-27">
+    <release version="0.11.0" date="2026-11-29">
       <description>
         <ul>
           <li>Much more of the app in Spanish. Downloads, the Reading room, the reader and its panels, cross-references, the church fathers, the timeline, search, bookmarks and plans now follow the app's language; 260 strings are translated, up from 116. A few spots are still in English.</li>
@@ -55,7 +63,7 @@
         </ul>
       </description>
     </release>
-    <release version="0.10.0" date="2026-11-27">
+    <release version="0.10.0" date="2026-11-29">
       <description>
         <ul>
           <li>The Reading room has a section list on the left with counts (Books, Devotionals, Dictionaries, Church fathers, the Quran), like Downloads.</li>
@@ -67,7 +75,7 @@
         </ul>
       </description>
     </release>
-    <release version="0.9.22" date="2026-11-27">
+    <release version="0.9.22" date="2026-11-29">
       <description>
         <ul>
           <li>Bible references in Wikipedia articles open in the app. Tap a reference such as John 3:16 in a book's introduction to go straight to it; the articles' other links no longer open the browser. This works for articles you've already saved too.</li>
@@ -76,21 +84,21 @@
         </ul>
       </description>
     </release>
-    <release version="0.9.21" date="2026-11-27">
+    <release version="0.9.21" date="2026-11-29">
       <description>
         <ul>
           <li>Maps and pictures now download with their modules. Downloads from CrossWire's main library now fetch the module's complete package, so the picture files that map and atlas modules need come along. If you already installed one (such as the SonLight maps), remove it and download it again to get its pictures.</li>
         </ul>
       </description>
     </release>
-    <release version="0.9.20" date="2026-11-27">
+    <release version="0.9.20" date="2026-11-29">
       <description>
         <ul>
           <li>Maps and pictures in books. Books and dictionaries that include pictures (maps, illustrations) now show them under the text in the Reading room, fitted to the page. The pictures come from the module itself.</li>
         </ul>
       </description>
     </release>
-    <release version="0.9.19" date="2026-11-27">
+    <release version="0.9.19" date="2026-11-29">
       <description>
         <ul>
           <li>How literally each Bible translates. In Downloads, Bibles now show whether they translate word for word, balanced, thought for thought, or as a paraphrase, as classified in Wikipedia's article on dynamic and formal equivalence. Bibles that article doesn't list show no such tag.</li>
@@ -98,7 +106,7 @@
         </ul>
       </description>
     </release>
-    <release version="0.9.18" date="2026-11-27">
+    <release version="0.9.18" date="2026-11-29">
       <description>
         <ul>
           <li>Many more cross-references from older-format Bibles. Bibles such as the ISV list their cross-references in the text rather than in notes; these are now read as cross-references, including lists like "1 Chr 22:10; 28:6" where the book isn't repeated. The ISV goes from about 400 to over 16,000 in the rainbow, and shows them as † notes while reading.</li>
@@ -106,21 +114,21 @@
         </ul>
       </description>
     </release>
-    <release version="0.9.17" date="2026-11-27">
+    <release version="0.9.17" date="2026-11-29">
       <description>
         <ul>
           <li>The rainbow uses your Bible's own cross-references whenever it has any, even an incomplete set (ESV, for example, brings over 85,000). The built-in OpenBible.info set is used only for Bibles with none of their own, and the footer says which you're seeing.</li>
         </ul>
       </description>
     </release>
-    <release version="0.9.16" date="2026-11-27">
+    <release version="0.9.16" date="2026-11-29">
       <description>
         <ul>
           <li>Tags on Bibles in Downloads. Up to three short tags say what a Bible can do: Cross-references (used by the rainbow), Word study (Strong's), Footnotes, Red letters or Headings. They come straight from each module's own description on the download server.</li>
         </ul>
       </description>
     </release>
-    <release version="0.9.15" date="2026-11-27">
+    <release version="0.9.15" date="2026-11-29">
       <description>
         <ul>
           <li>Bibles with their own cross-references are marked in Downloads with an "Own cross-references" tag; the rainbow and the other views use those links.</li>
@@ -128,7 +136,7 @@
         </ul>
       </description>
     </release>
-    <release version="0.9.14" date="2026-11-27">
+    <release version="0.9.14" date="2026-11-29">
       <description>
         <ul>
           <li>In the Reading room, the Quran has its own section at the bottom instead of appearing under the church fathers.</li>
@@ -136,7 +144,7 @@
         </ul>
       </description>
     </release>
-    <release version="0.9.13" date="2026-11-27">
+    <release version="0.9.13" date="2026-11-29">
       <description>
         <ul>
           <li>Contents as a panel. In the Reading room, a book's contents (each surah of the Quran, each section of the church fathers) now sit in a panel beside the text, with the part you're reading highlighted. The Contents button shows or hides it.</li>
@@ -145,14 +153,14 @@
         </ul>
       </description>
     </release>
-    <release version="0.9.12" date="2026-11-27">
+    <release version="0.9.12" date="2026-11-29">
       <description>
         <ul>
           <li>Cross-references from your Bible. When the selected Bible comes with its own full set of cross-references, the rainbow and the other views now use them. Otherwise the footer says plainly that the links are OpenBible.info's set, which is built into the app (so it works offline too).</li>
         </ul>
       </description>
     </release>
-    <release version="0.9.11" date="2026-11-27">
+    <release version="0.9.11" date="2026-11-29">
       <description>
         <ul>
           <li>The Quran, for study and comparison. Downloads, Start here, has the Quran at the very bottom: the Arabic text (Tanzil) with Marmaduke Pickthall's English translation (1930), verse by verse, read in the Reading room. Story links with the Bible and the cross-reference views come later.</li>
@@ -194,13 +202,6 @@
           <li>Windows build (untested): text uses Windows' own fonts (Georgia or Cambria for scripture, Cascadia Mono or Consolas for code) instead of falling back to a plain sans font, and the app's own icons are included. No more console window beside the app, and no "win32 session" warning. The zip's README explains the SmartScreen warning: the app isn't code-signed.</li>
           <li>Bible is made for GNOME first: Windows and macOS builds are offered as they are, without support. Bug reports now use a short form, and reports from Windows or macOS are closed automatically with a note.</li>
           <li>The original-language button reads Αω (Alpha and Omega).</li>
-        </ul>
-      </description>
-    </release>
-    <release version="0.9.6" date="2026-11-23">
-      <description>
-        <ul>
-          <li>The README says plainly that Windows and macOS builds are untested; Bible is made for GNOME first. (This release has no Windows build: its font check failed, and it was fixed in 0.9.7.)</li>
         </ul>
       </description>
     </release>
