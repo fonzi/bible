@@ -39,6 +39,17 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.11.3" date="2026-11-29">
+      <description>
+        <ul>
+          <li>Fixed: zooming far into the timeline, or opening a short passage on it, could close the app; GTK can't draw anything wider than 32,767 pixels. The timeline's zoom now stops before that.</li>
+          <li>Fixed: with the Original pane or a second version open, the reader no longer runs off the right edge of a smaller window; the study panel steps aside, then the sidebar, so everything fits.</li>
+          <li>The church fathers page says what it's for when nothing is open, with a button to the Reading room, instead of showing an empty page.</li>
+          <li>The cross-reference views' status line wraps onto a second line instead of being cut off.</li>
+          <li>Under the hood: tests for every page, coverage measured in CI (54%).</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.11.2" date="2026-11-29">
       <description>
         <ul>
@@ -192,16 +203,6 @@
           <li>Downloads, a category at a time. Browse now has a list on the left: Start here, Bibles, Commentaries, Books, Devotionals, and Dictionaries and lexicons, each with a count. Search still looks through everything.</li>
           <li>Languages by name. The language menu shows every language's name instead of codes such as "ckb" or "tpi", in alphabetical order, with how many works each has, and you can type to find one.</li>
           <li>A little more space under the search bar.</li>
-        </ul>
-      </description>
-    </release>
-    <release version="0.9.7" date="2026-11-23">
-      <description>
-        <ul>
-          <li>Mac app (untested): the macOS download is now a real Bible.app with everything inside it, GTK included, so nothing else needs installing (Apple Silicon). Unzip, drag it to Applications, and allow it once in System Settings, Privacy &amp; Security, since it isn't notarized by Apple.</li>
-          <li>Windows build (untested): text uses Windows' own fonts (Georgia or Cambria for scripture, Cascadia Mono or Consolas for code) instead of falling back to a plain sans font, and the app's own icons are included. No more console window beside the app, and no "win32 session" warning. The zip's README explains the SmartScreen warning: the app isn't code-signed.</li>
-          <li>Bible is made for GNOME first: Windows and macOS builds are offered as they are, without support. Bug reports now use a short form, and reports from Windows or macOS are closed automatically with a note.</li>
-          <li>The original-language button reads Αω (Alpha and Omega).</li>
         </ul>
       </description>
     </release>
