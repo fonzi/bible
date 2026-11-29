@@ -38,5 +38,20 @@ Build in this order; each with tests (testutil::gtk_test) before moving on.
 - Footer: sources line (text, cross-references, themes). "Save image".
 - Add to README diagram (architecture test will insist).
 
+### How it draws and zooms (decided)
+- Not one big SVG: the whole text is ~4.4M characters; parsing tens of MB
+  per change is too slow, and SVG gives no hit-testing.
+- Keep the layout as data (book boxes, verse rectangles, links), built once
+  in the background and cached on disk like the cross-reference links.
+- Each frame draws only what's on screen, at the detail that fits the zoom:
+  book boxes + grey line bars, then verse highlights, then real text for
+  the visible verses only (glyphs from ~6 px).
+- Smooth zoom/pan: render each book block once into a GSK render node
+  (gtk::Snapshot) and move/scale it with a transform while zooming;
+  re-render a block sharper only when zooming stops or a detail level is
+  crossed.
+- Clicks and hover: our own lookup from point to verse (as in the rainbow).
+- "Save image": export the visible view as SVG/PNG (small, sharp, shareable).
+
 ## 4. Then
 Screenshots of every page, README and website update, release.
