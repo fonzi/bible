@@ -806,37 +806,43 @@ impl LibraryView {
             .await;
             let Some(v) = w.upgrade() else { return };
             let (all, errs) = res.unwrap_or_default();
-            if all.is_empty() {
-                v.browse_status.set_title(crate::i18n::t("Couldn’t load the catalogue").as_str());
-                v.browse_status.set_description(Some(&format!(
-                    "Check your connection or your sources in Preferences.\n{}",
-                    errs.join("\n")
-                )));
-                v.browse_stack.set_visible_child_name("status");
-                return;
-            }
-            let mut count: BTreeMap<String, usize> = BTreeMap::new();
-            for m in all.iter() {
-                *count.entry(m.lang()).or_default() += 1;
-            }
-            let mut named: Vec<(String, String)> =
-                count.keys().map(|l| (lang_name(l), l.clone())).collect();
-            named.sort_by_key(|(n, _)| n.to_lowercase());
-            let mut labels = vec![format!("All languages ({})", all.len())];
-            labels.extend(named.iter().map(|(n, l)| format!("{n} ({})", count[l])));
-            let langs: Vec<String> = named.into_iter().map(|(_, l)| l).collect();
-            let lr: Vec<&str> = labels.iter().map(|s| s.as_str()).collect();
-            v.lang_dd.set_model(Some(&gtk::StringList::new(&lr)));
-            // default to English if available
-            if let Some(i) = langs.iter().position(|l| l == "en") {
-                v.lang_dd.set_selected(i as u32 + 1);
-            }
-            *v.langs.borrow_mut() = langs;
-            *v.catalogue.borrow_mut() = all;
-            *v.errors.borrow_mut() = errs;
-            v.render_browse();
-            v.browse_stack.set_visible_child_name("list");
+            v.show_catalogue(all, errs);
         });
+    }
+
+    /// Show a fetched catalogue: the language menu with counts (English first
+    /// chosen when there is any), then the list. With nothing fetched, say why.
+    fn show_catalogue(self: &Rc<Self>, all: Vec<RemoteModule>, errs: Vec<String>) {
+        if all.is_empty() {
+            self.browse_status.set_title(crate::i18n::t("Couldn’t load the catalogue").as_str());
+            self.browse_status.set_description(Some(&format!(
+                "Check your connection or your sources in Preferences.\n{}",
+                errs.join("\n")
+            )));
+            self.browse_stack.set_visible_child_name("status");
+            return;
+        }
+        let mut count: BTreeMap<String, usize> = BTreeMap::new();
+        for m in all.iter() {
+            *count.entry(m.lang()).or_default() += 1;
+        }
+        let mut named: Vec<(String, String)> =
+            count.keys().map(|l| (lang_name(l), l.clone())).collect();
+        named.sort_by_key(|(n, _)| n.to_lowercase());
+        let mut labels = vec![format!("All languages ({})", all.len())];
+        labels.extend(named.iter().map(|(n, l)| format!("{n} ({})", count[l])));
+        let langs: Vec<String> = named.into_iter().map(|(_, l)| l).collect();
+        let lr: Vec<&str> = labels.iter().map(|s| s.as_str()).collect();
+        self.lang_dd.set_model(Some(&gtk::StringList::new(&lr)));
+        // default to English if available
+        if let Some(i) = langs.iter().position(|l| l == "en") {
+            self.lang_dd.set_selected(i as u32 + 1);
+        }
+        *self.langs.borrow_mut() = langs;
+        *self.catalogue.borrow_mut() = all;
+        *self.errors.borrow_mut() = errs;
+        self.render_browse();
+        self.browse_stack.set_visible_child_name("list");
     }
 
     fn module_row(&self, m: &RemoteModule) -> adw::ActionRow {
@@ -1388,4 +1394,206 @@ mod approach_tests {
         assert_eq!(approach("The Message"), Some("Paraphrase"));
         assert_eq!(approach("Bible in Basic English"), None);
     }
+}
+
+#[cfg(test)]
+mod page_tests {
+    use super::*;
+    use crate::testutil::{gtk_test, has_text, label_texts};
+    use bible_sword::conf::Conf;
+
+    fn remote(conf: &str) -> RemoteModule {
+        RemoteModule {
+            source: bible_sword::install::Source { name: "CrossWire".into(), url: "https://example.org".into(), enabled: true },
+            conf: Conf::parse(conf).unwrap(),
+        }
+    }
+
+    /// A small catalogue with one of each kind, so no test needs the internet.
+    fn catalogue() -> Vec<RemoteModule> {
+        vec![
+            remote("[KJV]\nDescription=King James Version (1769) with Strongs Numbers\nModDrv=zText\nLang=en\nFeature=StrongsNumbers\nGlobalOptionFilter=OSISFootnotes\nGlobalOptionFilter=OSISRedLetterWords\nGlobalOptionFilter=OSISScripref\n"),
+            remote("[YLT]\nDescription=Young's Literal Translation (1898)\nModDrv=zText\nLang=en\n"),
+            remote("[RV1909]\nDescription=Reina-Valera 1909\nModDrv=zText\nLang=es\n"),
+            remote("[MHC]\nDescription=Matthew Henry's Concise Commentary\nModDrv=zCom\nLang=en\n"),
+            remote("[Easton]\nDescription=Easton's Bible Dictionary\nModDrv=zLD\nLang=en\n"),
+            remote("[Pilgrim]\nDescription=The Pilgrim's Progress\nModDrv=RawGenBook\nLang=en\n"),
+            remote("[ABSMaps]\nDescription=Bible maps\nModDrv=RawGenBook\nCategory=Maps\nLang=en\n"),
+            remote("[JosephSmith]\nDescription=Joseph Smith Translation\nModDrv=zText\nCategory=Cults / Unorthodox / Questionable Material\nLang=en\n"),
+        ]
+    }
+
+    fn page() -> Rc<LibraryView> {
+        let v = LibraryView::new(&crate::testutil::ctx());
+        v.show_catalogue(catalogue(), vec![]);
+        v
+    }
+
+    #[test]
+    fn kinds_sort_into_the_right_categories() {
+        let keys: Vec<u8> = catalogue().iter().map(|m| browse_key(&m.conf)).collect();
+        assert_eq!(keys[0], keys[1], "two Bibles, one category");
+        assert_eq!(browse_key(&catalogue()[6].conf), 6, "maps");
+        assert_eq!(browse_key(&catalogue()[7].conf), 7, "other traditions");
+        assert_eq!(browse_label(6, &catalogue()[6].conf), "Maps and pictures");
+        assert_eq!(browse_label(7, &catalogue()[7].conf), "Other traditions");
+        assert_eq!(browse_label(0, &catalogue()[0].conf), Kind::Bible.label());
+    }
+
+    #[test]
+    fn languages_have_names() {
+        assert_eq!(lang_name("en"), "English");
+        assert_eq!(lang_name("es"), "Español", "each language in its own name");
+        assert!(!lang_name("grc").is_empty());
+    }
+
+    #[test]
+    fn start_here_lists_categories_with_counts() {
+        gtk_test(|| {
+            let v = page();
+            let cats = label_texts(v.cat_list.upcast_ref()).join("|");
+            for want in ["Start here", "Maps and pictures", "Other traditions"] {
+                assert!(cats.contains(want), "{want} in {cats}");
+            }
+        });
+    }
+
+    #[test]
+    fn each_category_shows_only_its_works() {
+        gtk_test(|| {
+            let v = page();
+            let root: gtk::Widget = v.browse_list.clone().upcast();
+            v.category.set(Some(1));
+            v.render_browse();
+            assert!(has_text(&root, "Matthew Henry"));
+            assert!(!has_text(&root, "Young"));
+            v.category.set(Some(7));
+            v.render_browse();
+            assert!(has_text(&root, "Joseph Smith"));
+            v.category.set(Some(6));
+            v.render_browse();
+            assert!(has_text(&root, "Bible maps"));
+        });
+    }
+
+    #[test]
+    fn a_category_that_empties_falls_back_to_start_here() {
+        gtk_test(|| {
+            let v = page();
+            v.category.set(Some(5));
+            v.catalogue.borrow_mut().retain(|m| m.name() == "KJV");
+            v.render_browse();
+            assert_eq!(v.category.get(), None);
+        });
+    }
+
+    #[test]
+    fn search_narrows_the_list() {
+        gtk_test(|| {
+            let v = page();
+            let root: gtk::Widget = v.browse_list.clone().upcast();
+            v.category.set(Some(0));
+            v.search.set_text("young");
+            v.render_browse();
+            assert!(has_text(&root, "Young"));
+            assert!(!has_text(&root, "Reina"));
+        });
+    }
+
+    #[test]
+    fn the_language_menu_lists_catalogue_languages() {
+        gtk_test(|| {
+            let v = page();
+            let langs = v.langs.borrow().clone();
+            assert!(langs.contains(&"en".to_string()) && langs.contains(&"es".to_string()), "{langs:?}");
+            let es = langs.iter().position(|l| l == "es").unwrap();
+            v.category.set(Some(0));
+            v.lang_dd.set_selected(es as u32 + 1);
+            v.render_browse();
+            let root: gtk::Widget = v.browse_list.clone().upcast();
+            assert!(has_text(&root, "Reina"));
+            assert!(!has_text(&root, "Young"));
+        });
+    }
+
+    #[test]
+    fn a_catalogue_row_shows_name_language_and_tags() {
+        gtk_test(|| {
+            let v = page();
+            let row = v.module_row(&catalogue()[0]);
+            let all = label_texts(row.upcast_ref()).join("|") + &row.subtitle().map(|s| s.to_string()).unwrap_or_default();
+            assert!(all.contains("KJV") && all.contains("English"), "{all}");
+            assert!(all.contains("Word for word"), "{all}");
+        });
+    }
+
+    #[test]
+    fn installed_bibles_are_listed() {
+        gtk_test(|| {
+            let v = page();
+            v.render_installed();
+            if v.ctx.lib().of_kind(Kind::Bible).is_empty() {
+                return;
+            }
+            assert!(has_text(v.installed.upcast_ref(), "Bibles") || has_text(v.installed.upcast_ref(), "Bible"));
+        });
+    }
+
+    #[test]
+    fn church_fathers_quran_and_personal_copies_have_groups() {
+        gtk_test(|| {
+            let v = page();
+            assert!(has_text(v.quran_group().upcast_ref(), "Quran"));
+            let mine = v.personal_copies();
+            assert!(button(mine.upcast_ref(), "Import").is_some() || has_text(mine.upcast_ref(), "copy"));
+            let other = v.other_traditions(&catalogue());
+            assert!(has_text(other.upcast_ref(), "New World Translation"));
+            assert!(has_text(other.upcast_ref(), "Book of Mormon"), "a link when no source has it");
+            let row = v.volume_row("anf01", "The Apostolic Fathers");
+            assert!(row.title().contains("Apostolic"));
+        });
+    }
+
+    #[test]
+    fn a_source_with_the_book_of_mormon_offers_it_for_download() {
+        gtk_test(|| {
+            let v = page();
+            let mut cat = catalogue();
+            cat.push(remote("[BoM]\nDescription=The Book of Mormon\nModDrv=RawGenBook\nLang=en\n"));
+            let other = v.other_traditions(&cat);
+            assert!(has_text(other.upcast_ref(), "BoM"), "{:?}", label_texts(other.upcast_ref()));
+        });
+    }
+
+    #[test]
+    fn english_is_chosen_first_when_offered() {
+        gtk_test(|| {
+            let v = page();
+            let en = v.langs.borrow().iter().position(|l| l == "en").unwrap();
+            assert_eq!(v.lang_dd.selected(), en as u32 + 1);
+            assert_eq!(v.browse_stack.visible_child_name().as_deref(), Some("list"));
+        });
+    }
+
+    #[test]
+    fn an_empty_catalogue_says_what_went_wrong() {
+        gtk_test(|| {
+            let v = LibraryView::new(&crate::testutil::ctx());
+            v.show_catalogue(vec![], vec!["CrossWire: timed out".into()]);
+            assert_eq!(v.browse_stack.visible_child_name().as_deref(), Some("status"));
+            assert!(v.browse_status.description().is_some_and(|d| d.contains("timed out")));
+        });
+    }
+
+    #[test]
+    fn the_copyright_note_shows_until_read() {
+        gtk_test(|| {
+            let v = page();
+            assert!(v.legal_due());
+            v.legal_seen.set(true);
+            assert!(!v.legal_due());
+        });
+    }
+
+    use crate::testutil::button;
 }

@@ -54,50 +54,7 @@ impl Prefs {
 
         // Appearance and reading
         // the internet kill switch, first so it's easy to find
-        let g = adw::PreferencesGroup::new();
-        let off = adw::SwitchRow::builder()
-            .title(crate::i18n::t("Work offline"))
-            .subtitle(crate::i18n::t("Never connect to the internet: no downloads, update checks or Wikipedia. Everything you've downloaded keeps working"))
-            .active(cfg.offline)
-            .build();
-        off.add_prefix(&gtk::Image::from_icon_name("network-offline-symbolic"));
-        let c = ctx.clone();
-        off.connect_active_notify(move |r| {
-            let on = r.is_active();
-            bible_sword::install::set_offline(on);
-            bible_step::set_offline(on);
-            c.config.borrow_mut().offline = on;
-            c.save_config();
-        });
-        g.add(&off);
-        // interface language
-        let mut names = vec![crate::i18n::t("Follow the system"), "English".to_string()];
-        names.extend(crate::i18n::CATALOGS.iter().map(|c| c.1.to_string()));
-        let name_refs: Vec<&str> = names.iter().map(String::as_str).collect();
-        let lang = adw::ComboRow::builder()
-            .title(crate::i18n::t("Language"))
-            .subtitle(crate::i18n::t("Takes effect the next time the app opens"))
-            .model(&gtk::StringList::new(&name_refs))
-            .build();
-        lang.add_prefix(&gtk::Image::from_icon_name("preferences-desktop-locale-symbolic"));
-        let current = match cfg.language.as_str() {
-            "" | "system" => 0,
-            "en" => 1,
-            code => crate::i18n::CATALOGS.iter().position(|c| c.0 == code).map(|i| i + 2).unwrap_or(0),
-        };
-        lang.set_selected(current as u32);
-        let c = ctx.clone();
-        lang.connect_selected_notify(move |r| {
-            let code = match r.selected() {
-                0 => String::new(),
-                1 => "en".to_string(),
-                i => crate::i18n::CATALOGS.get(i as usize - 2).map(|c| c.0.to_string()).unwrap_or_default(),
-            };
-            c.config.borrow_mut().language = code;
-            c.save_config();
-        });
-        g.add(&lang);
-        page.add(&g);
+        page.add(&general_group(ctx, &cfg));
 
         let g = adw::PreferencesGroup::builder().title(crate::i18n::t("Reading")).build();
         let style = adw::ComboRow::builder()
@@ -138,27 +95,15 @@ impl Prefs {
             }
         });
         g.add(&size);
-        let switch = |title: &str, sub: &str, val: bool, f: Box<dyn Fn(&Ctx, bool)>| {
-            let r = adw::SwitchRow::builder()
-                .title(title)
-                .subtitle(sub)
-                .active(val)
-                .build();
-            let c = ctx.clone();
-            r.connect_active_notify(move |r| {
-                f(&c, r.is_active());
-                c.save_config();
-                c.refresh_all();
-            });
-            r
-        };
         g.add(&switch(
+            ctx,
             "Verse numbers",
             "",
             cfg.verse_numbers,
             Box::new(|c, v| c.config.borrow_mut().verse_numbers = v),
         ));
         g.add(&switch(
+            ctx,
             &crate::i18n::t("Words of Christ in red"),
             &crate::i18n::t("When the version marks them"),
             cfg.red_letters,
@@ -167,6 +112,7 @@ impl Prefs {
         let look = adw::PreferencesGroup::builder().title(crate::i18n::t("Look and sound")).build();
         page.add(&look);
         look.add(&switch(
+            ctx,
             &crate::i18n::t("Splash screen"),
             &crate::i18n::t("A short animation while the Bible opens"),
             cfg.splash,
@@ -252,6 +198,7 @@ impl Prefs {
         });
         look.add(&arow);
         g.add(&switch(
+            ctx,
             &crate::i18n::t("Classic typography"),
             &crate::i18n::t("Old-style type like an early printed Bible, with a large initial letter opening each chapter"),
             cfg.vintage,
@@ -261,12 +208,14 @@ impl Prefs {
             }),
         ));
         g.add(&switch(
+            ctx,
             &crate::i18n::t("Show the Apocrypha / Deuterocanon"),
             &crate::i18n::t("Only for versions that include these books"),
             cfg.show_apocrypha,
             Box::new(|c, v| c.config.borrow_mut().show_apocrypha = v),
         ));
         g.add(&switch(
+            ctx,
             &crate::i18n::t("Feature tips"),
             &crate::i18n::t("Small hints about things you can do"),
             cfg.feature_tips,
@@ -294,6 +243,7 @@ impl Prefs {
         folder_row.add_suffix(&choose);
         g.add(&folder_row);
         g.add(&switch(
+            ctx,
             &crate::i18n::t("Obsidian-compatible links"),
             &crate::i18n::t("Save references as bible:// links"),
             cfg.obsidian_links,
@@ -332,163 +282,11 @@ impl Prefs {
 
         // Today
         // Wikipedia articles for the book introductions, one by one
-        {
-            let g = adw::PreferencesGroup::builder()
-                .title(crate::i18n::t("Book introductions"))
-                .description("Full Wikipedia articles with pictures, saved for offline reading: the 66 books and the 18 deuterocanonical books (Apocrypha). Download them one at a time here if downloading all at once is slowed down by Wikipedia.")
-                .build();
-            let exp = adw::ExpanderRow::builder()
-                .title(crate::i18n::t("Wikipedia articles"))
-                .subtitle(format!("{} of 84 saved", crate::wiki::count()))
-                .build();
-            const APOCRYPHA: &[&str] = &["Tob", "Jdt", "AddEsth", "Wis", "Sir", "Bar", "EpJer", "PrAzar", "Sus", "Bel", "1Macc", "2Macc", "3Macc", "4Macc", "1Esd", "2Esd", "PrMan", "Ps151"];
-            for b in bible_core::plans::books().into_iter().chain(APOCRYPHA.iter().copied()) {
-                let Some(intro) = bible_core::intros::intro(b) else { continue };
-                let article = intro.article.clone();
-                let row = adw::ActionRow::builder()
-                    .title(bible_core::Ref::new(b, 1, 0).book_name())
-                    .build();
-                let status = |b: &str| match crate::wiki::load(b) {
-                    Some((a, _)) => format!("Saved {}", a.fetched),
-                    None => "Not downloaded".to_string(),
-                };
-                row.set_subtitle(&status(b));
-                let get = gtk::Button::from_icon_name("folder-download-symbolic");
-                get.set_tooltip_text(Some("Download or update"));
-                get.set_valign(gtk::Align::Center);
-                get.add_css_class("flat");
-                let del = gtk::Button::from_icon_name("user-trash-symbolic");
-                del.set_tooltip_text(Some("Remove"));
-                del.set_valign(gtk::Align::Center);
-                del.add_css_class("flat");
-                del.set_visible(crate::wiki::load(b).is_some());
-                let busy = crate::loader::new(28);
-                busy.set_visible(false);
-                row.add_suffix(&busy);
-                row.add_suffix(&get);
-                row.add_suffix(&del);
-                {
-                    let (row, del, exp, busy) = (row.clone(), del.clone(), exp.clone(), busy.clone());
-                    let b = b.to_string();
-                    get.connect_clicked(move |btn| {
-                        btn.set_sensitive(false);
-                        busy.set_visible(true);
-                        row.set_subtitle("Downloading…");
-                        let b = b.clone();
-                        let (row, del, exp, btn, busy) = (row.clone(), del.clone(), exp.clone(), btn.clone(), busy.clone());
-                        let (b2, art) = (b.clone(), article.clone());
-                        gtk::glib::spawn_future_local(async move {
-                            let res = gtk::gio::spawn_blocking(move || {
-                                crate::wiki::fetch(&b2, &art).map(|_| ()).map_err(|e| crate::wiki::reason(&e))
-                            })
-                            .await;
-                            btn.set_sensitive(true);
-                            busy.set_visible(false);
-                            match res {
-                                Ok(Ok(())) => {
-                                    row.set_subtitle(&status(&b));
-                                    del.set_visible(true);
-                                }
-                                Ok(Err(why)) => row.set_subtitle(&format!("Failed: {why}")),
-                                Err(_) => row.set_subtitle("Failed"),
-                            }
-                            exp.set_subtitle(&format!("{} of 84 saved", crate::wiki::count()));
-                        });
-                    });
-                }
-                {
-                    let (row, exp) = (row.clone(), exp.clone());
-                    let b = b.to_string();
-                    del.connect_clicked(move |d| {
-                        crate::wiki::remove(&b);
-                        row.set_subtitle("Not downloaded");
-                        d.set_visible(false);
-                        exp.set_subtitle(&format!("{} of 84 saved", crate::wiki::count()));
-                    });
-                }
-                exp.add_row(&row);
-            }
-            g.add(&exp);
-            p_dl.add(&g);
-        }
-        let g = adw::PreferencesGroup::builder().title(crate::i18n::t("Today")).build();
-        let daily = adw::ComboRow::builder()
-            .title(crate::i18n::t("Daily card"))
-            .subtitle(crate::i18n::t("What Today shows each morning"))
-            .model(&gtk::StringList::new(&["Devotional", "Nothing"]))
-            .build();
-        daily.set_selected(if cfg.daily_card == "off" { 1 } else { 0 });
-        let c = ctx.clone();
-        daily.connect_selected_notify(move |r| {
-            c.config.borrow_mut().daily_card = if r.selected() == 1 {
-                "off".into()
-            } else {
-                "devotional".into()
-            };
-            c.save_config();
-            c.refresh_all();
-        });
-        g.add(&daily);
-        g.add(&switch(
-            &crate::i18n::t("Passage of the day"),
-            &crate::i18n::t("A passage from your Bible on Today, built in — nothing to download"),
-            cfg.daily_passage,
-            Box::new(|c, v| c.config.borrow_mut().daily_passage = v),
-        ));
-        g.add(&switch(
-            &crate::i18n::t("Fasting calendar"),
-            &crate::i18n::t("Fast and abstinence days for your tradition on Today, with a month view"),
-            cfg.fasting,
-            Box::new(|c, v| c.config.borrow_mut().fasting = v),
-        ));
-        let devs: Vec<_> = ctx.lib().of_kind(bible_sword::Kind::Devotional);
-        if devs.len() > 1 {
-            let names: Vec<String> = devs.iter().map(|m| m.description()).collect();
-            let nr: Vec<&str> = names.iter().map(|s| s.as_str()).collect();
-            let which = adw::ComboRow::builder()
-                .title(crate::i18n::t("Devotional"))
-                .model(&gtk::StringList::new(&nr))
-                .build();
-            which.set_selected(
-                devs.iter()
-                    .position(|m| m.name == cfg.devotional)
-                    .unwrap_or(0) as u32,
-            );
-            let c = ctx.clone();
-            let ids: Vec<String> = devs.iter().map(|m| m.name.clone()).collect();
-            which.connect_selected_notify(move |r| {
-                c.config.borrow_mut().devotional = ids[r.selected() as usize].clone();
-                c.save_config();
-                c.refresh_all();
-            });
-            g.add(&which);
-        }
-        p_today.add(&g);
+        p_dl.add(&intro_articles_group());
+        p_today.add(&today_group(ctx, &cfg));
 
         // Church calendar
-        let g = adw::PreferencesGroup::builder()
-            .title(crate::i18n::t("Church calendar"))
-            .build();
-        let names: Vec<&str> = Tradition::all().iter().map(|(_, n)| *n).collect();
-        let trad = adw::ComboRow::builder()
-            .title(crate::i18n::t("Tradition"))
-            .subtitle(crate::i18n::t("Sets the date of Easter and which feasts appear on Today"))
-            .model(&gtk::StringList::new(&names))
-            .build();
-        trad.set_selected(
-            names
-                .iter()
-                .position(|n| n.eq_ignore_ascii_case(&cfg.tradition))
-                .unwrap_or(0) as u32,
-        );
-        let c = ctx.clone();
-        trad.connect_selected_notify(move |r| {
-            c.config.borrow_mut().tradition = Tradition::all()[r.selected() as usize].1.to_string();
-            c.save_config();
-            c.refresh_all();
-        });
-        g.add(&trad);
-        p_today.add(&g);
+        p_today.add(&calendar_group(ctx, &cfg));
 
         // Download sources
         let sources_group = adw::PreferencesGroup::builder()
@@ -496,83 +294,13 @@ impl Prefs {
             .description("SWORD repositories that Downloads gets modules from. Add a third-party server by its address — the folder that contains mods.d.tar.gz.")
             .build();
         p_dl.add(&sources_group);
-        let g = adw::PreferencesGroup::new();
-        g.add(&switch(
-            &crate::i18n::t("Show the legal notice in Downloads"),
-            &crate::i18n::t("A reminder that religious texts are restricted in some countries"),
-            cfg.legal_notice,
-            Box::new(|c, v| {
-                let mut cfg = c.config.borrow_mut();
-                cfg.legal_notice = v;
-                // turning it on again shows it again, even if it was read
-                if v {
-                    cfg.dismissed_tips.retain(|t| t != "legal");
-                }
-            }),
-        ));
-        p_dl.add(&g);
+        p_dl.add(&download_options_group(ctx, &cfg));
 
         // updates
-        let g = adw::PreferencesGroup::builder().title(crate::i18n::t("Updates")).build();
-        g.add(&switch(
-            &crate::i18n::t("Check for updates"),
-            &crate::i18n::t("Once a day, ask GitHub whether a new version is out. Nothing else is sent"),
-            cfg.check_updates,
-            Box::new(|c, v| c.config.borrow_mut().check_updates = v),
-        ));
-        let now = adw::ActionRow::builder()
-            .title(crate::i18n::t("Check now"))
-            .subtitle(format!("You have version {}", crate::update::CURRENT))
-            .activatable(true)
-            .build();
-        let busy = crate::loader::new(28);
-        busy.set_visible(false);
-        now.add_suffix(&busy);
-        now.add_suffix(&gtk::Image::from_icon_name("view-refresh-symbolic"));
-        let c = ctx.clone();
-        now.connect_activated(move |row| {
-            let Some(banner) = c.update_banner.get() else { return };
-            busy.set_visible(true);
-            row.set_subtitle("Checking…");
-            let (row, busy) = (row.clone(), busy.clone());
-            crate::update::check(
-                &c,
-                banner,
-                true,
-                Some(Box::new(move |msg| {
-                    busy.set_visible(false);
-                    row.set_subtitle(&msg);
-                })),
-            );
-        });
-        g.add(&now);
-        page.add(&g);
+        page.add(&updates_group(ctx, &cfg));
 
         // About
-        let g = adw::PreferencesGroup::new();
-        let logs = adw::ActionRow::builder()
-            .title(crate::i18n::t("Open log folder"))
-            .subtitle(crate::i18n::t("Crash reports and errors, for reporting problems"))
-            .activatable(true)
-            .build();
-        logs.add_suffix(&gtk::Image::from_icon_name("folder-open-symbolic"));
-        let c = ctx.clone();
-        logs.connect_activated(move |_| c.launch(&crate::log::dir()));
-        let about = adw::ActionRow::builder()
-            .title(crate::i18n::t("About Bible"))
-            .subtitle(concat!(
-                "Version ",
-                env!("CARGO_PKG_VERSION"),
-                " · GPL-3.0-or-later"
-            ))
-            .activatable(true)
-            .build();
-        about.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
-        let c = ctx.clone();
-        about.connect_activated(move |_| c.go("about"));
-        g.add(&about);
-        g.add(&logs);
-        page.add(&g);
+        page.add(&about_group(ctx));
 
         let p = Rc::new(Prefs {
             ctx: ctx.clone(),
@@ -738,6 +466,320 @@ impl Section for Prefs {
 
 /// A row of live previews to choose from: each choice animates in place and
 /// the chosen one is marked, so there's nothing to restart or imagine.
+/// Work offline and the interface language.
+fn general_group(ctx: &Rc<Ctx>, cfg: &crate::config::Config) -> adw::PreferencesGroup {
+    let g = adw::PreferencesGroup::new();
+    let off = adw::SwitchRow::builder()
+        .title(crate::i18n::t("Work offline"))
+        .subtitle(crate::i18n::t("Never connect to the internet: no downloads, update checks or Wikipedia. Everything you've downloaded keeps working"))
+        .active(cfg.offline)
+        .build();
+    off.add_prefix(&gtk::Image::from_icon_name("network-offline-symbolic"));
+    let c = ctx.clone();
+    off.connect_active_notify(move |r| {
+        let on = r.is_active();
+        bible_sword::install::set_offline(on);
+        bible_step::set_offline(on);
+        c.config.borrow_mut().offline = on;
+        c.save_config();
+    });
+    g.add(&off);
+    // interface language
+    let mut names = vec![crate::i18n::t("Follow the system"), "English".to_string()];
+    names.extend(crate::i18n::CATALOGS.iter().map(|c| c.1.to_string()));
+    let name_refs: Vec<&str> = names.iter().map(String::as_str).collect();
+    let lang = adw::ComboRow::builder()
+        .title(crate::i18n::t("Language"))
+        .subtitle(crate::i18n::t("Takes effect the next time the app opens"))
+        .model(&gtk::StringList::new(&name_refs))
+        .build();
+    lang.add_prefix(&gtk::Image::from_icon_name("preferences-desktop-locale-symbolic"));
+    let current = match cfg.language.as_str() {
+        "" | "system" => 0,
+        "en" => 1,
+        code => crate::i18n::CATALOGS.iter().position(|c| c.0 == code).map(|i| i + 2).unwrap_or(0),
+    };
+    lang.set_selected(current as u32);
+    let c = ctx.clone();
+    lang.connect_selected_notify(move |r| {
+        let code = match r.selected() {
+            0 => String::new(),
+            1 => "en".to_string(),
+            i => crate::i18n::CATALOGS.get(i as usize - 2).map(|c| c.0.to_string()).unwrap_or_default(),
+        };
+        c.config.borrow_mut().language = code;
+        c.save_config();
+    });
+    g.add(&lang);
+    g
+}
+
+/// Wikipedia articles for the book introductions, downloaded one by one.
+fn intro_articles_group() -> adw::PreferencesGroup {
+    let g = adw::PreferencesGroup::builder()
+        .title(crate::i18n::t("Book introductions"))
+        .description("Full Wikipedia articles with pictures, saved for offline reading: the 66 books and the 18 deuterocanonical books (Apocrypha). Download them one at a time here if downloading all at once is slowed down by Wikipedia.")
+        .build();
+    let exp = adw::ExpanderRow::builder()
+        .title(crate::i18n::t("Wikipedia articles"))
+        .subtitle(format!("{} of 84 saved", crate::wiki::count()))
+        .build();
+    const APOCRYPHA: &[&str] = &["Tob", "Jdt", "AddEsth", "Wis", "Sir", "Bar", "EpJer", "PrAzar", "Sus", "Bel", "1Macc", "2Macc", "3Macc", "4Macc", "1Esd", "2Esd", "PrMan", "Ps151"];
+    for b in bible_core::plans::books().into_iter().chain(APOCRYPHA.iter().copied()) {
+        let Some(intro) = bible_core::intros::intro(b) else { continue };
+        let article = intro.article.clone();
+        let row = adw::ActionRow::builder()
+            .title(bible_core::Ref::new(b, 1, 0).book_name())
+            .build();
+        let status = |b: &str| match crate::wiki::load(b) {
+            Some((a, _)) => format!("Saved {}", a.fetched),
+            None => "Not downloaded".to_string(),
+        };
+        row.set_subtitle(&status(b));
+        let get = gtk::Button::from_icon_name("folder-download-symbolic");
+        get.set_tooltip_text(Some("Download or update"));
+        get.set_valign(gtk::Align::Center);
+        get.add_css_class("flat");
+        let del = gtk::Button::from_icon_name("user-trash-symbolic");
+        del.set_tooltip_text(Some("Remove"));
+        del.set_valign(gtk::Align::Center);
+        del.add_css_class("flat");
+        del.set_visible(crate::wiki::load(b).is_some());
+        let busy = crate::loader::new(28);
+        busy.set_visible(false);
+        row.add_suffix(&busy);
+        row.add_suffix(&get);
+        row.add_suffix(&del);
+        {
+            let (row, del, exp, busy) = (row.clone(), del.clone(), exp.clone(), busy.clone());
+            let b = b.to_string();
+            get.connect_clicked(move |btn| {
+                btn.set_sensitive(false);
+                busy.set_visible(true);
+                row.set_subtitle("Downloading…");
+                let b = b.clone();
+                let (row, del, exp, btn, busy) = (row.clone(), del.clone(), exp.clone(), btn.clone(), busy.clone());
+                let (b2, art) = (b.clone(), article.clone());
+                gtk::glib::spawn_future_local(async move {
+                    let res = gtk::gio::spawn_blocking(move || {
+                        crate::wiki::fetch(&b2, &art).map(|_| ()).map_err(|e| crate::wiki::reason(&e))
+                    })
+                    .await;
+                    btn.set_sensitive(true);
+                    busy.set_visible(false);
+                    match res {
+                        Ok(Ok(())) => {
+                            row.set_subtitle(&status(&b));
+                            del.set_visible(true);
+                        }
+                        Ok(Err(why)) => row.set_subtitle(&format!("Failed: {why}")),
+                        Err(_) => row.set_subtitle("Failed"),
+                    }
+                    exp.set_subtitle(&format!("{} of 84 saved", crate::wiki::count()));
+                });
+            });
+        }
+        {
+            let (row, exp) = (row.clone(), exp.clone());
+            let b = b.to_string();
+            del.connect_clicked(move |d| {
+                crate::wiki::remove(&b);
+                row.set_subtitle("Not downloaded");
+                d.set_visible(false);
+                exp.set_subtitle(&format!("{} of 84 saved", crate::wiki::count()));
+            });
+        }
+        exp.add_row(&row);
+    }
+    g.add(&exp);
+    g
+}
+
+/// What Today shows.
+fn today_group(ctx: &Rc<Ctx>, cfg: &crate::config::Config) -> adw::PreferencesGroup {
+    let g = adw::PreferencesGroup::builder().title(crate::i18n::t("Today")).build();
+    let daily = adw::ComboRow::builder()
+        .title(crate::i18n::t("Daily card"))
+        .subtitle(crate::i18n::t("What Today shows each morning"))
+        .model(&gtk::StringList::new(&["Devotional", "Nothing"]))
+        .build();
+    daily.set_selected(if cfg.daily_card == "off" { 1 } else { 0 });
+    let c = ctx.clone();
+    daily.connect_selected_notify(move |r| {
+        c.config.borrow_mut().daily_card = if r.selected() == 1 {
+            "off".into()
+        } else {
+            "devotional".into()
+        };
+        c.save_config();
+        c.refresh_all();
+    });
+    g.add(&daily);
+    g.add(&switch(
+        ctx,
+        &crate::i18n::t("Passage of the day"),
+        &crate::i18n::t("A passage from your Bible on Today, built in — nothing to download"),
+        cfg.daily_passage,
+        Box::new(|c, v| c.config.borrow_mut().daily_passage = v),
+    ));
+    g.add(&switch(
+        ctx,
+        &crate::i18n::t("Fasting calendar"),
+        &crate::i18n::t("Fast and abstinence days for your tradition on Today, with a month view"),
+        cfg.fasting,
+        Box::new(|c, v| c.config.borrow_mut().fasting = v),
+    ));
+    let devs: Vec<_> = ctx.lib().of_kind(bible_sword::Kind::Devotional);
+    if devs.len() > 1 {
+        let names: Vec<String> = devs.iter().map(|m| m.description()).collect();
+        let nr: Vec<&str> = names.iter().map(|s| s.as_str()).collect();
+        let which = adw::ComboRow::builder()
+            .title(crate::i18n::t("Devotional"))
+            .model(&gtk::StringList::new(&nr))
+            .build();
+        which.set_selected(
+            devs.iter()
+                .position(|m| m.name == cfg.devotional)
+                .unwrap_or(0) as u32,
+        );
+        let c = ctx.clone();
+        let ids: Vec<String> = devs.iter().map(|m| m.name.clone()).collect();
+        which.connect_selected_notify(move |r| {
+            c.config.borrow_mut().devotional = ids[r.selected() as usize].clone();
+            c.save_config();
+            c.refresh_all();
+        });
+        g.add(&which);
+    }
+    g
+}
+
+/// Which church calendar Today follows.
+fn calendar_group(ctx: &Rc<Ctx>, cfg: &crate::config::Config) -> adw::PreferencesGroup {
+    let g = adw::PreferencesGroup::builder()
+        .title(crate::i18n::t("Church calendar"))
+        .build();
+    let names: Vec<&str> = Tradition::all().iter().map(|(_, n)| *n).collect();
+    let trad = adw::ComboRow::builder()
+        .title(crate::i18n::t("Tradition"))
+        .subtitle(crate::i18n::t("Sets the date of Easter and which feasts appear on Today"))
+        .model(&gtk::StringList::new(&names))
+        .build();
+    trad.set_selected(
+        names
+            .iter()
+            .position(|n| n.eq_ignore_ascii_case(&cfg.tradition))
+            .unwrap_or(0) as u32,
+    );
+    let c = ctx.clone();
+    trad.connect_selected_notify(move |r| {
+        c.config.borrow_mut().tradition = Tradition::all()[r.selected() as usize].1.to_string();
+        c.save_config();
+        c.refresh_all();
+    });
+    g.add(&trad);
+    g
+}
+
+/// Download options under the sources.
+fn download_options_group(ctx: &Rc<Ctx>, cfg: &crate::config::Config) -> adw::PreferencesGroup {
+    let g = adw::PreferencesGroup::new();
+    g.add(&switch(
+        ctx,
+        &crate::i18n::t("Show the legal notice in Downloads"),
+        &crate::i18n::t("A reminder that religious texts are restricted in some countries"),
+        cfg.legal_notice,
+        Box::new(|c, v| {
+            let mut cfg = c.config.borrow_mut();
+            cfg.legal_notice = v;
+            // turning it on again shows it again, even if it was read
+            if v {
+                cfg.dismissed_tips.retain(|t| t != "legal");
+            }
+        }),
+    ));
+    g
+}
+
+/// Update checks.
+fn updates_group(ctx: &Rc<Ctx>, cfg: &crate::config::Config) -> adw::PreferencesGroup {
+    let g = adw::PreferencesGroup::builder().title(crate::i18n::t("Updates")).build();
+    g.add(&switch(
+        ctx,
+        &crate::i18n::t("Check for updates"),
+        &crate::i18n::t("Once a day, ask GitHub whether a new version is out. Nothing else is sent"),
+        cfg.check_updates,
+        Box::new(|c, v| c.config.borrow_mut().check_updates = v),
+    ));
+    let now = adw::ActionRow::builder()
+        .title(crate::i18n::t("Check now"))
+        .subtitle(format!("You have version {}", crate::update::CURRENT))
+        .activatable(true)
+        .build();
+    let busy = crate::loader::new(28);
+    busy.set_visible(false);
+    now.add_suffix(&busy);
+    now.add_suffix(&gtk::Image::from_icon_name("view-refresh-symbolic"));
+    let c = ctx.clone();
+    now.connect_activated(move |row| {
+        let Some(banner) = c.update_banner.get() else { return };
+        busy.set_visible(true);
+        row.set_subtitle("Checking…");
+        let (row, busy) = (row.clone(), busy.clone());
+        crate::update::check(
+            &c,
+            banner,
+            true,
+            Some(Box::new(move |msg| {
+                busy.set_visible(false);
+                row.set_subtitle(&msg);
+            })),
+        );
+    });
+    g.add(&now);
+    g
+}
+
+/// The About group: version and links.
+fn about_group(ctx: &Rc<Ctx>) -> adw::PreferencesGroup {
+    let g = adw::PreferencesGroup::new();
+    let logs = adw::ActionRow::builder()
+        .title(crate::i18n::t("Open log folder"))
+        .subtitle(crate::i18n::t("Crash reports and errors, for reporting problems"))
+        .activatable(true)
+        .build();
+    logs.add_suffix(&gtk::Image::from_icon_name("folder-open-symbolic"));
+    let c = ctx.clone();
+    logs.connect_activated(move |_| c.launch(&crate::log::dir()));
+    let about = adw::ActionRow::builder()
+        .title(crate::i18n::t("About Bible"))
+        .subtitle(concat!(
+            "Version ",
+            env!("CARGO_PKG_VERSION"),
+            " · GPL-3.0-or-later"
+        ))
+        .activatable(true)
+        .build();
+    about.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
+    let c = ctx.clone();
+    about.connect_activated(move |_| c.go("about"));
+    g.add(&about);
+    g.add(&logs);
+    g
+}
+
+/// A switch row that saves its setting and refreshes the app when flipped.
+fn switch(ctx: &Rc<Ctx>, title: &str, sub: &str, val: bool, f: Box<dyn Fn(&Ctx, bool)>) -> adw::SwitchRow {
+    let r = adw::SwitchRow::builder().title(title).subtitle(sub).active(val).build();
+    let c = ctx.clone();
+    r.connect_active_notify(move |r| {
+        f(&c, r.is_active());
+        c.save_config();
+        c.refresh_all();
+    });
+    r
+}
+
 fn gallery(
     title: &str,
     subtitle: &str,
@@ -809,4 +851,113 @@ fn gallery(
     v.append(&h);
     row.set_child(Some(&v));
     row
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testutil::{descendants, gtk_test, has_text};
+
+    fn switch_titled(root: &gtk::Widget, title: &str) -> adw::SwitchRow {
+        descendants(root)
+            .into_iter()
+            .filter_map(|w| w.downcast::<adw::SwitchRow>().ok())
+            .find(|r| r.title() == title)
+            .unwrap_or_else(|| panic!("no switch {title}"))
+    }
+
+    #[test]
+    fn preferences_has_four_pages() {
+        gtk_test(|| {
+            let p = Prefs::new(&crate::testutil::ctx());
+            let stack = descendants(p.root.upcast_ref())
+                .into_iter()
+                .find_map(|w| w.downcast::<adw::ViewStack>().ok())
+                .unwrap();
+            let names: Vec<String> = ["general", "reading", "today", "downloads"]
+                .into_iter()
+                .filter(|n| stack.child_by_name(n).is_some())
+                .map(String::from)
+                .collect();
+            assert_eq!(names.len(), 4);
+        });
+    }
+
+    #[test]
+    fn working_offline_is_saved() {
+        gtk_test(|| {
+            let ctx = crate::testutil::ctx();
+            let g = general_group(&ctx, &ctx.config.borrow().clone());
+            let off = switch_titled(g.upcast_ref(), "Work offline");
+            let was = ctx.config.borrow().offline;
+            off.set_active(!was);
+            assert_eq!(ctx.config.borrow().offline, !was);
+            assert_eq!(crate::config::Config::load().offline, !was, "written to disk");
+            off.set_active(was);
+        });
+    }
+
+    #[test]
+    fn the_language_choice_is_saved() {
+        gtk_test(|| {
+            let ctx = crate::testutil::ctx();
+            let g = general_group(&ctx, &ctx.config.borrow().clone());
+            let lang = descendants(g.upcast_ref()).into_iter().find_map(|w| w.downcast::<adw::ComboRow>().ok()).unwrap();
+            lang.set_selected(1);
+            assert_eq!(ctx.config.borrow().language, "en");
+            lang.set_selected(0);
+            assert_eq!(ctx.config.borrow().language, "");
+        });
+    }
+
+    #[test]
+    fn a_switch_saves_and_reports_its_value() {
+        gtk_test(|| {
+            let ctx = crate::testutil::ctx();
+            let r = switch(&ctx, "Verse numbers", "", true, Box::new(|c, v| c.config.borrow_mut().verse_numbers = v));
+            r.set_active(false);
+            assert!(!ctx.config.borrow().verse_numbers);
+            r.set_active(true);
+            assert!(ctx.config.borrow().verse_numbers);
+        });
+    }
+
+    #[test]
+    fn every_group_has_its_controls() {
+        gtk_test(|| {
+            let ctx = crate::testutil::ctx();
+            let cfg = ctx.config.borrow().clone();
+            assert!(has_text(today_group(&ctx, &cfg).upcast_ref(), "Daily card"));
+            assert!(calendar_group(&ctx, &cfg).title().len() > 0);
+            assert!(updates_group(&ctx, &cfg).title().contains("Updates"));
+            assert!(intro_articles_group().title().contains("introductions"));
+            let _ = download_options_group(&ctx, &cfg);
+            let _ = about_group(&ctx);
+        });
+    }
+
+    #[test]
+    fn sources_are_listed_and_can_be_switched_off() {
+        gtk_test(|| {
+            let ctx = crate::testutil::ctx();
+            let p = Prefs::new(&ctx);
+            let n = ctx.config.borrow().sources.len();
+            assert!(n > 0, "CrossWire and others by default");
+            assert_eq!(p.source_rows.borrow().len() >= n, true);
+            let first = ctx.config.borrow().sources[0].name.clone();
+            let row = switch_titled(p.sources_group.upcast_ref(), &first);
+            row.set_active(false);
+            assert!(!ctx.config.borrow().sources[0].enabled);
+            row.set_active(true);
+        });
+    }
+
+    #[test]
+    fn the_style_applies_without_error() {
+        gtk_test(|| {
+            for s in ["light", "dark", "system", ""] {
+                apply_style(s);
+            }
+        });
+    }
 }

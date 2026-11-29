@@ -664,28 +664,7 @@ mod tests {
     //! xvfb-run. Each runs on GTK's one test thread.
     use super::*;
 
-    fn gtk_test<F: FnOnce() + Send + std::panic::UnwindSafe + 'static>(f: F) {
-        if std::env::var_os("DISPLAY").is_none() && std::env::var_os("WAYLAND_DISPLAY").is_none() {
-            eprintln!("skipped: no display (run under xvfb-run)");
-            return;
-        }
-        gtk::test_synced(move || {
-            let _ = adw::init();
-            f()
-        });
-    }
-
-    fn names(stack: &gtk::Stack) -> Vec<String> {
-        let mut out = vec![];
-        let mut c = stack.first_child();
-        while let Some(w) = c {
-            if let Some(n) = stack.page(&w).name() {
-                out.push(n.to_string());
-            }
-            c = w.next_sibling();
-        }
-        out
-    }
+    use crate::testutil::{gtk_test, stack_names as names};
 
     #[test]
     fn picker_has_books_then_chapters() {
@@ -701,7 +680,7 @@ mod tests {
     #[test]
     fn text_shows_verses_or_an_empty_page() {
         gtk_test(|| {
-            let ctx = Ctx::new();
+            let ctx = crate::testutil::ctx();
             let player = crate::audio::Player::new(&ctx);
             let t = text(&player);
             assert_eq!(names(&t.content_stack), ["text", "empty"]);
@@ -713,7 +692,7 @@ mod tests {
     #[test]
     fn header_menus_open_their_popovers() {
         gtk_test(|| {
-            let ctx = Ctx::new();
+            let ctx = crate::testutil::ctx();
             let h = header(&ctx);
             assert_eq!(h.passage_btn.popover().as_ref(), Some(&h.passage_popover));
             assert_eq!(h.verse_btn.popover().as_ref(), Some(&h.verse_pop));

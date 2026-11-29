@@ -460,7 +460,7 @@ mod tests {
 
     #[test]
     fn opening_a_volume_reaches_the_page_that_registered() {
-        let ctx = Ctx::new();
+        let ctx = crate::testutil::ctx();
         let got = Rc::new(RefCell::new(String::new()));
         let g = got.clone();
         ctx.set_open_volume(move |id| *g.borrow_mut() = id.to_string());
@@ -470,12 +470,12 @@ mod tests {
 
     #[test]
     fn opening_a_volume_before_any_page_registers_is_harmless() {
-        Ctx::new().open_volume("quran");
+        crate::testutil::ctx().open_volume("quran");
     }
 
     #[test]
     fn the_last_registered_page_wins() {
-        let ctx = Ctx::new();
+        let ctx = crate::testutil::ctx();
         let hits = Rc::new(Cell::new(0));
         let h = hits.clone();
         ctx.set_open_volume(|_| panic!("replaced"));

@@ -43,6 +43,8 @@ mod wordstudy;
 mod xref3d;
 #[cfg(test)]
 mod architecture;
+#[cfg(test)]
+mod testutil;
 
 use adw::prelude::*;
 use std::cell::RefCell;

@@ -21,7 +21,7 @@ const VIEWS: &[&str] = &[
 const HELPERS: &[&str] = &[
     "render", "i18n", "loader", "config", "log", "theme", "wiki", "history", "audio",
     "mpris", "sounds", "splash", "searchprovider", "export", "present", "initial", "update",
-    "map", "xref3d", "crossrefs_data", "fathers_data", "architecture",
+    "map", "xref3d", "crossrefs_data", "fathers_data", "architecture", "testutil",
 ];
 
 fn layer(m: &str) -> Option<&'static str> {
@@ -190,7 +190,7 @@ fn every_module_is_in_the_diagram() {
         }
         if layer(&name).is_none() {
             missing.push(format!("{name}: not in SHELL, VIEWS or HELPERS"));
-        } else if name != "architecture" && name != "main" && !section.contains(&name) {
+        } else if name != "architecture" && name != "testutil" && name != "main" && !section.contains(&name) {
             missing.push(format!("{name}: not named in README.md's diagram"));
         }
     }

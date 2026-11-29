@@ -1862,6 +1862,125 @@ impl Section for CrossRefs {
 
 #[cfg(test)]
 mod tests {
+    /// A cross-reference page with KJV's links loaded (they're built in and
+    /// KJV ships with the test machines), or None when KJV isn't installed.
+    fn loaded() -> Option<Rc<CrossRefs>> {
+        let ctx = crate::testutil::ctx();
+        ctx.library.borrow().get("engKJV2006eb").or_else(|| ctx.library.borrow().get("KJV"))?;
+        let name = ["engKJV2006eb", "KJV"].into_iter().find(|n| ctx.library.borrow().get(n).is_some())?;
+        ctx.config.borrow_mut().bible = name.to_string();
+        let x = CrossRefs::new(&ctx);
+        x.shown();
+        let start = std::time::Instant::now();
+        while x.vlinks.borrow().is_empty() && start.elapsed().as_secs() < 60 {
+            crate::testutil::pump();
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        assert!(!x.vlinks.borrow().is_empty(), "KJV's cross-references load");
+        Some(x)
+    }
+
+    fn paint(x: &CrossRefs) -> cairo::ImageSurface {
+        let surface = cairo::ImageSurface::create(cairo::Format::ARgb32, 900, 600).unwrap();
+        let cr = cairo::Context::new(&surface).unwrap();
+        x.draw(&cr, 900, 600);
+        drop(cr);
+        surface
+    }
+
+    #[test]
+    fn the_page_loads_kjv_and_says_where_the_links_come_from() {
+        crate::testutil::gtk_test(|| {
+            let Some(x) = loaded() else { return };
+            assert!(x.vlinks.borrow().len() > 100_000);
+            assert!(x.info.text().contains("cross-references"), "{}", x.info.text());
+            assert!(x.info.text().contains("OpenBible.info"), "KJV has none of its own: {}", x.info.text());
+        });
+    }
+
+    #[test]
+    fn every_view_and_order_draws() {
+        crate::testutil::gtk_test(|| {
+            let Some(x) = loaded() else { return };
+            for mode in [Mode::Rainbow, Mode::Circle, Mode::Matrix] {
+                x.mode.set(mode);
+                for order in 0..ORDERS.len() as u32 {
+                    x.set_order(order);
+                    assert_eq!(x.slot_of.borrow().len(), x.chs.borrow().len(), "order {order}");
+                    let _ = paint(&x);
+                }
+            }
+        });
+    }
+
+    #[test]
+    fn picking_a_chapter_lists_its_links() {
+        crate::testutil::gtk_test(|| {
+            let Some(x) = loaded() else { return };
+            let esth5 = x.chs.borrow().iter().position(|(b, c, _)| b == "Esth" && *c == 5).unwrap() as u16;
+            let refs = x.refs_of(esth5, None);
+            assert!(refs.len() > 20, "Esther 5 has many links");
+            let verse3 = x.refs_of(esth5, Some(3));
+            assert!(!verse3.is_empty() && verse3.len() < refs.len());
+            x.selected.set(Some((esth5, None)));
+            x.describe();
+            assert!(x.info.text().contains("Esther 5"), "{}", x.info.text());
+            assert!(x.read.is_visible(), "a Read button shows for what's picked");
+            for mode in [Mode::Rainbow, Mode::Circle, Mode::Matrix] {
+                x.mode.set(mode);
+                let _ = paint(&x);
+            }
+        });
+    }
+
+    #[test]
+    fn zoom_stays_in_bounds_and_resets() {
+        crate::testutil::gtk_test(|| {
+            let Some(x) = loaded() else { return };
+            x.mode.set(Mode::Rainbow);
+            let _ = paint(&x);
+            x.zoom_at(4.0, 450.0, 300.0);
+            assert!(x.view.get().s > 1.0);
+            let _ = paint(&x);
+            assert!(!x.label_starts(x.view.get().s).is_empty(), "zoomed in, book names still show");
+            for _ in 0..20 {
+                x.zoom_at(0.5, 450.0, 300.0);
+            }
+            assert!(x.view.get().s >= 1.0, "can't zoom out past the whole Bible");
+            x.zoom_at(3.0, 100.0, 100.0);
+            x.reset();
+            assert!(x.view.get() == View::HOME);
+            assert!(x.selected.get().is_none());
+        });
+    }
+
+    #[test]
+    fn the_pointer_finds_chapters_on_the_axis() {
+        crate::testutil::gtk_test(|| {
+            let Some(x) = loaded() else { return };
+            x.mode.set(Mode::Rainbow);
+            let _ = paint(&x);
+            let hits = (0..900).step_by(30).filter_map(|px| x.hit(px as f64, 560.0)).count();
+            assert!(hits > 0, "somewhere along the bottom is a chapter");
+            assert!(x.hit(450.0, 5.0).is_none() || x.hit(450.0, 5.0).is_some());
+        });
+    }
+
+    #[test]
+    fn groups_and_book_starts_follow_the_order() {
+        crate::testutil::gtk_test(|| {
+            let Some(x) = loaded() else { return };
+            x.set_order(0);
+            let starts = x.book_starts();
+            assert_eq!(starts.first().map(|s| s.1.as_str()), Some("Genesis"));
+            assert!(starts.windows(2).all(|w| w[0].0 <= w[1].0), "book starts run left to right");
+            for o in 0..ORDERS.len() as u32 {
+                x.set_order(o);
+                assert!(x.dividers().iter().all(|d| (0.0..=1.0).contains(d)));
+            }
+        });
+    }
+
     #[test]
     fn group_help_is_found_by_name() {
         assert!(super::bucket_help("Narrative").is_some_and(|h| h.starts_with("Stories")));

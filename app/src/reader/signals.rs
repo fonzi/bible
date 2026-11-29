@@ -399,13 +399,8 @@ mod tests {
 
     #[test]
     fn the_reader_builds_and_wires_itself() {
-        if std::env::var_os("DISPLAY").is_none() && std::env::var_os("WAYLAND_DISPLAY").is_none() {
-            eprintln!("skipped: no display (run under xvfb-run)");
-            return;
-        }
-        gtk::test_synced(|| {
-            let _ = adw::init();
-            let ctx = Ctx::new();
+        crate::testutil::gtk_test(|| {
+            let ctx = crate::testutil::ctx();
             let r = Reader::new(&ctx);
             let me = r.me.borrow().upgrade().expect("the reader knows itself");
             assert!(Rc::ptr_eq(&me, &r));
