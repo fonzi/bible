@@ -318,3 +318,61 @@ pub(crate) fn buckets(kind: u32) -> Option<Buckets> {
     })
 }
 
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn kjv() -> Option<std::sync::Arc<Module>> {
+        crate::testutil::isolate();
+        let lib = bible_sword::Library::scan();
+        lib.get("engKJV2006eb").or_else(|| lib.get("KJV"))
+    }
+
+    #[test]
+    fn chapters_cover_the_protestant_canon() {
+        let Some(m) = kjv() else { return };
+        let chs = chapters(&m);
+        assert_eq!(chs.len(), 1189);
+        assert_eq!(chs[0].0, "Gen");
+        assert_eq!(chs.last().unwrap().0, "Rev");
+        assert!(chs.iter().all(|(_, c, v)| *c > 0 && *v > 0));
+    }
+
+    #[test]
+    fn the_cache_name_carries_the_module_and_its_version() {
+        let Some(m) = kjv() else { return };
+        let p = cache_path(&m);
+        let name = p.file_name().unwrap().to_string_lossy().into_owned();
+        assert!(name.starts_with(&format!("{}-", m.name)) && name.ends_with("-links-v6.tsv"), "{name}");
+        assert!(p.starts_with(cache_dir()));
+    }
+
+    #[test]
+    fn pruning_keeps_only_the_current_cache() {
+        crate::testutil::isolate();
+        let dir = cache_dir();
+        std::fs::create_dir_all(&dir).unwrap();
+        let keep = dir.join("Prune-2.0-links-v6.tsv");
+        let old_version = dir.join("Prune-1.0-links-v6.tsv");
+        let old_format = dir.join("Prune-2.0-links-v5.tsv");
+        let other = dir.join("Other-1.0-links-v6.tsv");
+        for f in [&keep, &old_version, &old_format, &other] {
+            std::fs::write(f, "x").unwrap();
+        }
+        prune_cache(&keep, "Prune");
+        assert!(keep.exists() && other.exists());
+        assert!(!old_version.exists() && !old_format.exists());
+    }
+
+    #[test]
+    fn kjv_borrows_the_built_in_links_and_says_so() {
+        let Some(m) = kjv() else { return };
+        let steps = std::cell::Cell::new(0);
+        let (links, source) = compute(&m, &|_| steps.set(steps.get() + 1));
+        assert!(links.len() > 100_000);
+        assert!(source.contains("OpenBible.info"), "{source}");
+        let n = chapters(&m).len() as u16;
+        assert!(links.iter().all(|l| l[0] < n && l[2] < n));
+    }
+}

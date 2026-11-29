@@ -679,6 +679,94 @@ mod tests {
         assert!(e.definition.contains("to love"));
         fs::remove_dir_all(dir).unwrap();
     }
+
+    const LEX: &str = "G0025\tG0025 =\tG0025\tἀγαπάω\tagapaō\tG:V\tto love\t<b>to love</b>, cherish, see <ref='Jhn.3.16'>John 3:16</ref>";
+
+    /// Builds a pack from lines held in memory, the way the download does from files.
+    fn small_pack() -> (std::path::PathBuf, Interlinear) {
+        let dir = std::env::temp_dir().join(format!("step-small-{}-{:?}", std::process::id(), std::thread::current().id()));
+        let mut open = |path: &str| -> io::Result<Box<dyn Read + Send>> {
+            let text = if path.contains("Lexicons") { format!("header\n{LEX}\n") } else { format!("# a comment\n{GREEK}\nnot a word line\n") };
+            Ok(Box::new(std::io::Cursor::new(text.into_bytes())))
+        };
+        let mut steps = vec![];
+        build_pack(&dir, Pack::GreekNt, &mut open, &mut |a, b| steps.push((a, b))).unwrap();
+        assert_eq!(steps.last(), Some(&(3, 3)), "progress ends at the total");
+        assert!(is_installed_in(&dir, Pack::GreekNt));
+        assert!(!is_installed_in(&dir, Pack::HebrewOt));
+        let il = Interlinear::load_from(&dir, Pack::GreekNt).unwrap();
+        (dir, il)
+    }
+
+    #[test]
+    fn a_built_pack_loads_its_words_and_lexicon() {
+        let (dir, il) = small_pack();
+        let v = il.verse("John", 3, 16);
+        assert_eq!(v.len(), 2, "the same line in both NT files");
+        assert_eq!(v[0].gloss, "loved");
+        assert_eq!(v[0].strong, "G0025");
+        assert!(il.verse("John", 3, 17).is_empty());
+        let e = il.lookup("G0025").unwrap();
+        assert_eq!(e.translit, "agapaō");
+        assert!(e.definition.contains("to love"));
+        assert_eq!(il.lexicon_entries().count(), 1);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn lookup_falls_back_to_the_plain_number() {
+        let (dir, il) = small_pack();
+        assert!(il.lookup("G0025G").is_some(), "extended number falls back");
+        assert!(il.lookup("G9999").is_none());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn occurrences_find_every_use_in_order() {
+        let (dir, il) = small_pack();
+        let o = il.occurrences("G25");
+        assert_eq!(o.len(), 2);
+        assert!(o.iter().all(|o| o.osis == "John.3.16" && o.gloss == "loved"));
+        assert!(il.occurrences("G1").is_empty());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn strongs_numbers_lose_padding_and_suffixes() {
+        assert_eq!(plain_strong("G0025"), "G25");
+        assert_eq!(plain_strong(" h7225G "), "H7225");
+        assert_eq!(plain_strong("G0000"), "G0");
+        assert_eq!(plain_strong(""), "");
+    }
+
+    #[test]
+    fn lexicon_lines_convert_and_bad_lines_are_skipped() {
+        let l = convert_lex_line(LEX).unwrap();
+        assert!(l.starts_with("G0025\tG0025\tἀγαπάω\tagapaō"), "{l}");
+        assert!(convert_lex_line("not\ta lexicon line").is_none());
+        assert!(convert_lex_line("X1\ta\tb\tc\td\te\tf\tg").is_none());
+    }
+
+    #[test]
+    fn packs_know_their_books_and_names() {
+        assert_eq!(Pack::for_book("Gen"), Some(Pack::HebrewOt));
+        assert_eq!(Pack::for_book("Rev"), Some(Pack::GreekNt));
+        assert_eq!(Pack::for_book("Nope"), None);
+        for p in Pack::all() {
+            assert!(!p.id().is_empty() && !p.title().is_empty() && p.description().contains("MB"));
+            assert!(!p.sources().is_empty() && p.lexicon().contains("Lexicons"));
+        }
+    }
+
+    #[test]
+    fn working_offline_refuses_downloads() {
+        set_offline(true);
+        assert!(is_offline());
+        assert!(fetch("anything").is_err());
+        assert!(download(Pack::GreekNt, &mut |_, _| {}).is_err());
+        set_offline(false);
+        assert!(!is_offline());
+    }
 }
 
 #[cfg(test)]

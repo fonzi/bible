@@ -201,4 +201,24 @@ mod tests {
         assert_eq!(season_accent("rose", false), season_accent("green", false));
         assert_eq!(season_accent("", true), season_accent("green", true));
     }
+
+    #[test]
+    fn the_stylesheet_loads_for_every_look() {
+        crate::testutil::gtk_test(|| {
+            let ctx = crate::testutil::ctx();
+            for (vintage, accent) in [(false, "system"), (true, "season"), (false, "purple"), (true, "")] {
+                {
+                    let mut c = ctx.config.borrow_mut();
+                    c.vintage = vintage;
+                    c.accent = accent.into();
+                }
+                super::load_css(&ctx);
+            }
+            for dark in [false, true] {
+                adw::StyleManager::default().set_color_scheme(if dark { adw::ColorScheme::ForceDark } else { adw::ColorScheme::ForceLight });
+                super::load_css(&ctx);
+            }
+        });
+    }
 }
+

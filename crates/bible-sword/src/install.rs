@@ -616,3 +616,198 @@ mod url_checks {
         assert!(bad.is_empty(), "unreachable downloads:\n{}", bad.join("\n"));
     }
 }
+
+#[cfg(test)]
+mod local_repo {
+    //! A tiny HTTP server inside the test, serving a made-up SWORD
+    //! repository from a temporary folder: the real download and install
+    //! code runs end to end without the internet.
+    use super::*;
+    use std::io::{BufRead, BufReader, Write};
+    use std::net::TcpListener;
+
+    struct Repo {
+        dir: PathBuf,
+        url: String,
+    }
+
+    impl Drop for Repo {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.dir);
+        }
+    }
+
+    fn write_rawld(dir: &Path) {
+        let mods = dir.join("modules/lexdict/rawld/tiny");
+        fs::create_dir_all(&mods).unwrap();
+        let (mut idx, mut dat) = (Vec::new(), Vec::new());
+        for (k, v) in [("ABBA", "Father."), ("ZION", "A hill.")] {
+            let e = format!("{k}\n{v}");
+            idx.extend_from_slice(&(dat.len() as u32).to_le_bytes());
+            idx.extend_from_slice(&(e.len() as u16).to_le_bytes());
+            dat.extend_from_slice(e.as_bytes());
+        }
+        fs::write(mods.join("tiny.idx"), idx).unwrap();
+        fs::write(mods.join("tiny.dat"), dat).unwrap();
+    }
+
+    const CONF: &str = "[Tiny]\nDataPath=./modules/lexdict/rawld/tiny/tiny\nModDrv=RawLD\nLang=en\nDescription=Tiny dictionary\nVersion=1.2\n";
+    const MISSING: &str = "[Gone]\nDataPath=./modules/lexdict/rawld/gone/gone\nModDrv=RawLD\nDescription=Not on the server\n";
+    const ODD: &str = "[Odd]\nModDrv=Unknown\nDescription=An unknown driver\n";
+
+    fn serve() -> Repo {
+        let dir = std::env::temp_dir().join(format!("sword-repo-{}-{:?}", std::process::id(), std::thread::current().id()));
+        let _ = fs::remove_dir_all(&dir);
+        write_rawld(&dir);
+        // the catalogue: mods.d/*.conf in a .tar.gz
+        let mut tar = tar::Builder::new(flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default()));
+        for (name, text) in [("tiny", CONF), ("gone", MISSING), ("odd", ODD)] {
+            let mut h = tar::Header::new_gnu();
+            h.set_size(text.len() as u64);
+            h.set_mode(0o644);
+            h.set_cksum();
+            tar.append_data(&mut h, format!("mods.d/{name}.conf"), text.as_bytes()).unwrap();
+        }
+        fs::write(dir.join("mods.d.tar.gz"), tar.into_inner().unwrap().finish().unwrap()).unwrap();
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://127.0.0.1:{}", listener.local_addr().unwrap().port());
+        let root = dir.clone();
+        std::thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                let root = root.clone();
+                std::thread::spawn(move || {
+                    let mut stream = stream;
+                    let mut line = String::new();
+                    let mut rd = BufReader::new(stream.try_clone().unwrap());
+                    if rd.read_line(&mut line).is_err() {
+                        return;
+                    }
+                    loop {
+                        let mut h = String::new();
+                        if rd.read_line(&mut h).unwrap_or(0) <= 2 {
+                            break;
+                        }
+                    }
+                    let path = line.split_whitespace().nth(1).unwrap_or("/").trim_start_matches('/').to_string();
+                    let file = root.join(&path);
+                    let reply = match (path.contains(".."), fs::read(&file)) {
+                        (false, Ok(body)) => {
+                            let mut r = format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len()).into_bytes();
+                            r.extend(body);
+                            r
+                        }
+                        _ => b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_vec(),
+                    };
+                    let _ = stream.write_all(&reply);
+                });
+            }
+        });
+        Repo { dir, url }
+    }
+
+    fn source(url: &str) -> Source {
+        Source { name: "Local".into(), url: url.into(), enabled: true }
+    }
+
+    #[test]
+    fn the_catalogue_downloads_and_sorts_by_description() {
+        let repo = serve();
+        let cat = fetch_catalogue(&source(&repo.url)).unwrap();
+        let names: Vec<&str> = cat.iter().map(|m| m.name()).collect();
+        assert_eq!(names, ["Odd", "Gone", "Tiny"], "An…, Not…, Tiny…");
+        let tiny = cat.iter().find(|m| m.name() == "Tiny").unwrap();
+        assert_eq!(tiny.version(), "1.2");
+        assert_eq!(tiny.lang(), "en");
+        assert_eq!(tiny.description(), "Tiny dictionary");
+        assert_eq!(cat.iter().find(|m| m.name() == "Odd").unwrap().version(), "1.0", "a default version");
+    }
+
+    #[test]
+    fn a_missing_catalogue_is_reported() {
+        let repo = serve();
+        let err = fetch_catalogue(&source(&format!("{}/nowhere", repo.url))).unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::NotFound);
+    }
+
+    #[test]
+    fn a_module_installs_reads_and_removes() {
+        let repo = serve();
+        let cat = fetch_catalogue(&source(&repo.url)).unwrap();
+        let tiny = cat.iter().find(|m| m.name() == "Tiny").unwrap();
+        let root = repo.dir.join("installed");
+        let mut steps = vec![];
+        let conf = install_into(tiny, &root, &mut |a, b| steps.push((a, b))).unwrap();
+        assert!(conf.ends_with("mods.d/tiny.conf"));
+        assert_eq!(steps.last(), Some(&(2, 2)));
+        let lib = crate::Library::scan_roots(&[(root.clone(), true)]);
+        let m = lib.get("Tiny").expect("installed");
+        assert!(m.ld().unwrap().keys().any(|k| k == "ZION"));
+        remove(&m).unwrap();
+        assert!(crate::Library::scan_roots(&[(root, true)]).get("Tiny").is_none());
+    }
+
+    #[test]
+    fn a_module_the_server_lacks_or_cannot_read_is_refused() {
+        let repo = serve();
+        let cat = fetch_catalogue(&source(&repo.url)).unwrap();
+        let root = repo.dir.join("installed");
+        let gone = cat.iter().find(|m| m.name() == "Gone").unwrap();
+        assert_eq!(install_into(gone, &root, &mut |_, _| {}).unwrap_err().kind(), io::ErrorKind::NotFound);
+        let odd = cat.iter().find(|m| m.name() == "Odd").unwrap();
+        assert_eq!(install_into(odd, &root, &mut |_, _| {}).unwrap_err().kind(), io::ErrorKind::Unsupported);
+    }
+
+    #[test]
+    fn a_file_downloads_with_progress_and_404s_are_errors() {
+        let repo = serve();
+        let dest = repo.dir.join("out/tiny.dat");
+        let mut seen = 0;
+        let n = download_file(&format!("{}/modules/lexdict/rawld/tiny/tiny.dat", repo.url), &dest, &mut |d, t| {
+            seen = d;
+            assert!(t == 0 || d <= t);
+        })
+        .unwrap();
+        assert_eq!(n, seen);
+        assert_eq!(fs::read(&dest).unwrap().len() as u64, n);
+        assert!(!dest.with_extension("part").exists(), "no half file left");
+        let err = download_file(&format!("{}/missing", repo.url), &dest, &mut |_, _| {}).unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::NotFound);
+        assert_eq!(get_bytes(&format!("{}/missing", repo.url)).unwrap(), None);
+    }
+
+    #[test]
+    fn local_addresses_skip_the_proxy() {
+        assert!(bypass_proxy("http://127.0.0.1:8080/x"));
+        assert!(bypass_proxy("http://localhost/x"));
+        assert!(!bypass_proxy("https://crosswire.org/x"));
+    }
+
+    #[test]
+    fn crosswire_has_package_zips_and_others_do_not() {
+        let cw = RemoteModule {
+            source: source("https://crosswire.org/ftpmirror/pub/sword/raw"),
+            conf: Conf::parse(CONF).unwrap(),
+        };
+        assert_eq!(package_url(&cw).as_deref(), Some("https://crosswire.org/ftpmirror/pub/sword/packages/rawzip/Tiny.zip"));
+        let other = RemoteModule { source: source("http://example.org/repo"), conf: Conf::parse(CONF).unwrap() };
+        assert_eq!(package_url(&other), None);
+    }
+
+    #[test]
+    fn every_driver_knows_its_files() {
+        let files = |drv: &str| module_files(&Conf::parse(&format!("[X]\nDataPath=./modules/x/\nModDrv={drv}\n")).unwrap());
+        assert_eq!(files("zText").len(), 6);
+        assert_eq!(files("RawText").len(), 4);
+        assert_eq!(files("zLD").len(), 4);
+        assert_eq!(files("RawLD4").len(), 2);
+        assert_eq!(files("RawGenBook").len(), 3);
+        assert!(files("Mystery").is_empty());
+    }
+
+    #[test]
+    fn default_sources_include_crosswire() {
+        let s = default_sources();
+        assert!(s.iter().any(|s| s.name.contains("CrossWire") && s.enabled));
+        assert!(s.iter().all(|s| s.url.starts_with("http")));
+    }
+}
