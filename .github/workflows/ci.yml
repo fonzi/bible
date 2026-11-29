@@ -52,3 +52,33 @@ jobs:
         run: |
           desktop-file-validate data/io.github.fonzi.Bible.desktop
           appstreamcli validate --no-net --explain data/io.github.fonzi.Bible.metainfo.xml
+
+  # how much of the code the tests run; fails when it drops below the floor.
+  # Raise COVERAGE_FLOOR as coverage grows, never lower it.
+  coverage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      COVERAGE_FLOOR: 50
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/linux-deps
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: coverage
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-tarpaulin
+      - name: Coverage
+        run: |
+          xvfb-run -a cargo tarpaulin --workspace --engine llvm --skip-clean \
+            --exclude-files 'target/*' --out Xml --out Stdout \
+            --fail-under "$COVERAGE_FLOOR" 2>&1 | tail -60
+          test "${PIPESTATUS[0]}" -eq 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: coverage
+          path: cobertura.xml
+

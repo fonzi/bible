@@ -140,7 +140,9 @@ automatically; pull requests that fix them are welcome.
 sudo apt install build-essential libgtk-4-dev libadwaita-1-dev \
     libgstreamer1.0-dev libssl-dev pkg-config
 cargo build --release
-cargo test --workspace
+cargo test --workspace        # widget tests need a display: xvfb-run -a cargo test --workspace
+# coverage (CI fails below the floor in .github/workflows/ci.yml)
+cargo install cargo-tarpaulin && xvfb-run -a cargo tarpaulin --workspace --engine llvm
 # Debian package
 cargo install cargo-deb && cargo deb -p bible-app
 ```
