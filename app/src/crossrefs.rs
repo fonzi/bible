@@ -203,6 +203,14 @@ pub struct CrossRefs {
     busy: gtk::Box,
     source: RefCell<String>,
     help: gtk::ToggleButton,
+    /// the side panel: help, or the links of what's picked (the drawer)
+    side: gtk::Revealer,
+    side_stack: gtk::Stack,
+    links_title: gtk::Label,
+    links_list: gtk::ListBox,
+    preview: gtk::Label,
+    preview_read: gtk::Button,
+    preview_ref: RefCell<Option<Ref>>,
     cache: RefCell<Option<Cached>>,
     rerender: RefCell<Option<glib::SourceId>>,
     mode: Cell<Mode>,
@@ -384,9 +392,34 @@ impl CrossRefs {
             .width_request(340)
             .vexpand(true)
             .build();
+        // the drawer: what's picked, its links one per row, and a preview
+        let links_title = gtk::Label::builder().xalign(0.0).wrap(true).css_classes(["title-3"]).build();
+        let links_list = gtk::ListBox::new();
+        links_list.add_css_class("navigation-sidebar");
+        let links_sc = gtk::ScrolledWindow::builder().child(&links_list).hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).build();
+        let preview = gtk::Label::builder().xalign(0.0).wrap(true).selectable(true).css_classes(["body"]).build();
+        let preview_read = gtk::Button::builder().css_classes(["suggested-action", "pill"]).visible(false).build();
+        let pv = gtk::Box::new(gtk::Orientation::Vertical, 10);
+        pv.add_css_class("view");
+        pv.set_margin_top(6);
+        for w in [&preview.clone().upcast::<gtk::Widget>(), &preview_read.clone().upcast()] {
+            pv.append(w);
+        }
+        let drawer = gtk::Box::new(gtk::Orientation::Vertical, 8);
+        drawer.set_margin_top(14);
+        drawer.set_margin_bottom(14);
+        drawer.set_margin_start(14);
+        drawer.set_margin_end(14);
+        drawer.append(&links_title);
+        drawer.append(&links_sc);
+        drawer.append(&pv);
+        let side_stack = gtk::Stack::new();
+        side_stack.set_size_request(340, -1);
+        side_stack.add_named(&sc, Some("help"));
+        side_stack.add_named(&drawer, Some("links"));
         let panel = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         panel.append(&gtk::Separator::new(gtk::Orientation::Vertical));
-        panel.append(&sc);
+        panel.append(&side_stack);
         let revealer = gtk::Revealer::builder()
             .transition_type(gtk::RevealerTransitionType::SlideLeft)
             .child(&panel)
@@ -420,6 +453,13 @@ impl CrossRefs {
             busy: busy.clone(),
             source: RefCell::new(String::new()),
             help: help.clone(),
+            side: revealer.clone(),
+            side_stack: side_stack.clone(),
+            links_title: links_title.clone(),
+            links_list: links_list.clone(),
+            preview: preview.clone(),
+            preview_read: preview_read.clone(),
+            preview_ref: RefCell::new(None),
             cache: RefCell::new(None),
             rerender: RefCell::new(None),
             mode: Cell::new(Mode::Rainbow),
@@ -599,6 +639,20 @@ impl CrossRefs {
                 if let Some((b, c, _)) = x.chs.borrow().get(i as usize) {
                     x.ctx.open_ref(&Ref::new(b, *c, v.unwrap_or(0)));
                 }
+            }
+        });
+        let w = Rc::downgrade(&x);
+        x.links_list.connect_row_activated(move |_, row| {
+            if let Some(x) = w.upgrade() {
+                x.show_preview(row.index() as usize);
+            }
+        });
+        let w = Rc::downgrade(&x);
+        x.preview_read.connect_clicked(move |_| {
+            let Some(x) = w.upgrade() else { return };
+            let r = x.preview_ref.borrow().clone();
+            if let Some(r) = r {
+                x.ctx.open_ref(&r);
             }
         });
         // Esc clears the selection and zoom
@@ -1108,7 +1162,85 @@ impl CrossRefs {
         }
     }
 
+    /// The picked chapter or verse's links, one row per passage it links
+    /// to, nearest first: the source verses and a dot in the arc's colour.
+    fn link_rows(&self) -> Vec<(u16, u16, Vec<u16>)> {
+        let Some((ch, v)) = self.selected.get() else { return vec![] };
+        let mut by: std::collections::BTreeMap<(u16, u16), Vec<u16>> = Default::default();
+        for l in self.refs_of(ch, v) {
+            let (other, from) = if l[0] == ch && v.is_none_or(|v| l[1] == v) { ((l[2], l[3]), l[1]) } else { ((l[0], l[1]), l[3]) };
+            let e = by.entry(other).or_default();
+            if !e.contains(&from) {
+                e.push(from);
+            }
+        }
+        let mut rows: Vec<(u16, u16, Vec<u16>)> = by.into_iter().map(|((c, vv), f)| (c, vv, f)).collect();
+        rows.sort_by_key(|r| ((r.0 as i32 - ch as i32).abs(), r.0, r.1));
+        rows
+    }
+
+    /// Fill the drawer for what's picked; with nothing picked it shows help.
+    fn fill_links(&self) {
+        while let Some(c) = self.links_list.first_child() {
+            self.links_list.remove(&c);
+        }
+        self.preview.set_text("");
+        self.preview_read.set_visible(false);
+        *self.preview_ref.borrow_mut() = None;
+        let Some((ch, v)) = self.selected.get().filter(|_| !self.is_3d.get()) else {
+            self.side_stack.set_visible_child_name("help");
+            self.side.set_reveal_child(self.help.is_active());
+            return;
+        };
+        let rows = self.link_rows();
+        let chs = self.chs.borrow();
+        let name = |c: u16, vv: u16| chs.get(c as usize).map(|(b, cc, _)| Ref::new(b, *cc, vv).to_string()).unwrap_or_default();
+        self.links_title.set_text(&format!("{} · {} links", name(ch, v.unwrap_or(0)), rows.len()));
+        let n = chs.len().max(1) as f64;
+        const MAX_ROWS: usize = 400;
+        for (c, vv, from) in rows.iter().take(MAX_ROWS) {
+            let row = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+            let (r, g, b) = Self::hue((*c as f64 - ch as f64).abs() / n);
+            let dot = gtk::DrawingArea::builder().content_width(10).content_height(10).valign(gtk::Align::Center).build();
+            dot.set_draw_func(move |_, cr, w, h| {
+                cr.set_source_rgb(r, g, b);
+                cr.arc(w as f64 / 2.0, h as f64 / 2.0, 5.0, 0.0, std::f64::consts::TAU);
+                let _ = cr.fill();
+            });
+            row.append(&dot);
+            let l = gtk::Label::builder().label(name(*c, *vv)).xalign(0.0).hexpand(true).css_classes(["heading"]).build();
+            row.append(&l);
+            let src: Vec<String> = from.iter().map(|f| format!("{}", f)).collect();
+            let s = gtk::Label::builder().label(format!("from v. {}", src.join(", "))).css_classes(["dim-label", "caption"]).build();
+            if v.is_none() {
+                row.append(&s);
+            }
+            self.links_list.append(&row);
+        }
+        if rows.len() > MAX_ROWS {
+            let more = gtk::Label::new(Some(&format!("and {} more: zoom in and pick a verse to narrow them", rows.len() - MAX_ROWS)));
+            more.add_css_class("dim-label");
+            self.links_list.append(&more);
+        }
+        self.side_stack.set_visible_child_name("links");
+        self.side.set_reveal_child(true);
+    }
+
+    /// Show the text of the drawer's `i`th passage, with a Read button.
+    fn show_preview(&self, i: usize) {
+        let rows = self.link_rows();
+        let Some((c, v, _)) = rows.get(i) else { return };
+        let Some((b, cc, _)) = self.chs.borrow().get(*c as usize).cloned() else { return };
+        let r = Ref::new(&b, cc, *v);
+        let text = self.ctx.bible().and_then(|m| m.verse_plain(&b, cc, *v)).unwrap_or_default();
+        self.preview.set_text(&format!("{}\n{}", r, text.trim()));
+        self.preview_read.set_label(&format!("Read {}", r));
+        self.preview_read.set_visible(true);
+        *self.preview_ref.borrow_mut() = Some(r);
+    }
+
     fn describe(&self) {
+        self.fill_links();
         if self.is_3d.get() {
             self.read.set_visible(false);
             self.info.set_text(
@@ -1932,6 +2064,51 @@ mod tests {
                 x.mode.set(mode);
                 let _ = paint(&x);
             }
+        });
+    }
+
+    #[test]
+    fn picking_opens_the_drawer_with_its_links_nearest_first() {
+        crate::testutil::gtk_test(|| {
+            let Some(x) = loaded() else { return };
+            let esth5 = x.chs.borrow().iter().position(|(b, c, _)| b == "Esth" && *c == 5).unwrap() as u16;
+            x.selected.set(Some((esth5, None)));
+            x.describe();
+            assert_eq!(x.side_stack.visible_child_name().as_deref(), Some("links"));
+            assert!(x.side.reveals_child());
+            assert!(x.links_title.text().starts_with("Esther 5"), "{}", x.links_title.text());
+            let rows = x.link_rows();
+            assert!(!rows.is_empty());
+            let d = |r: &(u16, u16, Vec<u16>)| (r.0 as i32 - esth5 as i32).abs();
+            assert!(rows.windows(2).all(|w| d(&w[0]) <= d(&w[1])), "nearest first");
+            assert!(x.links_list.row_at_index(0).is_some());
+        });
+    }
+
+    #[test]
+    fn a_drawer_row_previews_its_verse_and_reads_it() {
+        crate::testutil::gtk_test(|| {
+            let Some(x) = loaded() else { return };
+            let esth5 = x.chs.borrow().iter().position(|(b, c, _)| b == "Esth" && *c == 5).unwrap() as u16;
+            x.selected.set(Some((esth5, Some(3))));
+            x.describe();
+            x.show_preview(0);
+            assert!(x.preview_read.is_visible());
+            assert!(x.preview_read.label().is_some_and(|l| l.starts_with("Read ")));
+            assert!(x.preview.text().lines().count() >= 2, "reference then text");
+        });
+    }
+
+    #[test]
+    fn clearing_the_pick_brings_back_the_help() {
+        crate::testutil::gtk_test(|| {
+            let Some(x) = loaded() else { return };
+            x.selected.set(Some((0, None)));
+            x.describe();
+            x.selected.set(None);
+            x.describe();
+            assert_eq!(x.side_stack.visible_child_name().as_deref(), Some("help"));
+            assert_eq!(x.side.reveals_child(), x.help.is_active());
         });
     }
 
