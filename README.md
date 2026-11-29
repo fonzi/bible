@@ -203,7 +203,7 @@ flowchart TB
   Views --> Helpers
   subgraph Helpers
     direction LR
-    render; i18n; loader; config; log; theme
+    render; i18n; loader; config; log; theme; trail
     wiki; history; fathers_data; crossrefs_data
     audio; mpris; sounds; map; xref3d
     splash; searchprovider; export; present; initial; update

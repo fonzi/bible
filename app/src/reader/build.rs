@@ -633,6 +633,7 @@ pub(super) fn study_panel(ctx: &Rc<Ctx>, parts: PanelParts) -> StudyPanel {
 
     let content_tv = adw::ToolbarView::new();
     content_tv.add_top_bar(&header);
+    content_tv.add_top_bar(&crate::trail::bar(ctx));
     content_tv.set_content(Some(&main_area));
     content_tv.add_bottom_bar(&player.root);
     let split = adw::OverlaySplitView::builder()

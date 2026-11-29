@@ -414,6 +414,9 @@ impl Reader {
     }
 
     pub fn open(&self, r: &Ref) {
+        if r.chapter > 0 {
+            self.ctx.push_trail(r);
+        }
         {
             let mut st = self.state.borrow_mut();
             st.book = r.book.clone();

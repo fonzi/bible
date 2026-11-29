@@ -1,0 +1,176 @@
+//! The reading trail: every passage opened this session, oldest first, shown
+//! as a bar of chips under the reader's header. It starts fresh each time the
+//! app opens and is never saved.
+
+use crate::ctx::Ctx;
+use adw::prelude::*;
+use bible_core::refs::Ref;
+use std::rc::Rc;
+
+/// The most passages kept; older ones drop off the front.
+pub const MAX: usize = 50;
+/// Chips shown in the bar; older ones fold into the "earlier" menu.
+pub const SHOWN: usize = 5;
+
+#[derive(Default, Clone)]
+pub struct Trail {
+    items: Vec<Ref>,
+}
+
+impl Trail {
+    /// Add a passage, unless it's the one already at the end.
+    pub fn push(&mut self, r: &Ref) {
+        if self.items.last() == Some(r) {
+            return;
+        }
+        self.items.push(r.clone());
+        if self.items.len() > MAX {
+            self.items.remove(0);
+        }
+    }
+
+    pub fn items(&self) -> &[Ref] {
+        &self.items
+    }
+
+    pub fn clear(&mut self) {
+        self.items.clear();
+    }
+
+    /// The passages folded into the menu, and the ones shown as chips.
+    pub fn split(&self) -> (&[Ref], &[Ref]) {
+        self.items.split_at(self.items.len().saturating_sub(SHOWN))
+    }
+}
+
+/// A trail bar for one page; it refreshes itself when the trail changes.
+pub fn bar(ctx: &Rc<Ctx>) -> gtk::Box {
+    let root = gtk::Box::new(gtk::Orientation::Horizontal, 4);
+    root.add_css_class("toolbar");
+    root.set_visible(false);
+    let w = root.downgrade();
+    let c = Rc::downgrade(ctx);
+    let fill = move || {
+        let (Some(root), Some(ctx)) = (w.upgrade(), c.upgrade()) else { return };
+        fill(&root, &ctx);
+    };
+    fill();
+    ctx.on_trail(fill);
+    root
+}
+
+fn fill(outer: &gtk::Box, ctx: &Rc<Ctx>) {
+    while let Some(ch) = outer.first_child() {
+        outer.remove(&ch);
+    }
+    let trail = ctx.trail.borrow().clone();
+    outer.set_visible(trail.items().len() >= 2);
+    // the chips scroll sideways rather than ever widening the window
+    let root = gtk::Box::new(gtk::Orientation::Horizontal, 4);
+    let strip = gtk::ScrolledWindow::builder()
+        .child(&root)
+        .hscrollbar_policy(gtk::PolicyType::External)
+        .vscrollbar_policy(gtk::PolicyType::Never)
+        .propagate_natural_height(true)
+        .hexpand(true)
+        .build();
+    outer.append(&strip);
+    let icon = gtk::Image::from_icon_name("document-open-recent-symbolic");
+    icon.set_tooltip_text(Some(crate::i18n::t("Reading trail: passages opened this time").as_str()));
+    root.append(&icon);
+    let (earlier, shown) = trail.split();
+    if !earlier.is_empty() {
+        let list = gtk::Box::new(gtk::Orientation::Vertical, 2);
+        for r in earlier.iter().rev() {
+            list.append(&chip(ctx, r, false, true));
+        }
+        let pop = gtk::Popover::builder().child(&list).build();
+        let more = gtk::MenuButton::builder()
+            .label(format!("{} earlier", earlier.len()))
+            .popover(&pop)
+            .css_classes(["flat"])
+            .build();
+        root.append(&more);
+    }
+    for (i, r) in shown.iter().enumerate() {
+        if i > 0 || !earlier.is_empty() {
+            let sep = gtk::Label::new(Some("›"));
+            sep.add_css_class("dim-label");
+            root.append(&sep);
+        }
+        root.append(&chip(ctx, r, i + 1 == shown.len(), false));
+    }
+    let clear = gtk::Button::builder().label(crate::i18n::t("Clear trail").as_str()).css_classes(["flat"]).build();
+    let c = ctx.clone();
+    clear.connect_clicked(move |_| c.clear_trail());
+    outer.append(&clear);
+}
+
+fn chip(ctx: &Rc<Ctx>, r: &Ref, current: bool, in_menu: bool) -> gtk::Button {
+    let b = gtk::Button::builder().label(r.to_string()).build();
+    b.add_css_class(if current { "suggested-action" } else { "flat" });
+    if in_menu {
+        b.set_halign(gtk::Align::Fill);
+    }
+    let c = ctx.clone();
+    let r = r.clone();
+    b.connect_clicked(move |_| c.open_ref(&r));
+    b
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn r(b: &str, c: u16, v: u16) -> Ref {
+        Ref::new(b, c, v)
+    }
+
+    #[test]
+    fn the_same_passage_twice_in_a_row_counts_once() {
+        let mut t = Trail::default();
+        t.push(&r("John", 3, 16));
+        t.push(&r("John", 3, 16));
+        t.push(&r("Rom", 8, 28));
+        t.push(&r("John", 3, 16));
+        assert_eq!(t.items().len(), 3);
+    }
+
+    #[test]
+    fn the_trail_keeps_the_newest_fifty() {
+        let mut t = Trail::default();
+        for v in 1..=60 {
+            t.push(&r("Ps", 119, v));
+        }
+        assert_eq!(t.items().len(), MAX);
+        assert_eq!(t.items()[0], r("Ps", 119, 11));
+    }
+
+    #[test]
+    fn older_passages_fold_into_the_menu() {
+        let mut t = Trail::default();
+        for v in 1..=8 {
+            t.push(&r("Gen", 1, v));
+        }
+        let (earlier, shown) = t.split();
+        assert_eq!((earlier.len(), shown.len()), (3, SHOWN));
+        assert_eq!(shown.last(), Some(&r("Gen", 1, 8)));
+        t.clear();
+        assert!(t.items().is_empty());
+    }
+
+    #[test]
+    fn the_bar_shows_once_there_are_two_passages_and_clears() {
+        crate::testutil::gtk_test(|| {
+            let ctx = crate::testutil::ctx();
+            let b = bar(&ctx);
+            assert!(!b.is_visible());
+            ctx.push_trail(&r("John", 1, 1));
+            ctx.push_trail(&r("Rev", 5, 6));
+            assert!(b.is_visible());
+            assert!(crate::testutil::has_text(b.upcast_ref(), "Revelation 5:6") || crate::testutil::button(b.upcast_ref(), "5:6").is_some());
+            crate::testutil::button(b.upcast_ref(), "Clear trail").unwrap().emit_clicked();
+            assert!(!b.is_visible());
+        });
+    }
+}

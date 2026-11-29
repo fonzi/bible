@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- Cross-references: picking a chapter or verse opens a drawer listing its
+  links, nearest first, each with a dot in its arc's colour; a row shows
+  the verse's text with a Read button.
+- Reading trail: a bar under the reader's and the cross-reference views'
+  header shows the passages you've opened, newest last; older ones fold
+  into a menu. Click one to go back. It starts fresh each time and is
+  never saved.
+
 ## 0.11.3
 
 - Fixed: zooming far into the timeline, or opening a short passage on it,

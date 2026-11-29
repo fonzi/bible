@@ -321,6 +321,7 @@ impl CrossRefs {
         stack.set_hexpand(true);
         content.append(&stack);
         let (root, hb) = page(ctx, "Cross-references", "", &content);
+        root.add_top_bar(&crate::trail::bar(ctx));
         let title = adw::WindowTitle::new("Cross-references", "");
         hb.set_title_widget(Some(&title));
         let back = gtk::Button::from_icon_name("go-previous-symbolic");

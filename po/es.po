@@ -831,3 +831,9 @@ msgstr "Aún no hay nada abierto"
 
 msgid "Church fathers and the Quran open here. Pick a volume in the Reading room; volumes you haven't downloaded are in Downloads."
 msgstr "Aquí se abren los padres de la Iglesia y el Corán. Elige un volumen en la sala de lectura; los que no has descargado están en Descargas."
+
+msgid "Reading trail: passages opened this time"
+msgstr "Recorrido de lectura: pasajes abiertos esta vez"
+
+msgid "Clear trail"
+msgstr "Borrar recorrido"

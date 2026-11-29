@@ -41,6 +41,9 @@ pub struct Ctx {
     open_ref_cb: RefCell<Option<Box<dyn Fn(&Ref)>>>,
     open_book_cb: RefCell<Option<Box<dyn Fn(&str, Option<&str>)>>>,
     open_volume_cb: RefCell<Option<Box<dyn Fn(&str)>>>,
+    /// passages opened this session (never saved)
+    pub trail: RefCell<crate::trail::Trail>,
+    trail_cbs: RefCell<Vec<Box<dyn Fn()>>>,
     open_search_cb: RefCell<Option<Box<dyn Fn(&str)>>>,
     open_time_cb: RefCell<Option<Box<dyn Fn(i32, i32, &str)>>>,
     play_audio_cb: RefCell<Option<Box<dyn Fn(&str, u16)>>>,
@@ -63,6 +66,8 @@ impl Ctx {
             open_ref_cb: RefCell::new(None),
             open_book_cb: RefCell::new(None),
             open_volume_cb: RefCell::new(None),
+            trail: RefCell::new(Default::default()),
+            trail_cbs: RefCell::new(vec![]),
             open_search_cb: RefCell::new(None),
             open_time_cb: RefCell::new(None),
             play_audio_cb: RefCell::new(None),
@@ -189,6 +194,34 @@ impl Ctx {
         if let Some(f) = self.open_book_cb.borrow().as_ref() {
             f(module, key);
         }
+    }
+
+    /// Add a passage to the reading trail and refresh its bars.
+    pub fn push_trail(&self, r: &bible_core::refs::Ref) {
+        self.trail.borrow_mut().push(r);
+        self.trail_changed();
+    }
+
+    pub fn clear_trail(&self) {
+        self.trail.borrow_mut().clear();
+        self.trail_changed();
+    }
+
+    /// Call `f` whenever the trail changes.
+    pub fn on_trail(&self, f: impl Fn() + 'static) {
+        self.trail_cbs.borrow_mut().push(Box::new(f));
+    }
+
+    fn trail_changed(&self) {
+        // run each bar's refresh with the list unborrowed, so a bar may read the trail
+        let cbs = std::mem::take(&mut *self.trail_cbs.borrow_mut());
+        for f in &cbs {
+            f();
+        }
+        let mut now = self.trail_cbs.borrow_mut();
+        let added = std::mem::take(&mut *now);
+        *now = cbs;
+        now.extend(added);
     }
 
     pub fn set_open_volume(&self, f: impl Fn(&str) + 'static) {

@@ -35,6 +35,7 @@ mod splash;
 mod searchprovider;
 mod theme;
 mod timeline;
+mod trail;
 mod today;
 mod window;
 mod update;
