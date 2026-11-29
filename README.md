@@ -170,30 +170,32 @@ flowchart TB
   main --> window & ctx
   window --> Views
   ctx --> Views
-  subgraph Views["Views (one page each)"]
+  subgraph Views["Views, grouped as in the sidebar"]
     direction LR
-    subgraph Reading
-      reader["reader (interlinear, intro)"]
+    subgraph Read[" "]
+      today["today (Today)"]
+      reader["reader (Bible; interlinear, intro)"]
       books["books (Reading room)"]
-      fathers
-      wordstudy
+      plans["plans (Reading plans)"]
     end
-    subgraph Discover
-      today
-      timeline
-      crossrefs
-      plans
-      fasting
+    subgraph Explore
+      timeline["timeline (Timeline)"]
+      search["search (Search)"]
     end
-    subgraph Yours["Your things"]
-      notes_view
-      bookmarks
-      search
+    subgraph Yours
+      notes_view["notes_view (Notes and highlights)"]
+      bookmarks["bookmarks (Bookmarks)"]
     end
-    subgraph Setup
+    subgraph Below[" "]
       library["library (Downloads)"]
-      prefs
-      about
+    end
+    subgraph Opened["Opened from other pages"]
+      crossrefs["crossrefs (Cross-references)"]
+      wordstudy["wordstudy (Word study)"]
+      fathers["fathers (church fathers and Quran reader)"]
+      fasting["fasting (Fasting)"]
+      prefs["prefs (Preferences)"]
+      about["about (About)"]
     end
   end
   Views --> Helpers
