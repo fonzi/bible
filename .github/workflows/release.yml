@@ -255,7 +255,7 @@ jobs:
           ' CHANGELOG.md > notes.md
           [ -s notes.md ] || echo "See the commits below." > notes.md
           if ls out/*_untested.zip >/dev/null 2>&1; then
-            printf '\n**Windows and macOS** (`_untested`): built and tested automatically, but no one has run them on a real PC or Mac yet. Reports welcome.\n' >> notes.md
+            printf '\n**Windows and macOS** (`_untested`): built automatically, but never run on a real PC or Mac. They are not supported and there are no plans to support them: use them at your own risk. Bible is made for GNOME.\n' >> notes.md
           fi
           ls -l out
       - uses: softprops/action-gh-release@v2
