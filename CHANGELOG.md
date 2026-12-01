@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.15.0
 
 - Cross-references: switching Bible no longer leaves a blank view; the
   whole drawing comes back on for the new Bible.
