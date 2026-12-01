@@ -203,6 +203,7 @@ impl View {
     const HOME: View = View { s: 1.0, ox: 0.0, oy: 0.0 };
 }
 
+#[derive(Clone)]
 struct Cached {
     w: i32,
     h: i32,
@@ -227,7 +228,7 @@ pub struct CrossRefs {
     info: gtk::Label,
     /// the link you clicked among the picked passage's links: drawn in its own
     /// colour, the rest stay. Kept with the pick it belongs to.
-    picked_link: Cell<Option<((u16, Option<u16>), usize)>>,
+    picked_link: Cell<Option<VLink>>,
     /// with something picked, still draw every cross-reference faintly behind
     faint_all: Cell<bool>,
     faint_sw: gtk::Switch,
@@ -239,7 +240,9 @@ pub struct CrossRefs {
     /// set while the switch is moved by the app, not by you
     faint_syncing: Cell<bool>,
     /// themes switched on here: (name, source, the links between its verses)
-    themes: RefCell<Vec<(String, String, Vec<VLink>)>>,
+    themes: RefCell<Vec<(String, String, Vec<VLink>, Vec<(u16, u16)>)>>,
+    /// what each drawer row shows: a passage (chapter index, verse), or None for a heading
+    drawer_rows: RefCell<Vec<Option<(u16, u16)>>>,
     themes_btn: gtk::MenuButton,
     theme_srcs: RefCell<Vec<Arc<Module>>>,
     theme_src: gtk::DropDown,
@@ -257,6 +260,9 @@ pub struct CrossRefs {
     again: Cell<bool>,
     /// bumped to stop a drawing that is no longer wanted, part way
     paint_gen: std::sync::Arc<std::sync::atomic::AtomicU64>,
+    /// finished whole-Bible drawings of each view, so switching back to one is
+    /// instant: (mode, order, size), at the home view only
+    kept: RefCell<Vec<Cached>>,
     /// a drawing waiting for the size to settle
     settle: RefCell<Option<glib::SourceId>>,
     settle_size: Cell<(i32, i32)>,
@@ -506,8 +512,10 @@ impl CrossRefs {
         content.append(&revealer);
         hb.pack_end(&help);
         // themes from a topical index, or your own, drawn over any view
+        // labelled like the verse map's Themes button, so it reads the same in every view
         let themes_btn = gtk::MenuButton::builder()
-            .icon_name("view-list-bullet-symbolic")
+            .label(crate::i18n::t("Themes").as_str())
+            .always_show_arrow(false)
             .tooltip_text(crate::i18n::t("Themes: show a topic's verses and their links").as_str())
             .build();
         hb.pack_end(&themes_btn);
@@ -533,6 +541,7 @@ impl CrossRefs {
             inflight: Cell::new(false),
             again: Cell::new(false),
             paint_gen: Default::default(),
+            kept: RefCell::new(vec![]),
             settle: RefCell::new(None),
             settle_size: Cell::new((0, 0)),
             busy: busy.clone(),
@@ -567,6 +576,7 @@ impl CrossRefs {
             faint_choice: Cell::new(None),
             faint_syncing: Cell::new(false),
             themes: RefCell::new(vec![]),
+            drawer_rows: RefCell::new(vec![]),
             themes_btn,
             theme_srcs: RefCell::new(vec![]),
             theme_src: gtk::DropDown::from_strings(&[]),
@@ -894,6 +904,7 @@ impl CrossRefs {
         self.selected.set(None);
         self.view.set(View::HOME);
         *self.cache.borrow_mut() = None;
+        self.kept.borrow_mut().clear();
         // cached from an earlier run?
         if let Ok(text) = std::fs::read_to_string(cache_path(&m)) {
             let mut lines = text.lines();
@@ -1145,6 +1156,7 @@ impl CrossRefs {
         });
         *self.slot_of.borrow_mut() = slot_of;
         *self.cache.borrow_mut() = None;
+        self.kept.borrow_mut().clear();
         self.view.set(View::HOME);
         // the 3D views follow the chosen order too
         self.feed_space();
@@ -1311,7 +1323,7 @@ impl CrossRefs {
                 let (Some(cb), Some(key)) = (item.child().and_downcast::<gtk::CheckButton>(), item.item().and_downcast::<gtk::StringObject>()) else { return };
                 let key = key.string().to_string();
                 let src = x.source_name();
-                let on = x.themes.borrow().iter().any(|(k, s, _)| *k == key && *s == src);
+                let on = x.themes.borrow().iter().any(|(k, s, _, _)| *k == key && *s == src);
                 x.binding_row.set(true);
                 cb.set_label(Some(&key));
                 cb.set_widget_name(&key);
@@ -1389,7 +1401,7 @@ impl CrossRefs {
             self.own_box.append(&gtk::Label::builder().label(crate::i18n::t("None yet: make one in the verse map.").as_str()).xalign(0.0).css_classes(["dim-label", "caption"]).build());
         }
         for t in own {
-            let on = self.themes.borrow().iter().any(|(k, s, _)| *k == t.name && s == OWN_SOURCE);
+            let on = self.themes.borrow().iter().any(|(k, s, _, _)| *k == t.name && s == OWN_SOURCE);
             let cb = gtk::CheckButton::builder().label(format!("{} · {}", t.name, t.refs.len())).active(on).build();
             let w = self.me.borrow().clone();
             cb.connect_toggled(move |cb| {
@@ -1416,12 +1428,15 @@ impl CrossRefs {
 
     /// Switch a theme on (its verses' links drawn in its colour) or off.
     fn set_theme(&self, name: &str, source: &str, refs: Option<Vec<Ref>>) {
-        self.themes.borrow_mut().retain(|(k, s, _)| !(k == name && s == source));
+        self.themes.borrow_mut().retain(|(k, s, _, _)| !(k == name && s == source));
         if let Some(refs) = refs {
             let marked = crate::versemap_data::mark_refs(&self.chs.borrow(), &refs);
             let links = crate::versemap_data::links_between(&self.vlinks.borrow(), &marked);
-            self.themes.borrow_mut().push((name.to_string(), source.to_string(), links));
+            let mut verses: Vec<(u16, u16)> = marked.into_iter().collect();
+            verses.sort();
+            self.themes.borrow_mut().push((name.to_string(), source.to_string(), links, verses));
         }
+        self.fill_links();
         self.describe_themes();
         self.area.queue_draw();
     }
@@ -1447,7 +1462,7 @@ impl CrossRefs {
             .borrow()
             .iter()
             .enumerate()
-            .map(|(i, (k, _, links))| {
+            .map(|(i, (k, _, links, _))| {
                 let (r, g, b) = crate::versemap_data::THEME_COLOURS[i % crate::versemap_data::THEME_COLOURS.len()];
                 format!("<span foreground=\"#{:02x}{:02x}{:02x}\">■</span> {} · {}", (r * 255.0) as u8, (g * 255.0) as u8, (b * 255.0) as u8, glib::markup_escape_text(k), links.len())
             })
@@ -1461,7 +1476,7 @@ impl CrossRefs {
 
     /// Draw each theme's links in its colour, one stroke per theme.
     fn draw_themes(&self, cr: &cairo::Context, w: f64, h: f64) {
-        for (i, (_, _, links)) in self.themes.borrow().iter().enumerate() {
+        for (i, (_, _, links, _)) in self.themes.borrow().iter().enumerate() {
             let (r, g, b) = crate::versemap_data::THEME_COLOURS[i % crate::versemap_data::THEME_COLOURS.len()];
             cr.set_source_rgba(r, g, b, 0.85);
             cr.set_line_width(1.4);
@@ -1470,6 +1485,21 @@ impl CrossRefs {
                 self.link_path(cr, l, w, h);
             }
             let _ = if self.mode.get() == Mode::Matrix { cr.fill() } else { cr.stroke() };
+        }
+    }
+
+    /// Keep a finished whole-Bible drawing of a view (at most one per view),
+    /// to show again at once when you come back to that view.
+    fn keep(&self, c: &Cached) {
+        if c.view != View::HOME {
+            return;
+        }
+        let mut k = self.kept.borrow_mut();
+        k.retain(|o| !(o.mode == c.mode && o.order == c.order));
+        k.push(c.clone());
+        // a few views' worth: each is one window-sized picture
+        while k.len() > 4 {
+            k.remove(0);
         }
     }
 
@@ -1518,30 +1548,33 @@ impl CrossRefs {
     }
 
     /// Which of the picked passage's links is under a click, if any.
-    fn link_at(&self, px: f64, py: f64) -> Option<usize> {
-        let sel = self.selected.get()?;
+    fn link_at(&self, px: f64, py: f64) -> Option<VLink> {
         if self.is_3d.get() {
             return None;
         }
-        let refs = self.refs_of(sel.0, sel.1);
         let (w, h) = (self.area.width() as f64, self.area.height() as f64);
         let surf = cairo::ImageSurface::create(cairo::Format::A8, 1, 1).ok()?;
         let cr = cairo::Context::new(&surf).ok()?;
         cr.set_line_width(LINK_HIT_PX * 2.0);
-        // the last drawn is on top
-        refs.iter().enumerate().rev().find_map(|(k, l)| {
+        let on = |l: &VLink| {
             cr.new_path();
             self.link_path(&cr, l, w, h);
-            let on = if self.mode.get() == Mode::Matrix { cr.in_fill(px, py).unwrap_or(false) } else { cr.in_stroke(px, py).unwrap_or(false) };
-            on.then_some(k)
-        })
+            if self.mode.get() == Mode::Matrix { cr.in_fill(px, py).unwrap_or(false) } else { cr.in_stroke(px, py).unwrap_or(false) }
+        };
+        // the highlighted link first, wherever it is, so a click clears it
+        if let Some(l) = self.picked_link.get().filter(|l| on(l)) {
+            return Some(l);
+        }
+        let sel = self.selected.get()?;
+        // the last drawn is on top
+        self.refs_of(sel.0, sel.1).into_iter().rev().find(|l| on(l))
     }
 
     /// Highlight a link (or clear it when clicked again) and name what it joins.
-    fn pick_link(&self, k: usize) {
-        let Some(sel) = self.selected.get() else { return };
-        let same = self.picked_link.get() == Some((sel, k));
-        self.picked_link.set(if same { None } else { Some((sel, k)) });
+    fn pick_link(&self, l: VLink) {
+        // it stays until you click that same link again
+        let same = self.picked_link.get() == Some(l);
+        self.picked_link.set(if same { None } else { Some(l) });
         if let Some(l) = self.current_link() {
             let name = |c: u16, v: u16| self.chs.borrow().get(c as usize).map(|(b, ch, _)| Ref::new(b, *ch, v).to_string()).unwrap_or_default();
             self.info.set_text(&format!("{} ↔ {} · click the link again to clear", name(l[0], l[1]), name(l[2], l[3])));
@@ -1553,9 +1586,7 @@ impl CrossRefs {
 
     /// The link picked, if it belongs to what's picked now.
     fn current_link(&self) -> Option<VLink> {
-        let sel = self.selected.get()?;
-        let (s, k) = self.picked_link.get()?;
-        (s == sel).then(|| self.refs_of(sel.0, sel.1).get(k).copied()).flatten()
+        self.picked_link.get().filter(|_| !self.is_3d.get())
     }
 
     fn refs_of(&self, ch: u16, verse: Option<u16>) -> Vec<VLink> {
@@ -1605,17 +1636,21 @@ impl CrossRefs {
         self.preview.set_text("");
         self.preview_read.set_visible(false);
         *self.preview_ref.borrow_mut() = None;
-        let Some((ch, v)) = self.selected.get().filter(|_| !self.is_3d.get()) else {
+        const MAX_ROWS: usize = 400;
+        let mut drawer: Vec<Option<(u16, u16)>> = vec![];
+        let picked = self.selected.get().filter(|_| !self.is_3d.get());
+        if picked.is_none() && self.themes.borrow().is_empty() {
+            *self.drawer_rows.borrow_mut() = drawer;
             self.side_stack.set_visible_child_name("help");
             self.side.set_reveal_child(self.help.is_active());
             return;
-        };
+        }
+        if let Some((ch, v)) = picked {
         let rows = self.link_rows();
         let chs = self.chs.borrow();
         let name = |c: u16, vv: u16| chs.get(c as usize).map(|(b, cc, _)| Ref::new(b, *cc, vv).to_string()).unwrap_or_default();
         self.links_title.set_text(&format!("{} · {} links", name(ch, v.unwrap_or(0)), rows.len()));
         let n = chs.len().max(1) as f64;
-        const MAX_ROWS: usize = 400;
         for (c, vv, from) in rows.iter().take(MAX_ROWS) {
             let row = gtk::Box::new(gtk::Orientation::Horizontal, 10);
             let (r, g, b) = Self::hue((*c as f64 - ch as f64).abs() / n);
@@ -1634,20 +1669,48 @@ impl CrossRefs {
                 row.append(&s);
             }
             self.links_list.append(&row);
+            drawer.push(Some((*c, *vv)));
         }
         if rows.len() > MAX_ROWS {
             let more = gtk::Label::new(Some(&format!("and {} more: zoom in and pick a verse to narrow them", rows.len() - MAX_ROWS)));
             more.add_css_class("dim-label");
             self.links_list.append(&more);
+            drawer.push(None);
         }
+        }
+        // each theme on: its verses, under a heading in its colour
+        let chs = self.chs.borrow();
+        let name = |c: u16, vv: u16| chs.get(c as usize).map(|(b, cc, _)| Ref::new(b, *cc, vv).to_string()).unwrap_or_default();
+        if picked.is_none() {
+            let n: usize = self.themes.borrow().iter().map(|t| t.3.len()).sum();
+            self.links_title.set_text(&format!("{} · {n}", crate::i18n::t("Theme verses")));
+        }
+        for (i, (k, _, _, verses)) in self.themes.borrow().iter().enumerate() {
+            let (r, g, b) = crate::versemap_data::THEME_COLOURS[i % crate::versemap_data::THEME_COLOURS.len()];
+            let head = gtk::Label::builder().xalign(0.0).css_classes(["heading"]).margin_top(10).build();
+            head.set_markup(&format!("<span foreground=\"#{:02x}{:02x}{:02x}\">●</span> {} · {}", (r * 255.0) as u8, (g * 255.0) as u8, (b * 255.0) as u8, glib::markup_escape_text(k), verses.len()));
+            self.links_list.append(&head);
+            if let Some(row) = self.links_list.last_child().and_downcast::<gtk::ListBoxRow>() {
+                row.set_activatable(false);
+                row.set_selectable(false);
+            }
+            drawer.push(None);
+            for (c, vv) in verses.iter().take(MAX_ROWS) {
+                let l = gtk::Label::builder().label(name(*c, *vv)).xalign(0.0).margin_start(18).build();
+                self.links_list.append(&l);
+                drawer.push(Some((*c, *vv)));
+            }
+        }
+        drop(chs);
+        *self.drawer_rows.borrow_mut() = drawer;
         self.side_stack.set_visible_child_name("links");
         self.side.set_reveal_child(true);
     }
 
     /// Show the text of the drawer's `i`th passage, with a Read button.
     fn show_preview(&self, i: usize) {
-        let rows = self.link_rows();
-        let Some((c, v, _)) = rows.get(i) else { return };
+        let Some(Some((c, v))) = self.drawer_rows.borrow().get(i).copied() else { return };
+        let (c, v) = (&c, &v);
         let Some((b, cc, _)) = self.chs.borrow().get(*c as usize).cloned() else { return };
         let r = Ref::new(&b, cc, *v);
         let text = self.ctx.bible().and_then(|m| m.verse_plain(&b, cc, *v)).unwrap_or_default();
@@ -2017,14 +2080,16 @@ impl CrossRefs {
                     ht,
                     stride,
                 ) {
-                    *x.cache.borrow_mut() = Some(Cached {
+                    let done = Cached {
                         w: wd,
                         h: ht,
                         mode,
                         order,
                         view: v,
                         surf,
-                    });
+                    };
+                    x.keep(&done);
+                    *x.cache.borrow_mut() = Some(done);
                 }
             }
             let drawn = x.cache.borrow().as_ref().is_some_and(|c| c.w == wd && c.h == ht);
@@ -2059,6 +2124,17 @@ impl CrossRefs {
             self.view.set(self.clamp_view(self.view.get()));
         }
         let v = self.view.get();
+        // a finished drawing of this view kept from before: use it, no wait
+        if self.view.get() == View::HOME {
+            let cur_ok = matches!(self.cache.borrow().as_ref(), Some(c) if c.w == wd && c.h == ht && c.mode == mode && c.order == self.order.get() && c.view == View::HOME);
+            if !cur_ok {
+                let found = self.kept.borrow().iter().find(|c| c.w == wd && c.h == ht && c.mode == mode && c.order == self.order.get()).cloned();
+                if let Some(c) = found {
+                    *self.cache.borrow_mut() = Some(c);
+                    self.busy.set_visible(false);
+                }
+            }
+        }
         let fresh = !matches!(self.cache.borrow().as_ref(),
             Some(c) if c.w == wd && c.h == ht && c.mode == mode && c.order == self.order.get());
         let waiting_for_this = self.settle.borrow().is_some() && self.settle_size.get() == (wd, ht);
@@ -2126,14 +2202,6 @@ impl CrossRefs {
                     }
                 }
             }
-            // the link you clicked, in its own colour, over the rest
-            if let Some(l) = self.current_link() {
-                cr.set_source_rgba(0.96, 0.76, 0.07, 0.95);
-                cr.set_line_width(3.0);
-                cr.new_path();
-                self.link_path(cr, &l, w, h);
-                let _ = if mode == Mode::Matrix { cr.fill() } else { cr.stroke() };
-            }
             cr.set_source_rgba(0.21, 0.52, 0.89, 0.85);
             // a dot where they all meet
             if let (Some(_), Mode::Rainbow) = (verse, mode) {
@@ -2141,6 +2209,15 @@ impl CrossRefs {
                 cr.arc(x * v.s + v.ox, y, 4.0, 0.0, std::f64::consts::TAU);
                 let _ = cr.fill();
             }
+        }
+        // the link you clicked, in its own colour, over everything; it stays
+        // until you click it again
+        if let Some(l) = self.current_link() {
+            cr.set_source_rgba(0.96, 0.76, 0.07, 0.95);
+            cr.set_line_width(3.0);
+            cr.new_path();
+            self.link_path(cr, &l, w, h);
+            let _ = if mode == Mode::Matrix { cr.fill() } else { cr.stroke() };
         }
         self.draw_legend(cr, w, fg);
         match mode {
@@ -2981,10 +3058,13 @@ mod tests {
                 x.pick_link(k);
                 assert!(x.current_link().is_none(), "clicked again: cleared");
             }
-            // a new pick forgets the old link
-            x.pick_link(0);
+            // a new pick keeps the highlighted link until it's clicked again
+            let first = x.refs_of(ps, None)[0];
+            x.pick_link(first);
             x.selected.set(Some((ps + 1, None)));
-            assert!(x.current_link().is_none());
+            assert_eq!(x.current_link(), Some(first), "sticks");
+            x.pick_link(first);
+            assert!(x.current_link().is_none(), "clicked again: gone");
             assert!(x.link_at(-100.0, -100.0).is_none());
             win.close();
         });
@@ -3059,6 +3139,69 @@ mod tests {
             x.selected.set(Some((3, None)));
             x.describe();
             assert!(!x.faint_sw.is_active() && !x.bg_shown(), "off sticks too");
+        });
+    }
+
+
+    #[test]
+    fn going_back_to_a_view_shows_its_drawing_at_once() {
+        crate::testutil::gtk_test(|| {
+            let x = CrossRefs::new(&crate::testutil::ctx());
+            let surf = |w, h| cairo::ImageSurface::create(cairo::Format::ARgb32, w, h).unwrap();
+            let rainbow = Cached { w: 100, h: 50, mode: Mode::Rainbow, order: 0, view: View::HOME, surf: surf(100, 50) };
+            let circle = Cached { w: 100, h: 50, mode: Mode::Circle, order: 0, view: View::HOME, surf: surf(100, 50) };
+            x.keep(&rainbow);
+            x.keep(&circle);
+            x.keep(&rainbow);
+            assert_eq!(x.kept.borrow().len(), 2, "one per view");
+            // a zoomed drawing isn't kept
+            x.keep(&Cached { view: View { s: 3.0, ox: 0.0, oy: 0.0 }, ..circle.clone() });
+            assert_eq!(x.kept.borrow().len(), 2);
+            // never more than a few
+            for o in 1..9 {
+                x.keep(&Cached { order: o, ..rainbow.clone() });
+            }
+            assert!(x.kept.borrow().len() <= 4);
+        });
+    }
+
+
+    #[test]
+    fn the_themes_control_reads_the_same_as_on_the_verse_map() {
+        crate::testutil::gtk_test(|| {
+            let x = CrossRefs::new(&crate::testutil::ctx());
+            assert_eq!(x.themes_btn.label().as_deref(), Some("Themes"));
+        });
+    }
+
+
+    #[test]
+    fn with_a_theme_on_the_drawer_lists_its_verses_too() {
+        crate::testutil::gtk_test(|| {
+            let Some(x) = loaded() else { return };
+            let own = crate::versemap_data::OwnTheme { name: "Mine".into(), source: String::new(), refs: crate::versemap_data::OwnTheme::parse_refs("Gen 1:1; John 1:1; Heb 11:3") };
+            // nothing picked: the drawer shows the theme's verses
+            x.toggle_own(&own, true);
+            assert!(x.links_title.text().contains("Theme verses"), "{}", x.links_title.text());
+            let texts = crate::testutil::label_texts(x.links_list.upcast_ref()).join("|");
+            assert!(texts.contains("Mine · 3") && texts.contains("John 1:1"), "{texts}");
+            // a row of it previews that verse
+            let at = x.drawer_rows.borrow().iter().position(|r| r.is_some()).expect("a verse row");
+            x.show_preview(at);
+            assert!(x.preview.text().contains("Genesis 1:1"), "{}", x.preview.text());
+            // a pick: its links first, then the theme
+            let ps = x.chs.borrow().iter().position(|(b, c, _)| b == "Ps" && *c == 23).unwrap() as u16;
+            x.selected.set(Some((ps, None)));
+            x.describe();
+            let texts = crate::testutil::label_texts(x.links_list.upcast_ref()).join("|");
+            assert!(x.links_title.text().contains("Psalms 23"), "{}", x.links_title.text());
+            assert!(texts.contains("Mine · 3"), "the theme follows the links");
+            // headings don't preview
+            let head = x.drawer_rows.borrow().iter().position(|r| r.is_none()).expect("a heading");
+            x.preview.set_text("");
+            x.show_preview(head);
+            assert_eq!(x.preview.text(), "");
+            x.toggle_own(&own, false);
         });
     }
 

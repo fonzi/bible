@@ -356,18 +356,8 @@ pub(super) fn header(ctx: &Rc<Ctx>) -> Header {
         .child(&adw::ButtonContent::builder().icon_name("view-continuous-symbolic").label(crate::i18n::t("Study").as_str()).build())
         .tooltip_text(crate::i18n::t("Study mode: the commentary and the Greek or Hebrew open beside the text and follow the verse you're reading").as_str())
         .build();
-    header.pack_end(&study_btn);
-    // like the Panel button, the word shows only while the panel is closed
-    {
-        let sb = study_btn.clone();
-        let show = move |panel_open: bool| {
-            if let Some(c) = sb.child().and_downcast::<adw::ButtonContent>() {
-                c.set_label(if panel_open { "" } else { crate::i18n::ts("Study") });
-            }
-        };
-        show(panel_toggle.is_active());
-        panel_toggle.connect_active_notify(move |b| show(b.is_active()));
-    }
+    // study mode lives in the side panel's own header (see study_panel), so
+    // the reader's header keeps one control for the panel
     let listen_toggle = gtk::ToggleButton::new();
     listen_toggle.set_icon_name("audio-headphones-symbolic");
     listen_toggle.set_tooltip_text(Some(crate::i18n::t("Listen to this chapter").as_str()));
@@ -468,12 +458,13 @@ pub(super) struct PanelParts {
     pub il_stack: gtk::Stack,
     pub il_toggle: gtk::ToggleButton,
     pub panel_toggle: gtk::ToggleButton,
+    pub study_btn: gtk::ToggleButton,
     pub main_area: gtk::Box,
     pub player: Rc<crate::audio::Player>,
 }
 
 pub(super) fn study_panel(ctx: &Rc<Ctx>, parts: PanelParts) -> StudyPanel {
-    let PanelParts { header, il_box, il_stack, il_toggle, panel_toggle, main_area, player } = parts;
+    let PanelParts { header, il_box, il_stack, il_toggle, panel_toggle, study_btn, main_area, player } = parts;
     // ----- study panel -----
     let panel_stack = adw::ViewStack::new();
     let com_dd = gtk::DropDown::from_strings(&[]);
@@ -666,6 +657,8 @@ pub(super) fn study_panel(ctx: &Rc<Ctx>, parts: PanelParts) -> StudyPanel {
     switcher.set_stack(Some(&panel_stack));
     switcher.set_policy(adw::ViewSwitcherPolicy::Narrow);
     panel_header.set_title_widget(Some(&switcher));
+    // study mode: from the panel, where its commentary and Greek or Hebrew are
+    panel_header.pack_start(&study_btn);
     let panel_tv = adw::ToolbarView::new();
     panel_tv.add_top_bar(&panel_header);
     panel_tv.set_content(Some(&panel_stack));

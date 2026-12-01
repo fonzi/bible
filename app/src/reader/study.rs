@@ -184,4 +184,15 @@ mod tests {
             win.close();
         });
     }
+
+    #[test]
+    fn study_mode_is_switched_on_from_the_side_panel() {
+        crate::testutil::gtk_test(|| {
+            let r = Reader::new(&crate::testutil::ctx());
+            let side = r.split.sidebar().expect("the side panel");
+            assert!(r.study_btn.is_ancestor(&side), "Study is in the panel's header");
+            assert!(!r.panel_toggle.is_ancestor(&side), "the reader's header keeps Panel");
+        });
+    }
+
 }

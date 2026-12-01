@@ -8,7 +8,7 @@ use adw::prelude::*;
 use bible_core::notes::NotesStore;
 use bible_core::Ref;
 use bible_sword::Library;
-use std::cell::{OnceCell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -47,6 +47,11 @@ pub struct Ctx {
     open_book_cb: RefCell<Option<Box<dyn Fn(&str, Option<&str>)>>>,
     open_volume_cb: RefCell<Option<Box<dyn Fn(&str)>>>,
     xref_view_cb: RefCell<Option<Box<dyn Fn(Option<u32>)>>>,
+    /// whether the verse map page was the last of the cross-reference views,
+    /// so the sidebar's entry goes back to it
+    pub on_versemap: Cell<bool>,
+    /// every heavy-drawing notice shown, so dismissing one hides them all
+    heavy_banners: RefCell<Vec<adw::Banner>>,
     /// passages opened this session (never saved)
     pub trail: RefCell<crate::trail::Trail>,
     trail_cbs: RefCell<Vec<Box<dyn Fn()>>>,
@@ -73,6 +78,8 @@ impl Ctx {
             open_book_cb: RefCell::new(None),
             open_volume_cb: RefCell::new(None),
             xref_view_cb: RefCell::new(None),
+            on_versemap: Cell::new(false),
+            heavy_banners: RefCell::new(vec![]),
             trail: RefCell::new(Default::default()),
             trail_cbs: RefCell::new(vec![]),
             open_search_cb: RefCell::new(None),
@@ -144,6 +151,15 @@ impl Ctx {
 
     /// Switch to a section by id, keeping the sidebar selection in step.
     pub fn go(&self, id: &str) {
+        // the sidebar's cross-reference entry returns to the view you were in
+        let id = match id {
+            "versemap" => {
+                self.on_versemap.set(true);
+                "versemap"
+            }
+            "crossrefs" if self.on_versemap.get() => "versemap",
+            other => other,
+        };
         let dialog = self.sections.borrow().iter().find(|s| s.id() == id).cloned();
         if let (Some(s), Some(win)) = (dialog, self.window.get()) {
             if s.present(win.upcast_ref()) {
@@ -159,7 +175,9 @@ impl Ctx {
         if let Some(lb) = self.sidebar.get() {
             let sections = self.sections.borrow();
             let listed: Vec<_> = sections.iter().filter(|s| s.in_sidebar()).collect();
-            match listed.iter().position(|s| s.id() == id) {
+            // the verse map page belongs to the cross-references entry
+            let entry = if id == "versemap" { "crossrefs" } else { id };
+            match listed.iter().position(|s| s.id() == entry) {
                 Some(i) => lb.select_row(lb.row_at_index(i as i32).as_ref()),
                 None => lb.unselect_all(),
             }
@@ -244,6 +262,8 @@ impl Ctx {
     /// Back to the cross-reference page, in the given view (Rainbow, Circle…),
     /// or the one it was showing.
     pub fn show_xref_view(&self, view: Option<u32>) {
+        // leaving the verse map for a drawing, on purpose
+        self.on_versemap.set(false);
         if let Some(f) = self.xref_view_cb.borrow().as_ref() {
             f(view);
         }
@@ -474,9 +494,13 @@ pub fn heavy_drawing_banner(ctx: &Rc<Ctx>) -> adw::Banner {
         .button_label(crate::i18n::t("Got it"))
         .build();
     b.set_revealed(!ctx.config.borrow().dismissed_tips.iter().any(|t| t == HEAVY_TIP));
+    ctx.heavy_banners.borrow_mut().push(b.clone());
     let c = ctx.clone();
-    b.connect_button_clicked(move |b| {
-        b.set_revealed(false);
+    b.connect_button_clicked(move |_| {
+        // dismissed once: gone from every page
+        for other in c.heavy_banners.borrow().iter() {
+            other.set_revealed(false);
+        }
         let mut cfg = c.config.borrow_mut();
         if !cfg.dismissed_tips.iter().any(|t| t == HEAVY_TIP) {
             cfg.dismissed_tips.push(HEAVY_TIP.into());
@@ -600,10 +624,12 @@ mod tests {
             let ctx = crate::testutil::ctx();
             ctx.config.borrow_mut().dismissed_tips.retain(|t| t != HEAVY_TIP);
             let b = heavy_drawing_banner(&ctx);
-            assert!(b.is_revealed());
+            let other_page = heavy_drawing_banner(&ctx);
+            assert!(b.is_revealed() && other_page.is_revealed());
             assert!(b.title().contains("older computers"));
             b.emit_by_name::<()>("button-clicked", &[]);
             assert!(!b.is_revealed());
+            assert!(!other_page.is_revealed(), "dismissed on one page: gone from the others too");
             assert!(ctx.config.borrow().dismissed_tips.iter().any(|t| t == HEAVY_TIP));
             assert!(!heavy_drawing_banner(&ctx).is_revealed(), "a new page doesn't show it again");
             ctx.config.borrow_mut().dismissed_tips.retain(|t| t != HEAVY_TIP);
@@ -631,6 +657,29 @@ mod tests {
         let mut u = labels.clone();
         u.dedup();
         assert_eq!(u.len(), labels.len());
+    }
+
+
+    #[test]
+    fn the_sidebar_entry_returns_to_the_verse_map_when_you_were_there() {
+        crate::testutil::gtk_test(|| {
+            let ctx = crate::testutil::ctx();
+            let stack = gtk::Stack::new();
+            for id in ["crossrefs", "versemap", "today"] {
+                stack.add_named(&gtk::Box::new(gtk::Orientation::Vertical, 0), Some(id));
+            }
+            let _ = ctx.stack.set(stack.clone());
+            ctx.go("crossrefs");
+            assert_eq!(stack.visible_child_name().as_deref(), Some("crossrefs"));
+            ctx.go("versemap");
+            ctx.go("today");
+            ctx.go("crossrefs"); // the sidebar entry
+            assert_eq!(stack.visible_child_name().as_deref(), Some("versemap"), "back to where you were");
+            // a drawing picked from the verse map's menu: the entry follows
+            ctx.show_xref_view(Some(1));
+            ctx.go("crossrefs");
+            assert_eq!(stack.visible_child_name().as_deref(), Some("crossrefs"));
+        });
     }
 
 }

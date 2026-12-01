@@ -295,19 +295,82 @@ pub fn theme_refs(raw: &str, source_type: &str) -> Vec<bible_core::refs::Ref> {
         while let Some(i) = rest.find(attr) {
             rest = &rest[i + attr.len()..];
             let end = rest.find('"').unwrap_or(rest.len());
-            for one in rest[..end].split([' ', ';']) {
+            let val = &rest[..end];
+            // OSIS ("Gen.1.26 Gen.2.7"), or written out ("Ge 1:26; 2:7, 9")
+            let mut osis = false;
+            for one in val.split([' ', ';']) {
                 let first = one.split('-').next().unwrap_or("");
+                // only what looks like OSIS ("Gen.1.26"), not a bare "Ge"
+                if !first.contains('.') {
+                    continue;
+                }
                 if let Some(r) = parse_osis(first) {
                     out.push(r);
+                    osis = true;
+                }
+            }
+            if !osis {
+                out.extend(ref_list(val));
+            }
+        }
+    }
+    // paragraphs and line breaks as line ends, so a heading and the first
+    // reference after it don't run together ("CREATORGe 1:1")
+    let spaced = raw.replace("</p>", "</p>\n").replace("<br>", "\n").replace("<br/>", "\n").replace("<br />", "\n").replace("</li>", "</li>\n");
+    let plain = bible_sword::markup::plain(source_type, &spaced);
+    out.extend(find_refs(&plain).into_iter().map(|f| f.r));
+    // lists that carry the book on ("Ge 1:26; 2:7"), as older indexes write them
+    out.extend(ref_list(&plain));
+    out.retain(|r| r.chapter > 0);
+    out.sort_by(|a, b| (a.book.as_str(), a.chapter, a.verse).cmp(&(b.book.as_str(), b.chapter, b.verse)));
+    out.dedup_by(|a, b| a.book == b.book && a.chapter == b.chapter && a.verse == b.verse);
+    out
+}
+
+/// References in a written list, where a book carries on to the references
+/// after it: "Ge 1:26; 2:7, 9; Ps 8:5" is Genesis 1:26, 2:7, 2:9 and Psalm 8:5.
+pub fn ref_list(text: &str) -> Vec<bible_core::refs::Ref> {
+    use bible_core::refs::{parse, Ref};
+    let mut out = vec![];
+    let mut book: Option<String> = None;
+    let mut chapter: u16 = 0;
+    for piece in text.split([';', '\n']) {
+        for (i, part) in piece.split(',').enumerate() {
+            let part = part.trim().trim_end_matches(['.', ')']).trim_start_matches('(');
+            let first = part.split(['-', '–']).next().unwrap_or("").trim();
+            if first.is_empty() {
+                continue;
+            }
+            if first.chars().any(|c| c.is_alphabetic()) {
+                // a book named: read it whole, or the reference at its end
+                // ("GOD, THE CREATOR Ge 1:1")
+                let words: Vec<&str> = first.split_whitespace().collect();
+                let tail = |n: usize| (words.len() >= n).then(|| words[words.len() - n..].join(" "));
+                let found = parse(first).filter(|r| r.chapter > 0).or_else(|| [2, 3].into_iter().filter_map(tail).find_map(|t| parse(&t).filter(|r| r.chapter > 0)));
+                if let Some(r) = found {
+                    book = Some(r.book.clone());
+                    chapter = r.chapter;
+                    out.push(r);
+                } else {
+                    book = None;
+                }
+                continue;
+            }
+            let Some(b) = book.clone() else { continue };
+            if let Some((c, v)) = first.split_once(':') {
+                // "2:7": a new chapter in the same book
+                if let (Ok(c), Ok(v)) = (c.trim().parse::<u16>(), v.trim().parse::<u16>()) {
+                    chapter = c;
+                    out.push(Ref::new(&b, c, v));
+                }
+            } else if let Ok(v) = first.parse::<u16>() {
+                // "9" after a comma: another verse of the same chapter
+                if i > 0 && chapter > 0 {
+                    out.push(Ref::new(&b, chapter, v));
                 }
             }
         }
     }
-    let plain = bible_sword::markup::plain(source_type, raw);
-    out.extend(find_refs(&plain).into_iter().map(|f| f.r));
-    out.retain(|r| r.chapter > 0);
-    out.sort_by(|a, b| (a.book.as_str(), a.chapter, a.verse).cmp(&(b.book.as_str(), b.chapter, b.verse)));
-    out.dedup_by(|a, b| a.book == b.book && a.chapter == b.chapter && a.verse == b.verse);
     out
 }
 
@@ -515,5 +578,36 @@ mod own_theme_tests {
         assert!(load_themes().contains(&t));
         delete_theme(&t).unwrap();
         assert!(!load_themes().contains(&t));
+    }
+}
+
+
+#[cfg(test)]
+mod ref_list_tests {
+    use super::*;
+
+    fn names(v: Vec<bible_core::refs::Ref>) -> Vec<String> {
+        v.into_iter().map(|r| format!("{}.{}.{}", r.book, r.chapter, r.verse)).collect()
+    }
+
+    #[test]
+    fn a_book_carries_on_through_a_list() {
+        assert_eq!(names(ref_list("Ge 1:26; 2:7, 9; Ps 8:5")), ["Gen.1.26", "Gen.2.7", "Gen.2.9", "Ps.8.5"]);
+        assert_eq!(names(ref_list("Joh 3:16-18; 1Jo 4:8")), ["John.3.16", "1John.4.8"]);
+        assert!(ref_list("no references here").is_empty());
+        assert!(ref_list("2:7, 9").is_empty(), "no book named: nothing guessed");
+    }
+
+    #[test]
+    fn thml_index_entries_are_read_however_they_write_references() {
+        // a passage attribute written out, with the book carried on
+        let raw = r#"<scripRef passage="Ge 1:26; 2:7">Ge 1:26; 2:7</scripRef>"#;
+        assert_eq!(names(theme_refs(raw, "ThML")), ["Gen.1.26", "Gen.2.7"]);
+        // references only in the text, as older indexes have them
+        let raw = "<p>GOD, THE CREATOR</p><p>Ge 1:1; Ps 33:6, 9; Joh 1:3</p>";
+        assert_eq!(names(theme_refs(raw, "ThML")), ["Gen.1.1", "John.1.3", "Ps.33.6", "Ps.33.9"]);
+        // OSIS references still read as before
+        let raw = r#"<reference osisRef="Gen.1.26">"#;
+        assert_eq!(names(theme_refs(raw, "OSIS")), ["Gen.1.26"]);
     }
 }

@@ -195,9 +195,9 @@ pub struct VerseMap {
     /// the zoom level and how to zoom, in the map's corner
     zoom_hint: gtk::Label,
     /// a chip for each theme on the map
-    on_box: gtk::FlowBox,
+    on_box: gtk::ListBox,
     /// the line you clicked: drawn in its own colour, the others stay
-    picked_wire: Cell<Option<usize>>,
+    picked_wire: Cell<Option<VLink>>,
     legend: gtk::Label,
     about: gtk::Label,
     dl_status: gtk::Label,
@@ -338,7 +338,7 @@ impl VerseMap {
         theme_src.bind_property("visible", &theme_sc, "visible").sync_create().build();
         theme_src.bind_property("visible", &theme_find, "visible").sync_create().build();
         // what's on, at a glance: a chip per theme, with a × to switch it off
-        let on_box = gtk::FlowBox::builder().selection_mode(gtk::SelectionMode::None).column_spacing(4).row_spacing(4).max_children_per_line(3).visible(false).build();
+        let on_box = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).visible(false).build();
         let on_title = gtk::Label::builder().label(crate::i18n::t("On the map").as_str()).xalign(0.0).css_classes(["dim-label", "caption"]).build();
         on_box.bind_property("visible", &on_title, "visible").sync_create().build();
         tbox.append(&on_title);
@@ -690,13 +690,13 @@ impl VerseMap {
         let themes: Vec<(String, String, usize)> = self.themes.borrow().iter().map(|t| (t.key.clone(), t.source.clone(), t.verses.len())).collect();
         for (i, (key, source, n)) in themes.iter().enumerate() {
             let (r, g, b) = THEME_COLOURS[i % THEME_COLOURS.len()];
-            let chip = gtk::Box::new(gtk::Orientation::Horizontal, 4);
-            chip.add_css_class("card");
-            chip.set_margin_start(1);
+            // a compact row: the colour, the whole name with its count, and ×
+            let chip = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+            chip.set_margin_start(8);
+            chip.set_margin_end(2);
             let dot = gtk::Label::new(None);
             dot.set_markup(&format!("<span foreground=\"#{:02x}{:02x}{:02x}\">●</span>", (r * 255.0) as u8, (g * 255.0) as u8, (b * 255.0) as u8));
-            dot.set_margin_start(6);
-            let name = gtk::Label::builder().label(format!("{key} · {n}")).ellipsize(gtk::pango::EllipsizeMode::End).max_width_chars(16).build();
+            let name = gtk::Label::builder().label(format!("{key} · {n}")).xalign(0.0).hexpand(true).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).max_width_chars(1).build();
             if source == OWN {
                 name.set_tooltip_text(Some(crate::i18n::t("your list").as_str()));
             }
@@ -905,7 +905,6 @@ impl VerseMap {
         }
         let marked: HashSet<(u16, u16)> = colour.keys().copied().collect();
         *self.wires.borrow_mut() = if self.threads_on.get() { links_between(&self.links.borrow(), &marked) } else { vec![] };
-        self.picked_wire.set(None);
         *self.marked.borrow_mut() = marked;
         *self.colour_of.borrow_mut() = colour;
         self.picked.set(None);
@@ -1086,7 +1085,7 @@ impl VerseMap {
 
     fn describe(&self) {
         let blocks = self.blocks.borrow();
-        let line = self.picked_wire.get().and_then(|i| self.wires.borrow().get(i).copied());
+        let line = self.picked_wire.get();
         let text = if let Some(l) = line {
             format!("{} ↔ {} · double-click a verse to read it, click the line again to clear", self.ref_name(l[0], l[1]), self.ref_name(l[2], l[3]))
         } else if let Some(i) = self.picked.get() {
@@ -1186,7 +1185,6 @@ impl VerseMap {
         let own = |c: u16| (from..=to).contains(&c);
         let wires: Vec<VLink> = links_of_range(&self.links.borrow(), from, to).into_iter().filter(|l| !(own(l[0]) && own(l[2]))).collect();
         *self.wires.borrow_mut() = wires;
-        self.picked_wire.set(None);
         self.picked.set(Some(i));
         self.describe();
         self.redraw();
@@ -1212,22 +1210,29 @@ impl VerseMap {
     }
 
     /// The line under a click on screen, if one passes within a few pixels.
-    fn wire_at(&self, x: f64, y: f64) -> Option<usize> {
+    fn wire_at(&self, x: f64, y: f64) -> Option<VLink> {
+        // the highlighted line first, wherever it is, so a click clears it
+        if let Some(l) = self.picked_wire.get() {
+            if self.wire_curve(&l).is_some_and(|c| dist_to_curve(&c, (x, y)) <= HIT_PX) {
+                return Some(l);
+            }
+        }
         let wires = self.wires.borrow();
-        let mut best: Option<(usize, f64)> = None;
-        for (i, l) in wires.iter().take(MAX_WIRES).enumerate() {
+        let mut best: Option<(VLink, f64)> = None;
+        for l in wires.iter().take(MAX_WIRES) {
             let Some(c) = self.wire_curve(l) else { continue };
             let d = dist_to_curve(&c, (x, y));
             if d <= HIT_PX && best.is_none_or(|(_, b)| d < b) {
-                best = Some((i, d));
+                best = Some((*l, d));
             }
         }
-        best.map(|(i, _)| i)
+        best.map(|(l, _)| l)
     }
 
     /// Highlight a line (or clear it when clicked again) and name what it joins.
-    fn pick_wire(&self, i: usize) {
-        self.picked_wire.set(if self.picked_wire.get() == Some(i) { None } else { Some(i) });
+    fn pick_wire(&self, l: VLink) {
+        // it stays until you click that same line again
+        self.picked_wire.set(if self.picked_wire.get() == Some(l) { None } else { Some(l) });
         self.describe();
         self.redraw();
     }
@@ -1466,7 +1471,7 @@ impl VerseMap {
         // one stroke for all of them: thousands of separate strokes are what made it slow
         let _ = cr.stroke();
         // the line you clicked, in its own colour, over the rest
-        if let Some(c) = self.picked_wire.get().and_then(|i| wires.get(i)).and_then(|l| self.wire_curve(l)) {
+        if let Some(c) = self.picked_wire.get().and_then(|l| self.wire_curve(&l)) {
             cr.set_source_rgba(0.96, 0.76, 0.07, 0.95);
             cr.set_line_width(3.0);
             cr.move_to(c[0].0, c[0].1);
@@ -2169,6 +2174,12 @@ mod tests {
             let hit = v.wire_at(mid.0, mid.1).expect("a line is there");
             v.pick_wire(hit);
             assert_eq!(v.picked_wire.get(), Some(hit));
+            // it stays through other picks and zooming
+            v.zoom_by(1.5, None);
+            v.picked.set(None);
+            v.find();
+            assert_eq!(v.picked_wire.get(), Some(hit), "sticks until clicked again");
+            v.pick_at(mx, my);
             assert_eq!(v.wires.borrow().len(), n, "the other connections stay");
             assert_eq!(v.picked.get(), Some(g), "and so does the book");
             assert!(v.info.text().contains('↔'), "it names what the line joins: {}", v.info.text());

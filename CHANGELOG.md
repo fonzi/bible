@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- A highlighted line or link stays highlighted (through other picks, views
+  and zooming) until you click it again.
+- Topical indexes like Torrey's that write references out ("Ge 1:26; 2:7")
+  now mark their verses; before, every topic showed 0.
+- Cross-references: each view's finished drawing is kept, so switching back
+  to it is instant; the drawer lists a theme's verses, under the picked
+  passage's links or on their own; the Themes button reads "Themes" as on
+  the verse map.
+- The sidebar's Verse map entry goes back to the view you were last in.
+- Dismissing the slow-computer notice hides it on every page.
+- Study mode moved into the side panel's header, so the reader's header has
+  one study control (Panel).
+- Verse map: the "On the map" list shows each theme's whole name.
 - Cross-references: once you switch "All cross-references, faintly" on or
   off yourself, your choice stays as you pick other verses.
 - The accent colour follows your desktop by default, as GNOME apps do;
