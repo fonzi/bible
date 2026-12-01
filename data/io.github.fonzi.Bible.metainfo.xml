@@ -39,6 +39,28 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.14.0" date="2026-11-30">
+      <description>
+        <ul>
+          <li>Cross-references: "All cross-references, faintly" in the drawer. It's on while nothing is picked; picking a passage turns it off, so only its links are drawn and switching between picks is instant. Switch it back on any time. (On the verse map it starts off.)</li>
+          <li>Cross-references: click a link of what you picked (rainbow, circle or matrix) to highlight it and see the two passages it joins; a Themes button draws a topic's links, or your own theme's, over any view.</li>
+          <li>Verse map: "On the map" shows a chip for each theme that's on, with a × to switch it off; "Hide books with no links" leaves out the books a theme or book doesn't reach; the corner shows the zoom level and how to zoom.</li>
+          <li>Verse map: faint cross-references start off, which makes it much faster.</li>
+          <li>Cross-references draw on every core at once: the arcs are split into a share per core and the layers laid together, so the picture is the same and much quicker (about 10 times on a 20-thread laptop).</li>
+          <li>Verse map: zooming and dragging move the last drawing and draw it sharp once you stop, so they're smooth; you can zoom out past the whole Bible.</li>
+          <li>Verse map: click any line (a theme's thread or a book's cross-reference) to highlight it and see the two verses it joins; the others stay.</li>
+          <li>Verse map: "Keep themes when clicking a book", on by default, so a click while zooming doesn't throw your theme away.</li>
+          <li>Verse map: the views menu is here too, and back returns to the view you came from; every topic of an index is listed, not only the first 300.</li>
+          <li>Version menus tell two Bibles with one abbreviation apart ("KJV (1769)").</li>
+          <li>A notice on the cross-reference pages: they're demanding, and older computers may take a while.</li>
+          <li>Cross-references: fixed the "Drawing cross-references…" box that could stay up for a long time or for good. A long verse in the drawer's preview no longer widens the drawer (it wraps), so clicking through links no longer throws the drawing away and starts over; a drawing no longer wanted stops part way; and a new one waits until the window has its size.</li>
+          <li>Study mode follows the verse in the middle of the page, where your eyes are, instead of the one at the top.</li>
+          <li>Downloads: topical indexes (Nave's, Torrey's) are their own category, and the Installed tab has the same category list as Browse.</li>
+          <li>Verse map: having one topical index still offers the other to download.</li>
+          <li>A main menu in the sidebar with Preferences, Keyboard Shortcuts and About Bible; Preferences and About open as dialogs, the GNOME way, and the shortcuts window lists every shortcut (Ctrl+? opens it, Ctrl+Q quits).</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.13.0" date="2026-11-30">
       <description>
         <ul>
@@ -204,15 +226,6 @@
           <li>The Quran, for study and comparison. Downloads, Start here, has the Quran at the very bottom: the Arabic text (Tanzil) with Marmaduke Pickthall's English translation (1930), verse by verse, read in the Reading room. Story links with the Bible and the cross-reference views come later.</li>
           <li>Ready for Flathub. In the Flatpak, downloads now go into the app's own folder, so it needs no access to your home folder; the update banner is gone there, since GNOME Software updates Flatpaks; and the app's store listing has screenshots and every version's notes.</li>
           <li>The language list in Downloads no longer jumps around as you scroll.</li>
-        </ul>
-      </description>
-    </release>
-    <release version="0.9.10" date="2026-11-23">
-      <description>
-        <ul>
-          <li>Word details live inside Original. Tap a Greek or Hebrew word and its meaning, grammar and lexicon entry open right under the interlinear, instead of in a separate Words tab. The lexicon comes with the Greek and Hebrew download, so nothing else is needed.</li>
-          <li>Church history on Today has a button on each event to read about it on Wikipedia.</li>
-          <li>Every release now checks that the files Bible offers to download (Bible sources, Greek and Hebrew data, church fathers, audio, Wikipedia) are still reachable.</li>
         </ul>
       </description>
     </release>

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.14.0
 
 - Cross-references: "All cross-references, faintly" in the drawer. It's on
   while nothing is picked; picking a passage turns it off, so only its links
