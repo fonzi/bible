@@ -861,3 +861,15 @@ msgstr "Páginas"
 
 msgid "Columns"
 msgstr "Columnas"
+
+msgid "Source"
+msgstr "Fuente"
+
+msgid "All cross-references, faintly"
+msgstr "Todas las referencias, tenues"
+
+msgid "Threads between theme verses"
+msgstr "Hilos entre los versículos del tema"
+
+msgid "Downloading…"
+msgstr "Descargando…"

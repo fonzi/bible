@@ -2,10 +2,12 @@
 
 ## Unreleased
 
-- Verse map: Themes. Choose a topical index you've downloaded (Nave's
-  Topical Bible, Torrey's Topical Textbook) and a topic such as Trinity,
-  Angels or Satan: its verses light up across the Bible with threads
-  between them, and the source is named under the map.
+- Verse map: a Themes panel. Switch on as many topics as you like from a
+  topical index (Nave's Topical Bible, Torrey's Topical Textbook), each in
+  its own colour with a legend; threads join the verses that cite each
+  other, all cross-references can show faintly behind, and the panel says
+  what the source is. No index yet? Download Nave's or Torrey's right there.
+  Columns get group titles (Law, History, Prophets...).
 - Verse map: Pages or Columns. Columns stands the 66 books side by side,
   each as tall as its verse count; zoom, themes and threads work in both.
 - Verse map: a Bible version menu, as in the rainbow; the words show sooner

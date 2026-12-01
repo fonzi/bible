@@ -20,6 +20,50 @@ const TEXT_FROM: f64 = 60.0;
 /// Deepest zoom: a verse's cell is large enough to read.
 const MAX_ZOOM: f64 = 400.0;
 
+/// One theme switched on: its topic, the source it came from and its verses.
+struct Theme {
+    key: String,
+    source: String,
+    verses: HashSet<(u16, u16)>,
+}
+
+/// Each theme takes the next colour; the word search is amber.
+const THEME_COLOURS: [(f64, f64, f64); 6] =
+    [(0.94, 0.44, 0.37), (0.31, 0.72, 0.66), (0.44, 0.66, 1.0), (0.97, 0.66, 0.83), (0.64, 0.9, 0.21), (0.98, 0.57, 0.24)];
+const WORD: usize = usize::MAX;
+
+/// Topical indexes we can fetch from CrossWire with one click: (module, title).
+const TOPICAL: [(&str, &str); 2] = [("Nave", "Nave's Topical Bible"), ("Torrey", "Torrey's New Topical Textbook")];
+
+/// What the panel says about a source, in our own words.
+fn about_source(m: &bible_sword::Module) -> String {
+    let n = m.name.to_lowercase();
+    if n.contains("nave") {
+        "Compiled by Orville J. Nave, an army chaplain, and first published in 1896: about 20,000 topics and subtopics, each a list of the verses that speak to it. Public domain.".into()
+    } else if n.contains("torrey") {
+        "Compiled by R. A. Torrey and first published in 1897: some 620 topics with about 20,000 verses arranged under them. Public domain.".into()
+    } else {
+        m.description().to_string()
+    }
+}
+
+/// The Protestant canon's groups, for titles over the columns.
+pub fn group_of(osis: &str) -> &'static str {
+    const LAW: [&str; 5] = ["Gen", "Exod", "Lev", "Num", "Deut"];
+    const POETRY: [&str; 5] = ["Job", "Ps", "Prov", "Eccl", "Song"];
+    const GOSPELS: [&str; 4] = ["Matt", "Mark", "Luke", "John"];
+    const HISTORY: [&str; 12] = ["Josh", "Judg", "Ruth", "1Sam", "2Sam", "1Kgs", "2Kgs", "1Chr", "2Chr", "Ezra", "Neh", "Esth"];
+    const PROPHETS: [&str; 17] = ["Isa", "Jer", "Lam", "Ezek", "Dan", "Hos", "Joel", "Amos", "Obad", "Jonah", "Mic", "Nah", "Hab", "Zeph", "Hag", "Zech", "Mal"];
+    if LAW.contains(&osis) { "Law" }
+    else if HISTORY.contains(&osis) { "History" }
+    else if POETRY.contains(&osis) { "Poetry" }
+    else if PROPHETS.contains(&osis) { "Prophets" }
+    else if GOSPELS.contains(&osis) { "Gospels" }
+    else if osis == "Acts" { "Acts" }
+    else if osis == "Rev" { "Revelation" }
+    else { "Letters" }
+}
+
 pub struct VerseMap {
     ctx: Rc<Ctx>,
     root: adw::ToolbarView,
@@ -51,8 +95,17 @@ pub struct VerseMap {
     theme_empty: gtk::Box,
     /// books as pages (blocks packed in rows) or as columns side by side
     columns: Cell<bool>,
-    /// the theme shown now: (source description, topic)
-    theme: RefCell<Option<(String, String)>>,
+    /// themes switched on, each with its own colour, and the word search's verses
+    themes: RefCell<Vec<Theme>>,
+    word: RefCell<HashSet<(u16, u16)>>,
+    /// which colour each marked verse takes (index into THEME_COLOURS; WORD for the search)
+    colour_of: RefCell<std::collections::HashMap<(u16, u16), usize>>,
+    /// the side panel's switches
+    bg_on: Cell<bool>,
+    threads_on: Cell<bool>,
+    legend: gtk::Label,
+    about: gtk::Label,
+    dl_status: gtk::Label,
     me: RefCell<Weak<VerseMap>>,
 }
 
@@ -75,8 +128,14 @@ impl VerseMap {
         let accent = gtk::Label::new(None);
         accent.add_css_class("accent");
         accent.set_visible(false);
+        let side_slot = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        row.append(&area);
+        row.append(&side_slot);
+        let legend = gtk::Label::builder().xalign(0.0).wrap(true).build();
         let body = gtk::Box::new(gtk::Orientation::Vertical, 6);
-        body.append(&area);
+        body.append(&row);
+        foot.prepend(&legend);
         body.append(&foot);
         body.append(&accent);
         let (root, hb) = page(ctx, "Verse map", "", &body);
@@ -99,28 +158,58 @@ impl VerseMap {
         let theme_list = gtk::ListBox::new();
         theme_list.add_css_class("navigation-sidebar");
         let theme_sc = gtk::ScrolledWindow::builder().child(&theme_list).min_content_height(320).hscrollbar_policy(gtk::PolicyType::Never).build();
+        // nothing to take themes from yet: offer the indexes we can fetch
         let theme_empty = gtk::Box::new(gtk::Orientation::Vertical, 8);
-        let note = gtk::Label::builder()
-            .label(crate::i18n::t("Themes come from topical indexes such as Nave's Topical Bible and Torrey's Topical Textbook. Download one from Downloads, under Dictionaries.").as_str())
+        let note = gtk::Label::builder().max_width_chars(30)
+            .label(crate::i18n::t("Themes come from topical indexes. Download one to start; they're free and public domain.").as_str())
             .wrap(true)
-            .max_width_chars(34)
             .xalign(0.0)
             .build();
-        let to_dl = gtk::Button::builder().label(crate::i18n::t("Open Downloads").as_str()).css_classes(["pill"]).build();
-        let c = ctx.clone();
-        to_dl.connect_clicked(move |_| c.go("library"));
         theme_empty.append(&note);
-        theme_empty.append(&to_dl);
+        let dl_status = gtk::Label::builder().max_width_chars(30).wrap(true).xalign(0.0).css_classes(["dim-label", "caption"]).build();
+        let mut dl_buttons = vec![];
+        for (name, title) in TOPICAL {
+            let b = gtk::Button::builder().label(format!("Download {title}")).css_classes(["pill"]).build();
+            theme_empty.append(&b);
+            dl_buttons.push((b, name));
+        }
+        theme_empty.append(&dl_status);
+        let bg_sw = gtk::Switch::builder().active(true).valign(gtk::Align::Center).build();
+        let th_sw = gtk::Switch::builder().active(true).valign(gtk::Align::Center).build();
+        let switch_row = |label: &str, sw: &gtk::Switch| {
+            let r = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+            r.append(&gtk::Label::builder().label(label).xalign(0.0).hexpand(true).build());
+            r.append(sw);
+            r
+        };
+        let about = gtk::Label::builder().max_width_chars(30).wrap(true).xalign(0.0).css_classes(["caption"]).build();
         let tbox = gtk::Box::new(gtk::Orientation::Vertical, 8);
-        tbox.set_size_request(300, -1);
-        for w in [theme_src.clone().upcast::<gtk::Widget>(), theme_find.clone().upcast(), theme_sc.upcast(), theme_empty.clone().upcast()] {
+        tbox.set_margin_top(12);
+        tbox.set_margin_bottom(12);
+        tbox.set_margin_start(12);
+        tbox.set_margin_end(12);
+        let src_label = gtk::Label::builder().label(crate::i18n::t("Source").as_str()).xalign(0.0).css_classes(["dim-label", "caption"]).build();
+        theme_src.bind_property("visible", &src_label, "visible").sync_create().build();
+        for w in [src_label.upcast::<gtk::Widget>(), theme_src.clone().upcast(), theme_find.clone().upcast(), theme_sc.upcast(), theme_empty.clone().upcast()] {
             tbox.append(&w);
         }
-        let themes_btn = gtk::MenuButton::builder()
-            .label(crate::i18n::t("Themes").as_str())
-            .popover(&gtk::Popover::builder().child(&tbox).build())
+        tbox.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+        tbox.append(&switch_row(&crate::i18n::t("All cross-references, faintly"), &bg_sw));
+        tbox.append(&switch_row(&crate::i18n::t("Threads between theme verses"), &th_sw));
+        tbox.append(&about);
+        let panel_sc = gtk::ScrolledWindow::builder()
+            .child(&tbox)
+            .width_request(300)
+            .hexpand(false)
+            .propagate_natural_width(false)
+            .hscrollbar_policy(gtk::PolicyType::Never)
             .build();
-        hb.pack_start(&themes_btn);
+        let panel = gtk::Revealer::builder().transition_type(gtk::RevealerTransitionType::SlideLeft).child(&panel_sc).reveal_child(true).build();
+        side_slot.append(&gtk::Separator::new(gtk::Orientation::Vertical));
+        side_slot.append(&panel);
+        let themes_btn = gtk::ToggleButton::builder().label(crate::i18n::t("Themes").as_str()).active(true).build();
+        themes_btn.bind_property("active", &panel, "reveal-child").sync_create().build();
+        hb.pack_end(&themes_btn);
         let zout = gtk::Button::from_icon_name("zoom-out-symbolic");
         let zfit = gtk::Button::from_icon_name("zoom-fit-best-symbolic");
         let zin = gtk::Button::from_icon_name("zoom-in-symbolic");
@@ -164,7 +253,14 @@ impl VerseMap {
             theme_keys: RefCell::new(vec![]),
             theme_empty,
             columns: Cell::new(false),
-            theme: RefCell::new(None),
+            themes: RefCell::new(vec![]),
+            word: RefCell::new(HashSet::new()),
+            colour_of: RefCell::new(Default::default()),
+            bg_on: Cell::new(true),
+            threads_on: Cell::new(true),
+            legend,
+            about,
+            dl_status,
             me: RefCell::new(Weak::new()),
         });
         *v.me.borrow_mut() = Rc::downgrade(&v);
@@ -229,14 +325,23 @@ impl VerseMap {
                 v.fill_themes();
             }
         });
-        let w = Rc::downgrade(&v);
-        v.theme_list.connect_row_activated(move |_, row| {
-            let Some(v) = w.upgrade() else { return };
-            let key = v.theme_keys.borrow().get(row.index() as usize).cloned();
-            if let Some(k) = key {
-                v.show_theme(&k);
-            }
-        });
+        for (sw, bg) in [(&bg_sw, true), (&th_sw, false)] {
+            let w = Rc::downgrade(&v);
+            sw.connect_active_notify(move |sw| {
+                let Some(v) = w.upgrade() else { return };
+                if bg { v.bg_on.set(sw.is_active()) } else { v.threads_on.set(sw.is_active()) }
+                v.recompute();
+            });
+        }
+        for (b, name) in dl_buttons {
+            let w = Rc::downgrade(&v);
+            b.connect_clicked(move |b| {
+                if let Some(v) = w.upgrade() {
+                    b.set_sensitive(false);
+                    v.download_topical(name);
+                }
+            });
+        }
         v.connect_input();
         v
     }
@@ -275,25 +380,95 @@ impl VerseMap {
         let Some(ld) = m.ld() else { return };
         let q = self.theme_find.text().to_lowercase();
         let keys: Vec<String> = ld.keys().filter(|k| q.is_empty() || k.to_lowercase().contains(&q)).take(300).map(String::from).collect();
+        let source = m.description().to_string();
         for k in &keys {
-            let l = gtk::Label::builder().label(k).xalign(0.0).build();
-            self.theme_list.append(&l);
+            let on = self.themes.borrow().iter().any(|t| &t.key == k && t.source == source);
+            let cb = gtk::CheckButton::builder().label(k).active(on).build();
+            let w = self.me.borrow().clone();
+            let key = k.clone();
+            cb.connect_toggled(move |cb| {
+                if let Some(v) = w.upgrade() {
+                    v.toggle_theme(&key, cb.is_active());
+                }
+            });
+            self.theme_list.append(&cb);
         }
+        self.about.set_markup(&format!("<b>{}</b>\n{}", glib::markup_escape_text(&m.description()), glib::markup_escape_text(&about_source(&m))));
         *self.theme_keys.borrow_mut() = keys;
     }
 
-    /// Highlight a topic's verses, from the chosen source, and thread them.
-    fn show_theme(&self, key: &str) {
+    /// Switch a topic on or off; each theme on takes its own colour.
+    fn toggle_theme(&self, key: &str, on: bool) {
         let Some(m) = self.theme_srcs.borrow().get(self.theme_src.selected() as usize).cloned() else { return };
-        let Some((_, raw)) = m.ld().and_then(|ld| ld.get(key)) else { return };
-        let refs = theme_refs(&raw, m.source_type());
-        let marked = mark_refs(&self.chapters.borrow(), &refs);
-        *self.wires.borrow_mut() = links_between(&self.links.borrow(), &marked);
+        let source = m.description().to_string();
+        self.themes.borrow_mut().retain(|t| !(t.key == key && t.source == source));
+        if on {
+            let Some((_, raw)) = m.ld().and_then(|ld| ld.get(key)) else { return };
+            let verses = mark_refs(&self.chapters.borrow(), &theme_refs(&raw, m.source_type()));
+            self.themes.borrow_mut().push(Theme { key: key.to_string(), source, verses });
+        }
+        self.recompute();
+    }
+
+    /// The marked verses (themes and the word search), their colours, the
+    /// threads between them and the legend.
+    fn recompute(&self) {
+        let mut colour: std::collections::HashMap<(u16, u16), usize> = Default::default();
+        for (i, t) in self.themes.borrow().iter().enumerate() {
+            for v in &t.verses {
+                colour.entry(*v).or_insert(i % THEME_COLOURS.len());
+            }
+        }
+        for v in self.word.borrow().iter() {
+            colour.entry(*v).or_insert(WORD);
+        }
+        let marked: HashSet<(u16, u16)> = colour.keys().copied().collect();
+        *self.wires.borrow_mut() = if self.threads_on.get() { links_between(&self.links.borrow(), &marked) } else { vec![] };
         *self.marked.borrow_mut() = marked;
-        *self.theme.borrow_mut() = Some((m.description().to_string(), key.to_string()));
+        *self.colour_of.borrow_mut() = colour;
         self.picked.set(None);
+        let mut parts: Vec<String> = self
+            .themes
+            .borrow()
+            .iter()
+            .enumerate()
+            .map(|(i, t)| {
+                let (r, g, b) = THEME_COLOURS[i % THEME_COLOURS.len()];
+                format!("<span foreground=\"#{:02x}{:02x}{:02x}\">■</span> {} · {}", (r * 255.0) as u8, (g * 255.0) as u8, (b * 255.0) as u8, glib::markup_escape_text(&t.key), t.verses.len())
+            })
+            .collect();
+        if !self.word.borrow().is_empty() {
+            parts.push(format!("<span foreground=\"#f2c14e\">■</span> “{}” · {}", glib::markup_escape_text(&self.search.text()), self.word.borrow().len()));
+        }
+        self.legend.set_markup(&parts.join("    "));
+        self.legend.set_visible(!parts.is_empty());
         self.describe();
         self.area.queue_draw();
+    }
+
+    /// Fetch a topical index from CrossWire and install it, off the main thread.
+    fn download_topical(&self, name: &'static str) {
+        self.dl_status.set_text(&crate::i18n::t("Downloading…"));
+        let w = self.me.borrow().clone();
+        glib::spawn_future_local(async move {
+            let res = gio::spawn_blocking(move || -> Result<(), String> {
+                let src = bible_sword::install::default_sources().into_iter().next().ok_or("no source")?;
+                let cat = bible_sword::install::fetch_catalogue(&src).map_err(|e| e.to_string())?;
+                let m = cat.iter().find(|m| m.name() == name).ok_or_else(|| format!("{name} isn't in the catalogue"))?;
+                bible_sword::install::install(m, |_, _| {}).map(|_| ()).map_err(|e| e.to_string())
+            })
+            .await;
+            let Some(v) = w.upgrade() else { return };
+            match res {
+                Ok(Ok(())) => {
+                    v.dl_status.set_text("");
+                    v.ctx.rescan();
+                    v.fill_sources();
+                }
+                Ok(Err(e)) => v.dl_status.set_text(&format!("Couldn't download: {e}")),
+                Err(_) => v.dl_status.set_text("Couldn't download."),
+            }
+        });
     }
 
     /// The installed Bibles in the version menu, the reading one chosen.
@@ -404,7 +579,6 @@ impl VerseMap {
 
     /// Mark the verses containing the search text, and thread their links.
     fn find(&self) {
-        *self.theme.borrow_mut() = None;
         let q = self.search.text().trim().to_lowercase();
         let mut marked = HashSet::new();
         if q.chars().count() >= 3 {
@@ -418,11 +592,8 @@ impl VerseMap {
                 }
             }
         }
-        *self.wires.borrow_mut() = links_between(&self.links.borrow(), &marked);
-        *self.marked.borrow_mut() = marked;
-        self.picked.set(None);
-        self.describe();
-        self.area.queue_draw();
+        *self.word.borrow_mut() = marked;
+        self.recompute();
     }
 
     fn describe(&self) {
@@ -430,12 +601,12 @@ impl VerseMap {
         let text = if let Some(i) = self.picked.get() {
             let b = &blocks[i];
             format!("{}: {} links to other books · click elsewhere to clear", bible_core::refs::Ref::new(&b.book, 1, 0).book_name(), self.wires.borrow().len())
-        } else if let Some((src, key)) = self.theme.borrow().clone() {
-            format!("{key} ({src}): {} verses, {} cross-references between them", self.marked.borrow().len(), self.wires.borrow().len())
         } else if !self.marked.borrow().is_empty() {
             let w = self.wires.borrow().len();
             let more = if w > MAX_WIRES { format!(" (showing {MAX_WIRES})") } else { String::new() };
-            format!("“{}”: {} verses, {} cross-references between them{}", self.search.text(), self.marked.borrow().len(), w, more)
+            let srcs: Vec<String> = self.themes.borrow().iter().map(|t| t.source.clone()).collect::<std::collections::BTreeSet<_>>().into_iter().collect();
+            let from = if srcs.is_empty() { String::new() } else { format!(" · themes from {}", srcs.join(", ")) };
+            format!("{} verses marked, {} cross-references between them{}{}", self.marked.borrow().len(), w, more, from)
         } else if blocks.is_empty() {
             String::new()
         } else {
@@ -599,7 +770,11 @@ impl VerseMap {
                         continue;
                     }
                     if hit {
-                        cr.set_source_rgba(0.95, 0.76, 0.31, 0.85);
+                        let (r, g, b) = match self.colour_of.borrow().get(&(ch, vv)) {
+                            Some(&i) if i != WORD => THEME_COLOURS[i],
+                            _ => (0.95, 0.76, 0.31),
+                        };
+                        cr.set_source_rgba(r, g, b, 0.85);
                         cr.rectangle(px, py, pw.max(1.5), ph.max(1.5));
                         let _ = cr.fill();
                     }
@@ -607,6 +782,34 @@ impl VerseMap {
                         self.verse_text(cr, &pango_ctx, &b.book, c as u16 + 1, vv, (px, py, pw, ph), &fg);
                     }
                 }
+            }
+        }
+        // every cross-reference, faintly: a fixed sample, so it stays light
+        if self.bg_on.get() {
+            let links = self.links.borrow();
+            let step = (links.len() / 3000).max(1);
+            cr.set_source_rgba(fg.red() as f64, fg.green() as f64, fg.blue() as f64, 0.05);
+            cr.set_line_width(0.8);
+            for l in links.iter().step_by(step) {
+                let (Some((x1, y1)), Some((x2, y2))) = (self.spot(l[0], l[1]), self.spot(l[2], l[3])) else { continue };
+                let (x1, y1, x2, y2) = (sx(x1), sy(y1), sx(x2), sy(y2));
+                cr.move_to(x1, y1);
+                cr.curve_to(x1, y1.min(y2) - (x2 - x1).abs() * 0.2, x2, y1.min(y2) - (x2 - x1).abs() * 0.2, x2, y2);
+            }
+            let _ = cr.stroke();
+        }
+        // group titles over the columns
+        if self.columns.get() {
+            let mut last = "";
+            for b in blocks.iter() {
+                let g = group_of(&b.book);
+                if g != last && b.x >= vx0 - 50.0 && b.x <= vx1 {
+                    cr.set_source_rgba(fg.red() as f64, fg.green() as f64, fg.blue() as f64, 0.95);
+                    cr.set_font_size(13.0);
+                    cr.move_to(sx(b.x), sy(b.y) - 6.0);
+                    let _ = cr.show_text(g);
+                }
+                last = g;
             }
         }
         // threads, in the accent colour
@@ -793,7 +996,8 @@ mod tests {
             v.fill_sources();
             if v.theme_srcs.borrow().is_empty() {
                 assert!(v.theme_empty.is_visible());
-                assert!(crate::testutil::button(v.theme_empty.upcast_ref(), "Open Downloads").is_some());
+                assert!(crate::testutil::button(v.theme_empty.upcast_ref(), "Download Nave").is_some());
+                assert!(crate::testutil::button(v.theme_empty.upcast_ref(), "Download Torrey").is_some());
             }
         });
     }
@@ -812,9 +1016,25 @@ mod tests {
             v.theme_find.set_text("trin");
             v.fill_themes();
             assert_eq!(v.theme_keys.borrow().as_slice(), ["TRINITY"]);
-            v.show_theme("TRINITY");
+            v.toggle_theme("TRINITY", true);
             assert_eq!(v.marked.borrow().len(), 3, "Gen 1:26, Matt 28:19, 2 Cor 13:14");
-            assert!(v.info.text().starts_with("TRINITY (Test Topical Bible)"), "{}", v.info.text());
+            assert!(v.legend.text().contains("TRINITY · 3"), "{}", v.legend.text());
+            assert!(v.info.text().contains("Test Topical Bible"), "{}", v.info.text());
+            assert!(v.about.text().contains("Test Topical Bible"));
+            // a second theme takes the next colour
+            v.toggle_theme("ANGELS", true);
+            assert_eq!(v.themes.borrow().len(), 2);
+            let colours: std::collections::BTreeSet<usize> = v.colour_of.borrow().values().copied().collect();
+            assert_eq!(colours.len(), 2);
+            // threads can be switched off, and a theme off again
+            v.threads_on.set(false);
+            v.recompute();
+            assert!(v.wires.borrow().is_empty());
+            v.toggle_theme("TRINITY", false);
+            assert_eq!(v.themes.borrow().len(), 1);
+            v.bg_on.set(true);
+            v.set_columns(true);
+            paint(&v);
         });
     }
 
@@ -832,6 +1052,17 @@ mod tests {
             v.set_columns(false);
             paint(&v);
         });
+    }
+
+    #[test]
+    fn books_fall_into_the_canons_groups() {
+        assert_eq!(group_of("Gen"), "Law");
+        assert_eq!(group_of("Esth"), "History");
+        assert_eq!(group_of("Song"), "Poetry");
+        assert_eq!(group_of("Mal"), "Prophets");
+        assert_eq!(group_of("John"), "Gospels");
+        assert_eq!(group_of("Jude"), "Letters");
+        assert_eq!(group_of("Rev"), "Revelation");
     }
 }
 

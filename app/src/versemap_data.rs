@@ -133,11 +133,13 @@ pub fn layout_columns(chapters: &[(String, u16, u16)]) -> Vec<Block> {
     let gap = 2.0;
     let w = (MAP_W - gap * (n - 1) as f64) / n as f64;
     let tallest = books.iter().map(|b| b.total()).max().unwrap_or(1) as f64;
+    // room above the columns for the groups' titles (Law, History, ...)
+    let top = 22.0;
     for (i, b) in books.iter_mut().enumerate() {
         b.x = i as f64 * (w + gap);
-        b.y = 0.0;
+        b.y = top;
         b.w = w;
-        b.h = (MAP_H * b.total() as f64 / tallest).max(TITLE_H + 4.0);
+        b.h = ((MAP_H - top) * b.total() as f64 / tallest).max(TITLE_H + 4.0);
     }
     books
 }
@@ -226,7 +228,7 @@ mod tests {
         let b = layout_columns(&bible());
         assert!(b.windows(2).all(|w| w[0].x + w[0].w <= w[1].x), "left to right, no overlap");
         let ps = b.iter().find(|x| x.book == "Ps").unwrap();
-        assert!((ps.h - MAP_H).abs() < 0.01, "the longest book fills the height");
+        assert!((ps.y + ps.h - MAP_H).abs() < 0.01, "the longest book fills the height");
         let gen = b.iter().find(|x| x.book == "Gen").unwrap();
         assert!(gen.h < ps.h);
         for blk in &b {
