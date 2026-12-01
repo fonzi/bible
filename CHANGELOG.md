@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Reader: the chapter's name stays at the top while you scroll.
+- Fasting calendar: a clearer legend; each kind has a shape as well as a
+  colour.
+- Softer red letters in dark mode.
+- Reading room hides its section list when there's only one section.
 - Verse map: your own themes. Make a list of verses (write them any way,
   like Ps 82:1, Deut 32:8-9) with a name and where it comes from, and it
   shows on the map in its own colour. Each theme is a small .json file you

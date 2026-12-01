@@ -15,6 +15,10 @@ spinner on the cross-reference map.
   follow the selected verse only). Uses the existing OverlaySplitView, so
   it closes away cleanly for plain reading; offline, through bible-core's
   versification.
+- **Intro page width.** Opening a book introduction (Romans) at 1280 px
+  logs "AdwOverlaySplitView exceeds AdwApplicationWindow width: requested
+  1279 px, 1270 px available" three times at startup; find what asks for
+  the extra 9 px.
 - **Writings outside the canon.** Opt-in download section. CrossWire's
   catalogue has no such modules listed today (only "Other traditions":
   AFV2020, Diaglott, JST), so this waits for a lasting source.

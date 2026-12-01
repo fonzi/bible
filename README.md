@@ -65,12 +65,82 @@ apologetics or for understanding what neighbours and friends believe.
   maps, word study, presentation mode, GNOME Shell search, classic
   printed-Bible typography, and an optional splash screen and startup sound.
 
+### Everything it does
+
+**Reading**
+- Bibles from any SWORD repository, read offline; versions side by side
+  (parallel), with verse numbers, red letters, footnotes and headings.
+- Passage picker: type a reference ("John 3:16") or pick book, chapter and
+  verse; previous and next chapter.
+- The chapter's name stays at the top while you scroll.
+- Apocrypha / Deuterocanon for the versions that include it (optional).
+- Classic typography: old-style type with a large initial letter.
+- Zoom, presentation mode for projecting, and a light or dark look with
+  your choice of accent colour.
+
+**Study**
+- Side panel beside the text: commentary (with the verses each entry
+  covers), your notes, and a map of the chapter's places.
+- Interlinear Greek and Hebrew from STEP Bible: glosses, grammar in plain
+  English, lexicon entries and every occurrence of a word (Word study).
+- Book introductions for 66 books and 18 deuterocanonical books, with
+  places and events; full Wikipedia articles to download and read offline.
+- Search across your Bible.
+- Reading room: dictionaries, books and devotionals, each opened at the
+  right entry, with pictures where the work has them.
+- Church fathers: 37 volumes of the Ante-Nicene and Nicene and
+  Post-Nicene Fathers, downloaded one by one.
+
+**Cross-references and the verse map**
+- 343,000 cross-references from OpenBible.info as arcs, a circle, a
+  matrix, or in 3D as a cube or globe; books ordered by events, date,
+  writer, language, culture, genre or literary form.
+- A links drawer listing every passage a verse points to, with a preview.
+- A reading trail: the passages you've visited, as chips across the top.
+- Verse map: the whole Bible on one canvas, zoomable from all 66 books down
+  to readable verses, as pages or as columns, coloured by group (Law,
+  History, Poetry, Prophets, Gospels, Acts, Letters, Revelation).
+- Themes on the map from Nave's or Torrey's topical index (one click to
+  download), each in its own colour, with threads between their verses.
+- Your own themes: a named list of verses, saved as a .json file you can
+  share and import.
+- Highlight any word or phrase across the map; click a book to see its
+  connections; double-click a verse to read it.
+
+**Your things**
+- Notes as plain Markdown files in a folder you choose (Obsidian-compatible
+  bible:// links if you like).
+- Highlights in six named colours; bookmarks with tags; export.
+- Reading plans with progress.
+
+**The church year**
+- Today: the church day for your tradition (Catholic, Orthodox, Anglican,
+  Lutheran, Reformed and others), a passage of the day, today in church
+  history, a devotional and your reading plan.
+- Fasting calendar: fast and abstinence days for your tradition, as a month
+  with a legend that marks each kind by shape as well as colour.
+- Timeline from the patriarchs to the apostles, linked from the reader.
+
+**Listening**
+- Chapter audio for the Berean Standard Bible, per chapter, with GNOME
+  media controls.
+
+**Downloads and the desktop**
+- Downloads lists what you have first, then the catalogue by kind and
+  language; add your own sources, or work fully offline.
+- Other traditions listed apart, below the Bible's own (see above).
+- GNOME Shell search, an optional splash screen and startup sound, English
+  and Spanish, and an optional once-a-day check for new versions (nothing
+  else is sent).
+
 | Light | Dark |
 |---|---|
 | ![Cross-references, light](website/screenshots/rainbow-light.png) | ![Cross-references, dark](website/screenshots/rainbow-dark.png) |
 | ![Book introduction, light](website/screenshots/intro-light.png) | ![Book introduction, dark](website/screenshots/intro-dark.png) |
 | ![Timeline, light](website/screenshots/timeline-light.png) | ![Timeline, dark](website/screenshots/timeline-dark.png) |
 | ![Downloads, light](website/screenshots/library-light.png) | ![Downloads, dark](website/screenshots/library-dark.png) |
+| ![Reading room, light](website/screenshots/books-light.png) | ![Reading room, dark](website/screenshots/books-dark.png) |
+| ![Fasting calendar, light](website/screenshots/fasting-light.png) | ![Fasting calendar, dark](website/screenshots/fasting-dark.png) |
 
 ## Install
 
