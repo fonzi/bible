@@ -160,6 +160,37 @@ cargo install cargo-deb && cargo deb -p bible-app
 - `tools`: the scripts that build the bundled data
 - `docs/TODO.md`: what's planned next
 
+## Where downloads come from
+
+Bible works offline. Nothing is fetched until you ask for it, and Preferences
+has a "Work offline" switch that stops every download. These are the only
+places it ever connects to:
+
+```mermaid
+flowchart LR
+  app(("Bible app"))
+  subgraph SWORD["SWORD libraries (Downloads)"]
+    cw["CrossWire, and its beta library<br/>crosswire.org<br/>Bibles, commentaries, dictionaries,<br/>Nave's and Torrey's topical indexes"]
+    eb["eBible.org<br/>Bibles in hundreds of languages"]
+    xi["Xiphos repository<br/>ftp.xiphos.org"]
+  end
+  subgraph Study["Study packs"]
+    step["STEP Bible data (Tyndale House)<br/>raw.githubusercontent.com<br/>Original-language words, lexicons"]
+    ccel["CCEL<br/>ccel.org<br/>Church fathers"]
+    tz["Tanzil<br/>tanzil.net<br/>Quran text and transliteration"]
+    au["OpenBible.com<br/>Berean Standard Bible audio"]
+    wp["Wikipedia<br/>en.wikipedia.org<br/>Book introductions, church history"]
+  end
+  gh["GitHub<br/>api.github.com<br/>update check (not in the Flatpak)"]
+  app --> cw & eb & xi
+  app --> step & ccel & tz & au & wp
+  app -.-> gh
+```
+
+Built in, with no download: the OpenBible.info cross-references (from the
+Treasury of Scripture Knowledge), Natural Earth map data, the timeline and
+the church calendars.
+
 ## How it fits together
 
 `main` builds the `window`, which holds the sidebar and one page per view.
