@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Two new splash screens: Alpha and Omega (gold mosaic tiles settling into
+  Α and Ω) and Heavens (stars coming out and joining, see-through like the
+  rose window). Preferences shows the six as two even rows.
+- Preferences no longer cuts off on the right: the preview tiles wrap
+  instead of pushing the page wider, which also fixes the squeezed search
+  results. The Verse reveal preview is visible in light mode.
 - A highlighted line or link stays highlighted (through other picks, views
   and zooming) until you click it again.
 - Topical indexes like Torrey's that write references out ("Ge 1:26; 2:7")

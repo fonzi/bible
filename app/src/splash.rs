@@ -5,12 +5,24 @@ use gtk::prelude::*;
 use gtk::{cairo, glib, pango};
 use std::f64::consts::{PI, TAU};
 
-pub const STYLES: [(&str, &str); 4] = [
+pub const STYLES: [(&str, &str); 6] = [
     ("minimal", "Minimal GNOME"),
     ("illuminated", "Illuminated page"),
     ("rose", "Rose window"),
     ("verse", "Verse reveal"),
+    ("omega", "Alpha and Omega"),
+    ("heavens", "Heavens"),
 ];
+
+/// A steady pseudo-random number in 0..1 for a tile or star, so the picture
+/// is the same every time.
+fn jitter(i: u32) -> f64 {
+    let mut x = i.wrapping_mul(2_654_435_761) ^ 0x9e37_79b9;
+    x ^= x >> 15;
+    x = x.wrapping_mul(2_246_822_519);
+    x ^= x >> 13;
+    (x % 10_000) as f64 / 10_000.0
+}
 
 fn rgb(hex: u32) -> (f64, f64, f64) {
     (((hex >> 16) & 0xff) as f64 / 255.0, ((hex >> 8) & 0xff) as f64 / 255.0, (hex & 0xff) as f64 / 255.0)
@@ -110,6 +122,84 @@ fn draw(style: &str, cr: &cairo::Context, w: f64, h: f64, t: f64, verse: &(Strin
             pl.set_width(-1);
             text(cr, pl, "❦", "EB Garamond, serif 18", cx, y + ph - 40.0, (ink.0, ink.1, ink.2, 0.7));
         }
+        "omega" => {
+            // Revelation 22:13: gold mosaic tiles settle into Α and Ω
+            let (pw, ph) = (360.0, 250.0);
+            let (x, y) = (cx - pw / 2.0, cy - ph / 2.0 - 10.0);
+            cr.set_source_rgb(0.06, 0.16, 0.16);
+            rounded(cr, x, y, pw, ph, 14.0);
+            let _ = cr.fill();
+            cr.save().ok();
+            pl.set_font_description(Some(&pango::FontDescription::from_string("EB Garamond, Cardo, serif Bold 120")));
+            pl.set_text("Α Ω");
+            let (lw, lh) = pl.pixel_size();
+            cr.move_to(cx - lw as f64 / 2.0, y + 26.0);
+            pangocairo::functions::layout_path(cr, pl);
+            cr.clip();
+            let tile = 7.0;
+            let (x0, y0) = (cx - lw as f64 / 2.0, y + 26.0);
+            let (nx, ny) = ((lw as f64 / tile) as u32 + 1, (lh as f64 / tile) as u32 + 1);
+            for j in 0..ny {
+                for i in 0..nx {
+                    let k = j * 1000 + i;
+                    let lit = ((t * 1.6 - jitter(k) * 0.9) * 5.0).clamp(0.0, 1.0);
+                    if lit <= 0.0 {
+                        continue;
+                    }
+                    let g = 0.08 * (jitter(k + 7) - 0.5);
+                    cr.set_source_rgba(0.91 + g, 0.77 + g, 0.42 + g, lit);
+                    cr.rectangle(x0 + i as f64 * tile + 0.5, y0 + j as f64 * tile + 0.5, tile - 1.0, tile - 1.0);
+                    let _ = cr.fill();
+                }
+            }
+            cr.restore().ok();
+            let a = ((t - 0.6) * 3.0).clamp(0.0, 1.0);
+            text(cr, pl, "the beginning and the end", "EB Garamond, Cardo, serif Italic 15", cx, y + ph - 40.0, (0.74, 0.83, 0.79, a));
+        }
+        "heavens" => {
+            // Psalm 19:1: stars come out and join with faint threads, like the
+            // verse map's; no box, only a soft dark glow behind, as the rose window
+            cr.save().ok();
+            let glow = gtk::cairo::RadialGradient::new(cx, cy - 10.0, 10.0, cx, cy - 10.0, 190.0);
+            glow.add_color_stop_rgba(0.0, 0.05, 0.06, 0.13, 0.78);
+            glow.add_color_stop_rgba(1.0, 0.05, 0.06, 0.13, 0.0);
+            let _ = cr.set_source(&glow);
+            cr.arc(cx, cy - 10.0, 190.0, 0.0, TAU);
+            let _ = cr.fill();
+            cr.restore().ok();
+            // a constellation, then scattered stars
+            let shape = [(-110.0, 20.0), (-70.0, -30.0), (-20.0, -5.0), (30.0, -45.0), (85.0, 0.0), (35.0, 40.0), (-45.0, 30.0)];
+            let n = shape.len();
+            cr.set_source_rgba(0.54, 0.64, 1.0, 0.6);
+            cr.set_line_width(1.2);
+            let drawn = (t * 1.3 * n as f64).min(n as f64);
+            for i in 0..n {
+                let part = (drawn - i as f64).clamp(0.0, 1.0);
+                if part <= 0.0 {
+                    break;
+                }
+                let (a, b) = (shape[i], shape[(i + 1) % n]);
+                cr.move_to(cx + a.0, cy - 10.0 + a.1);
+                cr.line_to(cx + a.0 + (b.0 - a.0) * part, cy - 10.0 + a.1 + (b.1 - a.1) * part);
+                let _ = cr.stroke();
+            }
+            for (i, (px, py)) in shape.iter().enumerate() {
+                let a = ((t * 2.0 - i as f64 * 0.08) * 3.0).clamp(0.0, 1.0);
+                cr.set_source_rgba(0.91, 0.93, 1.0, a);
+                cr.arc(cx + px, cy - 10.0 + py, 2.2 + jitter(i as u32) * 1.6, 0.0, TAU);
+                let _ = cr.fill();
+            }
+            for i in 0..40u32 {
+                let (sx, sy) = (cx + (jitter(i * 3) - 0.5) * 300.0, cy - 10.0 + (jitter(i * 3 + 1) - 0.5) * 220.0);
+                let a = ((t * 2.0 - jitter(i * 3 + 2)) * 2.0).clamp(0.0, 0.8);
+                cr.set_source_rgba(0.91, 0.93, 1.0, a);
+                cr.arc(sx, sy, 0.6 + jitter(i * 5) * 0.8, 0.0, TAU);
+                let _ = cr.fill();
+            }
+            let a = ((t - 0.55) * 3.0).clamp(0.0, 1.0);
+            text(cr, pl, "the heavens declare the glory of God", "EB Garamond, Cardo, serif Italic 16", cx, cy + 92.0, (0.85, 0.88, 1.0, a));
+            text(cr, pl, "PSALM 19:1", "Cantarell, sans 10", cx, cy + 116.0, (0.78, 0.81, 0.96, a * 0.8));
+        }
         "rose" => {
             let r = 120.0;
             cr.set_source_rgba(0.106, 0.141, 0.2, 0.6);
@@ -150,6 +240,10 @@ fn draw(style: &str, cr: &cairo::Context, w: f64, h: f64, t: f64, verse: &(Strin
         }
         "verse" => {
             let a = (t * 2.0).min(1.0);
+            // its own dark ground: the cream text was invisible on a light page
+            cr.set_source_rgb(0.13, 0.11, 0.16);
+            cr.rectangle(0.0, 0.0, w, h);
+            let _ = cr.fill();
             pl.set_font_description(Some(&pango::FontDescription::from_string("EB Garamond, Cardo, serif 26")));
             pl.set_width(((w - 60.0) * pango::SCALE as f64) as i32);
             pl.set_wrap(pango::WrapMode::Word);
@@ -286,4 +380,44 @@ pub fn thumbnail(style: &str, w: i32, h: i32) -> gtk::DrawingArea {
         glib::ControlFlow::Continue
     });
     area
+}
+
+#[cfg(test)]
+mod new_style_tests {
+    use super::*;
+
+    #[test]
+    fn six_styles_fill_two_rows_and_every_one_draws() {
+        assert_eq!(STYLES.len(), 6, "two rows of three in Preferences");
+        let surf = gtk::cairo::ImageSurface::create(gtk::cairo::Format::ARgb32, 520, 360).unwrap();
+        let cr = gtk::cairo::Context::new(&surf).unwrap();
+        let pl = pangocairo::functions::create_layout(&cr);
+        for (id, _) in STYLES {
+            for t in [0.0, 0.5, 1.0] {
+                draw(id, &cr, 520.0, 360.0, t, &("In the beginning".to_string(), "Gen 1:1".to_string()), &pl);
+            }
+        }
+    }
+
+    #[test]
+    fn the_heavens_leave_the_corners_clear() {
+        // transparent like the rose window: nothing painted in the corners
+        let mut surf = gtk::cairo::ImageSurface::create(gtk::cairo::Format::ARgb32, 520, 360).unwrap();
+        {
+            let cr = gtk::cairo::Context::new(&surf).unwrap();
+            let pl = pangocairo::functions::create_layout(&cr);
+            draw("heavens", &cr, 520.0, 360.0, 1.0, &(String::new(), String::new()), &pl);
+        }
+        let stride = surf.stride() as usize;
+        let data = surf.data().unwrap();
+        for (x, y) in [(2usize, 2usize), (517, 2), (2, 357), (517, 357)] {
+            assert_eq!(data[y * stride + x * 4 + 3], 0, "corner {x},{y} is see-through");
+        }
+    }
+
+    #[test]
+    fn tiles_and_stars_fall_the_same_way_every_time() {
+        assert_eq!(jitter(42), jitter(42));
+        assert!((0..500).map(jitter).all(|j| (0.0..1.0).contains(&j)));
+    }
 }

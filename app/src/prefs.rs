@@ -809,8 +809,16 @@ fn gallery(
     st.add_css_class("dim-label");
     st.add_css_class("caption");
     v.append(&st);
-    let h = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    h.set_homogeneous(true);
+    // wraps to two rows when the dialog is narrow, instead of pushing the
+    // whole page wider than the window (which cut off the switches)
+    let h = gtk::FlowBox::builder()
+        .homogeneous(true)
+        .min_children_per_line(2)
+        .max_children_per_line(4)
+        .column_spacing(8)
+        .row_spacing(8)
+        .selection_mode(gtk::SelectionMode::None)
+        .build();
     let on_pick = std::rc::Rc::new(on_pick);
     let mut first: Option<gtk::ToggleButton> = None;
     for (id, name) in items {
@@ -976,4 +984,16 @@ mod tests {
             }
         });
     }
+
+    #[test]
+    fn the_preview_galleries_fit_a_narrow_dialog() {
+        gtk_test(|| {
+            let g = gallery("Splash style", "Click one", crate::splash::STYLES.iter().map(|s| (s.0, s.1)).collect(), "", |id| crate::splash::thumbnail(id, 132, 92).upcast(), |_| {});
+            let (min, _, _, _) = g.measure(gtk::Orientation::Horizontal, -1);
+            // the dialog's content is about 600 px at most and can be narrower;
+            // the tiles wrap rather than push the page wider
+            assert!(min <= 420, "narrowest {min} px");
+        });
+    }
+
 }
