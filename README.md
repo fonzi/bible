@@ -81,6 +81,8 @@ apologetics or for understanding what neighbours and friends believe.
 **Study**
 - Side panel beside the text: commentary (with the verses each entry
   covers), your notes, and a map of the chapter's places.
+- Study mode: one button opens the commentary and the Greek or Hebrew
+  beside the text, and both follow the verse you're reading as you scroll.
 - Interlinear Greek and Hebrew from STEP Bible: glosses, grammar in plain
   English, lexicon entries and every occurrence of a word (Word study).
 - Book introductions for 66 books and 18 deuterocanonical books, with

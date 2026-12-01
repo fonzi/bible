@@ -17,6 +17,7 @@ mod build;
 mod interlinear;
 mod intro;
 mod signals;
+mod study;
 
 struct State {
     book: String,
@@ -70,6 +71,10 @@ pub struct Reader {
     hl_box: gtk::Box,
     // interlinear
     il_toggle: gtk::ToggleButton,
+    /// study mode, what was open before it, and a scroll waiting to be followed
+    study_btn: gtk::ToggleButton,
+    study_was: Cell<(bool, bool, bool)>,
+    follow_pending: Cell<bool>,
     listen_toggle: gtk::ToggleButton,
     player: Rc<crate::audio::Player>,
     il_revealer: gtk::Revealer,
@@ -133,7 +138,7 @@ fn icon_button(icon: &str, tip: &str) -> gtk::Button {
 
 impl Reader {
     pub fn new(ctx: &Rc<Ctx>) -> Rc<Reader> {
-        let build::Header { header, prev, next, passage_btn, passage_popover, version_dd, version_notes, title_box, verse_btn, verse_flow, verse_pop, panel_toggle, par_toggle, par_dd, il_toggle, listen_toggle, listen_b, present_b, arcs_b, export_b, copy_ch_b, more_pop, player } = build::header(ctx);
+        let build::Header { header, prev, next, passage_btn, passage_popover, version_dd, version_notes, title_box, verse_btn, verse_flow, verse_pop, panel_toggle, par_toggle, par_dd, il_toggle, study_btn, listen_toggle, listen_b, present_b, arcs_b, export_b, copy_ch_b, more_pop, player } = build::header(ctx);
         let build::Picker { picker_stack, go_entry, book_list, chapter_box, back, picker_book_title } = build::picker(&passage_popover);
         let build::Text { list, clamp, tip_label, tip_btn, tip_close, tip, scroller, empty_btn, content_stack, sticky } = build::text(&player);
         let interlinear::Pane { il_title, il_sub, il_prev, il_next, il_flow, il_missing, il_dl_btn, il_progress, il_stack, il_box, il_revealer } = interlinear::pane();
@@ -206,6 +211,9 @@ impl Reader {
             il_progress,
             side_was: Cell::new(false),
             fit_hooked: Cell::new(false),
+            study_btn,
+            study_was: Cell::new((false, false, false)),
+            follow_pending: Cell::new(false),
             w_stack,
             w_lemma,
             w_sub,
@@ -221,6 +229,7 @@ impl Reader {
             filling: Cell::new(false),
         });
 
+        r.wire_study();
         signals::connect(r, ctx, signals::Controls { arcs_b, back, com_get, copy_ch_b, empty_btn, export_b, go_entry, il_dl_btn, il_next, il_prev, il_toggle, listen_b, more_pop, next, present_b, prev, tip_btn, tip_close, tip_label, verse_pop, w_search })
     }
 

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Study mode: the new Study button opens the commentary and the Greek or
+  Hebrew beside the text, moves the app's sidebar out of the way, and keeps
+  both on the verse you're reading as you scroll. Press it again to go back
+  to what was open before. The side panel's own button is now called Panel.
 - Reader: the chapter's name stays at the top while you scroll.
 - Fasting calendar: a clearer legend; each kind has a shape as well as a
   colour.

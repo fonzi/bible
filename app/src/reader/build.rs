@@ -176,6 +176,7 @@ pub(super) struct Header {
     pub par_toggle: gtk::ToggleButton,
     pub par_dd: gtk::DropDown,
     pub il_toggle: gtk::ToggleButton,
+    pub study_btn: gtk::ToggleButton,
     pub listen_toggle: gtk::ToggleButton,
     pub listen_b: gtk::Button,
     pub present_b: gtk::Button,
@@ -318,15 +319,15 @@ pub(super) fn header(ctx: &Rc<Ctx>) -> Header {
     panel_toggle.set_child(Some(
         &adw::ButtonContent::builder()
             .icon_name("sidebar-show-right-symbolic")
-            .label(crate::i18n::t("Study").as_str())
+            .label(crate::i18n::t("Panel").as_str())
             .build(),
     ));
-    panel_toggle.set_tooltip_text(Some(crate::i18n::t("Study panel").as_str()));
+    panel_toggle.set_tooltip_text(Some(crate::i18n::t("Side panel: commentary, notes and map").as_str()));
     // The word only shows while the panel is closed: open, the panel
     // names itself and the header needs the room.
     panel_toggle.connect_active_notify(|b| {
         if let Some(c) = b.child().and_downcast::<adw::ButtonContent>() {
-            c.set_label(if b.is_active() { "" } else { crate::i18n::ts("Study") });
+            c.set_label(if b.is_active() { "" } else { crate::i18n::ts("Panel") });
         }
     });
     panel_toggle.set_active(true);
@@ -350,6 +351,23 @@ pub(super) fn header(ctx: &Rc<Ctx>) -> Header {
     header.pack_end(&panel_toggle);
     header.pack_end(&par_dd);
     header.pack_end(&il_toggle);
+    // study mode: commentary and Original together, following as you read
+    let study_btn = gtk::ToggleButton::builder()
+        .child(&adw::ButtonContent::builder().icon_name("view-continuous-symbolic").label(crate::i18n::t("Study").as_str()).build())
+        .tooltip_text(crate::i18n::t("Study mode: the commentary and the Greek or Hebrew open beside the text and follow the verse you're reading").as_str())
+        .build();
+    header.pack_end(&study_btn);
+    // like the Panel button, the word shows only while the panel is closed
+    {
+        let sb = study_btn.clone();
+        let show = move |panel_open: bool| {
+            if let Some(c) = sb.child().and_downcast::<adw::ButtonContent>() {
+                c.set_label(if panel_open { "" } else { crate::i18n::ts("Study") });
+            }
+        };
+        show(panel_toggle.is_active());
+        panel_toggle.connect_active_notify(move |b| show(b.is_active()));
+    }
     let listen_toggle = gtk::ToggleButton::new();
     listen_toggle.set_icon_name("audio-headphones-symbolic");
     listen_toggle.set_tooltip_text(Some(crate::i18n::t("Listen to this chapter").as_str()));
@@ -416,7 +434,7 @@ pub(super) fn header(ctx: &Rc<Ctx>) -> Header {
     header.pack_end(&more);
     let player = crate::audio::Player::new(ctx);
 
-    Header { header, prev, next, passage_btn, passage_popover, version_dd, version_notes, title_box, verse_btn, verse_flow, verse_pop, panel_toggle, par_toggle, par_dd, il_toggle, listen_toggle, listen_b, present_b, arcs_b, export_b, copy_ch_b, more_pop, player }
+    Header { header, prev, next, passage_btn, passage_popover, version_dd, version_notes, title_box, verse_btn, verse_flow, verse_pop, panel_toggle, par_toggle, par_dd, il_toggle, study_btn, listen_toggle, listen_b, present_b, arcs_b, export_b, copy_ch_b, more_pop, player }
 }
 
 /// The study panel beside the text (Commentary, Notes, Map), the word details under the Original pane, and the split view that holds them.

@@ -930,3 +930,12 @@ msgstr "1 versículo encontrado"
 
 msgid "verses found"
 msgstr "versículos encontrados"
+
+msgid "Panel"
+msgstr "Panel"
+
+msgid "Side panel: commentary, notes and map"
+msgstr "Panel lateral: comentario, notas y mapa"
+
+msgid "Study mode: the commentary and the Greek or Hebrew open beside the text and follow the verse you're reading"
+msgstr "Modo estudio: el comentario y el griego o hebreo se abren junto al texto y siguen el versículo que lees"

@@ -130,6 +130,7 @@ impl Books {
     }
 
     /// Whether the section list is showing.
+    #[cfg(test)]
     fn cats_shown(&self) -> bool {
         self.cats.ancestor(gtk::ScrolledWindow::static_type()).is_some_and(|w| w.is_visible())
     }

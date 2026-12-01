@@ -5,16 +5,13 @@ as each user wants to take it. Everything optional is downloaded from a
 source that will last (Wikimedia Commons, Wikipedia, CrossWire, public
 archives), even if the user has to click Download.
 
+**Done since the last release:** study mode (commentary and Original
+follow the verse at the top of the page).
+
 **Done in 0.6.0:** apocrypha intros (18 books, built in, plus their full
 Wikipedia articles), gentler Wikipedia downloads, and a large centred
 spinner on the cross-reference map.
 
-- **Study mode (next).** One "Study" toggle in the reader opens the
-  commentary and the Original pane together, and "follow as I read" keeps
-  both on the verse at the top of the page while scrolling (today they
-  follow the selected verse only). Uses the existing OverlaySplitView, so
-  it closes away cleanly for plain reading; offline, through bible-core's
-  versification.
 - **Intro page width.** Opening a book introduction (Romans) at 1280 px
   logs "AdwOverlaySplitView exceeds AdwApplicationWindow width: requested
   1279 px, 1270 px available" three times at startup; find what asks for
