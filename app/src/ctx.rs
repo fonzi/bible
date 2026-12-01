@@ -26,6 +26,11 @@ pub trait Section {
     fn in_sidebar(&self) -> bool {
         true
     }
+    /// Sections shown as a dialog over the window (Preferences, About)
+    /// instead of a page: `go` presents them and leaves the page as it is.
+    fn present(&self, _parent: &gtk::Widget) -> bool {
+        false
+    }
 }
 
 pub struct Ctx {
@@ -137,6 +142,12 @@ impl Ctx {
 
     /// Switch to a section by id, keeping the sidebar selection in step.
     pub fn go(&self, id: &str) {
+        let dialog = self.sections.borrow().iter().find(|s| s.id() == id).cloned();
+        if let (Some(s), Some(win)) = (dialog, self.window.get()) {
+            if s.present(win.upcast_ref()) {
+                return;
+            }
+        }
         if let Some(stack) = self.stack.get() {
             stack.set_visible_child_name(id);
             if let Some(w) = stack.visible_child() {

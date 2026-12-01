@@ -1,7 +1,7 @@
 //! Preferences, as a full-window page (no dialogs).
 
 use crate::config::SourceCfg;
-use crate::ctx::{page, Ctx, Section};
+use crate::ctx::{Ctx, Section};
 use adw::prelude::*;
 use bible_core::churchyear::Tradition;
 use std::cell::RefCell;
@@ -9,7 +9,9 @@ use std::rc::Rc;
 
 pub struct Prefs {
     ctx: Rc<Ctx>,
-    root: adw::ToolbarView,
+    /// the dialog, and an empty stand-in for the window's page stack
+    dialog: adw::PreferencesDialog,
+    root: gtk::Box,
     page: adw::PreferencesPage,
     sources_group: adw::PreferencesGroup,
     source_rows: RefCell<Vec<gtk::Widget>>,
@@ -31,25 +33,24 @@ impl Prefs {
         let p_read = adw::PreferencesPage::new();
         let p_today = adw::PreferencesPage::new();
         let p_dl = adw::PreferencesPage::new();
-        let views = adw::ViewStack::new();
+        let dialog = adw::PreferencesDialog::new();
+        dialog.set_search_enabled(true);
         for (pg, name, title, icon) in [
             (&page, "general", "General", "preferences-system-symbolic"),
             (&p_read, "reading", "Reading", "accessories-dictionary-symbolic"),
             (&p_today, "today", "Today", "weather-clear-symbolic"),
             (&p_dl, "downloads", "Downloads", "folder-download-symbolic"),
         ] {
-            views.add_titled_with_icon(pg, Some(name), &crate::i18n::t(title), icon);
+            pg.set_name(Some(name));
+            pg.set_title(&crate::i18n::t(title));
+            pg.set_icon_name(Some(icon));
+            dialog.add(pg);
         }
-        let (root, hb) = page_wrap(ctx, &views);
-        let switcher = adw::ViewSwitcher::builder()
-            .stack(&views)
-            .policy(adw::ViewSwitcherPolicy::Wide)
-            .build();
-        hb.set_title_widget(Some(&switcher));
         // for screenshots and tests: BIBLE_APP_PREFS_PAGE=reading|today|downloads
         if let Ok(p) = std::env::var("BIBLE_APP_PREFS_PAGE") {
-            views.set_visible_child_name(&p);
+            dialog.set_visible_page_name(&p);
         }
+        let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
         let cfg = ctx.config.borrow().clone();
 
         // Appearance and reading
@@ -304,6 +305,7 @@ impl Prefs {
 
         let p = Rc::new(Prefs {
             ctx: ctx.clone(),
+            dialog,
             root,
             page,
             sources_group,
@@ -442,9 +444,6 @@ impl Prefs {
     }
 }
 
-fn page_wrap(ctx: &Rc<Ctx>, content: &adw::ViewStack) -> (adw::ToolbarView, adw::HeaderBar) {
-    page(ctx, "Preferences", concat!("Version ", env!("CARGO_PKG_VERSION")), content)
-}
 
 impl Section for Prefs {
     fn id(&self) -> &'static str {
@@ -461,6 +460,12 @@ impl Section for Prefs {
     }
     fn in_sidebar(&self) -> bool {
         false
+    }
+    fn present(&self, parent: &gtk::Widget) -> bool {
+        if self.dialog.parent().is_none() {
+            self.dialog.present(Some(parent));
+        }
+        true
     }
 }
 
@@ -867,19 +872,30 @@ mod tests {
     }
 
     #[test]
+    fn preferences_open_as_a_dialog_over_the_window() {
+        gtk_test(|| {
+            let ctx = crate::testutil::ctx();
+            let p = Prefs::new(&ctx);
+            let win = gtk::Window::new();
+            win.present();
+            assert!(p.present(win.upcast_ref()), "shown as a dialog, not a page");
+            crate::testutil::pump();
+            assert!(p.dialog.parent().is_some());
+            assert!(p.present(win.upcast_ref()), "a second call doesn't open it twice");
+            p.dialog.close();
+            win.close();
+        });
+    }
+
+    #[test]
     fn preferences_has_four_pages() {
         gtk_test(|| {
             let p = Prefs::new(&crate::testutil::ctx());
-            let stack = descendants(p.root.upcast_ref())
-                .into_iter()
-                .find_map(|w| w.downcast::<adw::ViewStack>().ok())
-                .unwrap();
-            let names: Vec<String> = ["general", "reading", "today", "downloads"]
-                .into_iter()
-                .filter(|n| stack.child_by_name(n).is_some())
-                .map(String::from)
-                .collect();
-            assert_eq!(names.len(), 4);
+            for n in ["reading", "today", "downloads", "general"] {
+                p.dialog.set_visible_page_name(n);
+                assert_eq!(p.dialog.visible_page_name().as_deref(), Some(n));
+                assert!(p.dialog.visible_page().is_some_and(|pg| !pg.title().is_empty()), "{n} has a title");
+            }
         });
     }
 

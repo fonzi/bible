@@ -154,6 +154,30 @@ impl Geo {
     }
 }
 
+/// How long the drawing area's size must hold still before a drawing starts.
+const SETTLE: std::time::Duration = std::time::Duration::from_millis(150);
+
+/// What happens when a background drawing ends.
+#[derive(Debug, PartialEq)]
+enum Next {
+    DrawAgain,
+    Done,
+}
+
+/// After a drawing: start over when it was stopped for a newer one, or when
+/// it finished but the view moved on meanwhile; otherwise stop the spinner,
+/// even when the drawing failed, so it never spins forever.
+fn next_step(stopped_for_newer: bool, drawn: bool, current: bool) -> Next {
+    if stopped_for_newer || (drawn && !current) {
+        Next::DrawAgain
+    } else {
+        Next::Done
+    }
+}
+
+/// The drawer's width: fixed, so nothing inside it can resize the drawing.
+const DRAWER_W: i32 = 340;
+
 #[derive(Clone, Copy, PartialEq)]
 enum Mode {
     Rainbow,
@@ -203,6 +227,11 @@ pub struct CrossRefs {
     /// a drawing is being made off the main thread
     inflight: Cell<bool>,
     again: Cell<bool>,
+    /// bumped to stop a drawing that is no longer wanted, part way
+    paint_gen: std::sync::Arc<std::sync::atomic::AtomicU64>,
+    /// a drawing waiting for the size to settle
+    settle: RefCell<Option<glib::SourceId>>,
+    settle_size: Cell<(i32, i32)>,
     busy: gtk::Box,
     source: RefCell<String>,
     help: gtk::ToggleButton,
@@ -403,7 +432,17 @@ impl CrossRefs {
         links_list.add_css_class("navigation-sidebar");
         links_list.set_selection_mode(gtk::SelectionMode::Browse);
         let links_sc = gtk::ScrolledWindow::builder().child(&links_list).hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).build();
-        let preview = gtk::Label::builder().xalign(0.0).wrap(true).selectable(true).css_classes(["body"]).build();
+        // wraps within the drawer's width: a long verse must never widen the
+        // drawer, or the drawing beside it starts over
+        let preview = gtk::Label::builder()
+            .xalign(0.0)
+            .wrap(true)
+            .wrap_mode(gtk::pango::WrapMode::WordChar)
+            .max_width_chars(1)
+            .hexpand(true)
+            .selectable(true)
+            .css_classes(["body"])
+            .build();
         let preview_read = gtk::Button::builder().css_classes(["suggested-action", "pill"]).visible(false).build();
         let pv = gtk::Box::new(gtk::Orientation::Vertical, 10);
         pv.add_css_class("view");
@@ -420,7 +459,8 @@ impl CrossRefs {
         drawer.append(&links_sc);
         drawer.append(&pv);
         let side_stack = gtk::Stack::new();
-        side_stack.set_size_request(340, -1);
+        side_stack.set_size_request(DRAWER_W, -1);
+        side_stack.set_hexpand(false);
         side_stack.add_named(&sc, Some("help"));
         side_stack.add_named(&drawer, Some("links"));
         let panel = gtk::Box::new(gtk::Orientation::Horizontal, 0);
@@ -456,6 +496,9 @@ impl CrossRefs {
             geo: RefCell::new(Arc::new(Geo::default())),
             inflight: Cell::new(false),
             again: Cell::new(false),
+            paint_gen: Default::default(),
+            settle: RefCell::new(None),
+            settle_size: Cell::new((0, 0)),
             busy: busy.clone(),
             source: RefCell::new(String::new()),
             help: help.clone(),
@@ -1431,6 +1474,7 @@ impl CrossRefs {
         wd: i32,
         ht: i32,
         dark: bool,
+        stale: &dyn Fn() -> bool,
     ) -> Option<(i32, Vec<u8>)> {
         let mut surf = cairo::ImageSurface::create(cairo::Format::ARgb32, wd, ht).ok()?;
         let c2 = cairo::Context::new(&surf).ok()?;
@@ -1439,7 +1483,10 @@ impl CrossRefs {
             Mode::Rainbow => {
                 c2.set_line_width(0.6);
                 if v.s < 4.0 {
-                    for (a, b, cnt) in links.iter() {
+                    for (i, (a, b, cnt)) in links.iter().enumerate() {
+                        if i % 2048 == 0 && stale() {
+                            return None;
+                        }
                         let (ua, ub) = (geo.u(*a, None), geo.u(*b, None));
                         if Self::arc(&c2, ua, ub, w, h, v) {
                             let (r, g, bl) = Self::hue((ua - ub).abs());
@@ -1452,7 +1499,10 @@ impl CrossRefs {
                     // structure shows
                     c2.set_line_width(0.5);
                     let alpha = (0.05 + v.s / 400.0).min(0.35);
-                    for l in vlinks.iter() {
+                    for (i, l) in vlinks.iter().enumerate() {
+                        if i % 2048 == 0 && stale() {
+                            return None;
+                        }
                         let (ua, ub) = (geo.u(l[0], Some(l[1])), geo.u(l[2], Some(l[3])));
                         if (ua - ub).abs() < 1e-9 {
                             continue;
@@ -1469,7 +1519,10 @@ impl CrossRefs {
                 c2.translate(v.ox, v.oy);
                 c2.scale(v.s, v.s);
                 c2.set_line_width(0.5 / v.s);
-                for (a, b, cnt) in links.iter() {
+                for (i, (a, b, cnt)) in links.iter().enumerate() {
+                    if i % 2048 == 0 && stale() {
+                        return None;
+                    }
                     let (ua, ub) = (geo.u(*a, None), geo.u(*b, None));
                     Self::chord(&c2, ua, ub, w, h);
                     let (r, g, bl) = Self::hue((ua - ub).abs());
@@ -1484,7 +1537,10 @@ impl CrossRefs {
                 c2.rectangle(x0 * v.s + v.ox, y0 * v.s + v.oy, l * v.s, l * v.s);
                 let _ = c2.fill();
                 let dot = (v.s * l / 4000.0).clamp(1.0, 4.0);
-                for k in vlinks.iter() {
+                for (i, k) in vlinks.iter().enumerate() {
+                    if i % 2048 == 0 && stale() {
+                        return None;
+                    }
                     let (ua, ub) = (geo.u(k[0], Some(k[1])), geo.u(k[2], Some(k[3])));
                     let px = (x0 + ua * l) * v.s + v.ox;
                     let py = (y0 + ub * l) * v.s + v.oy;
@@ -1520,11 +1576,16 @@ impl CrossRefs {
         if wd < 2 || ht < 2 || self.vlinks.borrow().is_empty() {
             return;
         }
+        use std::sync::atomic::Ordering;
         if self.inflight.get() {
+            // stop the drawing in progress; the latest is drawn when it ends
+            self.paint_gen.fetch_add(1, Ordering::SeqCst);
             self.again.set(true);
             return;
         }
         self.inflight.set(true);
+        let gen = self.paint_gen.clone();
+        let mine = gen.load(Ordering::SeqCst);
         self.busy.set_visible(true);
         let (mode, order, v) = (self.mode.get(), self.order.get(), self.view.get());
         let dark = adw::StyleManager::default().is_dark();
@@ -1534,7 +1595,7 @@ impl CrossRefs {
         let w = self.me.borrow().clone();
         glib::spawn_future_local(async move {
             let res = gio::spawn_blocking(move || {
-                Self::paint(&geo, &links, &vlinks, mode, v, wd, ht, dark)
+                Self::paint(&geo, &links, &vlinks, mode, v, wd, ht, dark, &|| gen.load(Ordering::SeqCst) != mine)
             })
             .await;
             let Some(x) = w.upgrade() else { return };
@@ -1557,10 +1618,10 @@ impl CrossRefs {
                     });
                 }
             }
-            if x.again.replace(false) || !x.cache_current() {
-                x.render_cache();
-            } else {
-                x.busy.set_visible(false);
+            let drawn = x.cache.borrow().as_ref().is_some_and(|c| c.w == wd && c.h == ht);
+            match next_step(x.again.replace(false), drawn, x.cache_current()) {
+                Next::DrawAgain => x.render_cache(),
+                Next::Done => x.busy.set_visible(false),
             }
             x.area.queue_draw();
         });
@@ -1591,14 +1652,24 @@ impl CrossRefs {
         let v = self.view.get();
         let fresh = !matches!(self.cache.borrow().as_ref(),
             Some(c) if c.w == wd && c.h == ht && c.mode == mode && c.order == self.order.get());
-        if fresh && !self.inflight.get() {
-            // size, view type or order changed: draw anew in the background
+        let waiting_for_this = self.settle.borrow().is_some() && self.settle_size.get() == (wd, ht);
+        if fresh && !waiting_for_this {
+            if let Some(old) = self.settle.borrow_mut().take() {
+                old.remove();
+            }
+            self.settle_size.set((wd, ht));
+            // size, view type or order changed: draw anew in the background,
+            // once the size has stopped changing (a window still opening or
+            // resizing would otherwise start drawings it then throws away)
+            self.busy.set_visible(true);
             let w = self.me.borrow().clone();
-            glib::idle_add_local_once(move || {
+            let id = glib::timeout_add_local_once(SETTLE, move || {
                 if let Some(x) = w.upgrade() {
+                    x.settle.borrow_mut().take();
                     x.render_cache();
                 }
             });
+            *self.settle.borrow_mut() = Some(id);
         }
         let same_kind = matches!(self.cache.borrow().as_ref(),
             Some(c) if c.mode == mode && c.order == self.order.get() && c.w == wd && c.h == ht);
@@ -2287,4 +2358,68 @@ mod tests {
         let c = by_chapter(&v);
         assert_eq!(c, vec![(0, 2, 2)], "same-chapter links are left out");
     }
+
+    #[test]
+    fn a_long_preview_wraps_and_never_widens_the_drawer() {
+        crate::testutil::gtk_test(|| {
+            let x = CrossRefs::new(&crate::testutil::ctx());
+            let width = |x: &CrossRefs| x.side_stack.measure(gtk::Orientation::Horizontal, -1);
+            x.side_stack.set_visible_child_name("links");
+            x.preview.set_text("Psalms 130:1\nOut of the depths.");
+            let short = width(&x);
+            x.preview.set_text(&format!("Psalms 129:1\n{}", "Many a time have they afflicted me from my youth, may Israel now say: ".repeat(6)));
+            let long = width(&x);
+            assert_eq!(short, long, "the drawer keeps its width");
+        });
+    }
+
+    #[test]
+    fn a_failed_drawing_stops_the_spinner_instead_of_retrying() {
+        crate::testutil::gtk_test(|| {
+            let Some(x) = loaded() else { return };
+            let win = gtk::Window::builder().default_width(1200).default_height(800).child(&x.root).build();
+            win.present();
+            let start = std::time::Instant::now();
+            loop {
+                crate::testutil::pump();
+                if !x.busy.is_visible() && x.cache.borrow().is_some() {
+                    break;
+                }
+                assert!(start.elapsed().as_secs() < 60, "the drawing finishes and the spinner goes away");
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            // clicking through links changes the preview, not the drawing's size
+            let size = (x.area.width(), x.area.height());
+            x.preview.set_text(&"A very long verse that goes on and on. ".repeat(12));
+            for _ in 0..20 {
+                crate::testutil::pump();
+            }
+            assert_eq!((x.area.width(), x.area.height()), size, "the drawing area kept its size");
+            assert!(x.cache_current(), "so the drawing is still current");
+            win.close();
+        });
+    }
+
+
+    #[test]
+    fn after_a_drawing_it_draws_again_only_when_something_newer_waits() {
+        assert_eq!(next_step(true, false, false), Next::DrawAgain, "stopped for a newer one");
+        assert_eq!(next_step(false, true, false), Next::DrawAgain, "finished, but the view moved on");
+        assert_eq!(next_step(false, true, true), Next::Done);
+        assert_eq!(next_step(false, false, false), Next::Done, "failed: stop, don't spin forever");
+    }
+
+    #[test]
+    fn a_drawing_no_longer_wanted_stops_part_way() {
+        crate::testutil::gtk_test(|| {
+            let Some(x) = loaded() else { return };
+            let (geo, links, vlinks) = (x.geo.borrow().clone(), x.links.borrow().clone(), x.vlinks.borrow().clone());
+            let v = View { s: 1.0, ox: 0.0, oy: 0.0 };
+            let t = std::time::Instant::now();
+            assert!(CrossRefs::paint(&geo, &links, &vlinks, Mode::Rainbow, v, 800, 400, false, &|| true).is_none());
+            assert!(t.elapsed().as_millis() < 500, "it gave up at once: {:?}", t.elapsed());
+            assert!(CrossRefs::paint(&geo, &links, &vlinks, Mode::Rainbow, v, 200, 100, false, &|| false).is_some(), "a wanted one finishes");
+        });
+    }
+
 }

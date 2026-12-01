@@ -21,6 +21,84 @@ fn sidebar_row(s: &dyn Section) -> gtk::ListBoxRow {
     row
 }
 
+/// The main menu, in the sidebar's header as GNOME apps have it.
+pub(crate) fn main_menu() -> gtk::gio::Menu {
+    let menu = gtk::gio::Menu::new();
+    let s = gtk::gio::Menu::new();
+    s.append(Some(&crate::i18n::t("Preferences")), Some("app.preferences"));
+    s.append(Some(&crate::i18n::t("Keyboard Shortcuts")), Some("app.shortcuts"));
+    s.append(Some(&crate::i18n::t("About Bible")), Some("app.about"));
+    menu.append_section(None, &s);
+    menu
+}
+
+fn main_menu_button() -> gtk::MenuButton {
+    let b = gtk::MenuButton::builder()
+        .icon_name("open-menu-symbolic")
+        .menu_model(&main_menu())
+        .primary(true)
+        .tooltip_text(crate::i18n::t("Main Menu").as_str())
+        .build();
+    b
+}
+
+/// Every shortcut, as (section, what it does, accelerator). The shortcuts
+/// window lists these; the app's actions and key handlers do them.
+pub(crate) const SHORTCUTS: &[(&str, &str, &str)] = &[
+    ("General", "Search", "<Control>f"),
+    ("General", "Preferences", "<Control>comma"),
+    ("General", "Keyboard shortcuts", "<Control>question"),
+    ("General", "Show or hide the sidebar", "F9"),
+    ("General", "Quit", "<Control>q"),
+    ("Reading", "Larger text", "<Control>plus"),
+    ("Reading", "Smaller text", "<Control>minus"),
+    ("Reading", "Text size back to normal", "<Control>0"),
+    ("Presentation", "Next verse", "Right"),
+    ("Presentation", "Previous verse", "Left"),
+    ("Presentation", "First and last verse", "Home End"),
+    ("Presentation", "Leave", "Escape"),
+];
+
+/// The keyboard shortcuts window, built from SHORTCUTS.
+pub(crate) fn shortcuts_window(parent: &impl IsA<gtk::Window>) -> gtk::ShortcutsWindow {
+    let section = gtk::ShortcutsSection::builder().section_name("main").build();
+    let mut groups: Vec<(&str, gtk::ShortcutsGroup)> = vec![];
+    for (group, title, accel) in SHORTCUTS {
+        if groups.last().map(|(g, _)| g) != Some(group) {
+            groups.push((group, gtk::ShortcutsGroup::builder().title(crate::i18n::t(group)).build()));
+        }
+        let sc = gtk::ShortcutsShortcut::builder().title(crate::i18n::t(title)).accelerator(*accel).build();
+        groups.last().unwrap().1.add_shortcut(&sc);
+    }
+    for (_, g) in &groups {
+        section.add_group(g);
+    }
+    let w = gtk::ShortcutsWindow::builder().transient_for(parent).modal(true).build();
+    w.add_section(&section);
+    w
+}
+
+/// The app's actions and their shortcuts: Preferences, Keyboard Shortcuts,
+/// About, Search and Quit.
+fn add_actions(app: &adw::Application, window: &adw::ApplicationWindow, ctx: &Rc<Ctx>) {
+    let act = |name: &str, accel: &str, f: Box<dyn Fn()>| {
+        let a = gtk::gio::SimpleAction::new(name, None);
+        a.connect_activate(move |_, _| f());
+        app.add_action(&a);
+        app.set_accels_for_action(&format!("app.{name}"), &[accel]);
+    };
+    let c = ctx.clone();
+    act("preferences", "<Control>comma", Box::new(move || c.go("prefs")));
+    let c = ctx.clone();
+    act("about", "", Box::new(move || c.go("about")));
+    let c = ctx.clone();
+    act("search", "<Control>f", Box::new(move || c.go("search")));
+    let w = window.clone();
+    act("shortcuts", "<Control>question", Box::new(move || shortcuts_window(&w).present()));
+    let a = app.clone();
+    act("quit", "<Control>q", Box::new(move || a.quit()));
+}
+
 pub fn build(app: &adw::Application, present: bool) -> Rc<Ctx> {
     let ctx = Ctx::new();
     crate::theme::load_css(&ctx);
@@ -117,19 +195,6 @@ pub fn build(app: &adw::Application, present: bool) -> Rc<Ctx> {
             c.go(id);
         }
     });
-    let prefs_list = gtk::ListBox::new();
-    prefs_list.add_css_class("navigation-sidebar");
-    let prefs_sec = sections
-        .iter()
-        .find(|s| s.id() == "prefs")
-        .cloned()
-        .unwrap();
-    prefs_list.append(&sidebar_row(prefs_sec.as_ref()));
-    let c = ctx.clone();
-    prefs_list.connect_row_activated(move |l, _| {
-        l.unselect_all();
-        c.go("prefs");
-    });
     let side_box = gtk::Box::new(gtk::Orientation::Vertical, 0);
     let scroll = gtk::ScrolledWindow::builder()
         .child(&list)
@@ -137,8 +202,6 @@ pub fn build(app: &adw::Application, present: bool) -> Rc<Ctx> {
         .hscrollbar_policy(gtk::PolicyType::Never)
         .build();
     side_box.append(&scroll);
-    side_box.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
-    side_box.append(&prefs_list);
     let side_header = adw::HeaderBar::new();
     side_header.set_show_end_title_buttons(false);
     side_header.set_title_widget(Some(&adw::WindowTitle::new("Bible", "")));
@@ -146,6 +209,7 @@ pub fn build(app: &adw::Application, present: bool) -> Rc<Ctx> {
     sb.set_tooltip_text(Some(crate::i18n::t("Search").as_str()));
     let c = ctx.clone();
     sb.connect_clicked(move |_| c.go("search"));
+    side_header.pack_end(&main_menu_button());
     side_header.pack_end(&sb);
     let side = adw::ToolbarView::new();
     side.add_top_bar(&side_header);
@@ -180,7 +244,9 @@ pub fn build(app: &adw::Application, present: bool) -> Rc<Ctx> {
     bp.add_setter(&split, "collapsed", Some(&true.to_value()));
     window.add_breakpoint(bp);
 
-    // keyboard shortcuts
+    add_actions(app, &window, &ctx);
+
+    // keyboard shortcuts (the app's actions carry the rest)
     let c = ctx.clone();
     let keys = gtk::EventControllerKey::new();
     keys.connect_key_pressed(move |_, key, _, state| {
@@ -196,14 +262,6 @@ pub fn build(app: &adw::Application, present: bool) -> Rc<Ctx> {
                 }
                 gdk::Key::_0 | gdk::Key::KP_0 => {
                     c.zoom(0);
-                    return gtk::glib::Propagation::Stop;
-                }
-                gdk::Key::f => {
-                    c.go("search");
-                    return gtk::glib::Propagation::Stop;
-                }
-                gdk::Key::comma => {
-                    c.go("prefs");
                     return gtk::glib::Propagation::Stop;
                 }
                 _ => {}
@@ -237,4 +295,44 @@ pub fn build(app: &adw::Application, present: bool) -> Rc<Ctx> {
         window.present();
     }
     ctx
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_main_menu_offers_preferences_shortcuts_and_about() {
+        let m = main_menu();
+        let s = m.item_link(0, "section").and_downcast::<gtk::gio::MenuModel>().expect("one section");
+        let actions: Vec<String> = (0..s.n_items())
+            .filter_map(|i| s.item_attribute_value(i, "action", None).and_then(|v| v.get::<String>()))
+            .collect();
+        assert_eq!(actions, ["app.preferences", "app.shortcuts", "app.about"]);
+    }
+
+    #[test]
+    fn every_shortcut_is_a_real_accelerator_and_listed_once() {
+        crate::testutil::gtk_test(|| {
+            let mut seen = std::collections::HashSet::new();
+            for (_, title, accel) in SHORTCUTS {
+                for a in accel.split(' ') {
+                    assert!(gtk::accelerator_parse(a).is_some(), "{a} parses");
+                }
+                assert!(seen.insert(*title), "{title} listed once");
+            }
+        });
+    }
+
+    #[test]
+    fn the_shortcuts_window_builds_with_every_group() {
+        crate::testutil::gtk_test(|| {
+            let parent = gtk::Window::new();
+            let w = shortcuts_window(&parent);
+            let texts = crate::testutil::label_texts(w.upcast_ref()).join("|");
+            for (_, title, _) in SHORTCUTS {
+                assert!(texts.contains(title), "{title} in {texts}");
+            }
+        });
+    }
 }

@@ -1,12 +1,12 @@
 //! Study mode: one toggle opens the commentary and the Original pane
-//! beside the text, and both follow the verse at the top of the page as
+//! beside the text, and both follow the verse in the middle of the page as
 //! you scroll, not only the verse you click.
 
 use super::*;
 
-/// How far below the top of the page a verse counts as the one being read:
-/// under the small chapter heading that stays in view.
-const READ_LINE: f64 = 80.0;
+/// Where on the page a verse counts as the one being read: the middle, where
+/// the eye rests, so the verse followed is never half scrolled away.
+const READ_LINE: f64 = 0.5;
 
 /// The verse being read: the first whose bottom is below the reading line.
 /// `rows` holds each verse with its top and bottom, in page order.
@@ -31,13 +31,14 @@ impl Reader {
         out
     }
 
-    /// The verse at the top of the page, as you read.
+    /// The verse in the middle of the page, as you read.
     pub(super) fn reading_verse(&self) -> Option<u16> {
-        verse_at(&self.verse_rows(), self.scroller.vadjustment().value() + READ_LINE)
+        let adj = self.scroller.vadjustment();
+        verse_at(&self.verse_rows(), adj.value() + adj.page_size() * READ_LINE)
     }
 
     /// With study mode on, move the panel and the Original to the verse
-    /// being read. The page itself doesn't move.
+    /// in the middle of the page. The page itself doesn't move.
     pub(super) fn follow_reading(&self) {
         if !self.study_btn.is_active() {
             return;
@@ -166,7 +167,11 @@ mod tests {
             }
             r.follow_reading();
             let now = r.state.borrow().sel;
-            assert_eq!(Some(now), r.reading_verse(), "the panel is on the verse at the top");
+            assert_eq!(Some(now), r.reading_verse(), "the panel is on the verse in the middle");
+            let adj2 = r.scroller.vadjustment();
+            let mid = adj2.value() + adj2.page_size() / 2.0;
+            let row = r.verse_rows().into_iter().find(|(v, _, _)| *v == now).expect("its row");
+            assert!(row.2 > mid && row.1 <= mid + 20.0, "verse {now} sits on the middle line: {row:?} vs {mid}");
             assert!(now > first, "moved on from {first} to {now}");
             // off again: scrolling no longer moves it
             r.study_btn.set_active(false);

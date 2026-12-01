@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+- Cross-references: fixed the "Drawing cross-references…" box that could
+  stay up for a long time or for good. A long verse in the drawer's preview
+  no longer widens the drawer (it wraps), so clicking through links no
+  longer throws the drawing away and starts over; a drawing no longer
+  wanted stops part way; and a new one waits until the window has its size.
+- Study mode follows the verse in the middle of the page, where your eyes
+  are, instead of the one at the top.
+- Downloads: topical indexes (Nave's, Torrey's) are their own category, and
+  the Installed tab has the same category list as Browse.
+- Verse map: having one topical index still offers the other to download.
+- A main menu in the sidebar with Preferences, Keyboard Shortcuts and About
+  Bible; Preferences and About open as dialogs, the GNOME way, and the
+  shortcuts window lists every shortcut (Ctrl+? opens it, Ctrl+Q quits).
+
 ## 0.13.0
 
 - Study mode: the new Study button opens the commentary and the Greek or

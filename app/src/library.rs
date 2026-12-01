@@ -14,6 +14,9 @@ pub struct LibraryView {
     ctx: Rc<Ctx>,
     root: adw::ToolbarView,
     installed: adw::PreferencesPage,
+    /// the Installed tab's categories, as in Browse, and the one picked
+    inst_cats: gtk::ListBox,
+    inst_cat: RefCell<Option<String>>,
     browse_box: gtk::Box,
     browse_list: gtk::Box,
     browse_stack: gtk::Stack,
@@ -137,7 +140,9 @@ fn approach(description: &str) -> Option<&'static str> {
 /// work, then CrossWire's maps and pictures, and other traditions last.
 fn browse_key(conf: &bible_sword::conf::Conf) -> u8 {
     let cat = conf.get_or("Category", "").to_ascii_lowercase();
-    if cat.contains("cult") || cat.contains("unorthodox") || cat.contains("questionable") {
+    if is_topical(conf) {
+        TOPICAL_KEY
+    } else if cat.contains("cult") || cat.contains("unorthodox") || cat.contains("questionable") {
         7
     } else if cat.contains("map") || cat.contains("image") {
         6
@@ -146,8 +151,19 @@ fn browse_key(conf: &bible_sword::conf::Conf) -> u8 {
     }
 }
 
+/// Topical indexes (Nave's, Torrey's): lists of verses by subject. They're
+/// dictionaries in form, but the verse map's themes come from them.
+const TOPICAL_KEY: u8 = 8;
+
+fn is_topical(conf: &bible_sword::conf::Conf) -> bool {
+    let name = conf.name.to_lowercase();
+    let desc = conf.get_or("Description", "").to_lowercase();
+    Kind::from_conf(conf) == Kind::Lexicon && (name.contains("nave") || name.contains("torrey") || desc.contains("topical"))
+}
+
 fn browse_label(key: u8, conf: &bible_sword::conf::Conf) -> &'static str {
     match key {
+        TOPICAL_KEY => "Topical indexes",
         6 => "Maps and pictures",
         7 => "Other traditions",
         _ => Kind::from_conf(conf).label(),
@@ -272,8 +288,21 @@ impl LibraryView {
     pub fn new(ctx: &Rc<Ctx>) -> Rc<LibraryView> {
         let stack = adw::ViewStack::new();
         let installed = adw::PreferencesPage::new();
+        installed.set_hexpand(true);
+        let inst_cats = gtk::ListBox::new();
+        inst_cats.add_css_class("navigation-sidebar");
+        inst_cats.set_selection_mode(gtk::SelectionMode::Single);
+        let inst_cat_scroll = gtk::ScrolledWindow::builder()
+            .child(&inst_cats)
+            .hscrollbar_policy(gtk::PolicyType::Never)
+            .width_request(250)
+            .build();
+        let inst_page = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        inst_page.append(&inst_cat_scroll);
+        inst_page.append(&gtk::Separator::new(gtk::Orientation::Vertical));
+        inst_page.append(&installed);
         stack.add_titled_with_icon(
-            &installed,
+            &inst_page,
             Some("installed"),
             crate::i18n::ts("Installed"),
             "emblem-ok-symbolic",
@@ -413,6 +442,8 @@ impl LibraryView {
             ctx: ctx.clone(),
             root,
             installed,
+            inst_cats: inst_cats.clone(),
+            inst_cat: RefCell::new(None),
             browse_box,
             browse_list,
             browse_stack,
@@ -451,6 +482,19 @@ impl LibraryView {
             if let Some(v) = w.upgrade() {
                 v.render_browse();
             }
+        });
+        let w = Rc::downgrade(&v);
+        v.inst_cats.connect_row_activated(move |_, row| {
+            let Some(v) = w.upgrade() else { return };
+            let name = row.widget_name().to_string();
+            *v.inst_cat.borrow_mut() = (!name.is_empty()).then_some(name);
+            let w = Rc::downgrade(&v);
+            // rebuilt after this click is handled, never inside it
+            glib::idle_add_local_once(move || {
+                if let Some(v) = w.upgrade() {
+                    v.fill_installed_cats();
+                }
+            });
         });
         let w = Rc::downgrade(&v);
         v.cat_list.connect_row_activated(move |_, row| {
@@ -499,7 +543,7 @@ impl LibraryView {
         let mut by_kind: BTreeMap<u8, Vec<Arc<Module>>> = BTreeMap::new();
         for m in &lib.modules {
             by_kind
-                .entry(kind_order(m.kind))
+                .entry(browse_key(&m.conf))
                 .or_default()
                 .push(m.clone());
         }
@@ -523,7 +567,7 @@ impl LibraryView {
         for (_, mods) in by_kind {
             let g = adw::PreferencesGroup::new();
             g.set_widget_name("libgroup");
-            g.set_title(mods[0].kind.label());
+            g.set_title(&crate::i18n::t(browse_label(browse_key(&mods[0].conf), &mods[0].conf)));
             for m in mods {
                 let mut sub = vec![m.abbreviation(), lang_name(&m.lang()), m.license()];
                 if !m.user_installed {
@@ -668,6 +712,63 @@ impl LibraryView {
         self.installed.add(&g);
         self.render_fathers();
         self.render_audio();
+        self.fill_installed_cats();
+    }
+
+    /// The Installed tab's category list: "All", then each group with how
+    /// many it holds. Picking one shows only that group.
+    fn fill_installed_cats(&self) {
+        fn rows(w: &gtk::Widget) -> usize {
+            let mut n = usize::from(w.is::<adw::ActionRow>());
+            let mut c = w.first_child();
+            while let Some(x) = c {
+                n += rows(&x);
+                c = x.next_sibling();
+            }
+            n
+        }
+        while let Some(c) = self.inst_cats.first_child() {
+            self.inst_cats.remove(&c);
+        }
+        let groups = self.tracked_groups();
+        let titles: Vec<String> = groups.iter().map(|g| g.title().to_string()).filter(|t| !t.is_empty()).collect();
+        if self.inst_cat.borrow().as_ref().is_some_and(|c| !titles.contains(c)) {
+            *self.inst_cat.borrow_mut() = None;
+        }
+        let picked = self.inst_cat.borrow().clone();
+        let add = |id: &str, title: &str, n: Option<usize>| {
+            let b = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+            let l = gtk::Label::new(Some(title));
+            l.set_xalign(0.0);
+            l.set_hexpand(true);
+            l.set_ellipsize(gtk::pango::EllipsizeMode::End);
+            b.append(&l);
+            if let Some(n) = n {
+                let c = gtk::Label::new(Some(&n.to_string()));
+                c.add_css_class("dim-label");
+                c.add_css_class("numeric");
+                b.append(&c);
+            }
+            let row = gtk::ListBoxRow::new();
+            row.set_widget_name(id);
+            row.set_child(Some(&b));
+            self.inst_cats.append(&row);
+            row
+        };
+        let all = add("", &crate::i18n::t("All"), None);
+        let mut sel = all;
+        for g in &groups {
+            let t = g.title().to_string();
+            if t.is_empty() {
+                continue;
+            }
+            let r = add(&t, &t, Some(rows(g.upcast_ref())));
+            if picked.as_deref() == Some(t.as_str()) {
+                sel = r;
+            }
+            g.set_visible(picked.as_ref().is_none_or(|p| *p == t));
+        }
+        self.inst_cats.select_row(Some(&sel));
     }
 
     /// Downloaded chapter audio, by book, each chapter playable and removable.
@@ -1242,6 +1343,7 @@ impl LibraryView {
                 4 => "bibleapp-words-symbolic",
                 6 => "image-x-generic-symbolic",
                 7 => "system-users-symbolic",
+                TOPICAL_KEY => "view-list-bullet-symbolic",
                 _ => "view-more-horizontal-symbolic",
             };
             let r = cat_row(&format!("k{k}"), browse_label(*k, &mods[0].conf), icon, Some(mods.len()));
@@ -1596,4 +1698,36 @@ mod page_tests {
     }
 
     use crate::testutil::button;
+
+    #[test]
+    fn topical_indexes_are_their_own_category() {
+        let nave = remote("[Nave]\nDescription=Nave's Topical Bible\nModDrv=RawLD4\nLang=en\n");
+        let torrey = remote("[Torrey]\nDescription=Torrey's New Topical Textbook\nModDrv=RawLD\nLang=en\n");
+        let easton = remote("[Easton]\nDescription=Easton's Bible Dictionary\nModDrv=zLD\nLang=en\n");
+        assert_eq!(browse_key(&nave.conf), TOPICAL_KEY);
+        assert_eq!(browse_key(&torrey.conf), TOPICAL_KEY);
+        assert_ne!(browse_key(&easton.conf), TOPICAL_KEY, "a dictionary stays a dictionary");
+        assert_eq!(browse_label(TOPICAL_KEY, &nave.conf), "Topical indexes");
+    }
+
+    #[test]
+    fn installed_has_the_same_category_list_and_it_filters() {
+        crate::testutil::gtk_test(|| {
+            let v = LibraryView::new(&crate::testutil::ctx_with_books());
+            v.refresh();
+            let cats = crate::testutil::label_texts(v.inst_cats.upcast_ref());
+            assert_eq!(cats.first().map(String::as_str), Some("All"));
+            assert!(cats.iter().any(|c| c == "Topical indexes"), "the test index has its category: {cats:?}");
+            // pick one: only that group shows
+            *v.inst_cat.borrow_mut() = Some("Topical indexes".into());
+            v.fill_installed_cats();
+            let shown: Vec<String> = v.tracked_groups().iter().filter(|g| g.is_visible()).map(|g| g.title().to_string()).collect();
+            assert_eq!(shown, ["Topical indexes"]);
+            // back to all
+            *v.inst_cat.borrow_mut() = None;
+            v.fill_installed_cats();
+            assert!(v.tracked_groups().iter().all(|g| g.is_visible()));
+        });
+    }
+
 }

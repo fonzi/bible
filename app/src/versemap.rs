@@ -37,6 +37,11 @@ const OWN: &str = "own";
 /// Topical indexes we can fetch from CrossWire with one click: (module, title).
 const TOPICAL: [(&str, &str); 2] = [("Nave", "Nave's Topical Bible"), ("Torrey", "Torrey's New Topical Textbook")];
 
+/// The topical indexes still to offer for download, given the installed ones.
+fn indexes_to_offer(installed: &[String]) -> Vec<&'static str> {
+    TOPICAL.iter().map(|(n, _)| *n).filter(|n| !installed.iter().any(|i| i.eq_ignore_ascii_case(n))).collect()
+}
+
 /// What the panel says about a source, in our own words.
 fn about_source(m: &bible_sword::Module) -> String {
     let n = m.name.to_lowercase();
@@ -213,11 +218,12 @@ impl VerseMap {
             .wrap(true)
             .xalign(0.0)
             .build();
+        note.set_widget_name("note");
         theme_empty.append(&note);
         let dl_status = gtk::Label::builder().max_width_chars(30).wrap(true).xalign(0.0).css_classes(["dim-label", "caption"]).build();
         let mut dl_buttons = vec![];
         for (name, title) in TOPICAL {
-            let b = gtk::Button::builder().label(format!("Download {title}")).css_classes(["pill"]).build();
+            let b = gtk::Button::builder().label(format!("Download {title}")).css_classes(["pill"]).name(name).build();
             theme_empty.append(&b);
             dl_buttons.push((b, name));
         }
@@ -449,8 +455,23 @@ impl VerseMap {
         let lab: Vec<&str> = labels.iter().map(|s| s.as_str()).collect();
         self.theme_src.set_model(Some(&gtk::StringList::new(&lab)));
         let none = srcs.is_empty();
+        // offer each index not yet installed, even once you have the other
+        let have: Vec<String> = srcs.iter().map(|m| m.name.clone()).collect();
+        let offer = indexes_to_offer(&have);
+        let mut missing = 0;
+        let mut c = self.theme_empty.first_child();
+        while let Some(w) = c {
+            if w.is::<gtk::Button>() {
+                let want = offer.contains(&w.widget_name().as_str());
+                w.set_visible(want);
+                missing += usize::from(want);
+            } else if w.widget_name() == "note" {
+                w.set_visible(none);
+            }
+            c = w.next_sibling();
+        }
         *self.theme_srcs.borrow_mut() = srcs;
-        self.theme_empty.set_visible(none);
+        self.theme_empty.set_visible(none || missing > 0);
         self.theme_src.set_visible(!none);
         self.theme_find.set_visible(!none);
         self.fill_themes();
@@ -1513,6 +1534,29 @@ mod tests {
         assert_eq!(save_name("Divine council"), "divine-council.json");
         assert_eq!(save_name("  "), "theme.json");
         assert_eq!(save_name("Sons of God!"), "sons-of-god.json");
+    }
+
+
+    #[test]
+    fn having_one_topical_index_still_offers_the_other() {
+        assert_eq!(indexes_to_offer(&[]), ["Nave", "Torrey"]);
+        assert_eq!(indexes_to_offer(&["Nave".into()]), ["Torrey"]);
+        assert_eq!(indexes_to_offer(&["torrey".into(), "Easton".into()]), ["Nave"]);
+        assert!(indexes_to_offer(&["Nave".into(), "Torrey".into()]).is_empty());
+    }
+
+    #[test]
+    fn the_panel_shows_a_button_for_each_index_not_installed() {
+        gtk_test(|| {
+            let v = VerseMap::new(&crate::testutil::ctx_with_books());
+            v.fill_sources();
+            // the test library has its own topical index, but neither Nave's nor Torrey's
+            assert!(!v.theme_srcs.borrow().is_empty());
+            assert!(v.theme_empty.is_visible(), "the downloads are still offered");
+            let nave = crate::testutil::button(v.theme_empty.upcast_ref(), "Download Nave").expect("Nave's button");
+            let torrey = crate::testutil::button(v.theme_empty.upcast_ref(), "Download Torrey").expect("Torrey's button");
+            assert!(nave.is_visible() && torrey.is_visible());
+        });
     }
 
 }
