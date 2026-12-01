@@ -263,6 +263,8 @@ pub struct CrossRefs {
     /// finished whole-Bible drawings of each view, so switching back to one is
     /// instant: (mode, order, size), at the home view only
     kept: RefCell<Vec<Cached>>,
+    /// whole drawings finished (for tests: proves a redraw didn't happen)
+    paints: Cell<u32>,
     /// a drawing waiting for the size to settle
     settle: RefCell<Option<glib::SourceId>>,
     settle_size: Cell<(i32, i32)>,
@@ -542,6 +544,7 @@ impl CrossRefs {
             again: Cell::new(false),
             paint_gen: Default::default(),
             kept: RefCell::new(vec![]),
+            paints: Cell::new(0),
             settle: RefCell::new(None),
             settle_size: Cell::new((0, 0)),
             busy: busy.clone(),
@@ -759,24 +762,7 @@ impl CrossRefs {
             if x.dragged.get() {
                 return;
             }
-            if n == 1 {
-                if let Some(k) = x.link_at(px, py) {
-                    x.pick_link(k);
-                    return;
-                }
-            }
-            let Some((i, v)) = x.hit(px, py) else { return };
-            if n == 2 {
-                if let Some((b, c, _)) = x.chs.borrow().get(i as usize) {
-                    x.ctx.open_ref(&Ref::new(b, *c, v.unwrap_or(0)));
-                }
-                return;
-            }
-            let pick = Some((i, v));
-            x.selected
-                .set(if x.selected.get() == pick { None } else { pick });
-            x.describe();
-            x.area.queue_draw();
+            x.click_at(n, px, py);
         });
         x.area.add_controller(click);
         let w = Rc::downgrade(&x);
@@ -902,6 +888,9 @@ impl CrossRefs {
         *self.module.borrow_mut() = m.name.clone();
         *self.chs.borrow_mut() = chapters(&m);
         self.selected.set(None);
+        // the pick is gone: the whole drawing is back on, or the new Bible
+        // would open on a blank view
+        self.sync_faint();
         self.view.set(View::HOME);
         *self.cache.borrow_mut() = None;
         self.kept.borrow_mut().clear();
@@ -1295,6 +1284,28 @@ impl CrossRefs {
         let verse = (span >= 3.0 && vs > 0)
             .then(|| ((pos.fract() * vs as f64).floor() as u16 + 1).min(vs));
         Some((i as u16, verse))
+    }
+
+    /// A click on the drawing at (px, py): a link first, then a passage. Twice
+    /// on a passage reads it; again on the picked one clears the pick.
+    fn click_at(&self, n: i32, px: f64, py: f64) {
+        if n == 1 {
+            if let Some(k) = self.link_at(px, py) {
+                self.pick_link(k);
+                return;
+            }
+        }
+        let Some((i, v)) = self.hit(px, py) else { return };
+        if n == 2 {
+            if let Some((b, c, _)) = self.chs.borrow().get(i as usize) {
+                self.ctx.open_ref(&Ref::new(b, *c, v.unwrap_or(0)));
+            }
+            return;
+        }
+        let pick = Some((i, v));
+        self.selected.set(if self.selected.get() == pick { None } else { pick });
+        self.describe();
+        self.area.queue_draw();
     }
 
     /// Verse links touching a chapter, or one verse of it.
@@ -2089,6 +2100,7 @@ impl CrossRefs {
                         surf,
                     };
                     x.keep(&done);
+                    x.paints.set(x.paints.get() + 1);
                     *x.cache.borrow_mut() = Some(done);
                 }
             }
@@ -3202,6 +3214,161 @@ mod tests {
             x.show_preview(head);
             assert_eq!(x.preview.text(), "");
             x.toggle_own(&own, false);
+        });
+    }
+
+
+    // ---- hands-on flows: one session doing what a person does, checking after
+    // every step that the spinner clears, nothing redraws needlessly, nothing is lost
+
+    /// Pump until no drawing is running or waiting, and the spinner is gone.
+    fn settle(x: &CrossRefs, what: &str) {
+        let start = std::time::Instant::now();
+        loop {
+            for _ in 0..5 {
+                crate::testutil::pump();
+            }
+            let busy = x.busy.is_visible() || x.inflight.get() || x.settle.borrow().is_some() || x.rerender.borrow().is_some();
+            if !busy {
+                return;
+            }
+            assert!(start.elapsed().as_secs() < 120, "{what}: still drawing after 2 minutes (busy {}, in flight {})", x.busy.is_visible(), x.inflight.get());
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+    }
+
+    /// Where on screen the rainbow puts a chapter (on its base line).
+    fn rainbow_point(x: &CrossRefs, book: &str, ch: u16) -> (f64, f64) {
+        let i = x.chs.borrow().iter().position(|(b, c, _)| b == book && *c == ch).expect("chapter") as u16;
+        let (w, h) = (x.area.width() as f64, x.area.height() as f64);
+        let n = x.chs.borrow().len() as f64;
+        let u = x.u(i, None) + 0.3 / n;
+        (MARGIN + u * (w - 2.0 * MARGIN), h - 4.0)
+    }
+
+    fn picked_name(x: &CrossRefs) -> Option<String> {
+        x.selected.get().and_then(|(i, _)| x.chs.borrow().get(i as usize).map(|(b, c, _)| format!("{b} {c}")))
+    }
+
+    #[test]
+    fn flow_picking_switching_views_and_highlighting_never_get_stuck() {
+        crate::testutil::gtk_test(|| {
+            let Some(x) = loaded() else { return };
+            let win = gtk::Window::builder().default_width(900).default_height(560).child(&x.root).build();
+            win.present();
+            settle(&x, "opening");
+            assert!(x.cache.borrow().is_some(), "the whole rainbow is drawn");
+            let after_open = x.paints.get();
+
+            // pick Psalms 23 by clicking it
+            let (px, py) = rainbow_point(&x, "Ps", 23);
+            x.click_at(1, px, py);
+            assert_eq!(picked_name(&x).as_deref(), Some("Ps 23"));
+            settle(&x, "picking Psalms 23");
+            assert!(!x.faint_sw.is_active(), "a pick turns the faint drawing off");
+            assert_eq!(x.paints.get(), after_open, "picking draws nothing heavy");
+
+            // pick another: still off, still nothing heavy
+            let (px, py) = rainbow_point(&x, "John", 3);
+            x.click_at(1, px, py);
+            assert_eq!(picked_name(&x).as_deref(), Some("John 3"));
+            settle(&x, "picking John 3");
+            assert_eq!(x.paints.get(), after_open);
+
+            // switch the faint drawing on: it shows (the kept drawing, no wait)
+            x.faint_sw.set_active(true);
+            settle(&x, "faint on");
+            // and it sticks for the next pick
+            let (px, py) = rainbow_point(&x, "Gen", 1);
+            x.click_at(1, px, py);
+            settle(&x, "picking Genesis 1 with faint on");
+            assert!(x.faint_sw.is_active(), "your choice sticks");
+
+            // circle and back: the rainbow comes back without drawing again
+            x.modes.set_selected(1);
+            settle(&x, "circle");
+            let after_circle = x.paints.get();
+            x.modes.set_selected(0);
+            settle(&x, "back to the rainbow");
+            assert_eq!(x.paints.get(), after_circle, "the kept rainbow is reused");
+            x.modes.set_selected(1);
+            settle(&x, "circle again");
+            assert_eq!(x.paints.get(), after_circle, "and the kept circle too");
+            x.modes.set_selected(0);
+            settle(&x, "rainbow again");
+
+            // highlight one of Genesis 1's links, then move on: it stays
+            let sel = x.selected.get().unwrap();
+            let link = x.refs_of(sel.0, sel.1)[0];
+            x.pick_link(link);
+            let (px, py) = rainbow_point(&x, "Ps", 23);
+            x.click_at(1, px, py);
+            settle(&x, "picking Psalms 23 with a link highlighted");
+            x.modes.set_selected(1);
+            settle(&x, "circle with a link highlighted");
+            x.modes.set_selected(0);
+            settle(&x, "rainbow with a link highlighted");
+            assert_eq!(x.current_link(), Some(link), "the highlight stays until clicked again");
+            x.pick_link(link);
+            assert!(x.current_link().is_none());
+
+            // clicking the picked passage again clears it: the whole rainbow, on
+            let (px, py) = rainbow_point(&x, "Ps", 23);
+            x.click_at(1, px, py);
+            assert!(x.selected.get().is_none());
+            settle(&x, "clearing the pick");
+            assert!(x.faint_sw.is_active() && x.bg_shown());
+
+            // zoom in and out: the spinner always clears
+            x.zoom_at(2.0, 450.0, 300.0);
+            settle(&x, "zoomed in");
+            x.zoom_at(0.5, 450.0, 300.0);
+            settle(&x, "zoomed out");
+
+            // the verse map and back, by its menu: the same view as before
+            x.modes.set_selected(2);
+            settle(&x, "matrix");
+            x.modes.set_selected(crate::crossrefs_data::VERSE_MAP);
+            settle(&x, "to the verse map");
+            assert_eq!(x.modes.selected(), 2, "the menu stays on the matrix behind it");
+            x.ctx.show_xref_view(None);
+            settle(&x, "back from the verse map");
+            assert_eq!(x.modes.selected(), 2);
+            win.close();
+        });
+    }
+
+    #[test]
+    fn flow_changing_bible_mid_way_draws_the_new_one_and_clears_the_old_state() {
+        crate::testutil::gtk_test(|| {
+            let Some(x) = loaded() else { return };
+            let win = gtk::Window::builder().default_width(900).default_height(560).child(&x.root).build();
+            win.present();
+            settle(&x, "opening");
+            x.fill_versions(&x.module.borrow().clone());
+            let names = x.ver_names.borrow().clone();
+            let Some(other) = names.iter().position(|n| *n != *x.module.borrow()) else { return };
+            let (px, py) = rainbow_point(&x, "Ps", 23);
+            x.click_at(1, px, py);
+            settle(&x, "picking");
+            let want = names[other].clone();
+            let before = x.ctx.config.borrow().bible.clone();
+            x.ver_dd.set_selected(other as u32);
+            let start = std::time::Instant::now();
+            // its cross-references are worked out once (the status page), then drawn
+            while (*x.module.borrow() != want || x.stack.visible_child_name().as_deref() != Some("view")) && start.elapsed().as_secs() < 240 {
+                crate::testutil::pump();
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            assert_eq!(*x.module.borrow(), want, "switched to {want}");
+            settle(&x, "the other Bible");
+            assert!(x.selected.get().is_none(), "the old pick doesn't carry over");
+            assert!(x.faint_sw.is_active(), "nothing picked: the whole drawing is on");
+            assert!(x.cache.borrow().is_some(), "the new Bible's rainbow is drawn");
+            // the reading Bible is a saved setting: put it back for the other tests
+            x.ctx.config.borrow_mut().bible = before;
+            x.ctx.save_config();
+            win.close();
         });
     }
 

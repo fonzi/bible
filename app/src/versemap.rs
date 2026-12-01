@@ -2260,5 +2260,115 @@ mod tests {
         });
     }
 
+
+    // ---- hands-on flow: one session doing what a person does on the verse map
+
+    fn wait_settled(v: &VerseMap, what: &str) {
+        let start = std::time::Instant::now();
+        while v.moving.get() || v.settle.borrow().is_some() {
+            assert!(start.elapsed().as_secs() < 10, "{what}: never settled");
+            pump();
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        frame(&v);
+    }
+
+    fn click_book(v: &VerseMap, book: &str) {
+        let g = v.blocks.borrow().iter().position(|b| b.book == book).expect("book");
+        let (mx, my) = { let b = &v.blocks.borrow()[g]; (b.x + b.w / 2.0, b.y + b.h / 2.0) };
+        v.pick_at(mx, my);
+    }
+
+    #[test]
+    fn flow_themes_lock_highlight_zoom_hide_and_switch_bible() {
+        gtk_test(|| {
+            crate::versemap_data::fresh_themes("flow_themes_lock_highlight_zoom_hide_and_switch_bible");
+            let Some(v) = map() else { return };
+            frame(&v);
+            // a theme on from the index: a chip, a legend, threads
+            v.fill_sources();
+            let Some(i) = v.theme_srcs.borrow().iter().position(|m| m.name == "TestNave") else { return };
+            v.theme_src.set_selected(i as u32);
+            v.toggle_theme("TRINITY", true);
+            assert!(v.on_box.is_visible(), "a chip for it");
+            assert!(v.legend.is_visible());
+            let threads = v.wires.borrow().clone();
+
+            // locked: clicking a book (as happens while zooming) keeps the theme
+            click_book(&v, "Gen");
+            assert_eq!(v.themes.borrow().len(), 1);
+            assert_eq!(*v.wires.borrow(), threads);
+
+            // highlight a thread, then zoom, drag and search: it stays
+            if let Some(l) = threads.first().copied() {
+                v.pick_wire(l);
+                for _ in 0..12 {
+                    v.zoom_by(1.2, Some((400.0, 300.0)));
+                    frame(&v);
+                }
+                v.centre.set(v.clamp_centre(300.0, 200.0));
+                v.moved();
+                wait_settled(&v, "zoom and drag");
+                v.search.set_text("light");
+                v.find();
+                assert_eq!(v.picked_wire.get(), Some(l), "the highlight stays");
+                v.search.set_text("");
+                v.find();
+            }
+
+            // hide books with no links, then show them again
+            v.hide_unlinked.set(true);
+            v.redraw();
+            frame(&v);
+            assert!(v.linked_blocks().is_some_and(|l| !l.is_empty()));
+            v.hide_unlinked.set(false);
+            v.redraw();
+
+            // all the way out and back in: drawn sharp only once settled
+            for _ in 0..20 {
+                v.zoom_by(0.7, None);
+            }
+            assert_eq!(v.zoom.get(), MIN_ZOOM);
+            wait_settled(&v, "zoomed out");
+
+            // unlocked: a book's connections take over, the chip goes
+            v.lock_themes.set(false);
+            click_book(&v, "John");
+            assert!(v.themes.borrow().is_empty());
+            assert!(!v.on_box.is_visible());
+            assert!(!v.wires.borrow().is_empty(), "John's connections");
+
+            // the theme back on, then another Bible: the map follows, the theme stays
+            v.toggle_theme("TRINITY", true);
+            v.fill_versions();
+            let names = v.ver_names.borrow().clone();
+            let cur = v.ctx.config.borrow().bible.clone();
+            if let Some(other) = names.iter().position(|n| *n != cur) {
+                v.ver_dd.set_selected(other as u32);
+                let start = std::time::Instant::now();
+                while v.ctx.config.borrow().bible == cur && start.elapsed().as_secs() < 10 {
+                    pump();
+                }
+                for _ in 0..50 {
+                    pump();
+                }
+                frame(&v);
+                assert_eq!(v.themes.borrow().len(), 1, "the theme stays on with another Bible");
+                assert!(v.on_box.is_visible());
+                // and back
+                if let Some(back) = names.iter().position(|n| *n == cur) {
+                    v.ver_dd.set_selected(back as u32);
+                    for _ in 0..50 {
+                        pump();
+                    }
+                }
+            }
+            // the reading Bible is a saved setting: put it back for the other tests
+            v.ctx.config.borrow_mut().bible = cur.clone();
+            v.ctx.save_config();
+            frame(&v);
+        });
+    }
+
 }
 

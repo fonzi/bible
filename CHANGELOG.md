@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Cross-references: switching Bible no longer leaves a blank view; the
+  whole drawing comes back on for the new Bible.
 - Two new splash screens: Alpha and Omega (gold mosaic tiles settling into
   Α and Ω) and Heavens (stars coming out and joining, see-through like the
   rose window). Preferences shows the six as two even rows.
