@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.13.0
 
 - Study mode: the new Study button opens the commentary and the Greek or
   Hebrew beside the text, moves the app's sidebar out of the way, and keeps
