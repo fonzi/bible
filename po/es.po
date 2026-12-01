@@ -948,3 +948,18 @@ msgstr "Entendido"
 
 msgid "Keep themes when clicking a book"
 msgstr "Mantener los temas al pulsar un libro"
+
+msgid "Hide books with no links"
+msgstr "Ocultar libros sin enlaces"
+
+msgid "On the map"
+msgstr "En el mapa"
+
+msgid "Take off the map"
+msgstr "Quitar del mapa"
+
+msgid "Scroll or pinch to zoom in to the words"
+msgstr "Desplaza o pellizca para acercarte a las palabras"
+
+msgid "Scroll to zoom, drag to move"
+msgstr "Desplaza para acercar, arrastra para mover"

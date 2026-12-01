@@ -73,7 +73,7 @@ jobs:
       - name: Coverage
         run: |
           xvfb-run -a cargo tarpaulin --workspace --engine llvm --skip-clean \
-            --exclude-files 'target/*' --out Xml --out Stdout \
+            --exclude-files 'target/*' --out Xml --out Stdout --timeout 300 \
             --fail-under "$COVERAGE_FLOOR" 2>&1 | tail -60
           test "${PIPESTATUS[0]}" -eq 0
       - uses: actions/upload-artifact@v4

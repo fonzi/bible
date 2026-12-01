@@ -162,3 +162,6 @@ window.splash > * {
   background: @view_bg_color;
   border-bottom: 1px solid alpha(currentColor, 0.1);
 }
+
+/* the verse map's zoom level, in its corner */
+.zoom-hint { padding: 4px 10px; border-radius: 999px; font-size: 0.85em; }

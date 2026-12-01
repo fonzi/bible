@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Cross-references: click a link of what you picked (rainbow, circle or
+  matrix) to highlight it and see the two passages it joins; a Themes
+  button draws a topic's links, or your own theme's, over any view.
+- Verse map: "On the map" shows a chip for each theme that's on, with a ×
+  to switch it off; "Hide books with no links" leaves out the books a theme
+  or book doesn't reach; the corner shows the zoom level and how to zoom.
+- Verse map: faint cross-references start off, which makes it much faster.
 - Cross-references draw on every core at once: the arcs are split into a
   share per core and the layers laid together, so the picture is the same
   and much quicker (about 10 times on a 20-thread laptop).

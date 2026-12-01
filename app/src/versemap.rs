@@ -66,8 +66,7 @@ struct Theme {
 }
 
 /// Each theme takes the next colour; the word search is amber.
-const THEME_COLOURS: [(f64, f64, f64); 6] =
-    [(0.94, 0.44, 0.37), (0.31, 0.72, 0.66), (0.44, 0.66, 1.0), (0.97, 0.66, 0.83), (0.64, 0.9, 0.21), (0.98, 0.57, 0.24)];
+use crate::versemap_data::THEME_COLOURS;
 const WORD: usize = usize::MAX;
 /// The source a theme of the reader's own carries, so it never mixes with an index's topics.
 const OWN: &str = "own";
@@ -191,6 +190,12 @@ pub struct VerseMap {
     threads_on: Cell<bool>,
     /// while a theme is on, a click on a book only marks it
     lock_themes: Cell<bool>,
+    /// with a theme or book showing, leave out the books it doesn't reach
+    hide_unlinked: Cell<bool>,
+    /// the zoom level and how to zoom, in the map's corner
+    zoom_hint: gtk::Label,
+    /// a chip for each theme on the map
+    on_box: gtk::FlowBox,
     /// the line you clicked: drawn in its own colour, the others stay
     picked_wire: Cell<Option<usize>>,
     legend: gtk::Label,
@@ -209,6 +214,17 @@ pub struct VerseMap {
 impl VerseMap {
     pub fn new(ctx: &Rc<Ctx>) -> Rc<VerseMap> {
         let area = gtk::DrawingArea::builder().hexpand(true).vexpand(true).build();
+        let zoom_hint = gtk::Label::builder()
+            .halign(gtk::Align::End)
+            .valign(gtk::Align::End)
+            .margin_end(12)
+            .margin_bottom(12)
+            .can_target(false)
+            .css_classes(["osd", "zoom-hint"])
+            .build();
+        let area_overlay = gtk::Overlay::new();
+        area_overlay.set_child(Some(&area));
+        area_overlay.add_overlay(&zoom_hint);
         let info = gtk::Label::builder().xalign(0.0).wrap(true).css_classes(["dim-label"]).build();
         let sources = gtk::Label::builder()
             .xalign(0.0)
@@ -227,7 +243,7 @@ impl VerseMap {
         accent.set_visible(false);
         let side_slot = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         let row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-        row.append(&area);
+        row.append(&area_overlay);
         row.append(&side_slot);
         let legend = gtk::Label::builder().xalign(0.0).wrap(true).build();
         let groups_key = gtk::Label::builder().xalign(0.0).wrap(true).css_classes(["caption"]).build();
@@ -301,9 +317,10 @@ impl VerseMap {
             dl_buttons.push((b, name));
         }
         theme_empty.append(&dl_status);
-        let bg_sw = gtk::Switch::builder().active(true).valign(gtk::Align::Center).build();
+        let bg_sw = gtk::Switch::builder().active(false).valign(gtk::Align::Center).build();
         let th_sw = gtk::Switch::builder().active(true).valign(gtk::Align::Center).build();
         let lock_sw = gtk::Switch::builder().active(true).valign(gtk::Align::Center).build();
+        let hide_sw = gtk::Switch::builder().active(false).valign(gtk::Align::Center).build();
         let switch_row = |label: &str, sw: &gtk::Switch| {
             let r = gtk::Box::new(gtk::Orientation::Horizontal, 8);
             r.append(&gtk::Label::builder().label(label).xalign(0.0).hexpand(true).build());
@@ -320,6 +337,12 @@ impl VerseMap {
         theme_src.bind_property("visible", &src_label, "visible").sync_create().build();
         theme_src.bind_property("visible", &theme_sc, "visible").sync_create().build();
         theme_src.bind_property("visible", &theme_find, "visible").sync_create().build();
+        // what's on, at a glance: a chip per theme, with a × to switch it off
+        let on_box = gtk::FlowBox::builder().selection_mode(gtk::SelectionMode::None).column_spacing(4).row_spacing(4).max_children_per_line(3).visible(false).build();
+        let on_title = gtk::Label::builder().label(crate::i18n::t("On the map").as_str()).xalign(0.0).css_classes(["dim-label", "caption"]).build();
+        on_box.bind_property("visible", &on_title, "visible").sync_create().build();
+        tbox.append(&on_title);
+        tbox.append(&on_box);
         for w in [src_label.upcast::<gtk::Widget>(), theme_src.clone().upcast(), theme_find.clone().upcast(), theme_sc.upcast(), theme_empty.clone().upcast()] {
             tbox.append(&w);
         }
@@ -350,6 +373,9 @@ impl VerseMap {
         lock_row.set_tooltip_text(Some(crate::i18n::t("While a theme is on, clicking a book only marks it: it won't switch the theme off or connect the book to everything. Clicks happen easily while zooming.").as_str()));
         lock_row.prepend(&gtk::Image::from_icon_name("changes-prevent-symbolic"));
         tbox.append(&lock_row);
+        let hide_row = switch_row(&crate::i18n::t("Hide books with no links"), &hide_sw);
+        hide_row.set_tooltip_text(Some(crate::i18n::t("While a theme or a book is showing, leave out the books it doesn't reach.").as_str()));
+        tbox.append(&hide_row);
         tbox.append(&about);
         let panel_sc = gtk::ScrolledWindow::builder()
             .child(&tbox)
@@ -416,9 +442,12 @@ impl VerseMap {
             themes: RefCell::new(vec![]),
             word: RefCell::new(HashSet::new()),
             colour_of: RefCell::new(Default::default()),
-            bg_on: Cell::new(true),
+            bg_on: Cell::new(false),
             threads_on: Cell::new(true),
             lock_themes: Cell::new(true),
+            hide_unlinked: Cell::new(false),
+            zoom_hint: zoom_hint.clone(),
+            on_box,
             picked_wire: Cell::new(None),
             legend,
             about,
@@ -432,6 +461,7 @@ impl VerseMap {
         });
         *v.me.borrow_mut() = Rc::downgrade(&v);
         v.wire_theme_rows();
+        v.update_zoom_hint();
         {
             let w = Rc::downgrade(&v);
             own_new.connect_clicked(move |b| {
@@ -508,6 +538,15 @@ impl VerseMap {
                 v.fill_themes();
             }
         });
+        {
+            let w = Rc::downgrade(&v);
+            hide_sw.connect_active_notify(move |sw| {
+                if let Some(v) = w.upgrade() {
+                    v.hide_unlinked.set(sw.is_active());
+                    v.redraw();
+                }
+            });
+        }
         {
             let w = Rc::downgrade(&v);
             lock_sw.connect_active_notify(move |sw| {
@@ -634,6 +673,58 @@ impl VerseMap {
             self.themes.borrow_mut().push(Theme { key: key.to_string(), source, verses });
         }
         self.recompute();
+    }
+
+    /// "100% · scroll to zoom in to the words", in the map's corner.
+    fn update_zoom_hint(&self) {
+        let pct = (self.zoom.get() * 100.0).round() as i64;
+        let how = if self.zoom.get() < 20.0 { crate::i18n::t("Scroll or pinch to zoom in to the words") } else { crate::i18n::t("Scroll to zoom, drag to move") };
+        self.zoom_hint.set_text(&format!("{pct}% · {how}"));
+    }
+
+    /// The chips for what's on: colour, name and count, and × to switch it off.
+    fn fill_on_box(&self) {
+        while let Some(c) = self.on_box.first_child() {
+            self.on_box.remove(&c);
+        }
+        let themes: Vec<(String, String, usize)> = self.themes.borrow().iter().map(|t| (t.key.clone(), t.source.clone(), t.verses.len())).collect();
+        for (i, (key, source, n)) in themes.iter().enumerate() {
+            let (r, g, b) = THEME_COLOURS[i % THEME_COLOURS.len()];
+            let chip = gtk::Box::new(gtk::Orientation::Horizontal, 4);
+            chip.add_css_class("card");
+            chip.set_margin_start(1);
+            let dot = gtk::Label::new(None);
+            dot.set_markup(&format!("<span foreground=\"#{:02x}{:02x}{:02x}\">●</span>", (r * 255.0) as u8, (g * 255.0) as u8, (b * 255.0) as u8));
+            dot.set_margin_start(6);
+            let name = gtk::Label::builder().label(format!("{key} · {n}")).ellipsize(gtk::pango::EllipsizeMode::End).max_width_chars(16).build();
+            if source == OWN {
+                name.set_tooltip_text(Some(crate::i18n::t("your list").as_str()));
+            }
+            let x = gtk::Button::builder().icon_name("window-close-symbolic").css_classes(["flat", "circular"]).tooltip_text(crate::i18n::t("Take off the map").as_str()).build();
+            chip.append(&dot);
+            chip.append(&name);
+            chip.append(&x);
+            let (w, key, source) = (self.me.borrow().clone(), key.clone(), source.clone());
+            x.connect_clicked(move |_| {
+                let (w, key, source) = (w.clone(), key.clone(), source.clone());
+                // the chips are rebuilt, so not from inside the button's own handler
+                glib::idle_add_local_once(move || {
+                    if let Some(v) = w.upgrade() {
+                        v.theme_off(&key, &source);
+                    }
+                });
+            });
+            self.on_box.append(&chip);
+        }
+        self.on_box.set_visible(!themes.is_empty());
+    }
+
+    /// Switch one theme off, from wherever it came, and untick it in the lists.
+    fn theme_off(&self, key: &str, source: &str) {
+        self.themes.borrow_mut().retain(|t| !(t.key == key && t.source == source));
+        self.recompute();
+        self.fill_themes();
+        self.fill_own();
     }
 
     /// The reader's saved themes, each with a switch, share and delete.
@@ -836,6 +927,7 @@ impl VerseMap {
         }
         self.legend.set_markup(&parts.join("    "));
         self.legend.set_visible(!parts.is_empty());
+        self.fill_on_box();
         self.describe();
         self.redraw();
     }
@@ -1049,6 +1141,7 @@ impl VerseMap {
             // the whole Bible fits: keep it centred
             self.centre.set((MAP_W / 2.0, MAP_H / 2.0));
         }
+        self.update_zoom_hint();
         self.moved();
     }
 
@@ -1185,12 +1278,33 @@ impl VerseMap {
         }
     }
 
+    /// With "Hide books with no links" on and a theme or book showing: the
+    /// books that hold a marked verse or an end of a line. None: show them all.
+    fn linked_blocks(&self) -> Option<HashSet<usize>> {
+        if !self.hide_unlinked.get() {
+            return None;
+        }
+        let (marked, wires) = (self.marked.borrow(), self.wires.borrow());
+        if marked.is_empty() && wires.is_empty() && self.picked.get().is_none() {
+            return None;
+        }
+        let blocks = self.blocks.borrow();
+        let of = |ch: u16| blocks.iter().position(|b| (b.first_ch..b.first_ch + b.verses.len()).contains(&(ch as usize)));
+        let mut out: HashSet<usize> = marked.iter().filter_map(|(c, _)| of(*c)).collect();
+        for l in wires.iter() {
+            out.extend(of(l[0]));
+            out.extend(of(l[2]));
+        }
+        out.extend(self.picked.get());
+        Some(out)
+    }
+
     /// What the drawing depends on besides the view: when this changes, the
     /// map is drawn afresh even mid-gesture.
     fn signature(&self) -> u64 {
         use std::hash::{Hash, Hasher};
         let mut h = std::collections::hash_map::DefaultHasher::new();
-        (self.columns.get(), self.bg_on.get(), self.threads_on.get(), self.picked.get(), self.picked_wire.get(), self.marked.borrow().len(), self.wires.borrow().len(), self.blocks.borrow().len(), self.links.borrow().len(), adw::StyleManager::default().is_dark()).hash(&mut h);
+        (self.columns.get(), self.bg_on.get(), self.threads_on.get(), self.hide_unlinked.get(), self.picked.get(), self.picked_wire.get(), self.marked.borrow().len(), self.wires.borrow().len(), self.blocks.borrow().len(), self.links.borrow().len(), adw::StyleManager::default().is_dark()).hash(&mut h);
         h.finish()
     }
 
@@ -1230,9 +1344,14 @@ impl VerseMap {
         let blocks = self.blocks.borrow();
         let marked = self.marked.borrow();
         let pango_ctx = pangocairo::functions::create_context(cr);
+        let linked = self.linked_blocks();
         for (bi, b) in blocks.iter().enumerate() {
             // only what's on screen
             if b.x > vx1 || b.x + b.w < vx0 || b.y > vy1 || b.y + b.h < vy0 {
+                continue;
+            }
+            // leave out the books with no link to what's showing, when asked
+            if linked.as_ref().is_some_and(|l| !l.contains(&bi)) {
                 continue;
             }
             let (x, y, bw, bh) = (sx(b.x), sy(b.y), b.w * s, b.h * s);
@@ -2060,6 +2179,73 @@ mod tests {
             assert!(!v.info.text().contains('↔'));
             // nothing near: no line
             assert!(v.wire_at(-500.0, -500.0).is_none());
+        });
+    }
+
+
+    #[test]
+    fn faint_cross_references_start_off() {
+        gtk_test(|| {
+            let v = VerseMap::new(&crate::testutil::ctx());
+            assert!(!v.bg_on.get(), "off by default: they're the slowest part to draw");
+        });
+    }
+
+
+    #[test]
+    fn what_is_on_shows_as_chips_that_switch_it_off() {
+        gtk_test(|| {
+            crate::versemap_data::fresh_themes("what_is_on_shows_as_chips_that_switch_it_off");
+            let Some(v) = map() else { return };
+            assert!(!v.on_box.is_visible(), "nothing on: no box");
+            v.add_own(council()).unwrap();
+            v.themes.borrow_mut().push(Theme { key: "TRINITY".into(), source: "Test".into(), verses: [(0u16, 1u16)].into_iter().collect() });
+            v.recompute();
+            assert!(v.on_box.is_visible());
+            let texts = crate::testutil::label_texts(v.on_box.upcast_ref()).join("|");
+            assert!(texts.contains("Divine council · 3") && texts.contains("TRINITY · 1"), "{texts}");
+            v.theme_off("TRINITY", "Test");
+            let texts = crate::testutil::label_texts(v.on_box.upcast_ref()).join("|");
+            assert!(!texts.contains("TRINITY"), "{texts}");
+            assert_eq!(v.themes.borrow().len(), 1);
+            v.theme_off("Divine council", OWN);
+            assert!(!v.on_box.is_visible(), "all off: the box goes");
+        });
+    }
+
+
+    #[test]
+    fn books_with_no_links_can_be_left_out() {
+        gtk_test(|| {
+            let Some(v) = map() else { return };
+            assert!(v.linked_blocks().is_none(), "off by default: every book shows");
+            v.hide_unlinked.set(true);
+            assert!(v.linked_blocks().is_none(), "nothing showing yet: every book still shows");
+            // a book picked: it and the books its lines reach
+            let g = v.blocks.borrow().iter().position(|b| b.book == "Gen").expect("Genesis");
+            let (mx, my) = { let b = &v.blocks.borrow()[g]; (b.x + b.w / 2.0, b.y + b.h / 2.0) };
+            v.pick_at(mx, my);
+            let linked = v.linked_blocks().expect("a set");
+            assert!(linked.contains(&g));
+            assert!(linked.len() < v.blocks.borrow().len() || v.wires.borrow().len() > 1, "{} of {}", linked.len(), v.blocks.borrow().len());
+            frame(&v);
+            v.hide_unlinked.set(false);
+            assert!(v.linked_blocks().is_none());
+        });
+    }
+
+    #[test]
+    fn the_corner_says_how_far_in_you_are_and_how_to_zoom() {
+        gtk_test(|| {
+            let Some(v) = map() else { return };
+            assert!(v.zoom_hint.text().starts_with("100%"), "{}", v.zoom_hint.text());
+            assert!(v.zoom_hint.text().contains("zoom"));
+            v.zoom_by(2.0, None);
+            assert!(v.zoom_hint.text().starts_with("200%"));
+            for _ in 0..10 {
+                v.zoom_by(2.0, None);
+            }
+            assert!(v.zoom_hint.text().contains("drag"), "deep in: how to move about");
         });
     }
 

@@ -175,6 +175,12 @@ fn next_step(stopped_for_newer: bool, drawn: bool, current: bool) -> Next {
     }
 }
 
+/// The source your own themes are listed under.
+const OWN_SOURCE: &str = "own";
+
+/// How close a click must be to a link to pick it, in pixels.
+const LINK_HIT_PX: f64 = 5.0;
+
 /// The drawer's width: fixed, so nothing inside it can resize the drawing.
 const DRAWER_W: i32 = 340;
 
@@ -219,6 +225,18 @@ pub struct CrossRefs {
     status: adw::StatusPage,
     progress: gtk::ProgressBar,
     info: gtk::Label,
+    /// the link you clicked among the picked passage's links: drawn in its own
+    /// colour, the rest stay. Kept with the pick it belongs to.
+    picked_link: Cell<Option<((u16, Option<u16>), usize)>>,
+    /// themes switched on here: (name, source, the links between its verses)
+    themes: RefCell<Vec<(String, String, Vec<VLink>)>>,
+    themes_btn: gtk::MenuButton,
+    theme_srcs: RefCell<Vec<Arc<Module>>>,
+    theme_src: gtk::DropDown,
+    theme_model: gtk::StringList,
+    theme_find: gtk::SearchEntry,
+    own_box: gtk::Box,
+    binding_row: Cell<bool>,
     /// (book, chapter, verses) for each bar
     chs: RefCell<Vec<(String, u16, u16)>>,
     vlinks: RefCell<Arc<Vec<VLink>>>,
@@ -470,6 +488,12 @@ impl CrossRefs {
 
         content.append(&revealer);
         hb.pack_end(&help);
+        // themes from a topical index, or your own, drawn over any view
+        let themes_btn = gtk::MenuButton::builder()
+            .icon_name("view-list-bullet-symbolic")
+            .tooltip_text(crate::i18n::t("Themes: show a topic's verses and their links").as_str())
+            .build();
+        hb.pack_end(&themes_btn);
         hb.pack_end(&zoom);
         hb.pack_end(&orders);
         hb.pack_end(&modes);
@@ -519,6 +543,15 @@ impl CrossRefs {
             pending: Cell::new(None),
             modes: modes.clone(),
             last_mode: Cell::new(0),
+            picked_link: Cell::new(None),
+            themes: RefCell::new(vec![]),
+            themes_btn,
+            theme_srcs: RefCell::new(vec![]),
+            theme_src: gtk::DropDown::from_strings(&[]),
+            theme_model: gtk::StringList::new(&[]),
+            theme_find: gtk::SearchEntry::builder().placeholder_text(crate::i18n::t("Find a theme").as_str()).build(),
+            own_box: gtk::Box::new(gtk::Orientation::Vertical, 2),
+            binding_row: Cell::new(false),
             read: read.clone(),
             groups_box: groups_box.clone(),
             labels: RefCell::new(vec![]),
@@ -585,6 +618,7 @@ impl CrossRefs {
             x.describe();
             x.area.queue_draw();
         });
+        x.build_themes();
         let w = Rc::downgrade(&x);
         x.ctx.set_show_xref_view(move |view| {
             let Some(x) = w.upgrade() else { return };
@@ -679,6 +713,12 @@ impl CrossRefs {
             let Some(x) = w.upgrade() else { return };
             if x.dragged.get() {
                 return;
+            }
+            if n == 1 {
+                if let Some(k) = x.link_at(px, py) {
+                    x.pick_link(k);
+                    return;
+                }
             }
             let Some((i, v)) = x.hit(px, py) else { return };
             if n == 2 {
@@ -1209,6 +1249,257 @@ impl CrossRefs {
     }
 
     /// Verse links touching a chapter, or one verse of it.
+    /// The Themes popover: a topical index and its topics, and your own
+    /// themes. What's ticked is drawn over whichever view is showing.
+    fn build_themes(self: &Rc<Self>) {
+        let list = gtk::ListView::new(Some(gtk::NoSelection::new(Some(self.theme_model.clone()))), Some(gtk::SignalListItemFactory::new()));
+        list.add_css_class("navigation-sidebar");
+        if let Some(f) = list.factory().and_downcast::<gtk::SignalListItemFactory>() {
+            let w = Rc::downgrade(self);
+            f.connect_setup(move |_, item| {
+                let Some(item) = item.downcast_ref::<gtk::ListItem>() else { return };
+                let cb = gtk::CheckButton::new();
+                let w = w.clone();
+                cb.connect_toggled(move |cb| {
+                    let Some(x) = w.upgrade() else { return };
+                    if !x.binding_row.get() {
+                        x.toggle_topic(&cb.widget_name(), cb.is_active());
+                    }
+                });
+                item.set_child(Some(&cb));
+            });
+            let w = Rc::downgrade(self);
+            f.connect_bind(move |_, item| {
+                let (Some(item), Some(x)) = (item.downcast_ref::<gtk::ListItem>(), w.upgrade()) else { return };
+                let (Some(cb), Some(key)) = (item.child().and_downcast::<gtk::CheckButton>(), item.item().and_downcast::<gtk::StringObject>()) else { return };
+                let key = key.string().to_string();
+                let src = x.source_name();
+                let on = x.themes.borrow().iter().any(|(k, s, _)| *k == key && *s == src);
+                x.binding_row.set(true);
+                cb.set_label(Some(&key));
+                cb.set_widget_name(&key);
+                cb.set_active(on);
+                x.binding_row.set(false);
+            });
+        }
+        let sc = gtk::ScrolledWindow::builder().child(&list).min_content_height(260).min_content_width(280).hscrollbar_policy(gtk::PolicyType::Never).build();
+        let empty = gtk::Label::builder()
+            .label(crate::i18n::t("Download Nave's or Torrey's topical index from the verse map's Themes panel, or make your own theme there.").as_str())
+            .wrap(true)
+            .max_width_chars(34)
+            .xalign(0.0)
+            .css_classes(["dim-label"])
+            .build();
+        let body = gtk::Box::new(gtk::Orientation::Vertical, 8);
+        body.set_margin_top(8);
+        body.set_margin_bottom(8);
+        body.set_margin_start(8);
+        body.set_margin_end(8);
+        for wdg in [self.theme_src.clone().upcast::<gtk::Widget>(), self.theme_find.clone().upcast(), sc.clone().upcast(), empty.clone().upcast()] {
+            body.append(&wdg);
+        }
+        body.append(&gtk::Label::builder().label(crate::i18n::t("Your themes").as_str()).xalign(0.0).css_classes(["heading"]).build());
+        body.append(&self.own_box);
+        let pop = gtk::Popover::new();
+        pop.set_child(Some(&body));
+        self.themes_btn.set_popover(Some(&pop));
+        let w = Rc::downgrade(self);
+        pop.connect_show(move |_| {
+            if let Some(x) = w.upgrade() {
+                x.fill_theme_sources();
+                let none = x.theme_srcs.borrow().is_empty();
+                for wdg in [x.theme_src.clone().upcast::<gtk::Widget>(), x.theme_find.clone().upcast(), sc.clone().upcast()] {
+                    wdg.set_visible(!none);
+                }
+                empty.set_visible(none);
+            }
+        });
+        let w = Rc::downgrade(self);
+        self.theme_src.connect_selected_notify(move |_| {
+            if let Some(x) = w.upgrade() {
+                x.fill_topics();
+            }
+        });
+        let w = Rc::downgrade(self);
+        self.theme_find.connect_search_changed(move |_| {
+            if let Some(x) = w.upgrade() {
+                x.fill_topics();
+            }
+        });
+    }
+
+    fn source_name(&self) -> String {
+        self.theme_srcs.borrow().get(self.theme_src.selected() as usize).map(|m| m.description().to_string()).unwrap_or_default()
+    }
+
+    /// The installed topical indexes, and your own themes, in the popover.
+    fn fill_theme_sources(&self) {
+        let srcs = crate::versemap_data::topical_sources(&self.ctx.lib());
+        let labels: Vec<String> = srcs.iter().map(|m| m.description().to_string()).collect();
+        let lab: Vec<&str> = labels.iter().map(|s| s.as_str()).collect();
+        let keep = self.theme_src.selected();
+        self.theme_src.set_model(Some(&gtk::StringList::new(&lab)));
+        if (keep as usize) < srcs.len() {
+            self.theme_src.set_selected(keep);
+        }
+        *self.theme_srcs.borrow_mut() = srcs;
+        self.fill_topics();
+        while let Some(c) = self.own_box.first_child() {
+            self.own_box.remove(&c);
+        }
+        let own = crate::versemap_data::load_themes();
+        if own.is_empty() {
+            self.own_box.append(&gtk::Label::builder().label(crate::i18n::t("None yet: make one in the verse map.").as_str()).xalign(0.0).css_classes(["dim-label", "caption"]).build());
+        }
+        for t in own {
+            let on = self.themes.borrow().iter().any(|(k, s, _)| *k == t.name && s == OWN_SOURCE);
+            let cb = gtk::CheckButton::builder().label(format!("{} · {}", t.name, t.refs.len())).active(on).build();
+            let w = self.me.borrow().clone();
+            cb.connect_toggled(move |cb| {
+                if let Some(x) = w.upgrade() {
+                    x.toggle_own(&t, cb.is_active());
+                }
+            });
+            self.own_box.append(&cb);
+        }
+    }
+
+    /// The chosen index's topics, filtered by the search: all of them, built as they scroll into view.
+    fn fill_topics(&self) {
+        let keys: Vec<String> = match self.theme_srcs.borrow().get(self.theme_src.selected() as usize).and_then(|m| m.ld()) {
+            Some(ld) => {
+                let q = self.theme_find.text().to_lowercase();
+                ld.keys().filter(|k| q.is_empty() || k.to_lowercase().contains(&q)).map(String::from).collect()
+            }
+            None => vec![],
+        };
+        let refs: Vec<&str> = keys.iter().map(|k| k.as_str()).collect();
+        self.theme_model.splice(0, self.theme_model.n_items(), &refs);
+    }
+
+    /// Switch a theme on (its verses' links drawn in its colour) or off.
+    fn set_theme(&self, name: &str, source: &str, refs: Option<Vec<Ref>>) {
+        self.themes.borrow_mut().retain(|(k, s, _)| !(k == name && s == source));
+        if let Some(refs) = refs {
+            let marked = crate::versemap_data::mark_refs(&self.chs.borrow(), &refs);
+            let links = crate::versemap_data::links_between(&self.vlinks.borrow(), &marked);
+            self.themes.borrow_mut().push((name.to_string(), source.to_string(), links));
+        }
+        self.describe_themes();
+        self.area.queue_draw();
+    }
+
+    fn toggle_topic(&self, key: &str, on: bool) {
+        let src = self.source_name();
+        let refs = on.then(|| {
+            let m = self.theme_srcs.borrow().get(self.theme_src.selected() as usize).cloned();
+            m.and_then(|m| m.ld().and_then(|ld| ld.get(key)).map(|(_, raw)| crate::versemap_data::theme_refs(&raw, m.source_type())))
+                .unwrap_or_default()
+        });
+        self.set_theme(key, &src, refs);
+    }
+
+    fn toggle_own(&self, t: &crate::versemap_data::OwnTheme, on: bool) {
+        self.set_theme(&t.name, OWN_SOURCE, on.then(|| t.verses()));
+    }
+
+    /// The themes on, in their colours, under the drawing.
+    fn describe_themes(&self) {
+        let parts: Vec<String> = self
+            .themes
+            .borrow()
+            .iter()
+            .enumerate()
+            .map(|(i, (k, _, links))| {
+                let (r, g, b) = crate::versemap_data::THEME_COLOURS[i % crate::versemap_data::THEME_COLOURS.len()];
+                format!("<span foreground=\"#{:02x}{:02x}{:02x}\">■</span> {} · {}", (r * 255.0) as u8, (g * 255.0) as u8, (b * 255.0) as u8, glib::markup_escape_text(k), links.len())
+            })
+            .collect();
+        if parts.is_empty() {
+            self.describe();
+        } else {
+            self.info.set_markup(&format!("{}  ·  {}", parts.join("   "), glib::markup_escape_text(&crate::i18n::t("links between each theme's verses"))));
+        }
+    }
+
+    /// Draw each theme's links in its colour, one stroke per theme.
+    fn draw_themes(&self, cr: &cairo::Context, w: f64, h: f64) {
+        for (i, (_, _, links)) in self.themes.borrow().iter().enumerate() {
+            let (r, g, b) = crate::versemap_data::THEME_COLOURS[i % crate::versemap_data::THEME_COLOURS.len()];
+            cr.set_source_rgba(r, g, b, 0.85);
+            cr.set_line_width(1.4);
+            cr.new_path();
+            for l in links {
+                self.link_path(cr, l, w, h);
+            }
+            let _ = if self.mode.get() == Mode::Matrix { cr.fill() } else { cr.stroke() };
+        }
+    }
+
+    /// One link's shape, as a path on `cr` (or a dot, in the matrix).
+    fn link_path(&self, cr: &cairo::Context, l: &VLink, w: f64, h: f64) {
+        let (mode, v) = (self.mode.get(), self.view.get());
+        let (ua, ub) = (self.u(l[0], Some(l[1])), self.u(l[2], Some(l[3])));
+        match mode {
+            Mode::Rainbow => {
+                Self::arc(cr, ua, ub, w, h, v);
+            }
+            Mode::Circle => {
+                cr.save().ok();
+                cr.translate(v.ox, v.oy);
+                cr.scale(v.s, v.s);
+                Self::chord(cr, ua, ub, w, h);
+                cr.restore().ok();
+            }
+            Mode::Matrix => {
+                let (x0, y0, l2) = Self::matrix_geom(w, h);
+                let (px, py) = ((x0 + ua * l2) * v.s + v.ox, (y0 + ub * l2) * v.s + v.oy);
+                cr.rectangle(px - 3.0, py - 3.0, 6.0, 6.0);
+            }
+        }
+    }
+
+    /// Which of the picked passage's links is under a click, if any.
+    fn link_at(&self, px: f64, py: f64) -> Option<usize> {
+        let sel = self.selected.get()?;
+        if self.is_3d.get() {
+            return None;
+        }
+        let refs = self.refs_of(sel.0, sel.1);
+        let (w, h) = (self.area.width() as f64, self.area.height() as f64);
+        let surf = cairo::ImageSurface::create(cairo::Format::A8, 1, 1).ok()?;
+        let cr = cairo::Context::new(&surf).ok()?;
+        cr.set_line_width(LINK_HIT_PX * 2.0);
+        // the last drawn is on top
+        refs.iter().enumerate().rev().find_map(|(k, l)| {
+            cr.new_path();
+            self.link_path(&cr, l, w, h);
+            let on = if self.mode.get() == Mode::Matrix { cr.in_fill(px, py).unwrap_or(false) } else { cr.in_stroke(px, py).unwrap_or(false) };
+            on.then_some(k)
+        })
+    }
+
+    /// Highlight a link (or clear it when clicked again) and name what it joins.
+    fn pick_link(&self, k: usize) {
+        let Some(sel) = self.selected.get() else { return };
+        let same = self.picked_link.get() == Some((sel, k));
+        self.picked_link.set(if same { None } else { Some((sel, k)) });
+        if let Some(l) = self.current_link() {
+            let name = |c: u16, v: u16| self.chs.borrow().get(c as usize).map(|(b, ch, _)| Ref::new(b, *ch, v).to_string()).unwrap_or_default();
+            self.info.set_text(&format!("{} ↔ {} · click the link again to clear", name(l[0], l[1]), name(l[2], l[3])));
+        } else {
+            self.describe();
+        }
+        self.area.queue_draw();
+    }
+
+    /// The link picked, if it belongs to what's picked now.
+    fn current_link(&self) -> Option<VLink> {
+        let sel = self.selected.get()?;
+        let (s, k) = self.picked_link.get()?;
+        (s == sel).then(|| self.refs_of(sel.0, sel.1).get(k).copied()).flatten()
+    }
+
     fn refs_of(&self, ch: u16, verse: Option<u16>) -> Vec<VLink> {
         self.vlinks
             .borrow()
@@ -1742,6 +2033,7 @@ impl CrossRefs {
             let _ = cr.paint_with_alpha(if self.selected.get().is_some() { 0.22 } else { 1.0 });
             cr.restore().ok();
         }
+        self.draw_themes(cr, w, h);
         // the chosen chapter's or verse's links on top, meeting at the verse
         if let Some((i, verse)) = self.selected.get() {
             let refs = self.refs_of(i, verse);
@@ -1772,6 +2064,15 @@ impl CrossRefs {
                     }
                 }
             }
+            // the link you clicked, in its own colour, over the rest
+            if let Some(l) = self.current_link() {
+                cr.set_source_rgba(0.96, 0.76, 0.07, 0.95);
+                cr.set_line_width(3.0);
+                cr.new_path();
+                self.link_path(cr, &l, w, h);
+                let _ = if mode == Mode::Matrix { cr.fill() } else { cr.stroke() };
+            }
+            cr.set_source_rgba(0.21, 0.52, 0.89, 0.85);
             // a dot where they all meet
             if let (Some(_), Mode::Rainbow) = (verse, mode) {
                 let (x, y) = Self::world(Mode::Rainbow, self.u(i, verse), w, h);
@@ -2568,6 +2869,103 @@ mod tests {
                 let total: usize = (0..32).map(|k| len * (k + 1) / 32 - len * k / 32).sum();
                 assert_eq!(total, len);
             }
+        });
+    }
+
+
+    #[test]
+    fn clicking_a_link_highlights_it_in_every_flat_view() {
+        crate::testutil::gtk_test(|| {
+            let Some(x) = loaded() else { return };
+            let win = gtk::Window::builder().default_width(700).default_height(500).child(&x.root).build();
+            win.present();
+            for _ in 0..30 {
+                crate::testutil::pump();
+            }
+            let ps = x.chs.borrow().iter().position(|(b, c, _)| b == "Ps" && *c == 120).expect("Psalms 120") as u16;
+            x.selected.set(Some((ps, None)));
+            let (w, h) = (x.area.width() as f64, x.area.height() as f64);
+            for mode in [Mode::Rainbow, Mode::Circle, Mode::Matrix] {
+                x.mode.set(mode);
+                x.view.set(View::HOME);
+                let refs = x.refs_of(ps, None);
+                assert!(!refs.is_empty());
+                // find a point on one link: walk a scratch path of the first visible link
+                let surf = cairo::ImageSurface::create(cairo::Format::A8, 1, 1).unwrap();
+                let cr = cairo::Context::new(&surf).unwrap();
+                cr.set_line_width(2.0);
+                let mut point = None;
+                'find: for l in refs.iter().rev() {
+                    cr.new_path();
+                    x.link_path(&cr, l, w, h);
+                    let (x0, y0, x1, y1) = if mode == Mode::Matrix { cr.fill_extents().unwrap() } else { cr.stroke_extents().unwrap() };
+                    for gy in 0..40 {
+                        for gx in 0..40 {
+                            let (px, py) = (x0 + (x1 - x0) * gx as f64 / 39.0, y0 + (y1 - y0) * gy as f64 / 39.0);
+                            let on = if mode == Mode::Matrix { cr.in_fill(px, py).unwrap() } else { cr.in_stroke(px, py).unwrap() };
+                            if on {
+                                point = Some((px, py));
+                                break 'find;
+                            }
+                        }
+                    }
+                }
+                let (px, py) = point.expect("a point on a link");
+                let k = x.link_at(px, py).expect("the click finds a link");
+                x.pick_link(k);
+                assert!(x.current_link().is_some(), "{:?}: highlighted", mode as u8);
+                assert!(x.info.text().contains('↔'), "it names both ends: {}", x.info.text());
+                assert_eq!(x.refs_of(ps, None).len(), refs.len(), "the other links stay");
+                x.pick_link(k);
+                assert!(x.current_link().is_none(), "clicked again: cleared");
+            }
+            // a new pick forgets the old link
+            x.pick_link(0);
+            x.selected.set(Some((ps + 1, None)));
+            assert!(x.current_link().is_none());
+            assert!(x.link_at(-100.0, -100.0).is_none());
+            win.close();
+        });
+    }
+
+
+    #[test]
+    fn a_theme_draws_its_links_over_any_view() {
+        crate::testutil::gtk_test(|| {
+            let ctx = crate::testutil::ctx_with_books();
+            let name = ["engKJV2006eb", "KJV"].into_iter().find(|n| ctx.library.borrow().get(n).is_some());
+            let Some(name) = name else { return };
+            ctx.config.borrow_mut().bible = name.to_string();
+            let x = CrossRefs::new(&ctx);
+            x.shown();
+            let start = std::time::Instant::now();
+            while x.vlinks.borrow().is_empty() && start.elapsed().as_secs() < 60 {
+                crate::testutil::pump();
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            x.fill_theme_sources();
+            let i = x.theme_srcs.borrow().iter().position(|m| m.name == "TestNave").expect("the test index");
+            x.theme_src.set_selected(i as u32);
+            x.theme_find.set_text("trin");
+            x.fill_topics();
+            assert_eq!(x.theme_model.n_items(), 1);
+            x.toggle_topic("TRINITY", true);
+            assert_eq!(x.themes.borrow().len(), 1);
+            assert!(x.info.text().contains("TRINITY"), "{}", x.info.text());
+            // drawn in every flat view without trouble
+            for mode in [Mode::Rainbow, Mode::Circle, Mode::Matrix] {
+                x.mode.set(mode);
+                let surf = cairo::ImageSurface::create(cairo::Format::ARgb32, 400, 300).unwrap();
+                let cr = cairo::Context::new(&surf).unwrap();
+                x.draw_themes(&cr, 400.0, 300.0);
+            }
+            // your own theme too, and off again
+            let own = crate::versemap_data::OwnTheme { name: "Mine".into(), source: String::new(), refs: crate::versemap_data::OwnTheme::parse_refs("Gen 1:1; John 1:1; Heb 11:3") };
+            x.toggle_own(&own, true);
+            assert_eq!(x.themes.borrow().len(), 2);
+            x.toggle_own(&own, false);
+            x.toggle_topic("TRINITY", false);
+            assert!(x.themes.borrow().is_empty());
         });
     }
 
