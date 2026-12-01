@@ -1533,11 +1533,10 @@ impl Reader {
         let v = sel.max(1);
         match c.commentary_for(&book, chapter, v) {
             Some((at, spans)) => {
-                self.com_ref.set_text(&format!(
-                    "{} · {}",
-                    c.abbreviation(),
-                    Ref::new(&book, chapter, at)
-                ));
+                // name the verses the entry covers, not just where it starts
+                let last = bible_core::v11n::kjv().book(&book).map(|b| b.verse_count(chapter)).unwrap_or(v);
+                let end = entry_end(at, v, last, |x| c.commentary_for(&book, chapter, x).map(|(a, _)| a));
+                self.com_ref.set_text(&format!("{} · {}", c.abbreviation(), verse_range(&book, chapter, at, end)));
                 self.com_text.set_markup(&long_markup(&spans, self.dark()));
             }
             None => {
@@ -1710,6 +1709,22 @@ impl Reader {
     }
 }
 
+/// The last verse an entry starting at `at` covers: it runs on while the
+/// commentary keeps answering with the same entry (at least to `v`).
+fn entry_end(at: u16, v: u16, last: u16, entry_at: impl Fn(u16) -> Option<u16>) -> u16 {
+    let mut end = v.max(at);
+    while end < last && entry_at(end + 1) == Some(at) {
+        end += 1;
+    }
+    end
+}
+
+/// "John 3:1" or "John 3:1–8".
+fn verse_range(book: &str, chapter: u16, from: u16, to: u16) -> String {
+    let r = Ref::new(book, chapter, from).to_string();
+    if to > from { format!("{r}–{to}") } else { r }
+}
+
 /// Roman numerals for printed chapter headings.
 fn roman(mut n: u16) -> String {
     const T: [(u16, &str); 13] = [
@@ -1757,5 +1772,25 @@ mod roman_tests {
         assert_eq!(super::roman(1), "I");
         assert_eq!(super::roman(14), "XIV");
         assert_eq!(super::roman(150), "CL");
+    }
+}
+
+#[cfg(test)]
+mod range_tests {
+    use super::*;
+
+    #[test]
+    fn an_entry_covers_the_verses_until_the_next_one() {
+        // entries start at 1 and 9
+        let at = |x: u16| Some(if x < 9 { 1 } else { 9 });
+        assert_eq!(entry_end(1, 4, 21, at), 8);
+        assert_eq!(entry_end(9, 16, 21, at), 21);
+        assert_eq!(entry_end(1, 1, 1, at), 1);
+    }
+
+    #[test]
+    fn ranges_read_naturally() {
+        assert_eq!(verse_range("John", 3, 1, 8), "John 3:1–8");
+        assert_eq!(verse_range("John", 3, 16, 16), "John 3:16");
     }
 }

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Verse map: your own themes. Make a list of verses (write them any way,
+  like Ps 82:1, Deut 32:8-9) with a name and where it comes from, and it
+  shows on the map in its own colour. Each theme is a small .json file you
+  can save a copy of and send; anyone can import it.
+- Downloads lists what you have installed first.
+- The commentary label says which verses the entry covers (John 3:1–8).
 - Verse map: a Themes panel. Switch on as many topics as you like from a
   topical index (Nave's Topical Bible, Torrey's Topical Textbook), each in
   its own colour with a legend; threads join the verses that cite each

@@ -873,3 +873,60 @@ msgstr "Hilos entre los versículos del tema"
 
 msgid "Downloading…"
 msgstr "Descargando…"
+
+msgid "Your themes"
+msgstr "Tus temas"
+
+msgid "New theme"
+msgstr "Nuevo tema"
+
+msgid "Import a theme"
+msgstr "Importar un tema"
+
+msgid "Make your own list of verses, or import one someone sent you. Each is a .json file you can share."
+msgstr "Haz tu propia lista de versículos o importa una que te enviaron. Cada una es un archivo .json que puedes compartir."
+
+msgid "Save a copy to share"
+msgstr "Guardar una copia para compartir"
+
+msgid "Give the theme a name."
+msgstr "Ponle un nombre al tema."
+
+msgid "No verses found. Write them like Ps 82:1 or John 3:16."
+msgstr "No se encontraron versículos. Escríbelos como Sal 82:1 o Juan 3:16."
+
+msgid "No verses found yet. Write them like Ps 82:1 or John 3:16."
+msgstr "Aún no hay versículos. Escríbelos como Sal 82:1 o Juan 3:16."
+
+msgid "saved"
+msgstr "guardado"
+
+msgid "Divine council"
+msgstr "Consejo divino"
+
+msgid "Where it comes from (optional)"
+msgstr "De dónde viene (opcional)"
+
+msgid "Verses, like Ps 82:1, Deut 32:8-9"
+msgstr "Versículos, como Sal 82:1, Dt 32:8-9"
+
+msgid "Add theme"
+msgstr "Añadir tema"
+
+msgid "Themes (.json)"
+msgstr "Temas (.json)"
+
+msgid "Couldn't import"
+msgstr "No se pudo importar"
+
+msgid "Saved to"
+msgstr "Guardado en"
+
+msgid "your list"
+msgstr "tu lista"
+
+msgid "1 verse found"
+msgstr "1 versículo encontrado"
+
+msgid "verses found"
+msgstr "versículos encontrados"

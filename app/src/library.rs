@@ -507,6 +507,81 @@ impl LibraryView {
         for g in self.tracked_groups() {
             self.installed.remove(&g);
         }
+
+        if lib.modules.is_empty() {
+            let g = adw::PreferencesGroup::new();
+            g.set_widget_name("libgroup");
+            let row = adw::ActionRow::builder()
+                .title(crate::i18n::t("Nothing installed yet").as_str())
+                .subtitle(crate::i18n::t("Open Browse to download Bibles, commentaries and books.").as_str())
+                .build();
+            g.add(&row);
+            self.installed.add(&g);
+        }
+        let best_installed =
+            best_bible(lib.modules.iter(), |m| &m.conf, |m| m.name.clone()).map(|m| m.name.clone());
+        for (_, mods) in by_kind {
+            let g = adw::PreferencesGroup::new();
+            g.set_widget_name("libgroup");
+            g.set_title(mods[0].kind.label());
+            for m in mods {
+                let mut sub = vec![m.abbreviation(), lang_name(&m.lang()), m.license()];
+                if !m.user_installed {
+                    sub.push("installed by your system".into());
+                }
+                if m.is_locked() {
+                    sub.push("locked".into());
+                } else if !m.is_readable() && matches!(m.kind, Kind::Bible | Kind::Commentary) {
+                    sub.push("format not supported yet".into());
+                }
+                let mut subtitle = sub.join(" · ");
+                if m.kind == Kind::Bible {
+                    let f = feature_line(&m.conf);
+                    if !f.is_empty() {
+                        subtitle = format!("{subtitle}\n{f}");
+                    }
+                }
+                let row = adw::ActionRow::builder()
+                    .title(glib::markup_escape_text(&m.description()).as_str())
+                    .subtitle(glib::markup_escape_text(&subtitle).as_str())
+                    .subtitle_lines(3)
+                    .build();
+                if best_installed.as_deref() == Some(m.name.as_str()) {
+                    let badge = gtk::Label::new(Some(crate::i18n::t("Recommended").as_str()));
+                    badge.add_css_class("recommended-badge");
+                    badge.set_valign(gtk::Align::Center);
+                    badge.set_tooltip_text(Some(RECOMMEND_NOTE));
+                    row.add_suffix(&badge);
+                }
+                if m.user_installed {
+                    let rm = gtk::Button::with_label(crate::i18n::t("Remove").as_str());
+                    rm.set_valign(gtk::Align::Center);
+                    rm.add_css_class("flat");
+                    let ctx = self.ctx.clone();
+                    let mm = m.clone();
+                    rm.connect_clicked(move |b| {
+                        // two-step confirm instead of a dialog
+                        if b.label().as_deref() == Some("Remove") {
+                            b.set_label(crate::i18n::t("Confirm remove").as_str());
+                            b.add_css_class("destructive-action");
+                            b.remove_css_class("flat");
+                            return;
+                        }
+                        match install::remove(&mm) {
+                            Ok(_) => {
+                                ctx.toast(&format!("Removed {}", mm.description()));
+                                ctx.rescan();
+                            }
+                            Err(e) => ctx.toast(&e.to_string()),
+                        }
+                    });
+                    row.add_suffix(&rm);
+                }
+                g.add(&row);
+            }
+            self.installed.add(&g);
+        }
+        // what you have comes first; study packs, church fathers and audio follow
         // interlinear data packs
         let g = adw::PreferencesGroup::builder()
             .title(crate::i18n::t("Interlinear · STEP Bible").as_str())
@@ -593,81 +668,6 @@ impl LibraryView {
         self.installed.add(&g);
         self.render_fathers();
         self.render_audio();
-
-        if lib.modules.is_empty() {
-            let g = adw::PreferencesGroup::new();
-            g.set_widget_name("libgroup");
-            let row = adw::ActionRow::builder()
-                .title(crate::i18n::t("Nothing installed yet").as_str())
-                .subtitle(crate::i18n::t("Open Browse to download Bibles, commentaries and books.").as_str())
-                .build();
-            g.add(&row);
-            self.installed.add(&g);
-            return;
-        }
-        let best_installed =
-            best_bible(lib.modules.iter(), |m| &m.conf, |m| m.name.clone()).map(|m| m.name.clone());
-        for (_, mods) in by_kind {
-            let g = adw::PreferencesGroup::new();
-            g.set_widget_name("libgroup");
-            g.set_title(mods[0].kind.label());
-            for m in mods {
-                let mut sub = vec![m.abbreviation(), lang_name(&m.lang()), m.license()];
-                if !m.user_installed {
-                    sub.push("installed by your system".into());
-                }
-                if m.is_locked() {
-                    sub.push("locked".into());
-                } else if !m.is_readable() && matches!(m.kind, Kind::Bible | Kind::Commentary) {
-                    sub.push("format not supported yet".into());
-                }
-                let mut subtitle = sub.join(" · ");
-                if m.kind == Kind::Bible {
-                    let f = feature_line(&m.conf);
-                    if !f.is_empty() {
-                        subtitle = format!("{subtitle}\n{f}");
-                    }
-                }
-                let row = adw::ActionRow::builder()
-                    .title(glib::markup_escape_text(&m.description()).as_str())
-                    .subtitle(glib::markup_escape_text(&subtitle).as_str())
-                    .subtitle_lines(3)
-                    .build();
-                if best_installed.as_deref() == Some(m.name.as_str()) {
-                    let badge = gtk::Label::new(Some(crate::i18n::t("Recommended").as_str()));
-                    badge.add_css_class("recommended-badge");
-                    badge.set_valign(gtk::Align::Center);
-                    badge.set_tooltip_text(Some(RECOMMEND_NOTE));
-                    row.add_suffix(&badge);
-                }
-                if m.user_installed {
-                    let rm = gtk::Button::with_label(crate::i18n::t("Remove").as_str());
-                    rm.set_valign(gtk::Align::Center);
-                    rm.add_css_class("flat");
-                    let ctx = self.ctx.clone();
-                    let mm = m.clone();
-                    rm.connect_clicked(move |b| {
-                        // two-step confirm instead of a dialog
-                        if b.label().as_deref() == Some("Remove") {
-                            b.set_label(crate::i18n::t("Confirm remove").as_str());
-                            b.add_css_class("destructive-action");
-                            b.remove_css_class("flat");
-                            return;
-                        }
-                        match install::remove(&mm) {
-                            Ok(_) => {
-                                ctx.toast(&format!("Removed {}", mm.description()));
-                                ctx.rescan();
-                            }
-                            Err(e) => ctx.toast(&e.to_string()),
-                        }
-                    });
-                    row.add_suffix(&rm);
-                }
-                g.add(&row);
-            }
-            self.installed.add(&g);
-        }
     }
 
     /// Downloaded chapter audio, by book, each chapter playable and removable.

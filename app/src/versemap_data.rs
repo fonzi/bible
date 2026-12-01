@@ -339,3 +339,177 @@ mod theme_tests {
         assert_eq!(m.into_iter().collect::<Vec<_>>(), vec![(1, 19)], "a book this Bible lacks is skipped");
     }
 }
+
+/// A theme someone made or was given: a name, where its list comes from, and
+/// its verses as OSIS references. Saved as a small JSON file that can be
+/// shared; the app adds no verses of its own.
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct OwnTheme {
+    pub name: String,
+    /// where the list comes from, in the maker's words (a book and page, a URL)
+    #[serde(default)]
+    pub source: String,
+    pub refs: Vec<String>,
+}
+
+impl OwnTheme {
+    /// Read references written any common way, one or many per line
+    /// ("Ps 82:1", "Gen.1.26", "Deut 32:8-9"), into OSIS references.
+    pub fn parse_refs(text: &str) -> Vec<String> {
+        let mut out: Vec<String> = vec![];
+        for word in text.split(|c: char| c.is_whitespace() || c == ',' || c == ';') {
+            // only the dotted OSIS form here ("Gen.1.26"); a bare book name isn't a verse
+            if !(word.contains('.') && word.chars().any(|c| c.is_ascii_digit())) {
+                continue;
+            }
+            if let Some(r) = bible_core::refs::parse_osis(word.split('-').next().unwrap_or(word)) {
+                if r.chapter > 0 {
+                    out.push(format!("{}.{}.{}", r.book, r.chapter, r.verse.max(1)));
+                }
+            }
+        }
+        // each piece between commas, semicolons or lines, as one reference ("Ps 82")
+        for piece in text.split([',', ';', '\n']) {
+            let piece = piece.trim();
+            let first = piece.split(['-', '–']).next().unwrap_or(piece).trim();
+            if let Some(r) = bible_core::refs::parse(first) {
+                if r.chapter > 0 {
+                    out.push(format!("{}.{}.{}", r.book, r.chapter, r.verse.max(1)));
+                }
+            }
+        }
+        for f in bible_core::refs::find_refs(text) {
+            out.push(format!("{}.{}.{}", f.r.book, f.r.chapter, f.r.verse.max(1)));
+        }
+        out.sort();
+        out.dedup();
+        out
+    }
+
+    pub fn to_json(&self) -> String {
+        serde_json::to_string_pretty(self).unwrap_or_default()
+    }
+
+    /// A theme from a shared file; refuses one with no name or no verses.
+    pub fn from_json(text: &str) -> Result<OwnTheme, String> {
+        let t: OwnTheme = serde_json::from_str(text).map_err(|e| format!("not a theme file: {e}"))?;
+        if t.name.trim().is_empty() {
+            return Err("the theme has no name".into());
+        }
+        let refs: Vec<String> = t.refs.iter().filter(|r| bible_core::refs::parse_osis(r).is_some()).cloned().collect();
+        if refs.is_empty() {
+            return Err("the theme lists no verses this app can read".into());
+        }
+        Ok(OwnTheme { refs, ..t })
+    }
+
+    pub fn verses(&self) -> Vec<bible_core::refs::Ref> {
+        self.refs.iter().filter_map(|r| bible_core::refs::parse_osis(r)).collect()
+    }
+}
+
+/// Where your themes are kept.
+pub fn themes_dir() -> std::path::PathBuf {
+    #[cfg(test)]
+    if let Some(p) = THEMES_AT.with(|t| t.borrow().clone()) {
+        return p;
+    }
+    dirs::data_dir().unwrap_or_else(|| ".".into()).join("bible-app").join("themes")
+}
+
+#[cfg(test)]
+thread_local! {
+    static THEMES_AT: std::cell::RefCell<Option<std::path::PathBuf>> = const { std::cell::RefCell::new(None) };
+}
+
+/// In tests: give this thread an empty themes folder of its own.
+#[cfg(test)]
+pub fn fresh_themes(name: &str) {
+    crate::testutil::isolate();
+    let p = std::env::temp_dir().join(format!("bible-app-test-{}", std::process::id())).join("themes").join(name);
+    let _ = std::fs::remove_dir_all(&p);
+    THEMES_AT.with(|t| *t.borrow_mut() = Some(p));
+}
+
+fn file_name(name: &str) -> String {
+    let safe: String = name.chars().map(|c| if c.is_alphanumeric() { c.to_ascii_lowercase() } else { '-' }).collect();
+    format!("{}.json", safe.trim_matches('-'))
+}
+
+/// Save (or replace) a theme in your themes folder.
+pub fn save_theme(t: &OwnTheme) -> std::io::Result<std::path::PathBuf> {
+    let dir = themes_dir();
+    std::fs::create_dir_all(&dir)?;
+    let path = dir.join(file_name(&t.name));
+    std::fs::write(&path, t.to_json())?;
+    Ok(path)
+}
+
+pub fn delete_theme(t: &OwnTheme) -> std::io::Result<()> {
+    std::fs::remove_file(themes_dir().join(file_name(&t.name)))
+}
+
+/// Every saved theme, by name; unreadable files are skipped.
+pub fn load_themes() -> Vec<OwnTheme> {
+    let mut out: Vec<OwnTheme> = std::fs::read_dir(themes_dir())
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| std::fs::read_to_string(e.path()).ok())
+        .filter_map(|t| OwnTheme::from_json(&t).ok())
+        .collect();
+    out.sort_by_key(|t| t.name.to_lowercase());
+    out
+}
+
+#[cfg(test)]
+mod own_theme_tests {
+    use super::*;
+
+    fn council() -> OwnTheme {
+        OwnTheme { name: "Divine council".into(), source: "My notes, p. 12".into(), refs: OwnTheme::parse_refs("Ps 82:1, Deut 32:8-9; 1 Kgs 22:19\nJob.1.6") }
+    }
+
+    #[test]
+    fn references_are_read_however_they_are_written() {
+        let r = council().refs;
+        for want in ["Ps.82.1", "Deut.32.8", "1Kgs.22.19", "Job.1.6"] {
+            assert!(r.contains(&want.to_string()), "{want} in {r:?}");
+        }
+        assert_eq!(r.len(), 4, "no duplicates: {r:?}");
+    }
+
+    #[test]
+    fn book_names_alone_are_not_verses() {
+        assert!(OwnTheme::parse_refs("Psalms Deut Genesis").is_empty());
+        assert!(OwnTheme::parse_refs("").is_empty());
+        assert_eq!(OwnTheme::parse_refs("Ps 82; Gen.1.26"), ["Gen.1.26", "Ps.82.1"], "a whole chapter is marked by its first verse");
+    }
+
+    #[test]
+    fn a_theme_survives_a_round_trip_through_json() {
+        let t = council();
+        assert_eq!(OwnTheme::from_json(&t.to_json()).unwrap(), t);
+    }
+
+    #[test]
+    fn broken_or_empty_files_are_refused() {
+        assert!(OwnTheme::from_json("not json").is_err());
+        assert!(OwnTheme::from_json(r#"{"name":"","refs":["Gen.1.1"]}"#).is_err());
+        assert!(OwnTheme::from_json(r#"{"name":"X","refs":["nonsense"]}"#).is_err());
+        let ok = OwnTheme::from_json(r#"{"name":"X","refs":["Gen.1.1","nonsense"]}"#).unwrap();
+        assert_eq!(ok.refs, ["Gen.1.1"], "unreadable references are dropped");
+        assert_eq!(ok.source, "", "source is optional");
+    }
+
+    #[test]
+    fn themes_are_saved_listed_and_deleted() {
+        fresh_themes("save-list-delete");
+        let t = OwnTheme { name: "Test theme for saving".into(), ..council() };
+        let p = save_theme(&t).unwrap();
+        assert!(p.ends_with("test-theme-for-saving.json"));
+        assert!(load_themes().contains(&t));
+        delete_theme(&t).unwrap();
+        assert!(!load_themes().contains(&t));
+    }
+}
