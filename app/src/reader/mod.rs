@@ -50,6 +50,8 @@ pub struct Reader {
     clamp: adw::Clamp,
     list: gtk::ListBox,
     scroller: gtk::ScrolledWindow,
+    /// the chapter's name, kept at the top while reading further down
+    sticky: gtk::Label,
     content_stack: gtk::Stack,
     tip: gtk::Revealer,
     // study panel
@@ -133,7 +135,7 @@ impl Reader {
     pub fn new(ctx: &Rc<Ctx>) -> Rc<Reader> {
         let build::Header { header, prev, next, passage_btn, passage_popover, version_dd, version_notes, title_box, verse_btn, verse_flow, verse_pop, panel_toggle, par_toggle, par_dd, il_toggle, listen_toggle, listen_b, present_b, arcs_b, export_b, copy_ch_b, more_pop, player } = build::header(ctx);
         let build::Picker { picker_stack, go_entry, book_list, chapter_box, back, picker_book_title } = build::picker(&passage_popover);
-        let build::Text { list, clamp, tip_label, tip_btn, tip_close, tip, scroller, empty_btn, content_stack } = build::text(&player);
+        let build::Text { list, clamp, tip_label, tip_btn, tip_close, tip, scroller, empty_btn, content_stack, sticky } = build::text(&player);
         let interlinear::Pane { il_title, il_sub, il_prev, il_next, il_flow, il_missing, il_dl_btn, il_progress, il_stack, il_box, il_revealer } = interlinear::pane();
         let main_area = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         content_stack.set_hexpand(true);
@@ -177,6 +179,7 @@ impl Reader {
             list,
             scroller,
             content_stack,
+            sticky,
             tip,
             panel_stack,
             map,
@@ -545,6 +548,7 @@ impl Reader {
         if cfg.vintage {
             // a printed page: running head between rules, "CHAP. I." and a fleuron
             let head = gtk::Label::new(Some(&book_name));
+            self.sticky.set_text(&format!("{book_name} {chapter}"));
             head.add_css_class("running-head");
             hbox.append(&head);
             let chap = gtk::Label::new(Some(&format!("Chap. {}.", roman(chapter))));
@@ -556,6 +560,7 @@ impl Reader {
             hbox.append(&orn);
         } else {
             let heading = gtk::Label::new(Some(&format!("{book_name} {chapter}")));
+            self.sticky.set_text(&format!("{book_name} {chapter}"));
             heading.add_css_class("chapter-heading");
             heading.set_xalign(0.0);
             hbox.append(&heading);

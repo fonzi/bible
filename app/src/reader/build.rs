@@ -14,6 +14,7 @@ pub(super) struct Text {
     pub scroller: gtk::ScrolledWindow,
     pub empty_btn: gtk::Button,
     pub content_stack: gtk::Stack,
+    pub sticky: gtk::Label,
 }
 
 pub(super) fn text(player: &crate::audio::Player) -> Text {
@@ -71,9 +72,29 @@ pub(super) fn text(player: &crate::audio::Player) -> Text {
     empty.set_child(Some(&empty_btn));
     let content_stack = gtk::Stack::new();
     content_stack.set_transition_type(gtk::StackTransitionType::Crossfade);
-    content_stack.add_named(&scroller, Some("text"));
+    // once the chapter heading scrolls away, a small one stays at the top
+    let sticky = gtk::Label::builder().xalign(0.0).hexpand(true).css_classes(["sticky-heading"]).build();
+    let sticky_rev = gtk::Revealer::builder()
+        .transition_type(gtk::RevealerTransitionType::Crossfade)
+        .child(&sticky)
+        .valign(gtk::Align::Start)
+        .halign(gtk::Align::Fill)
+        .hexpand(true)
+        .can_target(false)
+        .build();
+    let r = sticky_rev.clone();
+    scroller.vadjustment().connect_value_changed(move |a| r.set_reveal_child(sticky_shows(a.value())));
+    let overlay = gtk::Overlay::new();
+    overlay.set_child(Some(&scroller));
+    overlay.add_overlay(&sticky_rev);
+    content_stack.add_named(&overlay, Some("text"));
     content_stack.add_named(&empty, Some("empty"));
-    Text { list, clamp, tip_label, tip_btn, tip_close, tip, scroller, empty_btn, content_stack }
+    Text { list, clamp, tip_label, tip_btn, tip_close, tip, scroller, empty_btn, content_stack, sticky }
+}
+
+/// The small heading shows once the page has scrolled past the big one.
+pub(super) fn sticky_shows(scrolled: f64) -> bool {
+    scrolled > 72.0
 }
 
 /// The passage picker: type a reference, or pick a book and then a chapter.

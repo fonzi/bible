@@ -39,6 +39,24 @@ fn kind_name(k: Kind) -> &'static str {
     }
 }
 
+/// A shape for each kind, so the calendar doesn't rely on colour alone.
+fn kind_mark(k: Kind) -> &'static str {
+    match k {
+        Kind::Strict => "■",
+        Kind::Fast => "▲",
+        Kind::Abstinence => "◆",
+        Kind::FastFree => "○",
+    }
+}
+
+/// A legend swatch: the kind's colour with its mark in it.
+fn swatch(k: Kind) -> gtk::Label {
+    let sw = gtk::Label::new(Some(kind_mark(k)));
+    sw.add_css_class("fast-swatch");
+    sw.add_css_class(kind_class(k));
+    sw
+}
+
 impl FastingView {
     pub fn new(ctx: &Rc<Ctx>) -> Rc<FastingView> {
         let body = gtk::Box::new(gtk::Orientation::Vertical, 14);
@@ -131,7 +149,7 @@ impl FastingView {
             cell.append(&n);
             if let Some(f) = fasting::fast_day(d, trad) {
                 cell.add_css_class(kind_class(f.kind));
-                let t = gtk::Label::new(Some(kind_name(f.kind)));
+                let t = gtk::Label::new(Some(&format!("{} {}", kind_mark(f.kind), kind_name(f.kind))));
                 t.set_xalign(0.0);
                 t.add_css_class("caption");
                 t.set_ellipsize(gtk::pango::EllipsizeMode::End);
@@ -150,10 +168,7 @@ impl FastingView {
         let legend = gtk::Box::new(gtk::Orientation::Horizontal, 14);
         for k in [Kind::Strict, Kind::Fast, Kind::Abstinence, Kind::FastFree] {
             let b = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-            let sw = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-            sw.add_css_class("fast-swatch");
-            sw.add_css_class(kind_class(k));
-            b.append(&sw);
+            b.append(&swatch(k));
             let l = gtk::Label::new(Some(kind_name(k)));
             l.add_css_class("caption");
             b.append(&l);
@@ -190,9 +205,7 @@ impl FastingView {
                 .subtitle(gtk::glib::markup_escape_text(&format!("{when} · {}", f.detail)).as_str())
                 .subtitle_lines(2)
                 .build();
-            let sw = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-            sw.add_css_class("fast-swatch");
-            sw.add_css_class(kind_class(f.kind));
+            let sw = swatch(f.kind);
             sw.set_valign(gtk::Align::Center);
             row.add_prefix(&sw);
             list.append(&row);
@@ -235,5 +248,32 @@ impl Section for FastingView {
     }
     fn refresh(&self) {
         self.render();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const KINDS: [Kind; 4] = [Kind::Strict, Kind::Fast, Kind::Abstinence, Kind::FastFree];
+
+    #[test]
+    fn every_kind_has_its_own_mark_name_and_colour() {
+        for f in [kind_mark as fn(Kind) -> &'static str, kind_name, kind_class] {
+            let all: std::collections::HashSet<_> = KINDS.iter().map(|k| f(*k)).collect();
+            assert_eq!(all.len(), KINDS.len());
+        }
+    }
+
+    #[test]
+    fn a_swatch_carries_the_mark_not_only_the_colour() {
+        crate::testutil::gtk_test(|| {
+            for k in KINDS {
+                let sw = swatch(k);
+                assert_eq!(sw.text(), kind_mark(k));
+                assert!(sw.has_css_class(kind_class(k)));
+                assert!(sw.has_css_class("fast-swatch"));
+            }
+        });
     }
 }

@@ -119,6 +119,19 @@ impl Books {
             g.set_visible(self.cat.get().is_none_or(|c| c == i));
         }
         self.cats.select_row(Some(&sel));
+        // with only one section, "All" and that section say the same thing: hide the list
+        let many = groups.len() > 1;
+        if let Some(sc) = self.cats.ancestor(gtk::ScrolledWindow::static_type()) {
+            sc.set_visible(many);
+            if let Some(sep) = sc.next_sibling() {
+                sep.set_visible(many);
+            }
+        }
+    }
+
+    /// Whether the section list is showing.
+    fn cats_shown(&self) -> bool {
+        self.cats.ancestor(gtk::ScrolledWindow::static_type()).is_some_and(|w| w.is_visible())
     }
 
     /// Show the pictures an entry refers to (maps, illustrations), each
@@ -823,6 +836,21 @@ mod tests {
             assert!(has_text(b.list.upcast_ref(), "Test Dictionary"));
             let cats = label_texts(b.cats.upcast_ref()).join("|");
             assert!(cats.contains("Dictionaries") || cats.contains("Devotionals"), "{cats}");
+        });
+    }
+
+    #[test]
+    fn the_section_list_hides_when_there_is_only_one_section() {
+        gtk_test(|| {
+            let b = page();
+            if b.groups.borrow().len() > 1 {
+                assert!(b.cats_shown());
+            }
+            b.groups.borrow_mut().truncate(1);
+            b.fill_cats();
+            assert!(!b.cats_shown(), "one section: nothing to choose");
+            b.refresh();
+            assert_eq!(b.cats_shown(), b.groups.borrow().len() > 1);
         });
     }
 

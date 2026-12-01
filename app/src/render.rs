@@ -3,6 +3,11 @@
 use bible_sword::Span;
 use gtk::glib;
 
+/// Words of Christ: the GNOME red in light mode; a softer rose in dark,
+/// so long passages don't glare.
+const RED_LIGHT: &str = "#c01c28";
+const RED_DARK: &str = "#f08a7e";
+
 pub struct Style<'a> {
     pub red_letters: bool,
     pub highlight: Option<&'a str>, // hex colour for the whole verse
@@ -30,7 +35,7 @@ pub fn spans_to_markup(spans: &[Span], st: &Style) -> (String, Vec<String>, Stri
     let mut body = String::new();
     let mut plain = String::new();
     let mut titles = Vec::new();
-    let red = if st.dark { "#ff7b63" } else { "#c01c28" };
+    let red = if st.dark { RED_DARK } else { RED_LIGHT };
     let body_spans: Vec<&Span> = spans.iter().filter(|s| !s.title).collect();
     let mut note_i = 0;
     let mut after_note = false;
@@ -136,7 +141,7 @@ pub fn spans_to_markup(spans: &[Span], st: &Style) -> (String, Vec<String>, Stri
 /// Commentary and other long text: keeps paragraph breaks.
 pub fn long_markup(spans: &[Span], dark: bool) -> String {
     let mut out = String::new();
-    let red = if dark { "#ff7b63" } else { "#c01c28" };
+    let red = if dark { RED_DARK } else { RED_LIGHT };
     for s in spans.iter().filter(|s| s.note.is_none()) {
         if s.br && !out.is_empty() {
             out.push_str(if s.title { "\n\n" } else { "\n" });
@@ -347,4 +352,19 @@ mod tests {
         assert!(m.contains("foreground=\"#c01c28\""));
         assert!(m.starts_with("<span background=\"#f5c211\""));
     }
+
+    #[test]
+    fn red_letters_are_softer_in_dark_mode() {
+        let spans = vec![Span { text: "I am".into(), red: true, ..Default::default() }];
+        let st = |dark| Style { red_letters: true, highlight: None, dark, ranges: &[], module: "T" };
+        let (dark, _, _) = spans_to_markup(&spans, &st(true));
+        assert!(dark.contains(RED_DARK), "{dark}");
+        let (light, _, _) = spans_to_markup(&spans, &st(false));
+        assert!(light.contains(RED_LIGHT));
+        // the dark red is lighter and less saturated than full red
+        let rgb = |h: &str| (1..7).step_by(2).map(|i| u8::from_str_radix(&h[i..i + 2], 16).unwrap() as i32).collect::<Vec<_>>();
+        let d = rgb(RED_DARK);
+        assert!(d[1] > 0x70 && d[2] > 0x70, "green and blue lifted: {RED_DARK}");
+    }
+
 }

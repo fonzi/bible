@@ -129,6 +129,12 @@ levelbar.study-bar trough {
 .fast-day { background: alpha(#9141ac, 0.22); }
 .fast-abstinence { background: alpha(#e5a50a, 0.25); }
 .fast-free { background: alpha(#2ec27e, 0.22); }
+/* legend swatches: brighter, with a solid edge and the kind's mark */
+.fast-swatch { min-width: 18px; min-height: 18px; font-size: 10px; }
+.fast-swatch.fast-strict { background: alpha(#e01b24, 0.55); box-shadow: inset 0 0 0 1px #e01b24; }
+.fast-swatch.fast-day { background: alpha(#c061cb, 0.5); box-shadow: inset 0 0 0 1px #c061cb; }
+.fast-swatch.fast-abstinence { background: alpha(#f5c211, 0.55); box-shadow: inset 0 0 0 1px #e5a50a; }
+.fast-swatch.fast-free { background: alpha(#33d17a, 0.5); box-shadow: inset 0 0 0 1px #2ec27e; }
 
 window.splash,
 window.splash > * {
@@ -147,3 +153,12 @@ window.splash > * {
 .arabic { font-family: "Amiri", "Noto Naskh Arabic", "Scheherazade New", "Noto Sans Arabic", "Arial", serif; font-size: 120%; }
 .translit { font-style: italic; }
 .xref-tag { padding: 2px 8px; border-radius: 99px; background: alpha(@accent_bg_color, 0.18); color: @accent_color; font-weight: 600; }
+
+/* the chapter's name, kept at the top of the reader while scrolling */
+.sticky-heading {
+  padding: 6px 18px;
+  font-weight: 600;
+  font-size: 0.9em;
+  background: @view_bg_color;
+  border-bottom: 1px solid alpha(currentColor, 0.1);
+}

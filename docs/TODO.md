@@ -9,6 +9,15 @@ archives), even if the user has to click Download.
 Wikipedia articles), gentler Wikipedia downloads, and a large centred
 spinner on the cross-reference map.
 
+- **Study mode (next).** One "Study" toggle in the reader opens the
+  commentary and the Original pane together, and "follow as I read" keeps
+  both on the verse at the top of the page while scrolling (today they
+  follow the selected verse only). Uses the existing OverlaySplitView, so
+  it closes away cleanly for plain reading; offline, through bible-core's
+  versification.
+- **Writings outside the canon.** Opt-in download section. CrossWire's
+  catalogue has no such modules listed today (only "Other traditions":
+  AFV2020, Diaglott, JST), so this waits for a lasting source.
 - **Chant school.** Follow-along only; see docs/NEXT-chant-school.md.
 - **Check Wikipedia downloads.** Confirm on a real internet connection that
   the pacing and retries in 0.5.3 are enough; if not, pace further (one
