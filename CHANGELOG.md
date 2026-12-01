@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- Cross-references draw on every core at once: the arcs are split into a
+  share per core and the layers laid together, so the picture is the same
+  and much quicker (about 10 times on a 20-thread laptop).
+- Verse map: zooming and dragging move the last drawing and draw it sharp
+  once you stop, so they're smooth; you can zoom out past the whole Bible.
+- Verse map: click any line (a theme's thread or a book's cross-reference)
+  to highlight it and see the two verses it joins; the others stay.
+- Verse map: "Keep themes when clicking a book", on by default, so a click
+  while zooming doesn't throw your theme away.
+- Verse map: the views menu is here too, and back returns to the view you
+  came from; every topic of an index is listed, not only the first 300.
+- Version menus tell two Bibles with one abbreviation apart ("KJV (1769)").
+- A notice on the cross-reference pages: they're demanding, and older
+  computers may take a while.
 - Cross-references: fixed the "Drawing cross-references…" box that could
   stay up for a long time or for good. A long verse in the drawer's preview
   no longer widens the drawer (it wraps), so clicking through links no

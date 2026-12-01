@@ -2,6 +2,13 @@
 //! OpenBible.info's), the saved copies, and the orderings and groupings the
 //! views draw them in.
 
+/// Where the verse map sits in the views menu.
+pub const VERSE_MAP: u32 = 6;
+
+/// The ways to draw the cross-references, as the views menu lists them;
+/// the verse map is a page of its own.
+pub const VIEWS: [&str; 7] = ["Rainbow", "Circle", "Matrix", "Cube (3D)", "Globe (3D)", "Möbius strip (3D)", "Verse map"];
+
 use bible_sword::Module;
 use std::collections::HashMap;
 use std::path::PathBuf;

@@ -939,3 +939,12 @@ msgstr "Panel lateral: comentario, notas y mapa"
 
 msgid "Study mode: the commentary and the Greek or Hebrew open beside the text and follow the verse you're reading"
 msgstr "Modo estudio: el comentario y el griego o hebreo se abren junto al texto y siguen el versículo que lees"
+
+msgid "Drawing every cross-reference is demanding: on older computers it may take a while."
+msgstr "Dibujar todas las referencias cruzadas es exigente: en ordenadores antiguos puede tardar un poco."
+
+msgid "Got it"
+msgstr "Entendido"
+
+msgid "Keep themes when clicking a book"
+msgstr "Mantener los temas al pulsar un libro"

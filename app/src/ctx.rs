@@ -46,6 +46,7 @@ pub struct Ctx {
     open_ref_cb: RefCell<Option<Box<dyn Fn(&Ref)>>>,
     open_book_cb: RefCell<Option<Box<dyn Fn(&str, Option<&str>)>>>,
     open_volume_cb: RefCell<Option<Box<dyn Fn(&str)>>>,
+    xref_view_cb: RefCell<Option<Box<dyn Fn(Option<u32>)>>>,
     /// passages opened this session (never saved)
     pub trail: RefCell<crate::trail::Trail>,
     trail_cbs: RefCell<Vec<Box<dyn Fn()>>>,
@@ -71,6 +72,7 @@ impl Ctx {
             open_ref_cb: RefCell::new(None),
             open_book_cb: RefCell::new(None),
             open_volume_cb: RefCell::new(None),
+            xref_view_cb: RefCell::new(None),
             trail: RefCell::new(Default::default()),
             trail_cbs: RefCell::new(vec![]),
             open_search_cb: RefCell::new(None),
@@ -233,6 +235,18 @@ impl Ctx {
         let added = std::mem::take(&mut *now);
         *now = cbs;
         now.extend(added);
+    }
+
+    pub fn set_show_xref_view(&self, f: impl Fn(Option<u32>) + 'static) {
+        *self.xref_view_cb.borrow_mut() = Some(Box::new(f));
+    }
+
+    /// Back to the cross-reference page, in the given view (Rainbow, Circle…),
+    /// or the one it was showing.
+    pub fn show_xref_view(&self, view: Option<u32>) {
+        if let Some(f) = self.xref_view_cb.borrow().as_ref() {
+            f(view);
+        }
     }
 
     pub fn set_open_volume(&self, f: impl Fn(&str) + 'static) {
@@ -420,6 +434,58 @@ pub fn zoom_button(ctx: &Rc<Ctx>) -> gtk::MenuButton {
 }
 
 /// Standard full-window section page: header bar on top, content below.
+/// Labels for a version menu: each Bible's abbreviation, and where two
+/// installed Bibles share one ("KJV" twice), a short hint to tell them apart:
+/// the first bracketed part of the name ("KJV (1769)", "KJV (Authorized)"),
+/// or else the module's own name.
+pub fn version_labels(mods: &[(String, String, String)]) -> Vec<String> {
+    // (abbreviation, description, module name)
+    let count = |a: &str| mods.iter().filter(|(x, _, _)| x == a).count();
+    let hint = |desc: &str, name: &str| -> String {
+        desc.find('(').and_then(|i| desc[i..].find(')').map(|j| desc[i + 1..i + j].trim().to_string())).filter(|h| !h.is_empty()).unwrap_or_else(|| name.to_string())
+    };
+    let mut out: Vec<String> = mods
+        .iter()
+        .map(|(a, d, n)| if count(a) > 1 { format!("{a} ({})", hint(d, n)) } else { a.clone() })
+        .collect();
+    // still the same (same hint): fall back to the module names, which are unique
+    let clash: Vec<bool> = out.iter().map(|o| out.iter().filter(|x| *x == o).count() > 1).collect();
+    for (i, c) in clash.into_iter().enumerate() {
+        if c {
+            out[i] = format!("{} ({})", mods[i].0, mods[i].2);
+        }
+    }
+    out
+}
+
+/// Version-menu labels for these modules.
+pub fn module_labels(mods: &[std::sync::Arc<bible_sword::Module>]) -> Vec<String> {
+    version_labels(&mods.iter().map(|m| (m.abbreviation(), m.description().to_string(), m.name.clone())).collect::<Vec<_>>())
+}
+
+/// The tip id under which the heavy-drawing notice is remembered as read.
+pub const HEAVY_TIP: &str = "heavy-drawing";
+
+/// A notice for the pages that draw every cross-reference: they're
+/// demanding, so older computers may take a while. Shown until dismissed.
+pub fn heavy_drawing_banner(ctx: &Rc<Ctx>) -> adw::Banner {
+    let b = adw::Banner::builder()
+        .title(crate::i18n::t("Drawing every cross-reference is demanding: on older computers it may take a while."))
+        .button_label(crate::i18n::t("Got it"))
+        .build();
+    b.set_revealed(!ctx.config.borrow().dismissed_tips.iter().any(|t| t == HEAVY_TIP));
+    let c = ctx.clone();
+    b.connect_button_clicked(move |b| {
+        b.set_revealed(false);
+        let mut cfg = c.config.borrow_mut();
+        if !cfg.dismissed_tips.iter().any(|t| t == HEAVY_TIP) {
+            cfg.dismissed_tips.push(HEAVY_TIP.into());
+        }
+        cfg.save();
+    });
+    b
+}
+
 pub fn page(
     ctx: &Rc<Ctx>,
     title: &str,
@@ -527,4 +593,44 @@ mod tests {
         ctx.open_volume("npnf101");
         assert_eq!(hits.get(), 1);
     }
+
+    #[test]
+    fn the_heavy_drawing_notice_shows_until_dismissed_and_stays_dismissed() {
+        crate::testutil::gtk_test(|| {
+            let ctx = crate::testutil::ctx();
+            ctx.config.borrow_mut().dismissed_tips.retain(|t| t != HEAVY_TIP);
+            let b = heavy_drawing_banner(&ctx);
+            assert!(b.is_revealed());
+            assert!(b.title().contains("older computers"));
+            b.emit_by_name::<()>("button-clicked", &[]);
+            assert!(!b.is_revealed());
+            assert!(ctx.config.borrow().dismissed_tips.iter().any(|t| t == HEAVY_TIP));
+            assert!(!heavy_drawing_banner(&ctx).is_revealed(), "a new page doesn't show it again");
+            ctx.config.borrow_mut().dismissed_tips.retain(|t| t != HEAVY_TIP);
+        });
+    }
+
+
+    #[test]
+    fn two_bibles_with_one_abbreviation_get_told_apart() {
+        let m = |a: &str, d: &str, n: &str| (a.to_string(), d.to_string(), n.to_string());
+        let labels = version_labels(&[
+            m("BSB", "Berean Standard Bible", "BSB"),
+            m("KJV", "King James (Authorized) Version", "KJV"),
+            m("KJV", "King James Version (1769) with Strongs Numbers", "engKJV2006eb"),
+            m("KJVA", "King James Version + Apocrypha", "KJVA"),
+        ]);
+        assert_eq!(labels, ["BSB", "KJV (Authorized)", "KJV (1769)", "KJVA"]);
+        // the same hint twice: the module names, which never repeat
+        let labels = version_labels(&[m("X", "Bible (2001)", "x1"), m("X", "Other (2001)", "x2")]);
+        assert_eq!(labels, ["X (x1)", "X (x2)"]);
+        // no brackets: the module name
+        let labels = version_labels(&[m("KJV", "King James", "KJV"), m("KJV", "King James Bible", "kjv2")]);
+        assert_eq!(labels, ["KJV (KJV)", "KJV (kjv2)"]);
+        // all labels unique
+        let mut u = labels.clone();
+        u.dedup();
+        assert_eq!(u.len(), labels.len());
+    }
+
 }

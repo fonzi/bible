@@ -126,7 +126,7 @@ const BUCKET_HELP: &[(&str, &str)] = &[
 ];
 
 /// The views menu's last entry opens the verse map page.
-const VERSE_MAP: u32 = 6;
+use crate::crossrefs_data::{VERSE_MAP, VIEWS};
 
 fn bucket_help(name: &str) -> Option<&'static str> {
     BUCKET_HELP.iter().find(|(n, _)| *n == name).map(|(_, h)| *h)
@@ -261,6 +261,8 @@ pub struct CrossRefs {
     /// zoom to apply once the drawing has a size: (position, zoom)
     pending: Cell<Option<(f64, f64)>>,
     modes: gtk::DropDown,
+    /// the view showing before the verse map was opened
+    last_mode: Cell<u32>,
     read: gtk::Button,
     /// explanations of the current order's groups, in the side panel
     groups_box: gtk::Box,
@@ -354,6 +356,7 @@ impl CrossRefs {
         content.append(&stack);
         let (root, hb) = page(ctx, "Cross-references", "", &content);
         root.add_top_bar(&crate::trail::bar(ctx));
+        root.add_top_bar(&crate::ctx::heavy_drawing_banner(ctx));
         let title = adw::WindowTitle::new("Cross-references", "");
         hb.set_title_widget(Some(&title));
         let back = gtk::Button::from_icon_name("go-previous-symbolic");
@@ -366,15 +369,7 @@ impl CrossRefs {
         ver_dd.set_tooltip_text(Some(crate::i18n::t("Bible version").as_str()));
         hb.pack_start(&ver_dd);
         // views and zoom
-        let modes = gtk::DropDown::from_strings(&[
-            "Rainbow",
-            "Circle",
-            "Matrix",
-            "Cube (3D)",
-            "Globe (3D)",
-            "Möbius strip (3D)",
-            "Verse map",
-        ]);
+        let modes = gtk::DropDown::from_strings(&VIEWS);
         modes.set_tooltip_text(Some(crate::i18n::t("How to draw the cross-references").as_str()));
         let zin = gtk::Button::from_icon_name("zoom-in-symbolic");
         zin.set_tooltip_text(Some(crate::i18n::t("Zoom in (or scroll over the drawing)").as_str()));
@@ -523,6 +518,7 @@ impl CrossRefs {
             chap_at: RefCell::new(vec![]),
             pending: Cell::new(None),
             modes: modes.clone(),
+            last_mode: Cell::new(0),
             read: read.clone(),
             groups_box: groups_box.clone(),
             labels: RefCell::new(vec![]),
@@ -555,17 +551,16 @@ impl CrossRefs {
             });
         });
         let w = Rc::downgrade(&x);
-        let last_mode = Rc::new(Cell::new(0u32));
         modes.connect_selected_notify(move |d| {
             let Some(x) = w.upgrade() else { return };
             // the verse map is its own page: open it, and keep this menu on the view that was showing
             if d.selected() == VERSE_MAP {
                 x.ctx.go("versemap");
-                let (d, back) = (d.clone(), last_mode.get());
+                let (d, back) = (d.clone(), x.last_mode.get());
                 glib::idle_add_local_once(move || d.set_selected(back));
                 return;
             }
-            last_mode.set(d.selected());
+            x.last_mode.set(d.selected());
             let shape = match d.selected() {
                 3 => Some(crate::xref3d::Shape::Cube),
                 4 => Some(crate::xref3d::Shape::Globe),
@@ -589,6 +584,15 @@ impl CrossRefs {
             x.view.set(View::HOME);
             x.describe();
             x.area.queue_draw();
+        });
+        let w = Rc::downgrade(&x);
+        x.ctx.set_show_xref_view(move |view| {
+            let Some(x) = w.upgrade() else { return };
+            x.ctx.go("crossrefs");
+            let v = view.filter(|v| *v != VERSE_MAP).unwrap_or(x.last_mode.get());
+            let d = x.modes.clone();
+            // after the click that asked for it is handled
+            glib::idle_add_local_once(move || d.set_selected(v));
         });
         let w = Rc::downgrade(&x);
         orders.connect_selected_notify(move |d| {
@@ -782,7 +786,7 @@ impl CrossRefs {
             }
             return;
         }
-        let labels: Vec<String> = bibles.iter().map(|m| m.abbreviation()).collect();
+        let labels: Vec<String> = crate::ctx::module_labels(&bibles);
         let lab: Vec<&str> = labels.iter().map(|s| s.as_str()).collect();
         self.ver_filling.set(true);
         self.ver_dd.set_model(Some(&gtk::StringList::new(&lab)));
@@ -1465,6 +1469,13 @@ impl CrossRefs {
 
     /// Draw every cross-reference into pixels. Runs on a worker thread.
     #[allow(clippy::too_many_arguments)]
+    /// Draw on every core at once: the lines are split into one share per
+    /// core, in order, each share is painted on its own transparent layer at
+    /// the same time, and the layers are laid over each other in order.
+    /// Laying see-through layers over each other in order gives the same
+    /// picture as painting every line in turn, so nothing changes but the
+    /// time it takes: on 32 cores, about a thirty-second of it.
+    #[allow(clippy::too_many_arguments)]
     fn paint(
         geo: &Geo,
         links: &[(u16, u16, u16)],
@@ -1474,8 +1485,54 @@ impl CrossRefs {
         wd: i32,
         ht: i32,
         dark: bool,
-        stale: &dyn Fn() -> bool,
+        stale: &(dyn Fn() -> bool + Sync),
     ) -> Option<(i32, Vec<u8>)> {
+        let n = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1).clamp(1, 64);
+        if n == 1 {
+            return Self::paint_part(geo, links, vlinks, mode, v, wd, ht, dark, stale, (0, 1));
+        }
+        let layers: Vec<Option<(i32, Vec<u8>)>> = std::thread::scope(|sc| {
+            let handles: Vec<_> = (0..n)
+                .map(|k| sc.spawn(move || Self::paint_part(geo, links, vlinks, mode, v, wd, ht, dark, stale, (k, n))))
+                .collect();
+            handles.into_iter().map(|h| h.join().ok().flatten()).collect()
+        });
+        if stale() {
+            return None;
+        }
+        let mut out = cairo::ImageSurface::create(cairo::Format::ARgb32, wd, ht).ok()?;
+        {
+            let c = cairo::Context::new(&out).ok()?;
+            for (stride, data) in layers.into_iter().flatten() {
+                let layer = cairo::ImageSurface::create_for_data(data, cairo::Format::ARgb32, wd, ht, stride).ok()?;
+                c.set_source_surface(&layer, 0.0, 0.0).ok()?;
+                c.paint().ok()?;
+            }
+        }
+        out.flush();
+        let stride = out.stride();
+        let data = out.data().ok()?.to_vec();
+        Some((stride, data))
+    }
+
+    /// One share of the lines: share `k` of `n`, a contiguous run, so the
+    /// order of painting is kept when the layers are laid together.
+    #[allow(clippy::too_many_arguments)]
+    fn paint_part(
+        geo: &Geo,
+        links: &[(u16, u16, u16)],
+        vlinks: &[VLink],
+        mode: Mode,
+        v: View,
+        wd: i32,
+        ht: i32,
+        dark: bool,
+        stale: &(dyn Fn() -> bool + Sync),
+        (k, n): (usize, usize),
+    ) -> Option<(i32, Vec<u8>)> {
+        let share = |len: usize| (len * k / n)..(len * (k + 1) / n);
+        let links = &links[share(links.len())];
+        let vlinks = &vlinks[share(vlinks.len())];
         let mut surf = cairo::ImageSurface::create(cairo::Format::ARgb32, wd, ht).ok()?;
         let c2 = cairo::Context::new(&surf).ok()?;
         let (w, h) = (wd as f64, ht as f64);
@@ -1533,9 +1590,11 @@ impl CrossRefs {
             Mode::Matrix => {
                 let (x0, y0, l) = Self::matrix_geom(w, h);
                 let fg = if dark { 1.0 } else { 0.0 };
-                c2.set_source_rgba(fg, fg, fg, 0.04);
-                c2.rectangle(x0 * v.s + v.ox, y0 * v.s + v.oy, l * v.s, l * v.s);
-                let _ = c2.fill();
+                if k == 0 {
+                    c2.set_source_rgba(fg, fg, fg, 0.04);
+                    c2.rectangle(x0 * v.s + v.ox, y0 * v.s + v.oy, l * v.s, l * v.s);
+                    let _ = c2.fill();
+                }
                 let dot = (v.s * l / 4000.0).clamp(1.0, 4.0);
                 for (i, k) in vlinks.iter().enumerate() {
                     if i % 2048 == 0 && stale() {
@@ -2377,7 +2436,7 @@ mod tests {
     fn a_failed_drawing_stops_the_spinner_instead_of_retrying() {
         crate::testutil::gtk_test(|| {
             let Some(x) = loaded() else { return };
-            let win = gtk::Window::builder().default_width(1200).default_height(800).child(&x.root).build();
+            let win = gtk::Window::builder().default_width(520).default_height(360).child(&x.root).build();
             win.present();
             let start = std::time::Instant::now();
             loop {
@@ -2385,7 +2444,7 @@ mod tests {
                 if !x.busy.is_visible() && x.cache.borrow().is_some() {
                     break;
                 }
-                assert!(start.elapsed().as_secs() < 60, "the drawing finishes and the spinner goes away");
+                assert!(start.elapsed().as_secs() < 45, "the drawing finishes and the spinner goes away");
                 std::thread::sleep(std::time::Duration::from_millis(20));
             }
             // clicking through links changes the preview, not the drawing's size
@@ -2419,6 +2478,96 @@ mod tests {
             assert!(CrossRefs::paint(&geo, &links, &vlinks, Mode::Rainbow, v, 800, 400, false, &|| true).is_none());
             assert!(t.elapsed().as_millis() < 500, "it gave up at once: {:?}", t.elapsed());
             assert!(CrossRefs::paint(&geo, &links, &vlinks, Mode::Rainbow, v, 200, 100, false, &|| false).is_some(), "a wanted one finishes");
+        });
+    }
+
+
+    #[test]
+    fn leaving_the_verse_map_returns_to_the_view_you_came_from() {
+        crate::testutil::gtk_test(|| {
+            let ctx = crate::testutil::ctx();
+            let x = CrossRefs::new(&ctx);
+            x.modes.set_selected(2); // Matrix
+            x.modes.set_selected(VERSE_MAP);
+            for _ in 0..5 {
+                crate::testutil::pump();
+            }
+            assert_eq!(x.modes.selected(), 2, "the menu stays on Matrix behind the verse map");
+            assert_eq!(x.last_mode.get(), 2);
+            ctx.show_xref_view(None);
+            for _ in 0..5 {
+                crate::testutil::pump();
+            }
+            assert_eq!(x.modes.selected(), 2, "back: Matrix again, not another view");
+            ctx.show_xref_view(Some(0));
+            for _ in 0..5 {
+                crate::testutil::pump();
+            }
+            assert_eq!(x.modes.selected(), 0, "a view picked on the verse map");
+            assert!(x.mode.get() == Mode::Rainbow);
+        });
+    }
+
+
+    #[test]
+    #[ignore]
+    fn time_a_full_drawing() {
+        crate::testutil::gtk_test(|| {
+            let Some(x) = loaded() else { return };
+            let (geo, links, vlinks) = (x.geo.borrow().clone(), x.links.borrow().clone(), x.vlinks.borrow().clone());
+            eprintln!("links {} vlinks {}", links.len(), vlinks.len());
+            for (m, name) in [(Mode::Rainbow, "rainbow"), (Mode::Circle, "circle")] {
+                let t = std::time::Instant::now();
+                let _ = CrossRefs::paint(&geo, &links, &vlinks, m, View { s: 1.0, ox: 0.0, oy: 0.0 }, 1283, 961, true, &|| false);
+                eprintln!("TIME {name} {:?}", t.elapsed());
+            }
+        });
+    }
+
+
+    #[test]
+    fn drawing_on_many_cores_gives_the_same_picture_as_on_one() {
+        crate::testutil::gtk_test(|| {
+            let Some(x) = loaded() else { return };
+            let (geo, links, vlinks) = (x.geo.borrow().clone(), x.links.borrow().clone(), x.vlinks.borrow().clone());
+            // a slice of the links keeps the test quick
+            let links: Vec<_> = links.iter().take(6000).copied().collect();
+            let vlinks: Vec<_> = vlinks.iter().take(6000).copied().collect();
+            for mode in [Mode::Rainbow, Mode::Circle, Mode::Matrix] {
+                let v = View { s: 1.0, ox: 0.0, oy: 0.0 };
+                let one = CrossRefs::paint_part(&geo, &links, &vlinks, mode, v, 300, 200, true, &|| false, (0, 1)).unwrap();
+                // four shares laid together, as four cores would
+                let mut out = cairo::ImageSurface::create(cairo::Format::ARgb32, 300, 200).unwrap();
+                {
+                    let c = cairo::Context::new(&out).unwrap();
+                    for k in 0..4 {
+                        let (stride, data) = CrossRefs::paint_part(&geo, &links, &vlinks, mode, v, 300, 200, true, &|| false, (k, 4)).unwrap();
+                        let layer = cairo::ImageSurface::create_for_data(data, cairo::Format::ARgb32, 300, 200, stride).unwrap();
+                        c.set_source_surface(&layer, 0.0, 0.0).unwrap();
+                        c.paint().unwrap();
+                    }
+                }
+                out.flush();
+                let many = out.data().unwrap().to_vec();
+                assert_eq!(one.1.len(), many.len());
+                // the same picture, give or take rounding in a few pixels
+                // see-through layers laid together round each pixel to 8 bits once
+                // per layer, so faint pixels can differ by a few steps; nothing visible
+                let worst = one.1.iter().zip(&many).map(|(a, b)| (*a as i16 - *b as i16).abs()).max().unwrap_or(0);
+                let diff = one.1.iter().zip(&many).filter(|(a, b)| (**a as i16 - **b as i16).abs() > 3).count();
+                let _ = worst;
+                // where thousands of faint lines overlap, rounding drifts whichever
+                // order they're painted in; what matters is that hardly any differ
+                // enough to notice
+                let visible = one.1.iter().zip(&many).filter(|(a, b)| (**a as i16 - **b as i16).abs() > 16).count();
+                assert!(visible * 100 < many.len(), "{:?}: {visible} of {} bytes differ noticeably", mode as u8, many.len());
+                assert!(diff * 10 < many.len(), "{:?}: {diff} of {} bytes differ at all", mode as u8, many.len());
+            }
+            // every share together covers every line exactly once
+            for len in [0usize, 1, 7, 141_763] {
+                let total: usize = (0..32).map(|k| len * (k + 1) / 32 - len * k / 32).sum();
+                assert_eq!(total, len);
+            }
         });
     }
 

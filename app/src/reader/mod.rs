@@ -267,7 +267,7 @@ impl Reader {
             .filter(|m| m.is_readable())
             .collect();
         let names: Vec<String> = bibles.iter().map(|m| m.name.clone()).collect();
-        let labels: Vec<String> = bibles.iter().map(|m| m.abbreviation()).collect();
+        let labels: Vec<String> = crate::ctx::module_labels(&bibles);
         let lab: Vec<&str> = labels.iter().map(|s| s.as_str()).collect();
         *self.version_notes.borrow_mut() = bibles.iter().map(|m| version_note(m)).collect();
         let model = gtk::StringList::new(&lab);

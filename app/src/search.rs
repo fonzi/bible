@@ -254,7 +254,7 @@ impl Section for Search {
             .into_iter()
             .filter(|m| m.is_readable())
             .collect();
-        let labels: Vec<String> = bibles.iter().map(|m| m.abbreviation()).collect();
+        let labels: Vec<String> = crate::ctx::module_labels(&bibles);
         let lr: Vec<&str> = labels.iter().map(|s| s.as_str()).collect();
         self.dd.set_model(Some(&gtk::StringList::new(&lr)));
         let cur = self.ctx.config.borrow().bible.clone();
