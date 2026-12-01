@@ -11,8 +11,8 @@ thread_local! {
 
 /// Accent choices in Preferences: id, name. "white" is shown as gold.
 pub const ACCENTS: [(&str, &str); 7] = [
-    ("season", "Follow the church year"),
     ("system", "Desktop setting"),
+    ("season", "Follow the church year"),
     ("purple", "Violet"),
     ("white", "Gold"),
     ("green", "Green"),
@@ -220,5 +220,13 @@ mod tests {
             }
         });
     }
+
+    #[test]
+    fn the_desktop_accent_is_the_default_and_first_choice() {
+        assert_eq!(crate::config::Config::default().accent, "system");
+        assert_eq!(ACCENTS[0].0, "system");
+        assert!(ACCENTS.iter().any(|a| a.0 == "season"), "the church year stays a choice");
+    }
+
 }
 

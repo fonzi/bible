@@ -233,6 +233,11 @@ pub struct CrossRefs {
     faint_sw: gtk::Switch,
     /// the pick the switch was last set for: a new pick turns it off
     faint_for: Cell<Option<(u16, Option<u16>)>>,
+    /// what you chose with the switch while something was picked: kept for
+    /// the next picks. None until you touch it.
+    faint_choice: Cell<Option<bool>>,
+    /// set while the switch is moved by the app, not by you
+    faint_syncing: Cell<bool>,
     /// themes switched on here: (name, source, the links between its verses)
     themes: RefCell<Vec<(String, String, Vec<VLink>)>>,
     themes_btn: gtk::MenuButton,
@@ -559,6 +564,8 @@ impl CrossRefs {
             faint_all: Cell::new(true),
             faint_sw: faint_sw.clone(),
             faint_for: Cell::new(None),
+            faint_choice: Cell::new(None),
+            faint_syncing: Cell::new(false),
             themes: RefCell::new(vec![]),
             themes_btn,
             theme_srcs: RefCell::new(vec![]),
@@ -639,6 +646,10 @@ impl CrossRefs {
             faint_sw.connect_active_notify(move |sw| {
                 if let Some(x) = w.upgrade() {
                     x.faint_all.set(sw.is_active());
+                    // your own choice, made with something picked, sticks for the next picks
+                    if !x.faint_syncing.get() && x.selected.get().is_some() {
+                        x.faint_choice.set(Some(sw.is_active()));
+                    }
                     x.area.queue_draw();
                 }
             });
@@ -1474,9 +1485,12 @@ impl CrossRefs {
         let sel = self.selected.get();
         if sel.map(|(c, v)| (c, v)) != self.faint_for.get() {
             self.faint_for.set(sel);
-            let on = sel.is_none();
+            // nothing picked: the whole rainbow; a pick: what you last chose, or off
+            let on = sel.is_none() || self.faint_choice.get().unwrap_or(false);
             self.faint_all.set(on);
+            self.faint_syncing.set(true);
             self.faint_sw.set_active(on);
+            self.faint_syncing.set(false);
         }
     }
 
@@ -3030,14 +3044,21 @@ mod tests {
             x.faint_sw.set_active(true);
             x.describe();
             assert!(x.bg_shown());
-            // a different pick turns it off again
+            // and it sticks for the next pick
             x.selected.set(Some((1, None)));
             x.describe();
-            assert!(!x.bg_shown());
-            // cleared: back on
+            assert!(x.faint_sw.is_active() && x.bg_shown(), "your choice sticks");
+            // cleared: on, as always with nothing picked
             x.selected.set(None);
             x.describe();
             assert!(x.faint_sw.is_active() && x.bg_shown());
+            // switched off by hand: the next picks stay off
+            x.selected.set(Some((2, None)));
+            x.describe();
+            x.faint_sw.set_active(false);
+            x.selected.set(Some((3, None)));
+            x.describe();
+            assert!(!x.faint_sw.is_active() && !x.bg_shown(), "off sticks too");
         });
     }
 

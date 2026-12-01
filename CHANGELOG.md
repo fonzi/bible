@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Cross-references: once you switch "All cross-references, faintly" on or
+  off yourself, your choice stays as you pick other verses.
+- The accent colour follows your desktop by default, as GNOME apps do;
+  "Follow the church year" is still in Preferences.
+
 ## 0.14.0
 
 - Cross-references: "All cross-references, faintly" in the drawer. It's on

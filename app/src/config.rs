@@ -122,7 +122,8 @@ impl Default for Config {
             obsidian_links: true,
             tradition: "Western".into(),
             legal_notice: true,
-            accent: "season".into(),
+            // the desktop's accent, as GNOME apps use; the church year is a choice
+            accent: "system".into(),
             fathers_place: Default::default(),
             check_updates: true,
             offline: false,
