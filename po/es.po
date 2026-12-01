@@ -963,3 +963,6 @@ msgstr "Desplaza o pellizca para acercarte a las palabras"
 
 msgid "Scroll to zoom, drag to move"
 msgstr "Desplaza para acercar, arrastra para mover"
+
+msgid "Click to open the note"
+msgstr "Pulsa para abrir la nota"

@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Torrey's New Topical Textbook is no longer offered as a theme source: its
+  topics came out with no verses. Nave's Topical Bible remains.
+- The pencil on a verse with a note opens that note in the side panel,
+  from whichever tab was showing.
+- The Verse reveal and Heavens splash screens are see-through again, with
+  a soft dark glow behind the words so they read on a light desktop.
+
 ## 0.15.0
 
 - Cross-references: switching Bible no longer leaves a blank view; the
@@ -12,8 +21,6 @@
   results. The Verse reveal preview is visible in light mode.
 - A highlighted line or link stays highlighted (through other picks, views
   and zooming) until you click it again.
-- Topical indexes like Torrey's that write references out ("Ge 1:26; 2:7")
-  now mark their verses; before, every topic showed 0.
 - Cross-references: each view's finished drawing is kept, so switching back
   to it is instant; the drawer lists a theme's verses, under the picked
   passage's links or on their own; the Themes button reads "Themes" as on

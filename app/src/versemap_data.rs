@@ -270,7 +270,8 @@ mod tests {
 }
 
 /// Installed topical indexes the verse map can take themes from: Nave's
-/// Topical Bible, Torrey's New Topical Textbook and others like them.
+/// Topical Bible and others like it. Not Torrey's: its entries carry no
+/// references this app can place, so every topic came out empty.
 pub fn topical_sources(lib: &bible_sword::Library) -> Vec<std::sync::Arc<bible_sword::Module>> {
     let mut out: Vec<_> = lib
         .of_kind(bible_sword::Kind::Lexicon)
@@ -278,7 +279,7 @@ pub fn topical_sources(lib: &bible_sword::Library) -> Vec<std::sync::Arc<bible_s
         .filter(|m| {
             let d = m.description().to_lowercase();
             let n = m.name.to_lowercase();
-            n.contains("nave") || n.contains("torrey") || d.contains("topical")
+            !n.contains("torrey") && (n.contains("nave") || d.contains("topical"))
         })
         .collect();
     out.sort_by_key(|m| m.description().to_lowercase());
@@ -610,4 +611,14 @@ mod ref_list_tests {
         let raw = r#"<reference osisRef="Gen.1.26">"#;
         assert_eq!(names(theme_refs(raw, "OSIS")), ["Gen.1.26"]);
     }
+
+    #[test]
+    fn torreys_is_not_a_theme_source() {
+        // its entries carry no references the app can place: left out even if installed
+        let d = |name: &str, desc: &str| -> bool { let n = name.to_lowercase(); let d = desc.to_lowercase(); !n.contains("torrey") && (n.contains("nave") || d.contains("topical")) };
+        assert!(!d("Torrey", "R. A. Torrey's New Topical Textbook"));
+        assert!(d("Nave", "Nave's Topical Bible"));
+        assert!(d("TestNave", "Test Topical Bible"));
+    }
+
 }

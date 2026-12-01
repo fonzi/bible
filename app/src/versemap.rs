@@ -72,7 +72,9 @@ const WORD: usize = usize::MAX;
 const OWN: &str = "own";
 
 /// Topical indexes we can fetch from CrossWire with one click: (module, title).
-const TOPICAL: [(&str, &str); 2] = [("Nave", "Nave's Topical Bible"), ("Torrey", "Torrey's New Topical Textbook")];
+/// The topical index offered for download. (Torrey's was dropped: its
+/// entries don't carry references this app can place.)
+const TOPICAL: [(&str, &str); 1] = [("Nave", "Nave's Topical Bible")];
 
 /// The topical indexes still to offer for download, given the installed ones.
 fn indexes_to_offer(installed: &[String]) -> Vec<&'static str> {
@@ -84,8 +86,6 @@ fn about_source(m: &bible_sword::Module) -> String {
     let n = m.name.to_lowercase();
     if n.contains("nave") {
         "Compiled by Orville J. Nave, an army chaplain, and first published in 1896: about 20,000 topics and subtopics, each a list of the verses that speak to it. Public domain.".into()
-    } else if n.contains("torrey") {
-        "Compiled by R. A. Torrey and first published in 1897: some 620 topics with about 20,000 verses arranged under them. Public domain.".into()
     } else {
         m.description().to_string()
     }
@@ -1659,7 +1659,7 @@ mod tests {
             if v.theme_srcs.borrow().is_empty() {
                 assert!(v.theme_empty.is_visible());
                 assert!(crate::testutil::button(v.theme_empty.upcast_ref(), "Download Nave").is_some());
-                assert!(crate::testutil::button(v.theme_empty.upcast_ref(), "Download Torrey").is_some());
+                assert!(crate::testutil::button(v.theme_empty.upcast_ref(), "Download Torrey").is_none(), "Torrey's isn't offered");
             }
         });
     }
@@ -1923,11 +1923,10 @@ mod tests {
 
 
     #[test]
-    fn having_one_topical_index_still_offers_the_other() {
-        assert_eq!(indexes_to_offer(&[]), ["Nave", "Torrey"]);
-        assert_eq!(indexes_to_offer(&["Nave".into()]), ["Torrey"]);
-        assert_eq!(indexes_to_offer(&["torrey".into(), "Easton".into()]), ["Nave"]);
-        assert!(indexes_to_offer(&["Nave".into(), "Torrey".into()]).is_empty());
+    fn naves_is_offered_until_installed() {
+        assert_eq!(indexes_to_offer(&[]), ["Nave"]);
+        assert_eq!(indexes_to_offer(&["Easton".into()]), ["Nave"]);
+        assert!(indexes_to_offer(&["nave".into()]).is_empty());
     }
 
     #[test]
@@ -1935,12 +1934,12 @@ mod tests {
         gtk_test(|| {
             let v = VerseMap::new(&crate::testutil::ctx_with_books());
             v.fill_sources();
-            // the test library has its own topical index, but neither Nave's nor Torrey's
+            // the test library has its own topical index, but not Nave's
             assert!(!v.theme_srcs.borrow().is_empty());
-            assert!(v.theme_empty.is_visible(), "the downloads are still offered");
+            assert!(v.theme_empty.is_visible(), "Nave's is still offered");
             let nave = crate::testutil::button(v.theme_empty.upcast_ref(), "Download Nave").expect("Nave's button");
-            let torrey = crate::testutil::button(v.theme_empty.upcast_ref(), "Download Torrey").expect("Torrey's button");
-            assert!(nave.is_visible() && torrey.is_visible());
+            assert!(nave.is_visible());
+            assert!(crate::testutil::button(v.theme_empty.upcast_ref(), "Download Torrey").is_none());
         });
     }
 

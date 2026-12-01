@@ -1344,7 +1344,7 @@ impl CrossRefs {
         }
         let sc = gtk::ScrolledWindow::builder().child(&list).min_content_height(260).min_content_width(280).hscrollbar_policy(gtk::PolicyType::Never).build();
         let empty = gtk::Label::builder()
-            .label(crate::i18n::t("Download Nave's or Torrey's topical index from the verse map's Themes panel, or make your own theme there.").as_str())
+            .label(crate::i18n::t("Download Nave's topical index from the verse map's Themes panel, or make your own theme there.").as_str())
             .wrap(true)
             .max_width_chars(34)
             .xalign(0.0)

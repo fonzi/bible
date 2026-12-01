@@ -753,11 +753,21 @@ impl Reader {
                 row_box.append(&spacer);
             }
             if has_note {
-                let img = gtk::Image::from_icon_name("document-edit-symbolic");
-                img.add_css_class("note-mark");
-                img.set_valign(gtk::Align::Start);
-                img.set_tooltip_text(Some(&notes.notes[&v]));
-                row_box.append(&img);
+                // the verse has a note: click to open it in the side panel
+                let mark = gtk::Button::builder()
+                    .icon_name("document-edit-symbolic")
+                    .css_classes(["flat", "circular", "note-mark"])
+                    .valign(gtk::Align::Start)
+                    .tooltip_text(format!("{}\n\n{}", notes.notes[&v].trim(), crate::i18n::t("Click to open the note")))
+                    .build();
+                mark.set_widget_name("note-mark");
+                let w = self.me.borrow().clone();
+                mark.connect_clicked(move |_| {
+                    if let Some(r) = w.upgrade() {
+                        r.open_note(v);
+                    }
+                });
+                row_box.append(&mark);
             }
             let row = gtk::ListBoxRow::new();
             row.set_child(Some(&row_box));
@@ -1472,6 +1482,17 @@ impl Reader {
         self.render();
         let s = self.scroller.clone();
         glib::idle_add_local_once(move || s.vadjustment().set_value(adj));
+    }
+
+    /// Select a verse and open its note in the side panel, ready to type.
+    fn open_note(&self, v: u16) {
+        self.state.borrow_mut().sel = v;
+        self.mark_selected();
+        self.update_panel();
+        self.panel_toggle.set_active(true);
+        self.split.set_show_sidebar(true);
+        self.panel_stack.set_visible_child_name("notes");
+        self.note_view.grab_focus();
     }
 
     fn update_panel(&self) {

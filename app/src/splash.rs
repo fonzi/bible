@@ -160,15 +160,19 @@ fn draw(style: &str, cr: &cairo::Context, w: f64, h: f64, t: f64, verse: &(Strin
             // Psalm 19:1: stars come out and join with faint threads, like the
             // verse map's; no box, only a soft dark glow behind, as the rose window
             cr.save().ok();
-            let glow = gtk::cairo::RadialGradient::new(cx, cy - 10.0, 10.0, cx, cy - 10.0, 190.0);
-            glow.add_color_stop_rgba(0.0, 0.05, 0.06, 0.13, 0.78);
+            // dark enough, and wide enough to reach under the words, that it
+            // reads on a light desktop too
+            let (gx, gy, gr) = (cx, cy + 10.0, 205.0);
+            let glow = gtk::cairo::RadialGradient::new(gx, gy, 10.0, gx, gy, gr);
+            glow.add_color_stop_rgba(0.0, 0.05, 0.06, 0.13, 0.92);
+            glow.add_color_stop_rgba(0.62, 0.05, 0.06, 0.13, 0.82);
             glow.add_color_stop_rgba(1.0, 0.05, 0.06, 0.13, 0.0);
             let _ = cr.set_source(&glow);
-            cr.arc(cx, cy - 10.0, 190.0, 0.0, TAU);
+            cr.arc(gx, gy, gr, 0.0, TAU);
             let _ = cr.fill();
             cr.restore().ok();
             // a constellation, then scattered stars
-            let shape = [(-110.0, 20.0), (-70.0, -30.0), (-20.0, -5.0), (30.0, -45.0), (85.0, 0.0), (35.0, 40.0), (-45.0, 30.0)];
+            let shape = [(-110.0, 5.0), (-70.0, -45.0), (-20.0, -20.0), (30.0, -60.0), (85.0, -15.0), (35.0, 25.0), (-45.0, 15.0)];
             let n = shape.len();
             cr.set_source_rgba(0.54, 0.64, 1.0, 0.6);
             cr.set_line_width(1.2);
@@ -190,15 +194,15 @@ fn draw(style: &str, cr: &cairo::Context, w: f64, h: f64, t: f64, verse: &(Strin
                 let _ = cr.fill();
             }
             for i in 0..40u32 {
-                let (sx, sy) = (cx + (jitter(i * 3) - 0.5) * 300.0, cy - 10.0 + (jitter(i * 3 + 1) - 0.5) * 220.0);
+                let (sx, sy) = (cx + (jitter(i * 3) - 0.5) * 300.0, cy - 25.0 + (jitter(i * 3 + 1) - 0.5) * 170.0);
                 let a = ((t * 2.0 - jitter(i * 3 + 2)) * 2.0).clamp(0.0, 0.8);
                 cr.set_source_rgba(0.91, 0.93, 1.0, a);
                 cr.arc(sx, sy, 0.6 + jitter(i * 5) * 0.8, 0.0, TAU);
                 let _ = cr.fill();
             }
             let a = ((t - 0.55) * 3.0).clamp(0.0, 1.0);
-            text(cr, pl, "the heavens declare the glory of God", "EB Garamond, Cardo, serif Italic 16", cx, cy + 92.0, (0.85, 0.88, 1.0, a));
-            text(cr, pl, "PSALM 19:1", "Cantarell, sans 10", cx, cy + 116.0, (0.78, 0.81, 0.96, a * 0.8));
+            text(cr, pl, "the heavens declare the glory of God", "EB Garamond, Cardo, serif Italic 16", cx, cy + 70.0, (0.88, 0.9, 1.0, a));
+            text(cr, pl, "PSALM 19:1", "Cantarell, sans 10", cx, cy + 92.0, (0.8, 0.83, 0.98, a * 0.85));
         }
         "rose" => {
             let r = 120.0;
@@ -240,10 +244,19 @@ fn draw(style: &str, cr: &cairo::Context, w: f64, h: f64, t: f64, verse: &(Strin
         }
         "verse" => {
             let a = (t * 2.0).min(1.0);
-            // its own dark ground: the cream text was invisible on a light page
-            cr.set_source_rgb(0.13, 0.11, 0.16);
-            cr.rectangle(0.0, 0.0, w, h);
+            // see-through, with a soft dark glow behind the words (as the
+            // heavens have), so cream text reads on a light desktop too
+            cr.save().ok();
+            cr.translate(cx, cy + 4.0);
+            cr.scale(1.0, 0.5);
+            let glow = gtk::cairo::RadialGradient::new(0.0, 0.0, 10.0, 0.0, 0.0, 255.0);
+            glow.add_color_stop_rgba(0.0, 0.1, 0.08, 0.13, 0.9 * a.max(0.35));
+            glow.add_color_stop_rgba(0.6, 0.1, 0.08, 0.13, 0.78 * a.max(0.35));
+            glow.add_color_stop_rgba(1.0, 0.1, 0.08, 0.13, 0.0);
+            let _ = cr.set_source(&glow);
+            cr.arc(0.0, 0.0, 255.0, 0.0, TAU);
             let _ = cr.fill();
+            cr.restore().ok();
             pl.set_font_description(Some(&pango::FontDescription::from_string("EB Garamond, Cardo, serif 26")));
             pl.set_width(((w - 60.0) * pango::SCALE as f64) as i32);
             pl.set_wrap(pango::WrapMode::Word);
@@ -400,18 +413,20 @@ mod new_style_tests {
     }
 
     #[test]
-    fn the_heavens_leave_the_corners_clear() {
-        // transparent like the rose window: nothing painted in the corners
-        let mut surf = gtk::cairo::ImageSurface::create(gtk::cairo::Format::ARgb32, 520, 360).unwrap();
-        {
-            let cr = gtk::cairo::Context::new(&surf).unwrap();
-            let pl = pangocairo::functions::create_layout(&cr);
-            draw("heavens", &cr, 520.0, 360.0, 1.0, &(String::new(), String::new()), &pl);
-        }
-        let stride = surf.stride() as usize;
-        let data = surf.data().unwrap();
-        for (x, y) in [(2usize, 2usize), (517, 2), (2, 357), (517, 357)] {
-            assert_eq!(data[y * stride + x * 4 + 3], 0, "corner {x},{y} is see-through");
+    fn the_see_through_splashes_leave_the_corners_clear() {
+        // nothing painted in the corners: the desktop shows through
+        for style in ["heavens", "verse", "rose"] {
+            let mut surf = gtk::cairo::ImageSurface::create(gtk::cairo::Format::ARgb32, 520, 360).unwrap();
+            {
+                let cr = gtk::cairo::Context::new(&surf).unwrap();
+                let pl = pangocairo::functions::create_layout(&cr);
+                draw(style, &cr, 520.0, 360.0, 1.0, &("Let there be light".into(), "Genesis 1:3".into()), &pl);
+            }
+            let stride = surf.stride() as usize;
+            let data = surf.data().unwrap();
+            for (x, y) in [(2usize, 2usize), (517, 2), (2, 357), (517, 357)] {
+                assert_eq!(data[y * stride + x * 4 + 3], 0, "{style}: corner {x},{y} is see-through");
+            }
         }
     }
 
@@ -420,4 +435,27 @@ mod new_style_tests {
         assert_eq!(jitter(42), jitter(42));
         assert!((0..500).map(jitter).all(|j| (0.0..1.0).contains(&j)));
     }
+
+    #[test]
+    fn the_heavens_words_sit_on_the_dark_glow() {
+        // drawn on white, the caption's spot stays dark enough to read
+        let mut surf = gtk::cairo::ImageSurface::create(gtk::cairo::Format::ARgb32, 520, 360).unwrap();
+        {
+            let cr = gtk::cairo::Context::new(&surf).unwrap();
+            cr.set_source_rgb(1.0, 1.0, 1.0);
+            let _ = cr.paint();
+            let pl = pangocairo::functions::create_layout(&cr);
+            draw("heavens", &cr, 520.0, 360.0, 0.0, &(String::new(), String::new()), &pl);
+        }
+        let stride = surf.stride() as usize;
+        let data = surf.data().unwrap();
+        // the ends of the caption line, before any text is drawn (t = 0)
+        for x in [140usize, 380] {
+            let y = 180 + 70;
+            let px = &data[y * stride + x * 4..y * stride + x * 4 + 3];
+            let lum = (px[0] as u32 + px[1] as u32 + px[2] as u32) / 3;
+            assert!(lum < 110, "under the caption at x {x}: brightness {lum} of 255");
+        }
+    }
+
 }

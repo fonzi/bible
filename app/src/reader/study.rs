@@ -195,4 +195,34 @@ mod tests {
         });
     }
 
+
+    #[test]
+    fn the_pencil_on_a_verse_opens_its_note() {
+        crate::testutil::gtk_test(|| {
+            let Some((ctx, r, win)) = reader_in_window() else { return };
+            // a note on John 3:5, then the chapter drawn again
+            let mut notes = ctx.notes().load("John", 3);
+            notes.notes.insert(5, "born of water and the Spirit".into());
+            ctx.notes().save("John", 3, &notes).unwrap();
+            r.open(&Ref { book: "John".into(), chapter: 3, verse: 1, verse_end: 0 });
+            for _ in 0..10 {
+                crate::testutil::pump();
+            }
+            r.panel_stack.set_visible_child_name("commentary");
+            let mark = crate::testutil::descendants(r.list.upcast_ref())
+                .into_iter()
+                .find_map(|w| w.downcast::<gtk::Button>().ok().filter(|b| b.widget_name() == "note-mark"))
+                .expect("a pencil on the verse with a note");
+            mark.emit_clicked();
+            assert_eq!(r.state.borrow().sel, 5, "its verse is selected");
+            assert_eq!(r.panel_stack.visible_child_name().as_deref(), Some("notes"), "the Notes tab, from Commentary");
+            assert!(r.split.shows_sidebar());
+            let buf = r.note_view.buffer();
+            assert!(buf.text(&buf.start_iter(), &buf.end_iter(), false).contains("born of water"), "its note");
+            notes.notes.remove(&5);
+            ctx.notes().save("John", 3, &notes).unwrap();
+            win.close();
+        });
+    }
+
 }
