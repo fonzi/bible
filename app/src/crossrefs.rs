@@ -228,6 +228,11 @@ pub struct CrossRefs {
     /// the link you clicked among the picked passage's links: drawn in its own
     /// colour, the rest stay. Kept with the pick it belongs to.
     picked_link: Cell<Option<((u16, Option<u16>), usize)>>,
+    /// with something picked, still draw every cross-reference faintly behind
+    faint_all: Cell<bool>,
+    faint_sw: gtk::Switch,
+    /// the pick the switch was last set for: a new pick turns it off
+    faint_for: Cell<Option<(u16, Option<u16>)>>,
     /// themes switched on here: (name, source, the links between its verses)
     themes: RefCell<Vec<(String, String, Vec<VLink>)>>,
     themes_btn: gtk::MenuButton,
@@ -469,6 +474,13 @@ impl CrossRefs {
         drawer.set_margin_start(14);
         drawer.set_margin_end(14);
         drawer.append(&links_title);
+        // the whole drawing behind a pick: off by default, so picking and
+        // zooming stay instant (it's thousands of arcs to draw)
+        let faint_sw = gtk::Switch::builder().active(true).valign(gtk::Align::Center).build();
+        let faint_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        faint_row.append(&gtk::Label::builder().label(crate::i18n::t("All cross-references, faintly").as_str()).xalign(0.0).hexpand(true).build());
+        faint_row.append(&faint_sw);
+        drawer.append(&faint_row);
         drawer.append(&links_sc);
         drawer.append(&pv);
         let side_stack = gtk::Stack::new();
@@ -544,6 +556,9 @@ impl CrossRefs {
             modes: modes.clone(),
             last_mode: Cell::new(0),
             picked_link: Cell::new(None),
+            faint_all: Cell::new(true),
+            faint_sw: faint_sw.clone(),
+            faint_for: Cell::new(None),
             themes: RefCell::new(vec![]),
             themes_btn,
             theme_srcs: RefCell::new(vec![]),
@@ -619,6 +634,15 @@ impl CrossRefs {
             x.area.queue_draw();
         });
         x.build_themes();
+        {
+            let w = Rc::downgrade(&x);
+            faint_sw.connect_active_notify(move |sw| {
+                if let Some(x) = w.upgrade() {
+                    x.faint_all.set(sw.is_active());
+                    x.area.queue_draw();
+                }
+            });
+        }
         let w = Rc::downgrade(&x);
         x.ctx.set_show_xref_view(move |view| {
             let Some(x) = w.upgrade() else { return };
@@ -1179,7 +1203,9 @@ impl CrossRefs {
         let id = glib::timeout_add_local_once(std::time::Duration::from_millis(140), move || {
             if let Some(x) = w.upgrade() {
                 x.rerender.borrow_mut().take();
-                x.render_cache();
+                if x.bg_shown() {
+                    x.render_cache();
+                }
                 x.area.queue_draw();
             }
         });
@@ -1436,6 +1462,24 @@ impl CrossRefs {
         }
     }
 
+    /// Whether the whole drawing shows: always with nothing picked; with a
+    /// pick, only when "All cross-references, faintly" is on.
+    fn bg_shown(&self) -> bool {
+        self.faint_all.get()
+    }
+
+    /// On by default; picking a passage turns it off, so switching between
+    /// picks is instant; clearing the pick turns it back on.
+    fn sync_faint(&self) {
+        let sel = self.selected.get();
+        if sel.map(|(c, v)| (c, v)) != self.faint_for.get() {
+            self.faint_for.set(sel);
+            let on = sel.is_none();
+            self.faint_all.set(on);
+            self.faint_sw.set_active(on);
+        }
+    }
+
     /// One link's shape, as a path on `cr` (or a dot, in the matrix).
     fn link_path(&self, cr: &cairo::Context, l: &VLink, w: f64, h: f64) {
         let (mode, v) = (self.mode.get(), self.view.get());
@@ -1600,6 +1644,7 @@ impl CrossRefs {
     }
 
     fn describe(&self) {
+        self.sync_faint();
         self.fill_links();
         if self.is_3d.get() {
             self.read.set_visible(false);
@@ -2003,7 +2048,10 @@ impl CrossRefs {
         let fresh = !matches!(self.cache.borrow().as_ref(),
             Some(c) if c.w == wd && c.h == ht && c.mode == mode && c.order == self.order.get());
         let waiting_for_this = self.settle.borrow().is_some() && self.settle_size.get() == (wd, ht);
-        if fresh && !waiting_for_this {
+        if !self.bg_shown() {
+            // only the pick's links: nothing heavy to draw or wait for
+            self.busy.set_visible(false);
+        } else if fresh && !waiting_for_this {
             if let Some(old) = self.settle.borrow_mut().take() {
                 old.remove();
             }
@@ -2023,7 +2071,7 @@ impl CrossRefs {
         }
         let same_kind = matches!(self.cache.borrow().as_ref(),
             Some(c) if c.mode == mode && c.order == self.order.get() && c.w == wd && c.h == ht);
-        if let Some(c) = self.cache.borrow().as_ref().filter(|_| same_kind) {
+        if let Some(c) = self.cache.borrow().as_ref().filter(|_| same_kind && self.bg_shown()) {
             // stretch the last drawing while a zoom is in flight
             let k = v.s / c.view.s;
             cr.save().ok();
@@ -2966,6 +3014,30 @@ mod tests {
             x.toggle_own(&own, false);
             x.toggle_topic("TRINITY", false);
             assert!(x.themes.borrow().is_empty());
+        });
+    }
+
+
+    #[test]
+    fn the_whole_drawing_is_on_until_a_pick_turns_it_off() {
+        crate::testutil::gtk_test(|| {
+            let x = CrossRefs::new(&crate::testutil::ctx());
+            assert!(x.faint_sw.is_active() && x.bg_shown(), "on by default: the whole rainbow");
+            x.selected.set(Some((0, None)));
+            x.describe();
+            assert!(!x.faint_sw.is_active() && !x.bg_shown(), "a pick turns it off: only its links");
+            // switched back on by hand, it stays on for that pick
+            x.faint_sw.set_active(true);
+            x.describe();
+            assert!(x.bg_shown());
+            // a different pick turns it off again
+            x.selected.set(Some((1, None)));
+            x.describe();
+            assert!(!x.bg_shown());
+            // cleared: back on
+            x.selected.set(None);
+            x.describe();
+            assert!(x.faint_sw.is_active() && x.bg_shown());
         });
     }
 

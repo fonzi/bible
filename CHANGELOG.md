@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Cross-references: "All cross-references, faintly" in the drawer. It's on
+  while nothing is picked; picking a passage turns it off, so only its links
+  are drawn and switching between picks is instant. Switch it back on any
+  time. (On the verse map it starts off.)
 - Cross-references: click a link of what you picked (rainbow, circle or
   matrix) to highlight it and see the two passages it joins; a Themes
   button draws a topic's links, or your own theme's, over any view.
