@@ -64,6 +64,23 @@ pub fn group_of(osis: &str) -> &'static str {
     else { "Letters" }
 }
 
+/// Each part of the Bible's soft tint, so the blocks read as groups; muted so
+/// theme highlights and threads stay on top. Old Testament warm, New cool.
+pub const GROUPS: [(&str, (f64, f64, f64)); 8] = [
+    ("Law", (0.85, 0.55, 0.35)),
+    ("History", (0.80, 0.70, 0.40)),
+    ("Poetry", (0.70, 0.55, 0.85)),
+    ("Prophets", (0.85, 0.45, 0.55)),
+    ("Gospels", (0.35, 0.70, 0.90)),
+    ("Acts", (0.40, 0.80, 0.70)),
+    ("Letters", (0.45, 0.60, 0.95)),
+    ("Revelation", (0.55, 0.85, 0.55)),
+];
+
+pub fn group_colour(g: &str) -> (f64, f64, f64) {
+    GROUPS.iter().find(|(n, _)| *n == g).map(|(_, c)| *c).unwrap_or((0.6, 0.6, 0.6))
+}
+
 pub struct VerseMap {
     ctx: Rc<Ctx>,
     root: adw::ToolbarView,
@@ -133,9 +150,18 @@ impl VerseMap {
         row.append(&area);
         row.append(&side_slot);
         let legend = gtk::Label::builder().xalign(0.0).wrap(true).build();
+        let groups_key = gtk::Label::builder().xalign(0.0).wrap(true).css_classes(["caption"]).build();
+        groups_key.set_markup(
+            &GROUPS
+                .iter()
+                .map(|(n, (r, g, b))| format!("<span foreground=\"#{:02x}{:02x}{:02x}\">■</span> {}", (r * 255.0) as u8, (g * 255.0) as u8, (b * 255.0) as u8, crate::i18n::t(n)))
+                .collect::<Vec<_>>()
+                .join("   "),
+        );
         let body = gtk::Box::new(gtk::Orientation::Vertical, 6);
         body.append(&row);
         foot.prepend(&legend);
+        foot.prepend(&groups_key);
         body.append(&foot);
         body.append(&accent);
         let (root, hb) = page(ctx, "Verse map", "", &body);
@@ -716,7 +742,8 @@ impl VerseMap {
                 continue;
             }
             let (x, y, bw, bh) = (sx(b.x), sy(b.y), b.w * s, b.h * s);
-            cr.set_source_rgba(fg.red() as f64, fg.green() as f64, fg.blue() as f64, 0.07);
+            let (gr, gg, gb) = group_colour(group_of(&b.book));
+            cr.set_source_rgba(gr, gg, gb, 0.16);
             cr.rectangle(x, y, bw, bh);
             let _ = cr.fill();
             let picked = self.picked.get() == Some(bi);
@@ -727,7 +754,7 @@ impl VerseMap {
             if bw >= 40.0 {
                 let name = bible_core::refs::Ref::new(&b.book, 1, 0).book_name();
                 let fs = (bw / name.chars().count().max(1) as f64 * 1.5).min(14.0 * s.sqrt().min(3.0)).max(7.0);
-                cr.set_source_rgba(fg.red() as f64, fg.green() as f64, fg.blue() as f64, 0.95);
+                cr.set_source_rgba(gr * 0.4 + fg.red() as f64 * 0.6, gg * 0.4 + fg.green() as f64 * 0.6, gb * 0.4 + fg.blue() as f64 * 0.6, 0.95);
                 cr.set_font_size(fs);
                 cr.move_to(x + 4.0, y + fs + 1.0);
                 let _ = cr.show_text(&name);
@@ -1063,6 +1090,17 @@ mod tests {
         assert_eq!(group_of("John"), "Gospels");
         assert_eq!(group_of("Jude"), "Letters");
         assert_eq!(group_of("Rev"), "Revelation");
+    }
+
+    #[test]
+    fn every_group_has_its_own_tint() {
+        let mut seen: Vec<String> = GROUPS.iter().map(|(_, (r, g, b))| format!("{r}{g}{b}")).collect();
+        seen.sort();
+        seen.dedup();
+        assert_eq!(seen.len(), GROUPS.len());
+        for book in ["Gen", "Josh", "Ps", "Isa", "Matt", "Acts", "Rom", "Rev"] {
+            assert!(GROUPS.iter().any(|(n, _)| *n == group_of(book)), "{book}");
+        }
     }
 }
 
