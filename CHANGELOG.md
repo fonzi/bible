@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.15.1
 
 - Torrey's New Topical Textbook is no longer offered as a theme source: its
   topics came out with no verses. Nave's Topical Bible remains.

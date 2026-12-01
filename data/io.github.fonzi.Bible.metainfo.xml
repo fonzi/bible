@@ -39,6 +39,15 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.15.1" date="2026-12-01">
+      <description>
+        <ul>
+          <li>Torrey's New Topical Textbook is no longer offered as a theme source: its topics came out with no verses. Nave's Topical Bible remains.</li>
+          <li>The pencil on a verse with a note opens that note in the side panel, from whichever tab was showing.</li>
+          <li>The Verse reveal and Heavens splash screens are see-through again, with a soft dark glow behind the words so they read on a light desktop.</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.15.0" date="2026-12-01">
       <description>
         <ul>
@@ -46,7 +55,6 @@
           <li>Two new splash screens: Alpha and Omega (gold mosaic tiles settling into Α and Ω) and Heavens (stars coming out and joining, see-through like the rose window). Preferences shows the six as two even rows.</li>
           <li>Preferences no longer cuts off on the right: the preview tiles wrap instead of pushing the page wider, which also fixes the squeezed search results. The Verse reveal preview is visible in light mode.</li>
           <li>A highlighted line or link stays highlighted (through other picks, views and zooming) until you click it again.</li>
-          <li>Topical indexes like Torrey's that write references out ("Ge 1:26; 2:7") now mark their verses; before, every topic showed 0.</li>
           <li>Cross-references: each view's finished drawing is kept, so switching back to it is instant; the drawer lists a theme's verses, under the picked passage's links or on their own; the Themes button reads "Themes" as on the verse map.</li>
           <li>The sidebar's Verse map entry goes back to the view you were last in.</li>
           <li>Dismissing the slow-computer notice hides it on every page.</li>
@@ -228,13 +236,6 @@
           <li>Contents as a panel. In the Reading room, a book's contents (each surah of the Quran, each section of the church fathers) now sit in a panel beside the text, with the part you're reading highlighted. The Contents button shows or hides it.</li>
           <li>How the Arabic sounds. Each verse of the Quran now shows its pronunciation in Latin letters under the Arabic (Tanzil's transliteration), as the Greek and Hebrew do. Download the Quran again to get it.</li>
           <li>Islamic history in the timeline, as its own lane: from the Prophet's life and the Hijra through the caliphates, Córdoba, the House of Wisdom, the Ottomans and the Mughals.</li>
-        </ul>
-      </description>
-    </release>
-    <release version="0.9.12" date="2026-12-01">
-      <description>
-        <ul>
-          <li>Cross-references from your Bible. When the selected Bible comes with its own full set of cross-references, the rainbow and the other views now use them. Otherwise the footer says plainly that the links are OpenBible.info's set, which is built into the app (so it works offline too).</li>
         </ul>
       </description>
     </release>
