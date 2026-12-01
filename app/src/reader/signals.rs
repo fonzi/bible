@@ -430,18 +430,20 @@ mod tests {
         crate::testutil::gtk_test(|| {
             let ctx = crate::testutil::ctx();
             let r = Reader::new(&ctx);
-            let win = gtk::Window::builder().default_width(1000).default_height(700).child(&r.root).build();
+            // a fixed 1000 px: with no window manager, a window may grow to fit
+            let win = gtk::Window::builder().default_width(1000).default_height(700).resizable(false).child(&r.root).build();
             win.present();
             r.split.set_show_sidebar(true);
+            r.il_revealer.set_transition_duration(0);
             r.il_revealer.set_visible(true);
             r.il_revealer.set_reveal_child(true);
+            // as the app does: check the fit as the pane opens, before the window can grow
+            r.fit_width();
             for _ in 0..20 {
                 crate::testutil::pump();
             }
-            r.fit_width();
             let (app, reader, panel) = r.needed();
-            let width = r.window_width().expect("in a window");
-            assert!(app + reader + panel <= width, "needs {app}+{reader}+{panel} px, has {width}");
+            assert!(app + reader + panel <= 1000, "needs {app}+{reader}+{panel} px, has 1000");
             assert!(!r.split.shows_sidebar(), "the study panel stepped aside");
         });
     }

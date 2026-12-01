@@ -323,4 +323,48 @@ mod tests {
             vec!["faith", "love", "hope"]
         );
     }
+
+    fn mark(osis: &str, tags: &[&str]) -> Bookmark {
+        Bookmark { osis: osis.into(), tags: tags.iter().map(|t| t.to_string()).collect(), added: "2026-11-30".into() }
+    }
+
+    #[test]
+    fn tags_drop_hashes_blanks_and_repeats() {
+        assert_eq!(parse_tags(""), Vec::<String>::new());
+        assert_eq!(parse_tags("#a #a, ,b"), vec!["a", "b"]);
+    }
+
+    #[test]
+    fn bookmarks_list_in_bible_order_and_filter_by_tag() {
+        crate::testutil::gtk_test(|| {
+            let ctx = crate::testutil::ctx_with_books();
+            ctx.config.borrow_mut().bookmarks = vec![mark("John.3.16", &["love"]), mark("Gen.1.1", &["creation"]), mark("Rom.8.28", &["hope", "love"])];
+            let v = BookmarksView::new(&ctx);
+            v.refresh();
+            let order: Vec<String> = v.shown_marks().into_iter().map(|b| b.osis).collect();
+            assert_eq!(order, ["Gen.1.1", "John.3.16", "Rom.8.28"]);
+            *v.filter.borrow_mut() = Some("love".into());
+            assert_eq!(v.shown_marks().len(), 2);
+            v.render();
+            assert_ne!(v.stack.visible_child().as_ref(), Some(v.empty.upcast_ref::<gtk::Widget>()), "the list shows, not the empty page");
+            assert!(v.list.first_child().is_some());
+            let md = to_markdown(&ctx, &v.shown_marks());
+            assert!(md.contains("love"), "{md}");
+            assert!(md.contains("John 3:16") || md.contains("John.3.16"), "{md}");
+            ctx.config.borrow_mut().bookmarks.clear();
+        });
+    }
+
+    #[test]
+    fn with_no_bookmarks_the_page_says_how_to_add_one() {
+        crate::testutil::gtk_test(|| {
+            let ctx = crate::testutil::ctx_with_books();
+            ctx.config.borrow_mut().bookmarks.clear();
+            let v = BookmarksView::new(&ctx);
+            v.refresh();
+            assert!(v.shown_marks().is_empty());
+            assert_eq!(v.stack.visible_child().as_ref(), Some(v.empty.upcast_ref::<gtk::Widget>()));
+        });
+    }
+
 }

@@ -340,3 +340,26 @@ impl Section for WordStudy {
         false
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn without_the_interlinear_data_word_study_offers_it() {
+        crate::testutil::gtk_test(|| {
+            let ctx = crate::testutil::ctx();
+            let w = WordStudy::new(&ctx);
+            for s in ["G25", "H430"] {
+                if bible_step::is_installed(if s.starts_with('H') { Pack::HebrewOt } else { Pack::GreekNt }) {
+                    continue;
+                }
+                w.load(s);
+                assert_eq!(w.title.subtitle(), s);
+                assert!(crate::testutil::has_text(w.root.upcast_ref(), "Interlinear data needed"));
+            }
+            assert!(!w.in_sidebar());
+            assert_eq!(w.id(), "wordstudy");
+        });
+    }
+}

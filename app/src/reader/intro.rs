@@ -363,3 +363,28 @@ impl Reader {
         self.update_panel();
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_book_opens_at_its_introduction() {
+        crate::testutil::gtk_test(|| {
+            let ctx = crate::testutil::ctx_with_books();
+            if ctx.bible().is_none() {
+                return;
+            }
+            let r = Reader::new(&ctx);
+            for (book, name, part) in [("Rom", "Romans", "New Testament"), ("Gen", "Genesis", "Old Testament")] {
+                r.open(&Ref { book: book.into(), chapter: 0, verse: 0, verse_end: 0 });
+                assert!(r.passage_btn.label().is_some_and(|l| l.contains("Intro")));
+                assert!(crate::testutil::has_text(r.list.upcast_ref(), &format!("Introduction to {name}")));
+                assert!(crate::testutil::has_text(r.list.upcast_ref(), part), "{name}: {part}");
+            }
+            // and on to chapter 1 again
+            r.open(&Ref { book: "Rom".into(), chapter: 1, verse: 1, verse_end: 0 });
+            assert!(!crate::testutil::has_text(r.list.upcast_ref(), "Introduction to Romans"));
+        });
+    }
+}

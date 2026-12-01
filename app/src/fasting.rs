@@ -276,4 +276,28 @@ mod tests {
             }
         });
     }
+
+    #[test]
+    fn a_month_shows_its_fasts_in_the_calendar_and_in_words() {
+        crate::testutil::gtk_test(|| {
+            let ctx = crate::testutil::ctx();
+            ctx.config.borrow_mut().tradition = "Orthodox".into();
+            let v = FastingView::new(&ctx);
+            // November 2026: the Nativity Fast from the 15th
+            v.month.set(NaiveDate::from_ymd_opt(2026, 11, 1).unwrap());
+            v.render();
+            let texts = crate::testutil::label_texts(v.body.upcast_ref()).join("|");
+            assert!(texts.contains("Nativity Fast"), "{texts}");
+            assert!(texts.contains(&format!("{} {}", kind_mark(Kind::Fast), kind_name(Kind::Fast))), "cells carry the mark");
+            for k in KINDS {
+                assert!(texts.contains(kind_name(k)), "legend names {}", kind_name(k));
+            }
+            // a tradition with fewer fixed fasts still draws a month
+            ctx.config.borrow_mut().tradition = "Reformed".into();
+            v.refresh();
+            assert!(v.body.first_child().is_some());
+            ctx.config.borrow_mut().tradition = "Western".into();
+        });
+    }
+
 }

@@ -59,7 +59,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     env:
-      COVERAGE_FLOOR: 50
+      COVERAGE_FLOOR: 60
     steps:
       - uses: actions/checkout@v5
       - uses: ./.github/actions/linux-deps

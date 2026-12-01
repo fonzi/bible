@@ -265,3 +265,70 @@ impl Section for Search {
         *self.names.borrow_mut() = names;
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    use crate::testutil::{ctx_with_books, gtk_test, has_text, pump};
+
+    fn wait_for(s: &Search, gone: &str) {
+        for _ in 0..400 {
+            pump();
+            if s.status.text() != gone {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+    }
+
+    #[test]
+    fn a_word_search_runs_and_lists_its_verses() {
+        gtk_test(|| {
+            let ctx = ctx_with_books();
+            if ctx.bible().is_none() {
+                return;
+            }
+            let s = Search::new(&ctx);
+            s.refresh();
+            assert!(!s.names.borrow().is_empty(), "the installed Bibles are offered");
+            assert!(s.tips.is_visible(), "ideas until there's a query");
+            s.entry.set_text("God");
+            s.run();
+            wait_for(&s, "Searching…");
+            assert!(!s.tips.is_visible());
+            assert!(s.status.text().contains("verse"), "{}", s.status.text());
+            assert!(s.results.first_child().is_some(), "results listed");
+        });
+    }
+
+    #[test]
+    fn nothing_found_says_so_and_a_blank_query_does_nothing() {
+        gtk_test(|| {
+            let ctx = ctx_with_books();
+            let s = Search::new(&ctx);
+            s.show("zzyzx", "KJV", vec![]);
+            assert!(s.status.text().contains("No verses in the KJV contain"));
+            s.show("God", "KJV", vec![(bible_core::refs::Ref::new("Gen", 1, 1), "In the beginning God".into())]);
+            assert_eq!(s.status.text(), "1 verse in the KJV");
+            assert!(has_text(s.results.upcast_ref(), "In the beginning God") || s.results.first_child().is_some());
+            s.entry.set_text("   ");
+            s.run();
+            assert!(s.tips.is_visible());
+        });
+    }
+
+    #[test]
+    fn a_typed_reference_opens_it() {
+        gtk_test(|| {
+            let ctx = ctx_with_books();
+            let opened = Rc::new(RefCell::new(None));
+            let o = opened.clone();
+            ctx.set_open_ref(move |r| *o.borrow_mut() = Some(r.to_string()));
+            let s = Search::new(&ctx);
+            s.entry.set_text("John 3:16");
+            s.run();
+            assert_eq!(opened.borrow().as_deref(), Some("John 3:16"));
+        });
+    }
+}
