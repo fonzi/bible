@@ -16,6 +16,15 @@ spinner on the cross-reference map.
   logs "AdwOverlaySplitView exceeds AdwApplicationWindow width: requested
   1279 px, 1270 px available" three times at startup; find what asks for
   the extra 9 px.
+- **Verse tags (#).** A "#" button in the verse popover, with your existing
+  tags suggested as you type. Decided so far:
+  - Tags are their own thing, separate from bookmarks.
+  - Not read from inside notes for now (free text would make accidental
+    tags); maybe a Preferences option later.
+  - Idea: turn a tag, or the verses a note refers to, into one of your
+    themes (and so a shareable .json) for the verse map and cross-references.
+  - Open: should every tag show on the map automatically, or only the ones
+    you choose?
 - **Writings outside the canon.** Opt-in download section. CrossWire's
   catalogue has no such modules listed today (only "Other traditions":
   AFV2020, Diaglott, JST), so this waits for a lasting source.
