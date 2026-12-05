@@ -290,7 +290,11 @@ pub fn build(app: &adw::Application, present: bool) -> Rc<Ctx> {
     window.add_controller(keys);
 
     let start = std::env::var("BIBLE_APP_SECTION").unwrap_or_else(|_| "today".into());
-    ctx.go(&start);
+    if start == "crossrefs" {
+        ctx.show_xref_view(None); // the drawing itself (the sidebar entry opens the verse map)
+    } else {
+        ctx.go(&start);
+    }
     // for testing: BIBLE_APP_OPEN=John.3.16 (bible:// links arrive through GApplication's open)
     if let Some(r) = std::env::var("BIBLE_APP_OPEN")
         .ok()

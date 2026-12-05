@@ -17,7 +17,7 @@ pub(super) fn verse_at(rows: &[(u16, f64, f64)], line: f64) -> Option<u16> {
 impl Reader {
     /// Each verse row's number, top and bottom, in page coordinates (the
     /// top of the chapter is 0), so they don't wait for a redraw to move.
-    fn verse_rows(&self) -> Vec<(u16, f64, f64)> {
+    pub(super) fn verse_rows(&self) -> Vec<(u16, f64, f64)> {
         let mut out = vec![];
         let Some(page) = self.scroller.child() else { return out };
         let page = page.first_child().unwrap_or(page); // inside the viewport

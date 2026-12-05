@@ -127,12 +127,11 @@ impl Module {
             "rawgenbook" => Driver::GenBook,
             _ => Driver::Unsupported,
         };
-        let dp = conf
-            .get_or("DataPath", "")
-            .trim_start_matches("./")
-            .trim_end_matches('/')
-            .to_string();
-        let data_dir = root.join(dp);
+        // a DataPath reaching outside its library is never read
+        let (driver, data_dir) = match conf.data_path() {
+            Some(dp) => (driver, root.join(dp)),
+            None => (Driver::Unsupported, root.join("mods.d").join("-")),
+        };
         let v11n = v11n::system(conf.get_or("Versification", "KJV"));
         let block_letter = block_letter(&conf);
         Module {

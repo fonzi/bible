@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Opening or closing the Original, the side panel or study mode keeps your
+  place: the verse at the top of the page stays there as the text reflows.
+- With no commentary installed, the side panel starts closed, so an empty
+  "No commentaries" panel doesn't squeeze the text. The Panel button still
+  opens it.
+- Installing from a module server is safer: a module whose description
+  points outside your library folder, or whose name is a path, isn't
+  offered, installed or removed.
+- Fixed a GTK warning on the cross-reference drawing: the "Drawing…" card
+  is shown after the frame, not during it.
+
 - Every page works in a window about 640 px wide, half a laptop screen:
   the sidebar tucks away, Today's cards stack, the reader's side panel
   slides over the text and the Original sits under it, and the busier

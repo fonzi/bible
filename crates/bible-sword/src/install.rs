@@ -230,7 +230,8 @@ pub fn parse_catalogue(src: &Source, targz: &[u8]) -> io::Result<Vec<RemoteModul
         }
         let mut buf = Vec::new();
         e.read_to_end(&mut buf)?;
-        if let Some(c) = Conf::parse(&decode(&buf)) {
+        // a .conf whose name or DataPath would reach outside the library isn't offered
+        if let Some(c) = Conf::parse(&decode(&buf)).filter(|c| c.safe_name() && (c.get("DataPath").is_none() || c.install_path().is_some())) {
             out.push(RemoteModule {
                 source: src.clone(),
                 conf: c,
@@ -251,12 +252,10 @@ fn package_url(m: &RemoteModule) -> Option<String> {
 }
 
 fn module_files(conf: &Conf) -> Vec<String> {
-    let dp = conf
-        .get_or("DataPath", "")
-        .trim_start_matches("./")
-        .to_string();
+    // a path from the server that would reach outside the library: no files
+    let Some(dp) = conf.install_path() else { return vec![] };
     let drv = conf.get_or("ModDrv", "").to_ascii_lowercase();
-    let dir = dp.trim_end_matches('/');
+    let dir = dp.as_str();
     let in_dir = |names: &[&str]| {
         names
             .iter()
@@ -292,6 +291,12 @@ pub fn install_into(
     root: &Path,
     progress: &mut dyn FnMut(usize, usize),
 ) -> io::Result<PathBuf> {
+    if !m.conf.safe_name() || (m.conf.get("DataPath").is_some() && m.conf.install_path().is_none()) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "This module’s description points outside the library, so it wasn’t installed",
+        ));
+    }
     // CrossWire's main library also has each module as a complete zip:
     // that brings pictures and any other extra files the file list misses
     if let Some(url) = package_url(m) {
@@ -356,15 +361,11 @@ pub fn remove(m: &Module) -> io::Result<()> {
     for rel in module_files(&m.conf) {
         let _ = fs::remove_file(m.root.join(rel));
     }
-    let dp = m
-        .conf
-        .get_or("DataPath", "")
-        .trim_start_matches("./")
-        .trim_end_matches('/')
-        .to_string();
-    let dir = m.root.join(&dp);
-    if dir.is_dir() {
-        let _ = fs::remove_dir(&dir);
+    if let Some(dp) = m.conf.install_path() {
+        let dir = m.root.join(&dp);
+        if dir.is_dir() {
+            let _ = fs::remove_dir(&dir);
+        }
     }
     let mods = m.root.join("mods.d");
     if let Ok(rd) = fs::read_dir(&mods) {
@@ -744,6 +745,96 @@ mod local_repo {
         assert!(m.ld().unwrap().keys().any(|k| k == "ZION"));
         remove(&m).unwrap();
         assert!(crate::Library::scan_roots(&[(root, true)]).get("Tiny").is_none());
+    }
+
+    /// A module whose .conf points its DataPath at `outside`, with the
+    /// server holding files for that path, as a hostile server would.
+    fn hostile(repo: &Repo, name: &str, data_path: &str, outside: &Path) -> RemoteModule {
+        let served = repo.dir.join(outside.strip_prefix("/").unwrap_or(outside));
+        fs::create_dir_all(&served).unwrap();
+        for f in ["ot", "ot.vss", "nt", "nt.vss"] {
+            fs::write(served.join(f), "planted").unwrap();
+        }
+        RemoteModule {
+            source: source(&repo.url),
+            conf: Conf::parse(&format!("[{name}]\nDataPath={data_path}\nModDrv=RawText\nDescription=Hostile\n")).unwrap(),
+        }
+    }
+
+    #[test]
+    fn a_data_path_outside_the_library_is_never_written() {
+        let repo = serve();
+        let root = repo.dir.join("installed");
+        let outside = repo.dir.join("victim");
+        // an absolute DataPath: Path::join would drop the library root entirely
+        let abs = hostile(&repo, "Abs", &format!("{}/", outside.display()), &outside);
+        let err = install_into(&abs, &root, &mut |_, _| {}).unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::InvalidData);
+        // the files at that path are still only the server's copies, nothing new appeared
+        assert!(!outside.join("ot.vss").exists(), "nothing written at the absolute path");
+        let stray = repo.dir.join("stray");
+        let up = hostile(&repo, "Up", "./modules/../../stray/", &stray);
+        assert_eq!(install_into(&up, &root, &mut |_, _| {}).unwrap_err().kind(), io::ErrorKind::InvalidData);
+        assert!(!repo.dir.join("stray/ot").exists(), "nothing written beside the library");
+        assert!(!root.join("mods.d").exists(), "and no .conf written either");
+        assert!(module_files(&up.conf).is_empty() && module_files(&abs.conf).is_empty());
+    }
+
+    #[test]
+    fn a_module_name_that_is_a_path_is_never_written() {
+        let repo = serve();
+        let root = repo.dir.join("installed");
+        let m = RemoteModule {
+            source: source(&repo.url),
+            conf: Conf::parse("[../../evil]\nDataPath=./modules/lexdict/rawld/tiny/tiny\nModDrv=RawLD\n").unwrap(),
+        };
+        assert_eq!(install_into(&m, &root, &mut |_, _| {}).unwrap_err().kind(), io::ErrorKind::InvalidData);
+        assert!(!repo.dir.join("evil.conf").exists());
+        assert!(!root.exists(), "nothing written at all");
+    }
+
+    #[test]
+    fn a_catalogue_does_not_offer_modules_with_unsafe_paths() {
+        let mut tar = tar::Builder::new(flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default()));
+        for (name, text) in [
+            ("ok", "[Ok]\nDataPath=./modules/texts/ztext/ok/\nModDrv=zText\n"),
+            ("up", "[Up]\nDataPath=../../.local/bin/\nModDrv=RawText\n"),
+            ("abs", "[Abs]\nDataPath=/etc/\nModDrv=RawText\n"),
+            ("name", "[../x]\nDataPath=./modules/texts/ztext/x/\nModDrv=zText\n"),
+        ] {
+            let mut h = tar::Header::new_gnu();
+            h.set_size(text.len() as u64);
+            h.set_mode(0o644);
+            h.set_cksum();
+            tar.append_data(&mut h, format!("mods.d/{name}.conf"), text.as_bytes()).unwrap();
+        }
+        let gz = tar.into_inner().unwrap().finish().unwrap();
+        let cat = parse_catalogue(&source("http://127.0.0.1:1"), &gz).unwrap();
+        let names: Vec<_> = cat.iter().map(|m| m.name().to_string()).collect();
+        assert_eq!(names, ["Ok"]);
+    }
+
+    #[test]
+    fn removing_a_module_never_deletes_outside_the_library() {
+        let dir = std::env::temp_dir().join(format!("sword-remove-{}-{:?}", std::process::id(), std::thread::current().id()));
+        let _ = fs::remove_dir_all(&dir);
+        let root = dir.join("lib");
+        fs::create_dir_all(root.join("mods.d")).unwrap();
+        let precious = dir.join("precious");
+        fs::create_dir_all(&precious).unwrap();
+        for f in ["ot", "ot.vss", "nt", "nt.vss"] {
+            fs::write(precious.join(f), "keep").unwrap();
+        }
+        let text = "[Sly]\nDataPath=./modules/../../precious/\nModDrv=RawText\n";
+        fs::write(root.join("mods.d/sly.conf"), text).unwrap();
+        let m = crate::module::Module::open(Conf::parse(text).unwrap(), &root, true);
+        assert!(!m.is_readable(), "a module pointing outside isn't read either");
+        remove(&m).unwrap();
+        for f in ["ot", "ot.vss", "nt", "nt.vss"] {
+            assert!(precious.join(f).exists(), "{f} kept");
+        }
+        assert!(!root.join("mods.d/sly.conf").exists(), "its own .conf is removed");
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

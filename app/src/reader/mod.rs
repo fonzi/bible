@@ -16,6 +16,7 @@ use std::sync::Arc;
 mod build;
 mod interlinear;
 mod intro;
+mod place;
 mod signals;
 mod study;
 
@@ -75,6 +76,8 @@ pub struct Reader {
     study_btn: gtk::ToggleButton,
     study_was: Cell<(bool, bool, bool)>,
     follow_pending: Cell<bool>,
+    /// whether the side panel's opening state has been set from the library yet
+    panel_decided: Cell<bool>,
     listen_toggle: gtk::ToggleButton,
     player: Rc<crate::audio::Player>,
     il_revealer: gtk::Revealer,
@@ -220,6 +223,7 @@ impl Reader {
             study_btn,
             study_was: Cell::new((false, false, false)),
             follow_pending: Cell::new(false),
+            panel_decided: Cell::new(false),
             w_stack,
             w_lemma,
             w_sub,
@@ -236,6 +240,7 @@ impl Reader {
         });
 
         r.wire_study();
+        r.wire_place();
         signals::connect(r, ctx, signals::Controls { arcs_b, back, com_get, copy_ch_b, empty_btn, export_b, go_entry, il_dl_btn, il_next, il_prev, il_toggle, listen_b, more_pop, next, present_b, prev, tip_btn, tip_close, tip_label, verse_pop, w_search })
     }
 
@@ -262,6 +267,16 @@ impl Reader {
                     .into_iter()
                     .find(|m| m.is_readable())
             })
+    }
+
+    /// The first time the library is read, the side panel opens only if
+    /// there's a commentary to show in it, so an empty "No commentaries"
+    /// panel never takes the text's room. After that it's the reader's to
+    /// open and close.
+    fn start_panel(&self, have_commentary: bool) {
+        if !self.panel_decided.replace(true) {
+            self.panel_toggle.set_active(have_commentary);
+        }
     }
 
     fn fill_versions(&self) {
@@ -324,6 +339,7 @@ impl Reader {
             && !cfg.dismissed_tips.iter().any(|t| t == "commentary")
             && have_bibles;
         self.tip.set_reveal_child(show_tip);
+        self.start_panel(!cnames.is_empty());
         *self.coms.borrow_mut() = cnames;
         self.filling.set(false);
     }
@@ -1818,6 +1834,49 @@ fn version_note(m: &Module) -> String {
         _ => "",
     };
     format!("{}{scope}", m.description())
+}
+
+#[cfg(test)]
+mod panel_start_tests {
+    use super::*;
+
+    #[test]
+    fn with_no_commentary_the_side_panel_starts_closed() {
+        crate::testutil::gtk_test(|| {
+            let r = Reader::new(&crate::testutil::ctx());
+            r.panel_decided.set(false); // as on a first start
+            r.start_panel(false);
+            assert!(!r.split.shows_sidebar(), "no empty panel beside the text");
+            // later reads of the library leave the reader's choice alone
+            r.panel_toggle.set_active(true);
+            r.start_panel(false);
+            assert!(r.split.shows_sidebar(), "opened by hand, it stays open");
+        });
+    }
+
+    #[test]
+    fn with_a_commentary_the_side_panel_starts_open_and_then_is_yours() {
+        crate::testutil::gtk_test(|| {
+            let r = Reader::new(&crate::testutil::ctx());
+            r.panel_decided.set(false);
+            r.panel_toggle.set_active(false);
+            r.start_panel(true);
+            assert!(r.split.shows_sidebar());
+            r.panel_toggle.set_active(false);
+            r.start_panel(true);
+            assert!(!r.split.shows_sidebar(), "closed by hand, it stays closed");
+        });
+    }
+
+    #[test]
+    fn reading_the_library_decides_the_panel_from_what_is_installed() {
+        crate::testutil::gtk_test(|| {
+            let ctx = crate::testutil::ctx();
+            let have = ctx.lib().of_kind(Kind::Commentary).iter().any(|m| m.is_readable());
+            let r = Reader::new(&ctx); // reads the library as it starts
+            assert_eq!(r.split.shows_sidebar(), have, "open only with a commentary installed ({have})");
+        });
+    }
 }
 
 #[cfg(test)]

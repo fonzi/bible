@@ -45,6 +45,7 @@ fn original_pane(r: &Rc<Reader>, ctx: &Rc<Ctx>, c: &Controls) {
     let w = Rc::downgrade(r);
     il_toggle.connect_toggled(move |t| {
         let Some(r) = w.upgrade() else { return };
+        r.keep_place();
         if t.is_active() {
             // make room first, so the window never has to grow
             r.side_was.set(r.ctx.set_sidebar(false));

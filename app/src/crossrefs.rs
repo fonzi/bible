@@ -2164,7 +2164,10 @@ impl CrossRefs {
             // size, view type or order changed: draw anew in the background,
             // once the size has stopped changing (a window still opening or
             // resizing would otherwise start drawings it then throws away)
-            self.busy.set_visible(true);
+            // The card is shown just after this frame: shown from inside the
+            // draw, GTK would draw it before giving it a size.
+            let b = self.busy.clone();
+            glib::idle_add_local_once(move || b.set_visible(true));
             let w = self.me.borrow().clone();
             let id = glib::timeout_add_local_once(SETTLE, move || {
                 if let Some(x) = w.upgrade() {

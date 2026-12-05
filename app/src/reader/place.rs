@@ -1,0 +1,178 @@
+//! Keeping your place: when the Original, the side panel or the app's
+//! sidebar opens or closes, the text column changes width and the chapter
+//! reflows. The verse at the top of the page stays at the top, the same
+//! way into it, instead of the page jumping to other verses.
+
+use super::*;
+
+/// How long to hold the place: the panes slide for 280 ms, then the
+/// text settles.
+const HOLD: std::time::Duration = std::time::Duration::from_millis(700);
+
+/// Where the page is: the verse crossing the top line, and how far into
+/// it (0 at its top, 1 at its bottom). `rows` holds each verse with its
+/// top and bottom, in page order.
+pub(super) fn place_at(rows: &[(u16, f64, f64)], top: f64) -> Option<(u16, f64)> {
+    let (v, t, b) = rows.iter().find(|(_, _, b)| *b > top).or(rows.last())?;
+    Some((*v, ((top - t) / (b - t).max(1.0)).clamp(0.0, 1.0)))
+}
+
+/// The scroll offset that puts `place` back at the top line.
+pub(super) fn offset_for(rows: &[(u16, f64, f64)], place: (u16, f64)) -> Option<f64> {
+    let (_, t, b) = rows.iter().find(|(v, _, _)| *v == place.0)?;
+    Some(t + (b - t) * place.1)
+}
+
+impl Reader {
+    /// The side panel opening or closing beside the text (not over it)
+    /// keeps the place too. The Original keeps it from its own toggle.
+    pub(super) fn wire_place(self: &Rc<Self>) {
+        let w = Rc::downgrade(self);
+        self.split.connect_show_sidebar_notify(move |s| {
+            if let Some(r) = w.upgrade() {
+                if !s.is_collapsed() {
+                    r.keep_place();
+                }
+            }
+        });
+    }
+
+    /// Call just before something beside the text opens or closes: for
+    /// the next moments, every frame scrolls back to the verse that was at
+    /// the top, as the text reflows around it.
+    pub(super) fn keep_place(&self) {
+        let adj = self.scroller.vadjustment();
+        if adj.value() <= 0.0 || self.state.borrow().chapter == 0 {
+            return; // at the top of the chapter, the top it stays
+        }
+        let Some(place) = place_at(&self.verse_rows(), adj.value()) else { return };
+        let w = self.me.borrow().clone();
+        let start = std::time::Instant::now();
+        let hold = move |r: &Reader| {
+            let Some(y) = offset_for(&r.verse_rows(), place) else { return };
+            let adj = r.scroller.vadjustment();
+            let y = y.min(adj.upper() - adj.page_size()).max(0.0);
+            if (adj.value() - y).abs() > 0.5 {
+                adj.set_value(y);
+            }
+        };
+        let h = hold.clone();
+        let w2 = w.clone();
+        // each frame while the panes slide…
+        self.scroller.add_tick_callback(move |_, _| {
+            let Some(r) = w2.upgrade() else { return glib::ControlFlow::Break };
+            h(&r);
+            if start.elapsed() > HOLD {
+                glib::ControlFlow::Break
+            } else {
+                glib::ControlFlow::Continue
+            }
+        });
+        // …and once more after, in case no frame was drawn at the end
+        glib::timeout_add_local_once(HOLD + std::time::Duration::from_millis(50), move || {
+            if let Some(r) = w.upgrade() {
+                hold(&r);
+            }
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_place_is_the_verse_at_the_top_and_how_far_into_it() {
+        let rows = [(1, 0.0, 100.0), (2, 100.0, 300.0), (3, 300.0, 400.0)];
+        assert_eq!(place_at(&rows, 150.0), Some((2, 0.25)));
+        assert_eq!(place_at(&rows, 100.0), Some((2, 0.0)), "1 ends on the line");
+        assert_eq!(place_at(&rows, 900.0), Some((3, 1.0)), "past the end: the last verse");
+        assert_eq!(place_at(&[], 10.0), None);
+    }
+
+    #[test]
+    fn after_a_reflow_the_same_verse_comes_back_to_the_top() {
+        let before = [(1, 0.0, 100.0), (2, 100.0, 300.0), (3, 300.0, 400.0)];
+        let place = place_at(&before, 150.0).unwrap();
+        // narrower column: every verse is taller, and further down
+        let after = [(1, 0.0, 160.0), (2, 160.0, 480.0), (3, 480.0, 640.0)];
+        assert_eq!(offset_for(&after, place), Some(240.0), "a quarter into verse 2 again");
+        assert_eq!(offset_for(&after, (9, 0.0)), None, "a verse that isn't there");
+    }
+
+    /// Pump the main loop in real time, so frames are drawn and slides finish.
+    fn run_for(ms: u64) {
+        let end = std::time::Instant::now() + std::time::Duration::from_millis(ms);
+        while std::time::Instant::now() < end {
+            crate::testutil::pump();
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+    }
+
+    fn top_verse(r: &Reader) -> u16 {
+        let adj = r.scroller.vadjustment();
+        place_at(&r.verse_rows(), adj.value()).expect("a verse at the top").0
+    }
+
+    /// Open a chapter in a window, scrolled down to verse `v` at the top.
+    fn reader_at(v: u16) -> Option<(Rc<Ctx>, Rc<Reader>, gtk::Window)> {
+        let ctx = crate::testutil::ctx_with_books();
+        ctx.bible()?;
+        let r = Reader::new(&ctx);
+        let win = gtk::Window::builder().default_width(1280).default_height(560).child(&r.root).build();
+        win.present();
+        r.il_toggle.set_active(false);
+        r.open(&Ref { book: "Col".into(), chapter: 1, verse: 1, verse_end: 0 });
+        run_for(1200);
+        let rows = r.verse_rows();
+        let (_, t, _) = rows.iter().find(|(n, _, _)| *n == v).unwrap_or_else(|| panic!("verse {v} isn't on the page: {} rows", rows.len()));
+        let adj = r.scroller.vadjustment();
+        adj.set_value(*t + 1.0);
+        run_for(200);
+        assert_eq!(top_verse(&r), v, "the page starts at verse {v}");
+        Some((ctx, r, win))
+    }
+
+    #[test]
+    fn opening_and_closing_the_original_keeps_your_place() {
+        crate::testutil::gtk_test(|| {
+            let Some((_ctx, r, win)) = reader_at(16) else { return };
+            let width = r.content_stack.width();
+            r.il_toggle.set_active(true);
+            run_for(1000);
+            assert!(r.content_stack.width() < width, "the text column got narrower: {} from {width}", r.content_stack.width());
+            assert_eq!(top_verse(&r), 16, "still at 1:16 with the Original open");
+            r.il_toggle.set_active(false);
+            run_for(1000);
+            assert_eq!(top_verse(&r), 16, "and with it closed again");
+            win.close();
+        });
+    }
+
+    #[test]
+    fn opening_and_closing_the_side_panel_keeps_your_place() {
+        crate::testutil::gtk_test(|| {
+            let Some((_ctx, r, win)) = reader_at(8) else { return };
+            for open in [!r.split.shows_sidebar(), r.split.shows_sidebar()] {
+                r.panel_toggle.set_active(open);
+                run_for(1000);
+                assert_eq!(top_verse(&r), 8, "panel open: {open}");
+            }
+            win.close();
+        });
+    }
+
+    #[test]
+    fn study_mode_on_and_off_keeps_your_place() {
+        crate::testutil::gtk_test(|| {
+            let Some((_ctx, r, win)) = reader_at(16) else { return };
+            r.study_btn.set_active(true);
+            run_for(1000);
+            assert_eq!(top_verse(&r), 16, "study mode on");
+            r.study_btn.set_active(false);
+            run_for(1000);
+            assert_eq!(top_verse(&r), 16, "and off");
+            win.close();
+        });
+    }
+}

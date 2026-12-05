@@ -61,6 +61,29 @@ impl Conf {
         }
     }
 
+    /// The module's DataPath as a path inside the library, without the
+    /// leading `./` or trailing `/`: `None` when it could reach outside it
+    /// (absolute, `..`, a drive letter or backslash). A .conf comes from a
+    /// server or a file someone sent, so it's never trusted with a path.
+    pub fn data_path(&self) -> Option<String> {
+        safe_rel(self.get_or("DataPath", ""))
+    }
+
+    /// The same, for installing and removing, where it must also be under
+    /// `modules/`, as every SWORD module's is.
+    pub fn install_path(&self) -> Option<String> {
+        self.data_path().filter(|p| p.starts_with("modules/"))
+    }
+
+    /// Whether the module's name is safe as a file name (`mods.d/<name>.conf`):
+    /// letters, digits, `_`, `-` and `.`, not starting with a dot.
+    pub fn safe_name(&self) -> bool {
+        !self.name.is_empty()
+            && self.name.len() <= 100
+            && !self.name.starts_with('.')
+            && self.name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))
+    }
+
     pub fn get(&self, key: &str) -> Option<&str> {
         self.entries
             .get(key)
@@ -197,5 +220,70 @@ mod feature_tests {
             ]
         );
         assert_eq!(c.feature_score(), 8);
+    }
+}
+
+/// A relative path that stays inside its root: no leading `/`, no `..` or
+/// `.` steps, no backslashes, drive letters or control characters.
+fn safe_rel(p: &str) -> Option<String> {
+    let mut p = p.trim();
+    while let Some(rest) = p.strip_prefix("./") {
+        p = rest;
+    }
+    let p = p.trim_end_matches('/');
+    if p.is_empty() || p.starts_with('/') || p.contains(['\\', ':']) || p.chars().any(|c| c.is_control()) {
+        return None;
+    }
+    if p.split('/').any(|c| c.is_empty() || c == "." || c == "..") {
+        return None;
+    }
+    Some(p.to_string())
+}
+
+#[cfg(test)]
+mod path_tests {
+    use super::*;
+
+    fn conf(name: &str, dp: &str) -> Conf {
+        Conf::parse(&format!("[{name}]\nDataPath={dp}\nModDrv=zText\n")).unwrap()
+    }
+
+    #[test]
+    fn ordinary_data_paths_are_kept() {
+        assert_eq!(conf("KJV", "./modules/texts/ztext/kjv/").install_path().as_deref(), Some("modules/texts/ztext/kjv"));
+        assert_eq!(conf("S", "./modules/lexdict/zld/strongsgreek/dict").install_path().as_deref(), Some("modules/lexdict/zld/strongsgreek/dict"));
+        assert_eq!(conf("S", "modules/x/").install_path().as_deref(), Some("modules/x"));
+    }
+
+    #[test]
+    fn data_paths_that_leave_the_library_are_refused() {
+        for dp in [
+            "../../.config/autostart/",
+            "./modules/../../../etc/",
+            "/home/someone/.local/bin/",
+            "./modules/x/../../..",
+            "C:\\Windows\\",
+            "modules\\..\\..\\x",
+            "./modules//x",
+            "./modules/./x",
+            "",
+            "./",
+        ] {
+            assert_eq!(conf("X", dp).data_path(), None, "{dp:?}");
+            assert_eq!(conf("X", dp).install_path(), None, "{dp:?}");
+        }
+        // inside the library but not under modules/: readable, not installable
+        assert_eq!(conf("X", "./texts/x/").data_path().as_deref(), Some("texts/x"));
+        assert_eq!(conf("X", "./texts/x/").install_path(), None);
+    }
+
+    #[test]
+    fn module_names_must_be_plain_file_names() {
+        for ok in ["KJV", "engKJV2006eb", "StrongsGreek", "Nave_s", "NET-2.1"] {
+            assert!(conf(ok, "./modules/x/").safe_name(), "{ok}");
+        }
+        for bad in ["../../.bashrc", "a/b", ".hidden", "x\\y", "na me", "..", "évangile"] {
+            assert!(!conf(bad, "./modules/x/").safe_name(), "{bad}");
+        }
     }
 }
