@@ -529,8 +529,12 @@ mod import_tests {
         pub struct P(pub std::path::PathBuf);
         impl P {
             pub fn new(ext: &str) -> P {
-                let n = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
-                P(std::env::temp_dir().join(format!("bible-import-{n}.{ext}")))
+                // a counter, not only the clock: macOS's ticks in microseconds,
+                // so two tests running together could get the same name
+                static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+                let k = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                let pid = std::process::id();
+                P(std::env::temp_dir().join(format!("bible-import-{pid}-{k}.{ext}")))
             }
         }
         impl Drop for P {
