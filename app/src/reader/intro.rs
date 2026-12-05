@@ -9,7 +9,7 @@ impl Reader {
         let sys = m.versification();
         let Some(b) = sys.book(book) else { return };
         self.passage_btn.set_label(&format!("{} · Intro", b.name));
-        self.verse_btn.set_visible(true);
+        self.verse_btn.set_visible(!self.narrow.get());
         self.verse_btn.set_label(crate::i18n::t("Intro").as_str());
         self.player.tip.set_reveal_child(false);
         let dark = self.dark();

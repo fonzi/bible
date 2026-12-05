@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- Every page works in a window about 640 px wide, half a laptop screen:
+  the sidebar tucks away, Today's cards stack, the reader's side panel
+  slides over the text and the Original sits under it, and the busier
+  headers drop their extras so nothing is cut off.
+- The Verse map entry opens the verse map first. Once you pick a drawing
+  (Rainbow, Circle…), it goes back to the one you were last in. The
+  reader's "Cross-reference rainbow" menu item still opens the rainbow.
+
 ## 0.15.1
 
 - Torrey's New Topical Textbook is no longer offered as a theme source: its

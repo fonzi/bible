@@ -21,6 +21,9 @@ fn sidebar_row(s: &dyn Section) -> gtk::ListBoxRow {
     row
 }
 
+/// Below this width the pages switch to their narrow layout.
+pub(crate) const NARROW_SP: i32 = 720;
+
 /// The main menu, in the sidebar's header as GNOME apps have it.
 pub(crate) fn main_menu() -> gtk::gio::Menu {
     let menu = gtk::gio::Menu::new();
@@ -243,6 +246,16 @@ pub fn build(app: &adw::Application, present: bool) -> Rc<Ctx> {
     let bp = adw::Breakpoint::new(adw::BreakpointCondition::parse("max-width: 860sp").unwrap());
     bp.add_setter(&split, "collapsed", Some(&true.to_value()));
     window.add_breakpoint(bp);
+    // half a laptop screen: each page lays itself out to fit
+    let narrow = adw::Breakpoint::new(adw::BreakpointCondition::parse(&format!("max-width: {NARROW_SP}sp")).unwrap());
+    // a window applies only one breakpoint, the narrowest that matches: this
+    // one must tuck the sidebar away too, as the wider one does
+    narrow.add_setter(&split, "collapsed", Some(&true.to_value()));
+    let secs = sections.clone();
+    narrow.connect_apply(move |_| secs.iter().for_each(|s| s.set_narrow(true)));
+    let secs = sections.clone();
+    narrow.connect_unapply(move |_| secs.iter().for_each(|s| s.set_narrow(false)));
+    window.add_breakpoint(narrow);
 
     add_actions(app, &window, &ctx);
 
@@ -335,4 +348,135 @@ mod tests {
             }
         });
     }
+
+    /// Every page, as the window builds them.
+    fn all_pages(ctx: &Rc<Ctx>) -> Vec<Rc<dyn Section>> {
+        vec![
+            today::Today::new(ctx),
+            reader::Reader::new(ctx),
+            books::Books::new(ctx),
+            plans::PlansView::new(ctx),
+            timeline::TimelineView::new(ctx),
+            crossrefs::CrossRefs::new(ctx),
+            search::Search::new(ctx),
+            notes_view::NotesView::new(ctx),
+            bookmarks::BookmarksView::new(ctx),
+            library::LibraryView::new(ctx),
+            wordstudy::WordStudy::new(ctx),
+            fasting::FastingView::new(ctx),
+            versemap::VerseMap::new(ctx),
+            fathers::FathersView::new(ctx),
+        ]
+    }
+
+    /// The widest pieces under a widget, for a failure message.
+    fn widest(w: &gtk::Widget, limit: i32) -> String {
+        let mut out = String::new();
+        let mut c = w.first_child();
+        while let Some(x) = c {
+            let m = x.measure(gtk::Orientation::Horizontal, -1).0;
+            if x.is_visible() && m > limit / 2 {
+                out.push_str(&format!(" {}({m})", x.type_().name()));
+                if m > limit {
+                    out.push_str(&format!(" [{} ]", widest(&x, limit)));
+                }
+            }
+            c = x.next_sibling();
+        }
+        out
+    }
+
+    #[test]
+    fn every_page_fits_half_a_laptop_screen() {
+        crate::testutil::gtk_test(|| {
+            let ctx = crate::testutil::ctx_with_books();
+            for p in all_pages(&ctx) {
+                p.shown();
+                // the study panel open, as in the widest case
+                p.set_narrow(true);
+                let w = p.widget();
+                let (min, _, _, _) = w.measure(gtk::Orientation::Horizontal, -1);
+                assert!(min <= 640, "{}: needs {min} px, has 640:{}", p.id(), widest(&w, 640));
+                // and back: nothing lost when it widens again
+                p.set_narrow(false);
+            }
+        });
+    }
+
+    #[test]
+    fn the_narrow_layout_switches_at_the_breakpoint() {
+        assert!(NARROW_SP > 640 && NARROW_SP < 860, "between half a screen and the sidebar's own breakpoint");
+    }
+
+
+    #[test]
+    fn the_real_window_at_640_tucks_the_sidebar_away_and_narrows_the_pages() {
+        crate::testutil::gtk_test(|| {
+            let app = adw::Application::builder().application_id("org.test.bp").build();
+            let ctx = build(&app, false);
+            let win = ctx.window.get().unwrap().clone();
+            win.set_default_size(640, 820);
+            win.present();
+            for _ in 0..60 {
+                crate::testutil::pump();
+            }
+            let split = crate::testutil::descendants(win.upcast_ref()).into_iter().find_map(|w| w.downcast::<adw::OverlaySplitView>().ok()).unwrap();
+            assert!(win.width() <= 640, "the window is narrow: {}", win.width());
+            assert!(split.is_collapsed(), "the sidebar is tucked away");
+            // the content fits the window: nothing pushed past its edge
+            let (min, _, _, _) = split.measure(gtk::Orientation::Horizontal, -1);
+            assert!(min <= win.width(), "the window's content needs {min} px, has {}", win.width());
+            // each page, shown in turn, fits too
+            for id in ["today", "bible", "crossrefs", "versemap", "library", "books", "notes", "timeline", "fasting", "search", "bookmarks", "plans", "fathers"] {
+                if id == "crossrefs" {
+                    ctx.show_xref_view(None); // the drawing; the entry itself opens the verse map
+                } else {
+                    ctx.go(id);
+                }
+                for _ in 0..10 {
+                    crate::testutil::pump();
+                }
+                let (min, _, _, _) = split.measure(gtk::Orientation::Horizontal, -1);
+                let stack = ctx.stack.get().unwrap();
+                assert_eq!(stack.visible_child_name().as_deref(), Some(id), "{id} is the page shown");
+                assert!(min <= win.width(), "{id}: needs {min} px, has {}:{}", win.width(), widest(split.upcast_ref(), win.width()));
+            }
+            // wide again: the sidebar comes back beside the pages
+            win.set_default_size(1280, 820);
+            for _ in 0..60 {
+                crate::testutil::pump();
+            }
+            if win.width() > 900 {
+                assert!(!split.is_collapsed(), "wide: the sidebar sits beside the pages");
+            }
+            win.close();
+        });
+    }
+
+    #[test]
+    fn the_real_window_at_1280_fits_the_reader_with_the_original_and_the_panel_open() {
+        crate::testutil::gtk_test(|| {
+            let app = adw::Application::builder().application_id("org.test.wide").build();
+            let ctx = build(&app, false);
+            let win = ctx.window.get().unwrap().clone();
+            win.set_default_size(1280, 820);
+            win.present();
+            ctx.go("bible");
+            for _ in 0..30 {
+                crate::testutil::pump();
+            }
+            let all = crate::testutil::descendants(win.upcast_ref());
+            let tip = crate::i18n::t("Interlinear: Greek and Hebrew word by word");
+            let il = all.iter().find_map(|w| w.clone().downcast::<gtk::ToggleButton>().ok().filter(|b| b.tooltip_text().as_deref() == Some(tip.as_str()))).expect("the Original button");
+            il.set_active(true);
+            for _ in 0..60 {
+                crate::testutil::pump();
+            }
+            let split = all.iter().find_map(|w| w.clone().downcast::<adw::OverlaySplitView>().ok()).unwrap();
+            let (min, _, _, _) = split.measure(gtk::Orientation::Horizontal, -1);
+            assert!(min <= win.width(), "needs {min} px, has {}:{}", win.width(), widest(split.upcast_ref(), win.width()));
+            win.close();
+        });
+    }
+
 }

@@ -225,4 +225,24 @@ mod tests {
         });
     }
 
+
+    #[test]
+    fn narrow_with_the_original_and_the_panel_open_still_fits() {
+        crate::testutil::gtk_test(|| {
+            let r = Reader::new(&crate::testutil::ctx_with_books());
+            r.split.set_show_sidebar(true);
+            r.il_revealer.set_transition_duration(0);
+            r.il_revealer.set_visible(true);
+            r.il_revealer.set_reveal_child(true);
+            r.set_narrow(true);
+            let (min, _, _, _) = r.root.measure(gtk::Orientation::Horizontal, -1);
+            assert!(min <= 640, "needs {min} px with the Original and the panel open");
+            assert!(r.split.is_collapsed(), "the panel slides over the text");
+            assert_eq!(r.main_area.orientation(), gtk::Orientation::Vertical, "the Original under the text");
+            r.set_narrow(false);
+            assert!(!r.split.is_collapsed(), "and sits beside it again when wide");
+            assert_eq!(r.main_area.orientation(), gtk::Orientation::Horizontal);
+        });
+    }
+
 }

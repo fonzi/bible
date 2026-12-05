@@ -14,6 +14,8 @@ pub struct Today {
     root: adw::ToolbarView,
     body: gtk::Box,
     title: adw::WindowTitle,
+    /// narrow window: the two columns of cards become one
+    narrow: std::cell::Cell<bool>,
 }
 
 fn card() -> gtk::Box {
@@ -55,6 +57,7 @@ impl Today {
             root,
             body,
             title,
+            narrow: std::cell::Cell::new(false),
         });
         t.refresh();
         t
@@ -504,6 +507,19 @@ impl Section for Today {
     fn id(&self) -> &'static str {
         "today"
     }
+    fn set_narrow(&self, on: bool) {
+        self.narrow.set(on);
+        // the cards' columns, stacked into one when narrow
+        let mut c = self.body.first_child();
+        while let Some(w) = c {
+            if w.has_css_class("today-tiles") {
+                if let Ok(b) = w.clone().downcast::<gtk::Box>() {
+                    b.set_orientation(if on { gtk::Orientation::Vertical } else { gtk::Orientation::Horizontal });
+                }
+            }
+            c = w.next_sibling();
+        }
+    }
     fn title(&self) -> &'static str {
         "Today"
     }
@@ -623,7 +639,7 @@ impl Section for Today {
 
         // everything else is tiled in two masonry columns, each card going
         // to the shorter column, so the day fits on about one screen
-        let cols = gtk::Box::new(gtk::Orientation::Horizontal, 18);
+        let cols = gtk::Box::new(if self.narrow.get() { gtk::Orientation::Vertical } else { gtk::Orientation::Horizontal }, 18);
         cols.set_homogeneous(true);
         cols.add_css_class("today-tiles");
         let col = [

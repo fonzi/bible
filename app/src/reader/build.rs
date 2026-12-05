@@ -320,6 +320,8 @@ pub(super) fn header(ctx: &Rc<Ctx>) -> Header {
         &adw::ButtonContent::builder()
             .icon_name("sidebar-show-right-symbolic")
             .label(crate::i18n::t("Panel").as_str())
+            // in a narrow window the word gives way to the icon
+            .can_shrink(true)
             .build(),
     ));
     panel_toggle.set_tooltip_text(Some(crate::i18n::t("Side panel: commentary, notes and map").as_str()));
@@ -345,7 +347,9 @@ pub(super) fn header(ctx: &Rc<Ctx>) -> Header {
     let il_aa = gtk::Label::new(Some("Αω"));
     il_aa.add_css_class("il-label");
     il_box.append(&il_aa);
-    il_box.append(&gtk::Label::new(Some(crate::i18n::t("Original").as_str())));
+    let il_word = gtk::Label::new(Some(crate::i18n::t("Original").as_str()));
+    il_word.set_widget_name("il-word");
+    il_box.append(&il_word);
     il_toggle.set_child(Some(&il_box));
     il_toggle.set_tooltip_text(Some(crate::i18n::t("Interlinear: Greek and Hebrew word by word").as_str()));
     header.pack_end(&panel_toggle);

@@ -78,6 +78,10 @@ pub struct Reader {
     listen_toggle: gtk::ToggleButton,
     player: Rc<crate::audio::Player>,
     il_revealer: gtk::Revealer,
+    /// the text and the Original pane, side by side (or stacked when narrow)
+    main_area: gtk::Box,
+    /// the window is narrow: the header leaves the verse button out
+    narrow: Cell<bool>,
     il_title: gtk::Label,
     il_sub: gtk::Label,
     il_flow: gtk::FlowBox,
@@ -202,6 +206,8 @@ impl Reader {
             listen_toggle: listen_toggle.clone(),
             player: player.clone(),
             il_revealer,
+            main_area: main_area.clone(),
+            narrow: Cell::new(false),
             il_title,
             il_sub,
             il_flow,
@@ -537,7 +543,7 @@ impl Reader {
             .set_label(&format!("{book_name} {chapter}"));
         {
             let sel = self.state.borrow().sel;
-            self.verse_btn.set_visible(true);
+            self.verse_btn.set_visible(!self.narrow.get());
             self.verse_btn.set_label(&if sel > 0 {
                 format!("v. {sel}")
             } else {
@@ -1638,6 +1644,20 @@ impl Reader {
 impl Section for Reader {
     fn id(&self) -> &'static str {
         "bible"
+    }
+    fn set_narrow(&self, on: bool) {
+        // the side panel slides over the text instead of beside it, and the
+        // Original goes under the text instead of beside it
+        self.split.set_collapsed(on);
+        self.main_area.set_orientation(if on { gtk::Orientation::Vertical } else { gtk::Orientation::Horizontal });
+        self.il_revealer.set_transition_type(if on { gtk::RevealerTransitionType::SlideUp } else { gtk::RevealerTransitionType::SlideLeft });
+        // the header: no verse button (a click on a verse picks it), and
+        // Original shows only its Αω
+        self.narrow.set(on);
+        self.verse_btn.set_visible(!on);
+        if let Some(word) = crate::ctx::find_named(self.il_toggle.upcast_ref(), "il-word") {
+            word.set_visible(!on);
+        }
     }
     fn title(&self) -> &'static str { crate::i18n::ts("Bible") }
     fn icon(&self) -> &'static str {

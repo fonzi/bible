@@ -306,7 +306,8 @@ fn menus(r: &Rc<Reader>, ctx: &Rc<Ctx>, c: &Controls) {
         let p = more_pop.clone();
         arcs_b.connect_clicked(move |_| {
             p.popdown();
-            c.go("crossrefs");
+            // the menu names the rainbow: open the drawing, not the verse map
+            c.show_xref_view(None);
         });
         let lt = r.listen_toggle.clone();
         let p = more_pop.clone();

@@ -396,6 +396,7 @@ impl CrossRefs {
         let title = adw::WindowTitle::new("Cross-references", "");
         hb.set_title_widget(Some(&title));
         let back = gtk::Button::from_icon_name("go-previous-symbolic");
+        back.set_widget_name("xref-back");
         back.set_tooltip_text(Some(crate::i18n::t("Back to the Bible").as_str()));
         let c = ctx.clone();
         back.connect_clicked(move |_| c.go("bible"));
@@ -414,6 +415,7 @@ impl CrossRefs {
         let zfit = gtk::Button::from_icon_name("zoom-fit-best-symbolic");
         zfit.set_tooltip_text(Some(crate::i18n::t("Reset: whole Bible, nothing selected (Esc)").as_str()));
         let zoom = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        zoom.set_widget_name("zoom-buttons");
         zoom.add_css_class("linked");
         zoom.append(&zout);
         zoom.append(&zfit);
@@ -421,6 +423,7 @@ impl CrossRefs {
         let orders = gtk::DropDown::from_strings(&ORDERS);
         orders.set_tooltip_text(Some(crate::i18n::t("How to order the books").as_str()));
         let help = gtk::ToggleButton::builder()
+            .name("xref-help")
             .icon_name("help-about-symbolic")
             .tooltip_text(crate::i18n::t("What the views, orders and groups mean").as_str())
             .build();
@@ -2553,6 +2556,23 @@ impl CrossRefs {
 impl Section for CrossRefs {
     fn id(&self) -> &'static str {
         "crossrefs"
+    }
+    fn set_narrow(&self, on: bool) {
+        // no room beside the drawing: the links drawer steps aside (the line
+        // under the drawing still names the links)
+        self.side.set_visible(!on);
+        // a narrow header: no title, no zoom buttons (scroll and pinch still zoom)
+        if let Some(hb) = crate::ctx::find_type::<adw::HeaderBar>(self.root.upcast_ref()) {
+            if let Some(t) = hb.title_widget() {
+                t.set_visible(!on);
+            }
+        }
+        // nor back (the sidebar has Bible) or help
+        for name in ["zoom-buttons", "xref-back", "xref-help"] {
+            if let Some(z) = crate::ctx::find_named(self.root.upcast_ref(), name) {
+                z.set_visible(!on);
+            }
+        }
     }
     // in the sidebar as "Verse map": the rainbow and the other views live here,
     // and the menu opens the verse map page itself

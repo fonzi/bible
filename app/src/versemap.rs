@@ -190,6 +190,8 @@ pub struct VerseMap {
     threads_on: Cell<bool>,
     /// while a theme is on, a click on a book only marks it
     lock_themes: Cell<bool>,
+    /// what the header leaves out when the window is narrow
+    narrow_hide: [gtk::Widget; 3],
     /// with a theme or book showing, leave out the books it doesn't reach
     hide_unlinked: Cell<bool>,
     /// the zoom level and how to zoom, in the map's corner
@@ -400,6 +402,7 @@ impl VerseMap {
             zoom_box.append(b);
         }
         hb.pack_end(&zoom_box);
+
         let pages_b = gtk::ToggleButton::builder().label(crate::i18n::t("Pages").as_str()).active(true).build();
         let cols_b = gtk::ToggleButton::builder().label(crate::i18n::t("Columns").as_str()).group(&pages_b).build();
         let lay_box = gtk::Box::new(gtk::Orientation::Horizontal, 0);
@@ -407,6 +410,7 @@ impl VerseMap {
         lay_box.append(&pages_b);
         lay_box.append(&cols_b);
         hb.pack_end(&lay_box);
+        let narrow_hide = [zoom_box.clone().upcast::<gtk::Widget>(), search.clone().upcast(), lay_box.clone().upcast()];
         hb.pack_end(&views);
         let v = Rc::new(VerseMap {
             ctx: ctx.clone(),
@@ -445,6 +449,7 @@ impl VerseMap {
             bg_on: Cell::new(false),
             threads_on: Cell::new(true),
             lock_themes: Cell::new(true),
+            narrow_hide,
             hide_unlinked: Cell::new(false),
             zoom_hint: zoom_hint.clone(),
             on_box,
@@ -1510,6 +1515,13 @@ impl VerseMap {
 impl Section for VerseMap {
     fn id(&self) -> &'static str {
         "versemap"
+    }
+    fn set_narrow(&self, on: bool) {
+        // a narrow header: no search box, no zoom buttons (scroll and pinch
+        // still zoom, and the corner says so), no Pages/Columns switch
+        for w in &self.narrow_hide {
+            w.set_visible(!on);
+        }
     }
     fn title(&self) -> &'static str {
         crate::i18n::ts("Verse map")

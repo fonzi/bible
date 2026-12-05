@@ -31,6 +31,9 @@ pub trait Section {
     fn present(&self, _parent: &gtk::Widget) -> bool {
         false
     }
+    /// The window is narrow (under about 720 px, half a laptop screen): lay
+    /// the page out so nothing is cut off. Called again with false when it widens.
+    fn set_narrow(&self, _on: bool) {}
 }
 
 pub struct Ctx {
@@ -78,7 +81,8 @@ impl Ctx {
             open_book_cb: RefCell::new(None),
             open_volume_cb: RefCell::new(None),
             xref_view_cb: RefCell::new(None),
-            on_versemap: Cell::new(false),
+            // the verse map is the first view the cross-references entry opens
+            on_versemap: Cell::new(true),
             heavy_banners: RefCell::new(vec![]),
             trail: RefCell::new(Default::default()),
             trail_cbs: RefCell::new(vec![]),
@@ -483,6 +487,36 @@ pub fn module_labels(mods: &[std::sync::Arc<bible_sword::Module>]) -> Vec<String
     version_labels(&mods.iter().map(|m| (m.abbreviation(), m.description().to_string(), m.name.clone())).collect::<Vec<_>>())
 }
 
+/// The first widget under `root` with this widget name.
+pub fn find_named(root: &gtk::Widget, name: &str) -> Option<gtk::Widget> {
+    if root.widget_name() == name {
+        return Some(root.clone());
+    }
+    let mut c = root.first_child();
+    while let Some(w) = c {
+        if let Some(f) = find_named(&w, name) {
+            return Some(f);
+        }
+        c = w.next_sibling();
+    }
+    None
+}
+
+/// The first widget of this type under `root`.
+pub fn find_type<T: IsA<gtk::Widget>>(root: &gtk::Widget) -> Option<T> {
+    if let Ok(t) = root.clone().downcast::<T>() {
+        return Some(t);
+    }
+    let mut c = root.first_child();
+    while let Some(w) = c {
+        if let Some(f) = find_type::<T>(&w) {
+            return Some(f);
+        }
+        c = w.next_sibling();
+    }
+    None
+}
+
 /// The tip id under which the heavy-drawing notice is remembered as read.
 pub const HEAVY_TIP: &str = "heavy-drawing";
 
@@ -670,7 +704,10 @@ mod tests {
             }
             let _ = ctx.stack.set(stack.clone());
             ctx.go("crossrefs");
-            assert_eq!(stack.visible_child_name().as_deref(), Some("crossrefs"));
+            assert_eq!(stack.visible_child_name().as_deref(), Some("versemap"), "the verse map comes first");
+            ctx.show_xref_view(None);
+            ctx.go("crossrefs");
+            assert_eq!(stack.visible_child_name().as_deref(), Some("crossrefs"), "a drawing, once picked");
             ctx.go("versemap");
             ctx.go("today");
             ctx.go("crossrefs"); // the sidebar entry
