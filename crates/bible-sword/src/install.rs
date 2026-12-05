@@ -750,7 +750,13 @@ mod local_repo {
     /// A module whose .conf points its DataPath at `outside`, with the
     /// server holding files for that path, as a hostile server would.
     fn hostile(repo: &Repo, name: &str, data_path: &str, outside: &Path) -> RemoteModule {
-        let served = repo.dir.join(outside.strip_prefix("/").unwrap_or(outside));
+        // the server's copy lives under its own folder, on every platform
+        // (on Windows `outside` starts with C:\, which join would keep)
+        let rel: PathBuf = outside.components().filter_map(|c| match c {
+            std::path::Component::Normal(n) => Some(n),
+            _ => None,
+        }).collect();
+        let served = repo.dir.join("served").join(rel);
         fs::create_dir_all(&served).unwrap();
         for f in ["ot", "ot.vss", "nt", "nt.vss"] {
             fs::write(served.join(f), "planted").unwrap();
