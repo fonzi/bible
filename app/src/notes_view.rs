@@ -17,6 +17,11 @@ pub struct NotesView {
     title: adw::WindowTitle,
     open_btn: gtk::Button,
     stack: gtk::Stack,
+    /// the list of files and the line beside it: hidden while there are none
+    side: adw::ToolbarView,
+    side_sep: gtk::Separator,
+    /// the sidebar button in the main header, for when the list is hidden
+    main_sb: gtk::Button,
     current: RefCell<Option<PathBuf>>,
     loading: Cell<bool>,
     gen: Cell<u64>,
@@ -67,6 +72,9 @@ impl NotesView {
         let title = adw::WindowTitle::new("Notes", "");
         let open_btn = gtk::Button::with_label("Open in Bible");
         let main_header = adw::HeaderBar::new();
+        let main_sb = sidebar_button(ctx);
+        main_sb.set_visible(false);
+        main_header.pack_start(&main_sb);
         main_header.set_title_widget(Some(&title));
         main_header.pack_end(&open_btn);
         let main = adw::ToolbarView::new();
@@ -75,8 +83,9 @@ impl NotesView {
         main.set_hexpand(true);
 
         let paned = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        let side_sep = gtk::Separator::new(gtk::Orientation::Vertical);
         paned.append(&side);
-        paned.append(&gtk::Separator::new(gtk::Orientation::Vertical));
+        paned.append(&side_sep);
         paned.append(&main);
         let root = adw::ToolbarView::new();
         root.set_content(Some(&paned));
@@ -90,6 +99,9 @@ impl NotesView {
             title,
             open_btn,
             stack,
+            side,
+            side_sep,
+            main_sb,
             current: RefCell::new(None),
             loading: Cell::new(false),
             gen: Cell::new(0),
@@ -230,7 +242,12 @@ impl Section for NotesView {
         }
         let had = self.current.borrow().clone();
         *self.files.borrow_mut() = files.clone();
-        if files.is_empty() {
+        // no notes yet: no empty list column, only the page saying how to start
+        let none = files.is_empty();
+        self.side.set_visible(!none);
+        self.side_sep.set_visible(!none);
+        self.main_sb.set_visible(none);
+        if none {
             self.stack.set_visible_child_name("empty");
             self.open_btn.set_visible(false);
             self.title.set_title("Notes");
@@ -242,5 +259,45 @@ impl Section for NotesView {
             self.list
                 .select_row(self.list.row_at_index(idx as i32).as_ref());
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn with_no_notes_the_page_is_one_column_and_says_notes_once() {
+        crate::testutil::gtk_test(|| {
+            let ctx = crate::testutil::ctx();
+            // an empty notes folder of its own
+            let dir = std::env::temp_dir().join(format!("bible-notes-empty-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).unwrap();
+            let was = std::mem::replace(&mut ctx.config.borrow_mut().notes_dir, dir.clone());
+            let n = NotesView::new(&ctx);
+            n.refresh();
+            assert!(!n.side.is_visible(), "no empty list column");
+            assert!(!n.side_sep.is_visible());
+            assert!(n.main_sb.is_visible(), "the sidebar button moves to the page's header");
+            assert_eq!(n.stack.visible_child_name().as_deref(), Some("empty"));
+            let shown: Vec<String> = crate::testutil::descendants(n.root.upcast_ref())
+                .into_iter()
+                // shown: it and every widget above it, up to the page, visible
+                .filter(|w| std::iter::successors(Some(w.clone()), |x| x.parent()).all(|x| x.is_visible()))
+                .filter_map(|w| w.downcast::<adw::WindowTitle>().ok())
+                .map(|t| t.title().to_string())
+                .collect();
+            assert_eq!(shown.iter().filter(|t| *t == "Notes").count(), 1, "one 'Notes' title: {shown:?}");
+
+            // a first note: the list comes back, with the button in its header
+            std::fs::create_dir_all(dir.join("Bible")).unwrap();
+            std::fs::write(dir.join("Bible/John 03.md"), "# John 3\n\nborn again\n").unwrap();
+            n.refresh();
+            assert!(n.side.is_visible() && n.side_sep.is_visible(), "the list is back");
+            assert!(!n.main_sb.is_visible(), "one sidebar button, in the list's header");
+            ctx.config.borrow_mut().notes_dir = was;
+            let _ = std::fs::remove_dir_all(&dir);
+        });
     }
 }

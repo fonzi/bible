@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- The Timeline opens at the passage you're reading, marked, instead of
+  around 1050 BC. Your own scrolling stays put until you read another
+  chapter; a passage with no date opens at the beginning.
+- Notes: before your first note there's no empty list column, and "Notes"
+  shows once.
+- Downloads: the Church fathers count is the 37 volumes; it counted each
+  series' heading as a volume too.
+
 - Opening or closing the Original, the side panel or study mode keeps your
   place: the verse at the top of the page stays there as the text reflows.
 - With no commentary installed, the side panel starts closed, so an empty

@@ -74,6 +74,9 @@ pub struct TimelineView {
     selected: Cell<Option<usize>>,
     /// The passage the reader asked about: (start, end, label)
     marker: RefCell<Option<(i32, i32, String)>>,
+    /// the chapter the page was last placed for, so it follows your reading
+    /// but leaves your own scrolling alone while you stay on one chapter
+    placed_for: RefCell<Option<(String, u16)>>,
     detail: gtk::Box,
     me: RefCell<std::rc::Weak<TimelineView>>,
 }
@@ -146,6 +149,7 @@ impl TimelineView {
             hits: RefCell::new(vec![]),
             selected: Cell::new(None),
             marker: RefCell::new(None),
+            placed_for: RefCell::new(None),
             detail,
             me: RefCell::new(std::rc::Weak::new()),
         });
@@ -810,19 +814,40 @@ impl Section for TimelineView {
     fn widget(&self) -> gtk::Widget {
         self.root.clone().upcast()
     }
+    /// Opened from the sidebar: at the passage you're reading, marked, or
+    /// at the beginning if it has no date. Your own scrolling stays put
+    /// until you read another chapter.
     fn shown(&self) {
-        if self.marker.borrow().is_none() && self.scroll.hadjustment().value() == 0.0 {
-            let w = self.me.borrow().clone();
-            glib::idle_add_local_once(move || {
-                if let Some(t) = w.upgrade() {
+        let (book, chapter) = {
+            let c = self.ctx.config.borrow();
+            (c.book.clone(), c.chapter)
+        };
+        let here = (book.clone(), chapter);
+        if self.placed_for.borrow().as_ref() == Some(&here) {
+            return;
+        }
+        *self.placed_for.borrow_mut() = Some(here);
+        let at = bible_core::timeline::timeline().when(&book, chapter);
+        let name = bible_core::v11n::system("KJV").book(&book).map(|b| b.name.clone()).unwrap_or(book);
+        let w = self.me.borrow().clone();
+        glib::idle_add_local_once(move || {
+            let Some(t) = w.upgrade() else { return };
+            match at {
+                Some((s, e)) => {
+                    *t.marker.borrow_mut() = Some((s, e, format!("{name} {chapter}")));
+                    t.area.queue_draw();
+                    t.scroll_to(s, e);
+                }
+                None => {
+                    *t.marker.borrow_mut() = None;
+                    t.area.queue_draw();
                     t.zoom.set(3.0);
                     t.resize();
                     let adj = t.scroll.hadjustment();
-                    let x = t.x_of(-1050);
-                    glib::idle_add_local_once(move || adj.set_value(x));
+                    glib::idle_add_local_once(move || adj.set_value(0.0)); // the beginning
                 }
-            });
-        }
+            }
+        });
     }
 }
 
@@ -844,6 +869,88 @@ mod tests {
         let surface = gtk::cairo::ImageSurface::create(gtk::cairo::Format::ARgb32, 1200, 700).unwrap();
         let cr = gtk::cairo::Context::new(&surface).unwrap();
         t.draw(&t.area, &cr, 1200.0, 700.0);
+    }
+
+    /// The page shown in a window while reading `book chapter`, given time
+    /// to lay out and scroll.
+    fn page_reading(book: &str, chapter: u16) -> (Rc<Ctx>, Rc<TimelineView>) {
+        let ctx = crate::testutil::ctx();
+        {
+            let mut c = ctx.config.borrow_mut();
+            c.book = book.into();
+            c.chapter = chapter;
+        }
+        let t = TimelineView::new(&ctx);
+        std::mem::forget(crate::testutil::in_window(&t.root));
+        settle();
+        t.shown();
+        settle();
+        (ctx, t)
+    }
+
+    fn settle() {
+        for _ in 0..40 {
+            pump();
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+    }
+
+    /// The year in the middle of the view.
+    fn centre_year(t: &TimelineView) -> f64 {
+        let adj = t.scroll.hadjustment();
+        t.year_of(adj.value() + adj.page_size() / 2.0)
+    }
+
+    #[test]
+    fn opened_from_the_sidebar_it_shows_what_you_are_reading() {
+        gtk_test(|| {
+            let (_ctx, t) = page_reading("Col", 1);
+            let (s, e) = bible_core::timeline::timeline().when("Col", 1).expect("Colossians has a date");
+            let m = t.marker.borrow().clone().expect("the passage is marked");
+            assert_eq!((m.0, m.1), (s, e));
+            assert_eq!(m.2, "Colossians 1");
+            let y = centre_year(&t);
+            assert!(y > (s - 40) as f64 && y < (e + 40) as f64, "centred near AD {s}–{e}, not {y:.0}");
+        });
+    }
+
+    #[test]
+    fn it_keeps_your_scrolling_until_you_read_another_chapter() {
+        gtk_test(|| {
+            let (ctx, t) = page_reading("Col", 1);
+            let adj = t.scroll.hadjustment();
+            adj.set_value(0.0); // scrolled back to the start by hand
+            t.shown();
+            settle();
+            assert_eq!(adj.value(), 0.0, "same chapter: your place is kept");
+            {
+                let mut c = ctx.config.borrow_mut();
+                c.book = "Gen".into();
+                c.chapter = 12;
+            }
+            t.shown();
+            settle();
+            if let Some((s, e)) = bible_core::timeline::timeline().when("Gen", 12) {
+                let y = centre_year(&t);
+                assert!(y > (s - 200) as f64 && y < (e + 200) as f64, "moved to Genesis 12 ({s}–{e}), at {y:.0}");
+                assert_eq!(t.marker.borrow().as_ref().map(|m| m.2.clone()).as_deref(), Some("Genesis 12"));
+            }
+        });
+    }
+
+    #[test]
+    fn a_passage_with_no_date_opens_at_the_beginning() {
+        gtk_test(|| {
+            let tl = bible_core::timeline::timeline();
+            let undated = bible_core::v11n::system("KJV")
+                .books
+                .iter()
+                .find_map(|b| (1..=b.verses.len() as u16).find(|c| tl.when(&b.osis, *c).is_none()).map(|c| (b.osis.clone(), c)));
+            let Some((book, chapter)) = undated else { return };
+            let (_ctx, t) = page_reading(&book, chapter);
+            assert!(t.marker.borrow().is_none(), "nothing marked for {book} {chapter}");
+            assert_eq!(t.scroll.hadjustment().value(), 0.0, "the beginning");
+        });
     }
 
     #[test]

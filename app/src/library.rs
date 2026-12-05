@@ -718,14 +718,22 @@ impl LibraryView {
     /// The Installed tab's category list: "All", then each group with how
     /// many it holds. Picking one shows only that group.
     fn fill_installed_cats(&self) {
+        // the rows a list shows: each expander row (a Church fathers series)
+        // holds one ActionRow of its own for its header, which isn't an item
         fn rows(w: &gtk::Widget) -> usize {
-            let mut n = usize::from(w.is::<adw::ActionRow>());
-            let mut c = w.first_child();
-            while let Some(x) = c {
-                n += rows(&x);
-                c = x.next_sibling();
+            fn count(w: &gtk::Widget) -> (usize, usize) {
+                let (mut a, mut e) = (usize::from(w.is::<adw::ActionRow>()), usize::from(w.is::<adw::ExpanderRow>()));
+                let mut c = w.first_child();
+                while let Some(x) = c {
+                    let (ca, ce) = count(&x);
+                    a += ca;
+                    e += ce;
+                    c = x.next_sibling();
+                }
+                (a, e)
             }
-            n
+            let (actions, expanders) = count(w);
+            actions.saturating_sub(expanders)
         }
         while let Some(c) = self.inst_cats.first_child() {
             self.inst_cats.remove(&c);
@@ -1708,6 +1716,56 @@ mod page_tests {
         assert_eq!(browse_key(&torrey.conf), TOPICAL_KEY);
         assert_ne!(browse_key(&easton.conf), TOPICAL_KEY, "a dictionary stays a dictionary");
         assert_eq!(browse_label(TOPICAL_KEY, &nave.conf), "Topical indexes");
+    }
+
+    /// The count beside each category in the Installed list.
+    fn inst_count(v: &LibraryView, title: &str) -> Option<usize> {
+        let mut row = v.inst_cats.first_child();
+        while let Some(r) = row {
+            if r.widget_name() == title {
+                let texts = crate::testutil::label_texts(&r);
+                return texts.get(1).and_then(|t| t.parse().ok());
+            }
+            row = r.next_sibling();
+        }
+        None
+    }
+
+    #[test]
+    fn the_church_fathers_count_is_the_number_of_volumes() {
+        crate::testutil::gtk_test(|| {
+            let v = LibraryView::new(&crate::testutil::ctx_with_books());
+            v.refresh();
+            let t = crate::i18n::t("Church fathers").to_string();
+            let n = inst_count(&v, &t).expect("a Church fathers category");
+            assert_eq!(n, crate::fathers_data::VOLUMES.len(), "volumes, not volumes plus the series headers");
+            assert_eq!(n, 37, "9 + 14 + 14, as the README says");
+        });
+    }
+
+    #[test]
+    fn every_installed_count_matches_the_rows_shown() {
+        crate::testutil::gtk_test(|| {
+            let v = LibraryView::new(&crate::testutil::ctx_with_books());
+            v.refresh();
+            for g in v.tracked_groups() {
+                let t = g.title().to_string();
+                if t.is_empty() {
+                    continue;
+                }
+                // count by hand: rows in lists, an expander's header not included
+                // an item is an ActionRow that isn't an expander's own header
+                // (the header is the expander's first ActionRow inside it)
+                let all = crate::testutil::descendants(g.upcast_ref());
+                let headers: Vec<gtk::Widget> = all
+                    .iter()
+                    .filter(|w| w.is::<adw::ExpanderRow>())
+                    .filter_map(|e| crate::testutil::descendants(e).into_iter().find(|w| w.is::<adw::ActionRow>()))
+                    .collect();
+                let listed = all.iter().filter(|w| w.is::<adw::ActionRow>() && !headers.contains(w)).count();
+                assert_eq!(inst_count(&v, &t), Some(listed), "{t}");
+            }
+        });
     }
 
     #[test]
