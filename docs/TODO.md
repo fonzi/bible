@@ -3,19 +3,14 @@
 **Vision:** an offline Bible first; then everything in Christendom, as far
 as each user wants to take it. Everything optional is downloaded from a
 source that will last (Wikimedia Commons, Wikipedia, CrossWire, public
-archives), even if the user has to click Download.
+archives), even if the user has to click Download. We don't invent data:
+anything shown as fact comes from a named source.
 
-**Done since the last release:** study mode (commentary and Original
-follow the verse at the top of the page).
+Last release: 0.15.1 (2026-12-01). Details of every change are in
+CHANGELOG.md.
 
-**Done in 0.6.0:** apocrypha intros (18 books, built in, plus their full
-Wikipedia articles), gentler Wikipedia downloads, and a large centred
-spinner on the cross-reference map.
+## Next
 
-- **Intro page width.** Opening a book introduction (Romans) at 1280 px
-  logs "AdwOverlaySplitView exceeds AdwApplicationWindow width: requested
-  1279 px, 1270 px available" three times at startup; find what asks for
-  the extra 9 px.
 - **Verse tags (#).** A "#" button in the verse popover, with your existing
   tags suggested as you type. Decided so far:
   - Tags are their own thing, separate from bookmarks.
@@ -25,84 +20,116 @@ spinner on the cross-reference map.
     themes (and so a shareable .json) for the verse map and cross-references.
   - Open: should every tag show on the map automatically, or only the ones
     you choose?
-- **Writings outside the canon.** Opt-in download section. CrossWire's
-  catalogue has no such modules listed today (only "Other traditions":
-  AFV2020, Diaglott, JST), so this waits for a lasting source.
-- **Chant school.** Follow-along only; see docs/NEXT-chant-school.md.
-- **Check Wikipedia downloads.** Confirm on a real internet connection that
-  the pacing and retries in 0.5.3 are enough; if not, pace further (one
-  book every 3 s).
-- **Small windows.** At about 1280 px wide, the Bible view's header is a few
-  pixels too wide.
+- **Every page at 640 px.** Half a laptop screen, nothing cut off (not a
+  phone layout): Today's cards wrap to one column; the reader moves the
+  side panel and the Original out of the way. Check each page's log for
+  "exceeds AdwApplicationWindow width".
+- **Store listing (metainfo).** New screenshots (the ones in data/screenshots
+  are from November 23), a short opening paragraph before the feature list,
+  light and dark brand colours, and the display requirements.
+- **README and website screenshots.** Retake them: the reader header,
+  Preferences, the verse map and the cross-reference views have all changed.
+- **Intro page width.** Opening a book introduction (Romans) at 1280 px
+  logs "AdwOverlaySplitView exceeds AdwApplicationWindow width: requested
+  1279 px, 1270 px available"; find what asks for the extra 9 px.
+- **Smoother rainbow zoom.** Zooming stretches the last picture, then
+  redraws sharp after a short pause (now on every core). Could draw the
+  zoomed view at lower detail first, or keep a sharper picture to stretch.
+
+## Decide
+
+- **GNOME Circle.** Expects the app on Flathub (dropped earlier), and has
+  adopted the GNOME Shell extensions' AI policy (Flathub has tightened its
+  own too); this app is written largely with AI help, openly. Read the
+  current criteria and that policy before starting. Also means moving to
+  each new GNOME SDK on Flathub every release cycle. The HIG work above
+  (640 px, store listing) is worth doing either way.
+
+## Ideas
+
+- **Story shapes.** Two parts, both honest about where they come from:
+  - Emotional arcs measured from the text: each story's tone scored with an
+    open word list, drawn as a shape, and counted ("which shapes the Bible
+    uses most"). Story boundaries from the Bibles' section headings. Check
+    how well the word list copes with older English.
+  - Booker's seven plots as an empty theme kit the reader fills in
+    (their reading, labelled as theirs, shareable as .json). No stories
+    assigned by the app: there's no open dataset, and it's interpretation.
+    (Scholarly article to read: "Basic Plots in the Bible", BTB 2019.)
+- **Cross-references over time.** The views animated through history: books
+  appear in the order they were written, their links lighting up as each
+  arrives.
+- **Verse map: save image** to share.
+- **Verse map: themes by category** (God, Christ, spiritual beings...) from
+  the source itself, if a source groups its topics. OpenBible.info topics
+  as another source.
 - **Passage wallpapers.** Generate desktop wallpapers from passages.
 - **Art gallery.** One place for public-domain biblical artwork: paintings,
   engravings (Doré), icons, illuminated manuscripts. Each piece is linked to
   its passages, so it shows up in the reader and on Today. Sources:
   Wikimedia Commons, the Met and Art Institute of Chicago open access (CC0),
   Rijksmuseum. Download on demand and credit every piece.
-- **Writings outside the canon (on hold until asked).** 1 Enoch (R. H.
-  Charles, 1917, public domain), Jubilees, the Odes of Solomon, the
-  Didache, the Shepherd of Hermas and others: public-domain translations,
-  with Wikipedia intros, in their own "Other ancient writings" shelf. Mark
-  them clearly as outside the canon, like the "Other traditions" group in
-  the Library.
-- **Chant school sources (on hold).** GABC scores from GregoBase
-  (gregobase.selapa.net), public-domain Liber Usualis and Graduale scans,
-  and freely licensed recordings on Wikimedia Commons; downloaded when the
-  user clicks.
-- **Church fathers (done in 0.8.0; next steps).** The 37 volumes download
-  from CCEL and read in the Reading room. Still to do: link each father's
-  comments on a verse from the reader (their scripture references are marked
-  in the ThML), search inside the volumes, and a Wikisource source as it
-  fills in. The real CCEL download hasn't been tried from the build machine
-  (its network is blocked); check one volume on a desktop.
+- **Church fathers, next steps.** Link each father's comments on a verse
+  from the reader (their scripture references are marked in the ThML),
+  search inside the volumes, and a Wikisource source as it fills in.
+
+## Check on a real computer
+
+- **Wikipedia downloads:** that the pacing and retries are enough; if not,
+  pace further (one book every 3 s).
+- **Church fathers:** download one volume from CCEL (the build machine's
+  network is blocked).
+- **The new splash screens** (Alpha and Omega, Heavens) at full size, on a
+  light and a dark desktop.
+
+## Ongoing
+
 - **Translations.** Spanish is started (po/es.po): the sidebar, page titles,
-  Today and Preferences. Still to do: the rest of the interface, book names
-  and feast names (from the Bible module's language where possible), dates
-  in the local format, and the website. To add a language, copy po/es.po to
-  po/xx.po and add it to CATALOGS in app/src/i18n.rs.
+  Today, Preferences and the newer verse-map and cross-reference strings.
+  Still to do: the rest of the interface, book names and feast names (from
+  the Bible module's language where possible), dates in the local format,
+  and the website. To add a language, copy po/es.po to po/xx.po and add it
+  to CATALOGS in app/src/i18n.rs.
 
-## Cross-references over time (later)
+## On hold
 
-An animation of the cross-reference views through time: books appear in the
-order they were written, and their links light up as each one arrives.
-Suggested 2026-11-21.
+- **Writings outside the canon** (asked for: opt in). A Downloads section,
+  off until switched on in Preferences: 1 Enoch (R. H. Charles, 1917),
+  Jubilees, the Odes of Solomon, the Didache, the Shepherd of Hermas, the
+  Gospel of Thomas and others. Only public-domain or freely licensed
+  translations, each with its source and a neutral note on which
+  traditions, if any, read it; clearly labelled, never mixed into search or
+  the verse map unless chosen. Waiting for a lasting source: CrossWire's
+  catalogue lists none today (its "Other traditions" are AFV2020, the
+  Diaglott and the JST).
+- **Chant school.** Follow-along only; see docs/NEXT-chant-school.md.
+  Sources: GABC scores from GregoBase (gregobase.selapa.net), public-domain
+  Liber Usualis and Graduale scans, freely licensed recordings on Wikimedia
+  Commons; downloaded when the user clicks.
 
-## Verse map (designed, not built)
+## Done recently (0.12 to 0.15.1)
 
-Mocks: the "Cross-reference drawer mocks" canvas, row F.
-
-- The whole Bible as pages, one bordered block per book, or as columns;
-  zoom continuously from the whole Bible to readable verses.
-- Themes from trusted sources the reader picks (Nave's Topical Bible,
-  Torrey's New Topical Textbook, OpenBible.info topics), grouped by
-  category (God, Christ, Spiritual beings incl. Satan, ...). Divine council
-  needs its own sourced list. Credit each source on screen.
-- Theme verses highlighted in the theme's colour; threads between them,
-  node-graph style, in the accent colour; all cross-references faint behind.
-- Pick any book or passage to see its connections. Keep it light: links
-  stay in memory as compact arrays, only visible wires are drawn, cached
-  per zoom level.
-- "Save image" for sharing.
-
-## From the design critique (left for later)
-
-- Downloads: put installed works first in "Installed", move packs not yet
-  downloaded to Browse.
-- Commentary label shows the range an entry covers (John 3:1-8), not one verse.
-- Reader opens with the chapter heading or a pinned title in view.
-- Fasting legend: brighter swatches plus a mark, not colour alone.
-- Reading room: hide the section list when there is only one section.
-- Red letters a little less saturated in dark mode.
-- Build drawer C and reading trail D.
-
-## Writings outside the canon (asked for: opt in)
-
-- A Downloads section, off until switched on in Preferences, for books
-  outside the canons: 1 Enoch, Jubilees, the Gospel of Thomas, etc.
-- Only public-domain or freely licensed translations (CrossWire modules
-  where they exist), each with its source and a neutral note on which
-  traditions, if any, read it.
-- Clearly labelled as outside the canon wherever it appears; never mixed
-  into Bible search or the verse map unless chosen.
-
+- **Verse map:** the whole Bible as pages or columns, zoomable down to the
+  words, coloured by group; themes from Nave's or your own (shareable
+  .json), with chips for what's on; threads; clickable lines that stay
+  highlighted; the theme lock; hide books with no links; zoom hint; smooth
+  zoom and drag (the last drawing is moved, then redrawn sharp).
+- **Cross-references:** drawn on every core; each view's drawing kept so
+  switching back is instant; clickable links; themes in every view; the
+  faint drawing turns off on a pick (your choice sticks); the links drawer
+  with a preview and theme verses; the reading trail.
+- **Reader:** study mode (follows the verse in the middle of the page,
+  switched on from the side panel); the chapter name stays in view; the
+  commentary label shows its range; the pencil opens a verse's note.
+- **GNOME:** main menu with Preferences, Keyboard Shortcuts and About;
+  Preferences and About as dialogs; the desktop accent colour by default;
+  Preferences fits its dialog.
+- **Downloads:** installed first; topical indexes as their own category;
+  the Installed tab has the category list; version menus tell two Bibles
+  with one abbreviation apart.
+- **Design-critique list:** all done (fasting legend, softer red letters,
+  reading room section list, and the rest).
+- **Splash screens:** six styles, including Alpha and Omega and Heavens.
+- **Tests:** flow tests that use the cross-reference views and the verse map
+  the way a person does; coverage floor 60% in CI.
+- **Dropped:** Torrey's as a theme source (its topics came out empty).
