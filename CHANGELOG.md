@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.16.0
 
 - **Three new cross-reference views.** *Ripples* puts one verse in the
   centre: the first ring holds every verse it cross-references, the second
