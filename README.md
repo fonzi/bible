@@ -48,8 +48,11 @@ apologetics or for understanding what neighbours and friends believe.
   Library and read offline.
 - **Cross-reference map.** OpenBible.info's 343,000 cross-references drawn as
   arcs. Zoom down to a single verse and see everything that meets there. You
-  can also view them as a circle, a matrix, or in 3D as a cube or a globe you turn by hand, and order the books by
-  events, date written, writer, language, culture, genre or literary form.
+  can also view them as a circle or a matrix, and order the books by events,
+  date written, writer, language, culture, genre or literary form. Ripples
+  puts one verse in the centre with rings of what it references, then what
+  those reference; a Sankey shows which Old Testament books the New leans
+  on; a hive plot shows which parts of the Bible talk to which.
 - **Introductions to every book.** Built in for the 66 books and the 18
   deuterocanonical books (Apocrypha), with each book's places on a map and
   its events on a timeline. You can also download the full Wikipedia article
@@ -94,9 +97,14 @@ apologetics or for understanding what neighbours and friends believe.
   Post-Nicene Fathers, downloaded one by one.
 
 **Cross-references and the verse map**
-- 343,000 cross-references from OpenBible.info as arcs, a circle, a
-  matrix, or in 3D as a cube or globe; books ordered by events, date,
-  writer, language, culture, genre or literary form.
+- 343,000 cross-references from OpenBible.info as arcs, a circle or a
+  matrix; books ordered by events, date, writer, language, culture, genre
+  or literary form.
+- Ripples: one verse in the centre, rings of the verses it references, then
+  what those reference, one step further each ring. Click a verse to centre
+  it.
+- A Sankey of the Old Testament flowing into the New, and a hive plot of
+  which parts of the Bible cross-reference which.
 - A links drawer listing every passage a verse points to, with a preview.
 - A reading trail: the passages you've visited, as chips across the top.
 - Verse map: the whole Bible on one canvas, zoomable from all 66 books down
@@ -138,6 +146,7 @@ apologetics or for understanding what neighbours and friends believe.
 | Light | Dark |
 |---|---|
 | ![Cross-references, light](website/screenshots/rainbow-light.png) | ![Cross-references, dark](website/screenshots/rainbow-dark.png) |
+| ![Ripples round Colossians 1:16, light](website/screenshots/ripples-light.png) | ![Ripples round Colossians 1:16, dark](website/screenshots/ripples-dark.png) |
 | ![Book introduction, light](website/screenshots/intro-light.png) | ![Book introduction, dark](website/screenshots/intro-dark.png) |
 | ![Timeline, light](website/screenshots/timeline-light.png) | ![Timeline, dark](website/screenshots/timeline-dark.png) |
 | ![Downloads, light](website/screenshots/library-light.png) | ![Downloads, dark](website/screenshots/library-dark.png) |
@@ -311,7 +320,7 @@ flowchart TB
     direction LR
     render; i18n; loader; config; log; theme; trail
     wiki; history; fathers_data; crossrefs_data; versemap_data
-    audio; mpris; sounds; map; xref3d
+    audio; mpris; sounds; map; xrefflow
     splash; searchprovider; export; present; initial; update
   end
   Helpers --> core["bible-core: references, calendars, plans"]

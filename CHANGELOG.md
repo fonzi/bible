@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- **Three new cross-reference views.** *Ripples* puts one verse in the
+  centre: the first ring holds every verse it cross-references, the second
+  what those reference, the third one step further. Click a verse to centre
+  it, double-click to read it. *Sankey* shows Old Testament books flowing
+  into New Testament books, each band as wide as the cross-references
+  between them. *Hive plot* puts four parts of the Bible on four axes and
+  joins the books that cross-reference each other across them. In the
+  Sankey and the hive plot, click a book to follow its links.
+- The 3D views (cube, globe and Möbius strip) are gone, in favour of the
+  three new views.
+- Fixed the Timeline going blank when zoomed far in (opening it at 1 Kings
+  12, or zooming in with +): it now draws only the part you can see.
+- New screenshots in the README and on the website.
+
 - Starting with the Original open no longer draws one frame too wide for
   the window.
 - Timeline: a dashed line in each lane's colour separates the lanes.

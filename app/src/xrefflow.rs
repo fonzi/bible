@@ -1,0 +1,921 @@
+//! Three more ways to see the cross-references. None draws all 340,000
+//! links at once, so each stays readable.
+//!
+//! Ripples: one verse in the centre; the first ring holds every verse it
+//! cross-references, the second what those reference, and so on outward.
+//! A verse's angle is its place in the Bible, so the same part of the
+//! Bible sits at the same angle on every ring.
+//!
+//! Sankey: Old Testament books on the left, New Testament books on the
+//! right, joined by bands as wide as the cross-references between them.
+//!
+//! Hive plot: four axes from the centre (Law and history, Poetry and
+//! prophets, Gospels and Acts, Letters and Revelation), each book a point
+//! along its group's axis, with curves for the links between groups.
+
+use crate::crossrefs_data::{group_colour, group_of, VLink};
+use gtk::prelude::*;
+use gtk::{cairo, glib, pango};
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
+use std::rc::Rc;
+use std::sync::Arc;
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Kind {
+    Ripples,
+    Sankey,
+    Hive,
+}
+
+/// How many rings Ripples draws: by the third step most of the Bible is in.
+pub const RINGS: usize = 3;
+
+/// A verse: (chapter index, verse).
+pub type Verse = (u16, u16);
+
+/// Ripples: each ring's verses with the verse one step in that reached them,
+/// in Bible order. Ring 0 is the centre alone.
+pub fn ripple_rings(adj: &HashMap<Verse, Vec<Verse>>, centre: Verse, depth: usize) -> Vec<Vec<(Verse, Verse)>> {
+    let mut seen: std::collections::HashSet<Verse> = [centre].into_iter().collect();
+    let mut rings = vec![vec![(centre, centre)]];
+    for _ in 0..depth {
+        let mut next: Vec<(Verse, Verse)> = vec![];
+        for (v, _) in rings.last().unwrap() {
+            for n in adj.get(v).map(|n| n.as_slice()).unwrap_or(&[]) {
+                if seen.insert(*n) {
+                    next.push((*n, *v));
+                }
+            }
+        }
+        if next.is_empty() {
+            break;
+        }
+        next.sort();
+        rings.push(next);
+    }
+    rings
+}
+
+/// Every verse's neighbours, in both directions, each once.
+pub fn adjacency(vlinks: &[VLink]) -> HashMap<Verse, Vec<Verse>> {
+    let mut adj: HashMap<Verse, Vec<Verse>> = HashMap::new();
+    for l in vlinks {
+        let (a, b) = ((l[0], l[1]), (l[2], l[3]));
+        if a == b {
+            continue;
+        }
+        adj.entry(a).or_default().push(b);
+        adj.entry(b).or_default().push(a);
+    }
+    for n in adj.values_mut() {
+        n.sort_unstable();
+        n.dedup();
+    }
+    adj
+}
+
+/// The books in the order the chapters give, each with its first chapter.
+pub fn books(chs: &[(String, u16, u16)]) -> Vec<(String, usize)> {
+    let mut out: Vec<(String, usize)> = vec![];
+    for (i, (b, _, _)) in chs.iter().enumerate() {
+        if out.last().is_none_or(|(l, _)| l != b) {
+            out.push((b.clone(), i));
+        }
+    }
+    out
+}
+
+/// Each chapter's book, as an index into `books`.
+fn book_of_chapter(chs: &[(String, u16, u16)]) -> Vec<usize> {
+    let mut out = Vec::with_capacity(chs.len());
+    let mut k = 0usize;
+    for (i, (b, _, _)) in chs.iter().enumerate() {
+        if i > 0 && chs[i - 1].0 != *b {
+            k += 1;
+        }
+        out.push(k);
+    }
+    out
+}
+
+/// The cross-references between each pair of books, both directions added
+/// together, as (book a, book b, count) with a < b.
+pub fn book_pairs(chs: &[(String, u16, u16)], links: &[(u16, u16, u16)]) -> Vec<(usize, usize, u32)> {
+    let bk = book_of_chapter(chs);
+    let mut m: HashMap<(usize, usize), u32> = HashMap::new();
+    for &(a, b, k) in links {
+        let (Some(&x), Some(&y)) = (bk.get(a as usize), bk.get(b as usize)) else { continue };
+        if x == y {
+            continue;
+        }
+        *m.entry((x.min(y), x.max(y))).or_default() += k as u32;
+    }
+    let mut v: Vec<_> = m.into_iter().map(|((a, b), c)| (a, b, c)).collect();
+    v.sort();
+    v
+}
+
+/// Sankey: the bands from each Old Testament book to each New Testament book.
+/// `nt` is the index of the first New Testament book.
+pub fn sankey(pairs: &[(usize, usize, u32)], nt: usize) -> Vec<(usize, usize, u32)> {
+    pairs.iter().filter(|(a, b, _)| *a < nt && *b >= nt).copied().collect()
+}
+
+/// Hive plot: the four axes, each a part of the Bible.
+pub const AXES: [(&str, &[&str]); 4] = [
+    ("Law and history", &["Law", "History"]),
+    ("Poetry and prophets", &["Poetry", "Prophets"]),
+    ("Gospels and Acts", &["Gospels", "Acts"]),
+    ("Letters and Revelation", &["Letters", "Revelation"]),
+];
+
+/// Which hive axis a book sits on.
+pub fn axis_of(osis: &str) -> usize {
+    let g = group_of(osis);
+    AXES.iter().position(|(_, gs)| gs.contains(&g)).unwrap_or(3)
+}
+
+/// A clickable thing in the drawing.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Target {
+    Verse(Verse),
+    Book(usize),
+}
+
+pub struct Flows {
+    pub area: gtk::DrawingArea,
+    kind: Cell<Kind>,
+    chs: RefCell<Vec<(String, u16, u16)>>,
+    links: RefCell<Arc<Vec<(u16, u16, u16)>>>,
+    vlinks: RefCell<Arc<Vec<VLink>>>,
+    adj: RefCell<Option<Rc<HashMap<Verse, Vec<Verse>>>>>,
+    pairs: RefCell<Option<Rc<Vec<(usize, usize, u32)>>>>,
+    centre: Cell<Option<Verse>>,
+    rings: RefCell<Vec<Vec<(Verse, Verse)>>>,
+    /// the book picked in the Sankey or the hive plot
+    focus: Cell<Option<usize>>,
+    zoom: Cell<f64>,
+    hits: RefCell<Vec<(f64, f64, f64, Target)>>,
+    on_pick: RefCell<Option<Box<dyn Fn(Verse)>>>,
+    on_open: RefCell<Option<Box<dyn Fn()>>>,
+    on_change: RefCell<Option<Box<dyn Fn()>>>,
+}
+
+impl Flows {
+    pub fn new() -> Rc<Flows> {
+        let area = gtk::DrawingArea::new();
+        area.set_hexpand(true);
+        area.set_vexpand(true);
+        let f = Rc::new(Flows {
+            area: area.clone(),
+            kind: Cell::new(Kind::Ripples),
+            chs: RefCell::new(vec![]),
+            links: RefCell::new(Arc::new(vec![])),
+            vlinks: RefCell::new(Arc::new(vec![])),
+            adj: RefCell::new(None),
+            pairs: RefCell::new(None),
+            centre: Cell::new(None),
+            rings: RefCell::new(vec![]),
+            focus: Cell::new(None),
+            zoom: Cell::new(1.0),
+            hits: RefCell::new(vec![]),
+            on_pick: RefCell::new(None),
+            on_open: RefCell::new(None),
+            on_change: RefCell::new(None),
+        });
+        let w = Rc::downgrade(&f);
+        area.set_draw_func(move |_, cr, wd, ht| {
+            if let Some(f) = w.upgrade() {
+                f.draw(cr, wd as f64, ht as f64);
+            }
+        });
+        let click = gtk::GestureClick::new();
+        let w = Rc::downgrade(&f);
+        click.connect_released(move |_, n, x, y| {
+            if let Some(f) = w.upgrade() {
+                f.click(x, y, n);
+            }
+        });
+        area.add_controller(click);
+        let scroll = gtk::EventControllerScroll::new(gtk::EventControllerScrollFlags::VERTICAL);
+        let w = Rc::downgrade(&f);
+        scroll.connect_scroll(move |_, _, dy| {
+            if let Some(f) = w.upgrade() {
+                f.zoom_by(1.15f64.powf(-dy));
+            }
+            glib::Propagation::Stop
+        });
+        area.add_controller(scroll);
+        f
+    }
+
+    pub fn set_kind(&self, k: Kind) {
+        self.kind.set(k);
+        self.zoom.set(1.0);
+        self.area.queue_draw();
+    }
+
+    pub fn kind(&self) -> Kind {
+        self.kind.get()
+    }
+
+    /// This Bible's chapters, chapter links and verse links.
+    pub fn set_data(&self, chs: Vec<(String, u16, u16)>, links: Arc<Vec<(u16, u16, u16)>>, vlinks: Arc<Vec<VLink>>) {
+        let same = *self.chs.borrow() == chs && Arc::ptr_eq(&self.vlinks.borrow(), &vlinks) && Arc::ptr_eq(&self.links.borrow(), &links);
+        if same {
+            return;
+        }
+        *self.chs.borrow_mut() = chs;
+        *self.links.borrow_mut() = links;
+        *self.vlinks.borrow_mut() = vlinks;
+        *self.adj.borrow_mut() = None;
+        *self.pairs.borrow_mut() = None;
+        self.focus.set(None);
+        self.recompute();
+    }
+
+    pub fn set_centre(&self, v: Option<Verse>) {
+        if self.centre.get() != v {
+            self.centre.set(v);
+            self.recompute();
+        }
+    }
+
+    pub fn centre(&self) -> Option<Verse> {
+        self.centre.get()
+    }
+
+    pub fn set_on_pick(&self, f: impl Fn(Verse) + 'static) {
+        *self.on_pick.borrow_mut() = Some(Box::new(f));
+    }
+    pub fn set_on_open(&self, f: impl Fn() + 'static) {
+        *self.on_open.borrow_mut() = Some(Box::new(f));
+    }
+    pub fn set_on_change(&self, f: impl Fn() + 'static) {
+        *self.on_change.borrow_mut() = Some(Box::new(f));
+    }
+
+    /// Centre the ripples on a verse, as a click on its dot does, and tell the page.
+    pub fn pick(&self, v: Verse) {
+        self.set_centre(Some(v));
+        if let Some(f) = self.on_pick.borrow().as_ref() {
+            f(v);
+        }
+        self.changed();
+    }
+
+    pub fn reset(&self) {
+        self.zoom.set(1.0);
+        self.focus.set(None);
+        self.changed();
+    }
+
+    pub fn zoom_by(&self, f: f64) {
+        self.zoom.set((self.zoom.get() * f).clamp(0.5, 6.0));
+        self.area.queue_draw();
+    }
+
+    fn changed(&self) {
+        self.area.queue_draw();
+        if let Some(f) = self.on_change.borrow().as_ref() {
+            f();
+        }
+    }
+
+    fn adj(&self) -> Rc<HashMap<Verse, Vec<Verse>>> {
+        if self.adj.borrow().is_none() {
+            *self.adj.borrow_mut() = Some(Rc::new(adjacency(&self.vlinks.borrow())));
+        }
+        self.adj.borrow().clone().unwrap()
+    }
+
+    fn pairs(&self) -> Rc<Vec<(usize, usize, u32)>> {
+        if self.pairs.borrow().is_none() {
+            *self.pairs.borrow_mut() = Some(Rc::new(book_pairs(&self.chs.borrow(), &self.links.borrow())));
+        }
+        self.pairs.borrow().clone().unwrap()
+    }
+
+    fn recompute(&self) {
+        let rings = match self.centre.get() {
+            Some(c) if !self.vlinks.borrow().is_empty() => ripple_rings(&self.adj(), c, RINGS),
+            _ => vec![],
+        };
+        *self.rings.borrow_mut() = rings;
+        self.area.queue_draw();
+    }
+
+    /// How many verses each ring holds, the centre's ring first (always 1).
+    pub fn ring_sizes(&self) -> Vec<usize> {
+        self.rings.borrow().iter().map(|r| r.len()).collect()
+    }
+
+    /// A passage's name: "Colossians 1:16", or "Colossians 1" for verse 0.
+    fn name(&self, v: Verse) -> String {
+        let chs = self.chs.borrow();
+        let Some((b, c, _)) = chs.get(v.0 as usize) else { return String::new() };
+        let book = book_name(b);
+        if v.1 == 0 { format!("{book} {c}") } else { format!("{book} {c}:{}", v.1) }
+    }
+
+    fn short(&self, v: Verse) -> String {
+        let chs = self.chs.borrow();
+        let Some((b, c, _)) = chs.get(v.0 as usize) else { return String::new() };
+        format!("{b} {c}:{}", v.1)
+    }
+
+    /// What the view shows, for the line under it.
+    pub fn summary(&self) -> String {
+        match self.kind.get() {
+            Kind::Ripples => match self.centre.get() {
+                None => "Pick a verse in the Rainbow, Circle or Matrix, or read one, to see its ripples".into(),
+                Some(c) => {
+                    let sizes = self.ring_sizes();
+                    let steps: Vec<String> = sizes
+                        .iter()
+                        .skip(1)
+                        .enumerate()
+                        .map(|(i, n)| match i {
+                            0 => format!("{n} referenced directly"),
+                            1 => format!("{n} at two steps"),
+                            _ => format!("{n} at three"),
+                        })
+                        .collect();
+                    if steps.is_empty() {
+                        format!("{}: no cross-references", self.name(c))
+                    } else {
+                        format!("{} · {} · click a verse to centre it, double-click to read it", self.name(c), steps.join(", "))
+                    }
+                }
+            },
+            Kind::Sankey | Kind::Hive => {
+                let bks = books(&self.chs.borrow());
+                match self.focus.get() {
+                    Some(b) => {
+                        let pairs = self.pairs();
+                        let mut with: Vec<(usize, u32)> = pairs
+                            .iter()
+                            .filter(|(x, y, _)| *x == b || *y == b)
+                            .filter(|(x, y, _)| self.kind.get() == Kind::Hive || (self.is_ot(*x) != self.is_ot(*y)))
+                            .filter(|(x, y, _)| self.kind.get() == Kind::Sankey || axis_of(&bks[*x].0) != axis_of(&bks[*y].0))
+                            .map(|(x, y, c)| (if *x == b { *y } else { *x }, *c))
+                            .collect();
+                        with.sort_by_key(|w| std::cmp::Reverse(w.1));
+                        let top: Vec<String> = with.iter().take(4).map(|(o, c)| format!("{} {c}", book_name(&bks[*o].0))).collect();
+                        format!("{}: most linked with {} · click elsewhere to see all", book_name(&bks[b].0), top.join(", "))
+                    }
+                    None if self.kind.get() == Kind::Sankey => {
+                        "Old Testament books on the left, New Testament on the right; a band's width is how many cross-references join them · click a book".into()
+                    }
+                    None => "Each axis is a part of the Bible, each point a book (earlier books nearer the centre); curves join books in different parts · click a book".into(),
+                }
+            }
+        }
+    }
+
+    fn nt_book(&self) -> usize {
+        books(&self.chs.borrow()).iter().position(|(b, _)| b == "Matt").unwrap_or(usize::MAX)
+    }
+
+    fn is_ot(&self, book: usize) -> bool {
+        book < self.nt_book()
+    }
+
+    fn click(&self, x: f64, y: f64, n: i32) {
+        let hit = self
+            .hits
+            .borrow()
+            .iter()
+            .filter(|(hx, hy, r, _)| (hx - x).hypot(hy - y) <= *r)
+            .min_by(|a, b| (a.0 - x).hypot(a.1 - y).total_cmp(&(b.0 - x).hypot(b.1 - y)))
+            .map(|h| h.3);
+        match hit {
+            Some(Target::Verse(v)) => {
+                if n >= 2 && self.centre.get() == Some(v) {
+                    if let Some(f) = self.on_open.borrow().as_ref() {
+                        f();
+                    }
+                    return;
+                }
+                self.pick(v);
+            }
+            Some(Target::Book(b)) => {
+                self.focus.set(if self.focus.get() == Some(b) { None } else { Some(b) });
+                self.changed();
+            }
+            None => {
+                if self.focus.get().is_some() {
+                    self.focus.set(None);
+                    self.changed();
+                }
+            }
+        }
+    }
+
+    /// Where a verse sits round the rings: its place in the Bible, 0..1.
+    fn place(&self, v: Verse) -> f64 {
+        let chs = self.chs.borrow();
+        let n = chs.len().max(1) as f64;
+        let verses = chs.get(v.0 as usize).map(|c| c.2.max(1)).unwrap_or(1) as f64;
+        (v.0 as f64 + (v.1.max(1) - 1) as f64 / verses) / n
+    }
+
+    pub fn draw(&self, cr: &cairo::Context, w: f64, h: f64) {
+        self.hits.borrow_mut().clear();
+        let dark = adw::StyleManager::default().is_dark();
+        let fg = if dark { 1.0 } else { 0.0 };
+        let pl = pangocairo::functions::create_layout(cr);
+        match self.kind.get() {
+            Kind::Ripples => self.draw_ripples(cr, &pl, w, h, fg),
+            Kind::Sankey => self.draw_sankey(cr, &pl, w, h, fg),
+            Kind::Hive => self.draw_hive(cr, &pl, w, h, fg),
+        }
+    }
+
+    fn label(cr: &cairo::Context, pl: &pango::Layout, text: &str, size: f64, bold: bool) -> (f64, f64) {
+        let mut font = pango::FontDescription::from_string("Sans");
+        font.set_size((size * pango::SCALE as f64) as i32);
+        if bold {
+            font.set_weight(pango::Weight::Bold);
+        }
+        pl.set_font_description(Some(&font));
+        pl.set_text(text);
+        let (tw, th) = pl.pixel_size();
+        let _ = cr;
+        (tw as f64, th as f64)
+    }
+
+    fn draw_ripples(&self, cr: &cairo::Context, pl: &pango::Layout, w: f64, h: f64, fg: f64) {
+        let (cx, cy) = (w / 2.0, h / 2.0);
+        let rmax = w.min(h) * 0.44 * self.zoom.get();
+        let rings = self.rings.borrow();
+        let Some(&(centre, _)) = rings.first().and_then(|r| r.first()) else {
+            let (tw, th) = Self::label(cr, pl, "Pick a verse to see its ripples", 13.0, false);
+            cr.set_source_rgba(fg, fg, fg, 0.6);
+            cr.move_to(cx - tw / 2.0, cy - th / 2.0);
+            pangocairo::functions::show_layout(cr, pl);
+            return;
+        };
+        let depth = rings.len().saturating_sub(1).max(1);
+        let radius = |k: usize| rmax * k as f64 / depth as f64;
+        let at = |v: Verse, k: usize| {
+            let a = self.place(v) * std::f64::consts::TAU - std::f64::consts::FRAC_PI_2;
+            (cx + radius(k) * a.cos(), cy + radius(k) * a.sin())
+        };
+        // the rings themselves
+        cr.set_line_width(1.0);
+        for k in 1..=depth {
+            cr.set_source_rgba(fg, fg, fg, 0.12);
+            cr.new_path();
+            cr.arc(cx, cy, radius(k), 0.0, std::f64::consts::TAU);
+            let _ = cr.stroke();
+        }
+        // threads from each verse back to the one that reached it, fainter outward
+        let chs = self.chs.borrow();
+        let colour = |v: Verse| group_colour(group_of(chs.get(v.0 as usize).map(|c| c.0.as_str()).unwrap_or("")));
+        // the third ring's threads (thousands) would only be fog: its dots say enough
+        for (k, ring) in rings.iter().enumerate().skip(1).take(2) {
+            let alpha = if k == 1 { 0.55 } else { 0.07 };
+            cr.set_line_width(if k == 1 { 1.2 } else { 0.6 });
+            for (v, parent) in ring {
+                let (x0, y0) = at(*parent, k - 1);
+                let (x1, y1) = at(*v, k);
+                let (r, g, b) = colour(*v);
+                cr.set_source_rgba(r, g, b, alpha);
+                cr.move_to(x0, y0);
+                cr.line_to(x1, y1);
+                let _ = cr.stroke();
+            }
+        }
+        // the verses: larger near the centre
+        let mut hits = self.hits.borrow_mut();
+        for (k, ring) in rings.iter().enumerate().skip(1) {
+            let size = match (k, ring.len()) {
+                (1, n) if n <= 60 => 5.0,
+                (1, _) => 3.5,
+                (2, n) if n <= 400 => 3.0,
+                _ => 1.6,
+            };
+            for (v, _) in ring {
+                let (x, y) = at(*v, k);
+                let (r, g, b) = colour(*v);
+                cr.set_source_rgba(r, g, b, 0.95);
+                cr.new_path();
+                cr.arc(x, y, size, 0.0, std::f64::consts::TAU);
+                let _ = cr.fill();
+                hits.push((x, y, size.max(4.0), Target::Verse(*v)));
+            }
+        }
+        // the first ring named, where there's room
+        if let Some(ring) = rings.get(1) {
+            if ring.len() <= 80 {
+                let mut placed: Vec<(f64, f64)> = vec![];
+                for (v, _) in ring {
+                    let a = self.place(*v) * std::f64::consts::TAU - std::f64::consts::FRAC_PI_2;
+                    let (x, y) = at(*v, 1);
+                    let (tw, th) = Self::label(cr, pl, &self.short(*v), 9.0, false);
+                    let lx = if a.cos() >= 0.0 { x + 8.0 } else { x - 8.0 - tw };
+                    let ly = y - th / 2.0;
+                    if placed.iter().any(|(px, py)| (px - lx).abs() < tw && (py - ly).abs() < th) {
+                        continue;
+                    }
+                    placed.push((lx, ly));
+                    cr.set_source_rgba(fg, fg, fg, 0.8);
+                    cr.move_to(lx, ly);
+                    pangocairo::functions::show_layout(cr, pl);
+                }
+            }
+        }
+        // the centre
+        let (r, g, b) = colour(centre);
+        cr.set_source_rgb(r, g, b);
+        cr.new_path();
+        cr.arc(cx, cy, 8.0, 0.0, std::f64::consts::TAU);
+        let _ = cr.fill();
+        hits.push((cx, cy, 10.0, Target::Verse(centre)));
+        let (tw, _) = Self::label(cr, pl, &self.name(centre), 12.0, true);
+        let bg = if fg > 0.5 { 0.12 } else { 0.97 };
+        cr.set_source_rgba(bg, bg, bg, 0.85);
+        rounded(cr, cx - tw / 2.0 - 6.0, cy + 12.0, tw + 12.0, 22.0, 6.0);
+        let _ = cr.fill();
+        cr.set_source_rgba(fg, fg, fg, 0.95);
+        cr.move_to(cx - tw / 2.0, cy + 14.0);
+        pangocairo::functions::show_layout(cr, pl);
+        // ring names
+        for k in 1..=depth {
+            let text = match k {
+                1 => "1 step",
+                2 => "2 steps",
+                _ => "3 steps",
+            };
+            let (tw, _) = Self::label(cr, pl, text, 8.5, false);
+            cr.set_source_rgba(fg, fg, fg, 0.45);
+            cr.move_to(cx + radius(k) * 0.707 + 4.0, cy + radius(k) * 0.707 + 2.0);
+            let _ = tw;
+            pangocairo::functions::show_layout(cr, pl);
+        }
+    }
+
+    fn draw_sankey(&self, cr: &cairo::Context, pl: &pango::Layout, w: f64, h: f64, fg: f64) {
+        let bks = books(&self.chs.borrow());
+        let nt = self.nt_book();
+        if bks.is_empty() || nt >= bks.len() {
+            return;
+        }
+        let bands = sankey(&self.pairs(), nt);
+        let mut total = vec![0u32; bks.len()];
+        for (a, b, c) in &bands {
+            total[*a] += c;
+            total[*b] += c;
+        }
+        let sum: u32 = bands.iter().map(|b| b.2).sum();
+        if sum == 0 {
+            return;
+        }
+        let (top, bottom) = (16.0, h - 16.0);
+        let label_w = 110.0;
+        let (lx, rx) = (label_w, w - label_w);
+        let node_w = 10.0;
+        // each side: its books stacked, gaps between, heights by flow
+        let side = |range: std::ops::Range<usize>| {
+            let gap = 2.0;
+            let n = range.len() as f64;
+            let scale = ((bottom - top) - gap * (n - 1.0)) / sum as f64;
+            let mut y = top;
+            let mut out = vec![(0.0, 0.0); bks.len()];
+            for b in range {
+                let hgt = (total[b] as f64 * scale).max(1.0);
+                out[b] = (y, hgt);
+                y += hgt + gap;
+            }
+            (out, scale)
+        };
+        let (left, scale_l) = side(0..nt);
+        let (right, scale_r) = side(nt..bks.len());
+        let scale = scale_l.min(scale_r);
+        // bands, each stacked inside its two nodes in the other side's order
+        let mut used_l = vec![0.0; bks.len()];
+        let mut used_r = vec![0.0; bks.len()];
+        let focus = self.focus.get();
+        let mut drawn: Vec<(f64, f64, f64, f64, f64, f64, (f64, f64, f64), f64)> = vec![];
+        for (a, b, c) in &bands {
+            let t = *c as f64 * scale;
+            let ya = left[*a].0 + used_l[*a];
+            used_l[*a] += t;
+            let yb = right[*b].0 + used_r[*b];
+            used_r[*b] += t;
+            let alpha = match focus {
+                Some(f) if f == *a || f == *b => 0.7,
+                Some(_) => 0.05,
+                None => 0.32,
+            };
+            drawn.push((lx + node_w, ya, rx, yb, t, *c as f64, group_colour(group_of(&bks[*a].0)), alpha));
+        }
+        // the faint ones first, the picked book's on top
+        drawn.sort_by(|p, q| p.7.total_cmp(&q.7));
+        for (x0, y0, x1, y1, t, _, (r, g, b), alpha) in drawn {
+            let mx = (x0 + x1) / 2.0;
+            cr.set_source_rgba(r, g, b, alpha);
+            cr.move_to(x0, y0);
+            cr.curve_to(mx, y0, mx, y1, x1, y1);
+            cr.line_to(x1, y1 + t);
+            cr.curve_to(mx, y1 + t, mx, y0 + t, x0, y0 + t);
+            cr.close_path();
+            let _ = cr.fill();
+        }
+        // the books
+        let mut hits = self.hits.borrow_mut();
+        for (b, (name, _)) in bks.iter().enumerate() {
+            let (left_side, (y, hgt)) = if b < nt { (true, left[b]) } else { (false, right[b]) };
+            let x = if left_side { lx } else { rx };
+            let (r, g, bl) = group_colour(group_of(name));
+            let on = focus.is_none_or(|f| f == b);
+            cr.set_source_rgba(r, g, bl, if on { 1.0 } else { 0.35 });
+            cr.rectangle(x, y, node_w, hgt);
+            let _ = cr.fill();
+            hits.push((x + node_w / 2.0, y + hgt / 2.0, (hgt / 2.0).max(6.0), Target::Book(b)));
+            // a name where the book is tall enough, or picked
+            if hgt >= 7.0 || focus == Some(b) {
+                let (tw, th) = Self::label(cr, pl, &book_name(name), 8.5, focus == Some(b));
+                let tx = if left_side { x - 6.0 - tw } else { x + node_w + 6.0 };
+                cr.set_source_rgba(fg, fg, fg, if on { 0.85 } else { 0.4 });
+                cr.move_to(tx, y + hgt / 2.0 - th / 2.0);
+                pangocairo::functions::show_layout(cr, pl);
+            }
+        }
+    }
+
+    fn draw_hive(&self, cr: &cairo::Context, pl: &pango::Layout, w: f64, h: f64, fg: f64) {
+        let bks = books(&self.chs.borrow());
+        if bks.is_empty() {
+            return;
+        }
+        let (cx, cy) = (w / 2.0, h / 2.0);
+        let rmax = w.min(h) * 0.42 * self.zoom.get();
+        let r0 = rmax * 0.12;
+        // up, right, down, left
+        let angle = |axis: usize| -std::f64::consts::FRAC_PI_2 + axis as f64 * std::f64::consts::FRAC_PI_2;
+        // each book's place along its axis, earliest nearest the centre
+        let mut on_axis: Vec<Vec<usize>> = vec![vec![]; AXES.len()];
+        for (i, (b, _)) in bks.iter().enumerate() {
+            on_axis[axis_of(b)].push(i);
+        }
+        let mut pos = vec![(0usize, 0.0f64); bks.len()];
+        for (a, list) in on_axis.iter().enumerate() {
+            for (k, b) in list.iter().enumerate() {
+                let t = if list.len() > 1 { k as f64 / (list.len() - 1) as f64 } else { 0.5 };
+                pos[*b] = (a, r0 + (rmax - r0) * t);
+            }
+        }
+        let point = |b: usize| {
+            let (a, r) = pos[b];
+            (cx + r * angle(a).cos(), cy + r * angle(a).sin())
+        };
+        // the links between parts, faint first
+        let pairs = self.pairs();
+        let max = pairs.iter().map(|p| p.2).max().unwrap_or(1) as f64;
+        let focus = self.focus.get();
+        let mut curves: Vec<(usize, usize, f64, f64)> = vec![];
+        for (a, b, c) in pairs.iter() {
+            if pos[*a].0 == pos[*b].0 {
+                continue; // within one part: the Circle shows those
+            }
+            let wgt = (*c as f64).ln_1p() / max.ln_1p();
+            let alpha = match focus {
+                Some(f) if f == *a || f == *b => 0.25 + wgt * 0.6,
+                Some(_) => 0.015,
+                None => 0.02 + wgt * wgt * 0.35,
+            };
+            curves.push((*a, *b, wgt, alpha));
+        }
+        curves.sort_by(|p, q| p.3.total_cmp(&q.3));
+        for (a, b, wgt, alpha) in curves {
+            let (x0, y0) = point(a);
+            let (x1, y1) = point(b);
+            let (aa, ra) = pos[a];
+            let (ab, rb) = pos[b];
+            // control points turn each end towards the other axis; links
+            // between opposite axes swing round the side (clockwise from the
+            // earlier part) instead of all crossing in the middle
+            let d = (ab as i32 - aa as i32).rem_euclid(4);
+            let (ta, tb, k) = match d {
+                1 => (std::f64::consts::FRAC_PI_4, -std::f64::consts::FRAC_PI_4, 0.9),
+                3 => (-std::f64::consts::FRAC_PI_4, std::f64::consts::FRAC_PI_4, 0.9),
+                _ => (std::f64::consts::FRAC_PI_2 * 0.8, -std::f64::consts::FRAC_PI_2 * 0.8, 1.15),
+            };
+            let ca = angle(aa) + ta;
+            let cb = angle(ab) + tb;
+            let (c0x, c0y) = (cx + ra * k * ca.cos(), cy + ra * k * ca.sin());
+            let (c1x, c1y) = (cx + rb * k * cb.cos(), cy + rb * k * cb.sin());
+            let (r, g, bl) = group_colour(group_of(&bks[a].0));
+            cr.set_source_rgba(r, g, bl, alpha);
+            cr.set_line_width(0.6 + wgt * 2.2);
+            cr.move_to(x0, y0);
+            cr.curve_to(c0x, c0y, c1x, c1y, x1, y1);
+            let _ = cr.stroke();
+        }
+        // the axes and their names
+        cr.set_line_width(2.0);
+        for (a, (name, _)) in AXES.iter().enumerate() {
+            let (dx, dy) = (angle(a).cos(), angle(a).sin());
+            cr.set_source_rgba(fg, fg, fg, 0.35);
+            cr.move_to(cx + r0 * 0.6 * dx, cy + r0 * 0.6 * dy);
+            cr.line_to(cx + (rmax + 6.0) * dx, cy + (rmax + 6.0) * dy);
+            let _ = cr.stroke();
+            let (tw, th) = Self::label(cr, pl, name, 10.0, true);
+            let (tx, ty) = (cx + (rmax + 18.0) * dx, cy + (rmax + 18.0) * dy);
+            let tx = if dx.abs() < 0.1 { tx - tw / 2.0 } else if dx > 0.0 { tx - tw } else { tx };
+            let ty = if dy.abs() < 0.1 { ty + 8.0 } else if dy > 0.0 { ty - th } else { ty };
+            cr.set_source_rgba(fg, fg, fg, 0.8);
+            cr.move_to(tx, ty);
+            pangocairo::functions::show_layout(cr, pl);
+        }
+        // the books
+        let mut hits = self.hits.borrow_mut();
+        for (b, (name, _)) in bks.iter().enumerate() {
+            let (x, y) = point(b);
+            let (r, g, bl) = group_colour(group_of(name));
+            let on = focus.is_none_or(|f| f == b);
+            cr.set_source_rgba(r, g, bl, if on { 1.0 } else { 0.4 });
+            cr.new_path();
+            cr.arc(x, y, if focus == Some(b) { 6.0 } else { 4.0 }, 0.0, std::f64::consts::TAU);
+            let _ = cr.fill();
+            hits.push((x, y, 7.0, Target::Book(b)));
+            if focus == Some(b) {
+                let (_, th) = Self::label(cr, pl, &book_name(name), 10.0, true);
+                cr.set_source_rgba(fg, fg, fg, 0.95);
+                cr.move_to(x + 9.0, y - th / 2.0);
+                pangocairo::functions::show_layout(cr, pl);
+            }
+        }
+    }
+}
+
+fn rounded(cr: &cairo::Context, x: f64, y: f64, w: f64, h: f64, r: f64) {
+    use std::f64::consts::PI;
+    cr.new_sub_path();
+    cr.new_path();
+    cr.arc(x + w - r, y + r, r, -PI / 2.0, 0.0);
+    cr.new_path();
+    cr.arc(x + w - r, y + h - r, r, 0.0, PI / 2.0);
+    cr.new_path();
+    cr.arc(x + r, y + h - r, r, PI / 2.0, PI);
+    cr.new_path();
+    cr.arc(x + r, y + r, r, PI, 1.5 * PI);
+    cr.close_path();
+}
+
+/// A book's English name from its OSIS code.
+fn book_name(osis: &str) -> String {
+    bible_core::v11n::system("KJV").book(osis).map(|b| b.name.clone()).unwrap_or_else(|| osis.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn adj_of(links: &[VLink]) -> HashMap<Verse, Vec<Verse>> {
+        adjacency(links)
+    }
+
+    #[test]
+    fn ripples_ring_by_ring_each_verse_once() {
+        // 0:1 → 1:1 and 2:1; 1:1 → 3:1; 3:1 → 4:1, and 2:1 → 3:1 again
+        let links = [[0, 1, 1, 1], [0, 1, 2, 1], [1, 1, 3, 1], [2, 1, 3, 1], [3, 1, 4, 1]];
+        let rings = ripple_rings(&adj_of(&links), (0, 1), 3);
+        let ring = |k: usize| rings[k].iter().map(|(v, _)| *v).collect::<Vec<_>>();
+        assert_eq!(ring(0), [(0, 1)], "the centre");
+        assert_eq!(ring(1), [(1, 1), (2, 1)], "what it references directly");
+        assert_eq!(ring(2), [(3, 1)], "what those reference, once though two lead there");
+        assert_eq!(ring(3), [(4, 1)]);
+        // each verse remembers the one that reached it
+        assert!([(1, 1), (2, 1)].contains(&rings[2][0].1));
+        assert_eq!(rings[3][0].1, (3, 1));
+    }
+
+    #[test]
+    fn links_count_in_both_directions() {
+        // a verse referenced by others has them as its ring too
+        let links = [[5, 2, 0, 1], [6, 3, 0, 1]];
+        let rings = ripple_rings(&adj_of(&links), (0, 1), 2);
+        assert_eq!(rings[1].iter().map(|r| r.0).collect::<Vec<_>>(), [(5, 2), (6, 3)]);
+        assert_eq!(rings.len(), 2, "nothing further out: stops early");
+    }
+
+    #[test]
+    fn a_verse_with_no_links_is_alone() {
+        let rings = ripple_rings(&adj_of(&[[1, 1, 2, 1]]), (9, 9), 3);
+        assert_eq!(rings.len(), 1);
+    }
+
+    fn chs() -> Vec<(String, u16, u16)> {
+        ["Gen", "Gen", "Ps", "Isa", "Matt", "Matt", "Rom", "Rev"].iter().map(|b| (b.to_string(), 1, 20)).collect()
+    }
+
+    #[test]
+    fn book_pairs_add_both_directions_and_skip_a_books_own() {
+        // Gen→Gen (own), Gen(0)→Matt(4) 3, Matt(5)→Gen(1) 2, Isa→Matt 5
+        let pairs = book_pairs(&chs(), &[(0, 1, 9), (0, 4, 3), (5, 1, 2), (3, 4, 5)]);
+        let bks = books(&chs());
+        let name = |i: usize| bks[i].0.as_str();
+        let got: Vec<(&str, &str, u32)> = pairs.iter().map(|(a, b, c)| (name(*a), name(*b), *c)).collect();
+        assert_eq!(got, [("Gen", "Matt", 5), ("Isa", "Matt", 5)]);
+    }
+
+    #[test]
+    fn the_sankey_keeps_only_old_to_new() {
+        let bks = books(&chs());
+        let nt = bks.iter().position(|b| b.0 == "Matt").unwrap();
+        // Gen-Ps (both Old), Isa-Matt (across), Matt-Rom (both New)
+        let pairs = vec![(0, 1, 4), (2, 3, 7), (3, 4, 2)];
+        assert_eq!(sankey(&pairs, nt), [(2, 3, 7)]);
+    }
+
+    #[test]
+    fn every_book_has_a_hive_axis() {
+        assert_eq!(axis_of("Gen"), 0);
+        assert_eq!(axis_of("2Kgs"), 0);
+        assert_eq!(axis_of("Ps"), 1);
+        assert_eq!(axis_of("Mal"), 1);
+        assert_eq!(axis_of("John"), 2);
+        assert_eq!(axis_of("Acts"), 2);
+        assert_eq!(axis_of("Col"), 3);
+        assert_eq!(axis_of("Rev"), 3);
+    }
+
+    /// Draw into an image and say how many pixels were drawn.
+    fn drawn_pixels(f: &Flows, w: i32, h: i32) -> usize {
+        let mut s = cairo::ImageSurface::create(cairo::Format::ARgb32, w, h).unwrap();
+        {
+            let cr = cairo::Context::new(&s).unwrap();
+            f.draw(&cr, w as f64, h as f64);
+        }
+        s.flush();
+        let n = s.data().unwrap().chunks(4).filter(|p| p[3] > 0).count();
+        n
+    }
+
+    fn sample() -> Rc<Flows> {
+        let f = Flows::new();
+        let links = Arc::new(vec![(0, 4, 3), (3, 4, 5), (2, 6, 2), (3, 7, 1), (6, 7, 4)]);
+        let vlinks = Arc::new(vec![[3, 1, 4, 2], [3, 1, 6, 5], [4, 2, 7, 1], [0, 1, 3, 1]]);
+        f.set_data(chs(), links, vlinks);
+        f
+    }
+
+    #[test]
+    fn ripples_centre_on_a_verse_and_recentre_on_a_click() {
+        crate::testutil::gtk_test(|| {
+            let f = sample();
+            assert_eq!(f.ring_sizes(), Vec::<usize>::new(), "nothing until a verse is picked");
+            assert!(f.summary().starts_with("Pick a verse"));
+            f.set_centre(Some((3, 1)));
+            assert_eq!(f.ring_sizes(), [1, 3, 1], "Isa 1:1: three direct, one more at two steps");
+            assert!(f.summary().contains("3 referenced directly"), "{}", f.summary());
+            assert!(drawn_pixels(&f, 600, 500) > 500);
+            // click the dot for Matt 1:2 (chapter 4): it becomes the centre
+            let picked = Rc::new(Cell::new(None));
+            let p = picked.clone();
+            f.set_on_pick(move |v| p.set(Some(v)));
+            let (x, y, _, _) = *f.hits.borrow().iter().find(|h| h.3 == Target::Verse((4, 2))).expect("a dot for Matt 1:2");
+            f.click(x, y, 1);
+            assert_eq!(f.centre(), Some((4, 2)));
+            assert_eq!(picked.get(), Some((4, 2)), "the page hears of the new centre");
+            // a double-click on the centre opens it
+            let opened = Rc::new(Cell::new(false));
+            let o = opened.clone();
+            f.set_on_open(move || o.set(true));
+            f.drawn_and(600, 500);
+            let (x, y, _, _) = *f.hits.borrow().iter().find(|h| h.3 == Target::Verse((4, 2))).unwrap();
+            f.click(x, y, 2);
+            assert!(opened.get());
+        });
+    }
+
+    #[test]
+    fn the_sankey_and_hive_draw_and_a_click_picks_a_book() {
+        crate::testutil::gtk_test(|| {
+            let f = sample();
+            for k in [Kind::Sankey, Kind::Hive] {
+                f.set_kind(k);
+                f.reset();
+                assert!(drawn_pixels(&f, 800, 600) > 2000, "{k:?} draws");
+                let bks = books(&f.chs.borrow());
+                let isa = bks.iter().position(|b| b.0 == "Isa").unwrap();
+                let (x, y, _, _) = *f.hits.borrow().iter().find(|h| h.3 == Target::Book(isa)).expect("Isaiah is clickable");
+                f.click(x, y, 1);
+                assert!(f.summary().starts_with("Isaiah: most linked with Matthew"), "{k:?}: {}", f.summary());
+                // clicking empty space shows everything again
+                f.click(1.0, 1.0, 1);
+                assert!(!f.summary().starts_with("Isaiah"));
+            }
+        });
+    }
+
+    impl Flows {
+        fn drawn_and(&self, w: i32, h: i32) {
+            let _ = drawn_pixels(self, w, h);
+        }
+    }
+}

@@ -20,10 +20,12 @@ CHANGELOG.md.
     themes (and so a shareable .json) for the verse map and cross-references.
   - Open: should every tag show on the map automatically, or only the ones
     you choose?
-- **Every page at 640 px.** Half a laptop screen, nothing cut off (not a
-  phone layout): Today's cards wrap to one column; the reader moves the
-  side panel and the Original out of the way. Check each page's log for
-  "exceeds AdwApplicationWindow width".
+- **Original-word threads on the verse map.** You can already highlight an
+  English word like "firstborn". Highlighting by Strong's number instead
+  (G4416, prototokos) would show every place the Greek or Hebrew word
+  appears, however each translation renders it: the strongest form of
+  reading it out of the text. Needs a Bible with Strong's numbers (KJV)
+  and a way to pick the word (from the Original pane or by typing G4416).
 - **Store listing (metainfo).** New screenshots (the ones in data/screenshots
   are from November 23), a short opening paragraph before the feature list,
   light and dark brand colours, and the display requirements.

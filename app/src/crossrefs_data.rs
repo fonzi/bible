@@ -4,10 +4,14 @@
 
 /// Where the verse map sits in the views menu.
 pub const VERSE_MAP: u32 = 6;
+/// Where Ripples, the Sankey and the hive plot sit in the views menu.
+pub const RIPPLES: u32 = 3;
+pub const SANKEY: u32 = 4;
+pub const HIVE: u32 = 5;
 
 /// The ways to draw the cross-references, as the views menu lists them;
 /// the verse map is a page of its own.
-pub const VIEWS: [&str; 7] = ["Rainbow", "Circle", "Matrix", "Cube (3D)", "Globe (3D)", "Möbius strip (3D)", "Verse map"];
+pub const VIEWS: [&str; 7] = ["Rainbow", "Circle", "Matrix", "Ripples", "Sankey", "Hive plot", "Verse map"];
 
 use bible_sword::Module;
 use std::collections::HashMap;
@@ -204,9 +208,9 @@ pub(crate) const MODE_HELP: [&str; 6] = [
     "Rainbow: each arc joins two passages that refer to each other, the colour showing how far apart they are.",
     "Circle: the books run clockwise from the top, each chord a cross-reference; dense bundles show books that lean on each other.",
     "Matrix: a dot for every cross-reference, from across and to down. The diagonal is passages quoting their neighbours; squares and stripes are groups of books that echo each other, repeating at every zoom level like a fractal.",
-    "Cube (3D): the matrix with depth. Across is where a reference starts, down is where it lands, and depth is how far back in time it reaches: references from late books to early ones sit at the back, ones to later writings at the front. Drag to turn it.",
-    "Globe (3D): the Old Testament spirals over the northern half and the New Testament over the southern half, in the order you pick. Links within a Testament stay near the surface; links between the Testaments cut through the middle. Drag to turn it.",
-    "Möbius strip (3D): a cross-reference joins two places, and with the Bible closed into a loop (Revelation hands back to Genesis) every such pair is one point on a Möbius strip. Round the strip is where a link is centred; its single edge holds links between neighbouring passages, its centre line links half the Bible apart. Drag to turn it.",
+    "Ripples: one verse in the centre. The first ring holds every verse it cross-references, the second what those reference, and the third one step further: pull one thread and see everything tied to it. A verse's angle is its place in the Bible, its colour its part of the Bible. Click a verse to centre it.",
+    "Sankey: Old Testament books on the left, New Testament books on the right, joined by bands as wide as the cross-references between them, so you see which Old Testament books the New leans on. Click a book to follow its bands.",
+    "Hive plot: four axes from the centre (Law and history, Poetry and prophets, Gospels and Acts, Letters and Revelation), each book a point along its axis, earlier books nearer the centre. Curves join books in different parts, so you see which kinds of writing talk to which without a hairball. Click a book.",
 ];
 
 /// The literary form of a chapter, most specific first.
@@ -352,6 +356,41 @@ pub(crate) fn buckets(kind: u32) -> Option<Buckets> {
     })
 }
 
+
+/// The part of the Bible a book belongs to, as the verse map and the
+/// cross-reference views colour it.
+pub fn group_of(osis: &str) -> &'static str {
+    const LAW: [&str; 5] = ["Gen", "Exod", "Lev", "Num", "Deut"];
+    const POETRY: [&str; 5] = ["Job", "Ps", "Prov", "Eccl", "Song"];
+    const GOSPELS: [&str; 4] = ["Matt", "Mark", "Luke", "John"];
+    const HISTORY: [&str; 12] = ["Josh", "Judg", "Ruth", "1Sam", "2Sam", "1Kgs", "2Kgs", "1Chr", "2Chr", "Ezra", "Neh", "Esth"];
+    const PROPHETS: [&str; 17] = ["Isa", "Jer", "Lam", "Ezek", "Dan", "Hos", "Joel", "Amos", "Obad", "Jonah", "Mic", "Nah", "Hab", "Zeph", "Hag", "Zech", "Mal"];
+    if LAW.contains(&osis) { "Law" }
+    else if HISTORY.contains(&osis) { "History" }
+    else if POETRY.contains(&osis) { "Poetry" }
+    else if PROPHETS.contains(&osis) { "Prophets" }
+    else if GOSPELS.contains(&osis) { "Gospels" }
+    else if osis == "Acts" { "Acts" }
+    else if osis == "Rev" { "Revelation" }
+    else { "Letters" }
+}
+
+/// Each part of the Bible's soft tint, so the blocks read as groups; muted so
+/// theme highlights and threads stay on top. Old Testament warm, New cool.
+pub const GROUPS: [(&str, (f64, f64, f64)); 8] = [
+    ("Law", (0.85, 0.55, 0.35)),
+    ("History", (0.80, 0.70, 0.40)),
+    ("Poetry", (0.70, 0.55, 0.85)),
+    ("Prophets", (0.85, 0.45, 0.55)),
+    ("Gospels", (0.35, 0.70, 0.90)),
+    ("Acts", (0.40, 0.80, 0.70)),
+    ("Letters", (0.45, 0.60, 0.95)),
+    ("Revelation", (0.55, 0.85, 0.55)),
+];
+
+pub fn group_colour(g: &str) -> (f64, f64, f64) {
+    GROUPS.iter().find(|(n, _)| *n == g).map(|(_, c)| *c).unwrap_or((0.6, 0.6, 0.6))
+}
 
 #[cfg(test)]
 mod tests {

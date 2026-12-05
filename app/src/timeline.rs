@@ -66,7 +66,13 @@ pub struct TimelineView {
     ctx: Rc<Ctx>,
     root: adw::ToolbarView,
     split: adw::OverlaySplitView,
+    /// The drawing, only as big as the visible part of the timeline: a
+    /// drawing as wide as the whole zoomed timeline (30,000 px and more)
+    /// is too big for GTK to draw, and comes out blank.
     area: gtk::DrawingArea,
+    /// The whole timeline's size, for the scrollbars; the drawing moves
+    /// over it as you scroll.
+    canvas: gtk::Fixed,
     scroll: gtk::ScrolledWindow,
     /// pixels per year
     zoom: Cell<f64>,
@@ -84,8 +90,10 @@ pub struct TimelineView {
 impl TimelineView {
     pub fn new(ctx: &Rc<Ctx>) -> Rc<TimelineView> {
         let area = gtk::DrawingArea::new();
+        let canvas = gtk::Fixed::new();
+        canvas.put(&area, 0.0, 0.0);
         let scroll = gtk::ScrolledWindow::builder()
-            .child(&area)
+            .child(&canvas)
             .vexpand(true)
             .hexpand(true)
             .build();
@@ -144,6 +152,7 @@ impl TimelineView {
             root,
             split,
             area,
+            canvas,
             scroll,
             zoom: Cell::new(3.0),
             hits: RefCell::new(vec![]),
@@ -215,21 +224,36 @@ impl TimelineView {
         });
 
         let w = Rc::downgrade(&t);
-        t.area.set_draw_func(move |area, cr, width, height| {
+        t.area.set_draw_func(move |area, cr, _, _| {
             if let Some(t) = w.upgrade() {
-                t.draw(area, cr, width as f64, height as f64);
+                // draw the visible part, in the whole timeline's coordinates
+                let (x, y) = t.offset();
+                cr.translate(-x, -y);
+                let (cw, ch) = t.canvas.size_request();
+                t.draw(area, cr, cw as f64, ch as f64);
             }
         });
-        // lane titles stay pinned to the left edge while scrolling
-        let a = t.area.clone();
-        t.scroll
-            .hadjustment()
-            .connect_value_changed(move |_| a.queue_draw());
+        // the drawing follows the scrolling (lane titles stay pinned left)
+        for adj in [t.scroll.hadjustment(), t.scroll.vadjustment()] {
+            let w = Rc::downgrade(&t);
+            adj.connect_value_changed(move |_| {
+                if let Some(t) = w.upgrade() {
+                    t.sync_view();
+                }
+            });
+            let w = Rc::downgrade(&t);
+            adj.connect_changed(move |_| {
+                if let Some(t) = w.upgrade() {
+                    t.sync_view();
+                }
+            });
+        }
 
         let click = gtk::GestureClick::new();
         let w = Rc::downgrade(&t);
         click.connect_released(move |_, _, x, y| {
             let Some(t) = w.upgrade() else { return };
+            let (x, y) = t.to_timeline(x, y);
             let hit = t
                 .hits
                 .borrow()
@@ -251,15 +275,16 @@ impl TimelineView {
         let w = Rc::downgrade(&t);
         t.area.connect_query_tooltip(move |_, x, y, _, tip| {
             let Some(t) = w.upgrade() else { return false };
+            let (x, y) = t.to_timeline(x as f64, y as f64);
             let hit = t
                 .hits
                 .borrow()
                 .iter()
                 .find(|h| {
-                    x as f64 >= h.x
-                        && x as f64 <= h.x + h.w
-                        && y as f64 >= h.y
-                        && y as f64 <= h.y + h.h
+                    x >= h.x
+                        && x <= h.x + h.w
+                        && y >= h.y
+                        && y <= h.y + h.h
                 })
                 .copied();
             let Some(h) = hit else { return false };
@@ -276,6 +301,7 @@ impl TimelineView {
         let w = Rc::downgrade(&t);
         motion.connect_motion(move |_, x, y| {
             let Some(t) = w.upgrade() else { return };
+            let (x, y) = t.to_timeline(x, y);
             let over = t
                 .hits
                 .borrow()
@@ -292,7 +318,12 @@ impl TimelineView {
         let pointer = Rc::new(Cell::new(0.0f64));
         let p2 = pointer.clone();
         let m2 = gtk::EventControllerMotion::new();
-        m2.connect_motion(move |_, x, _| p2.set(x));
+        let w2 = Rc::downgrade(&t);
+        m2.connect_motion(move |_, x, _| {
+            if let Some(t) = w2.upgrade() {
+                p2.set(t.to_timeline(x, 0.0).0);
+            }
+        });
         t.area.add_controller(m2);
         sc.connect_scroll(move |c, _, dy| {
             let Some(t) = w.upgrade() else {
@@ -370,9 +401,33 @@ impl TimelineView {
 
     fn resize(&self) {
         let w = self.x_of(LAST) + MARGIN;
-        self.area.set_content_width(w as i32);
         let h = self.layout(None).1;
-        self.area.set_content_height(h as i32);
+        self.canvas.set_size_request(w as i32, h as i32);
+        self.sync_view();
+    }
+
+    /// How far the view is scrolled.
+    fn offset(&self) -> (f64, f64) {
+        (self.scroll.hadjustment().value(), self.scroll.vadjustment().value())
+    }
+
+    /// A point on the drawing, in the whole timeline's coordinates.
+    fn to_timeline(&self, x: f64, y: f64) -> (f64, f64) {
+        let (ox, oy) = self.offset();
+        (x + ox, y + oy)
+    }
+
+    /// Keep the drawing over the visible part of the timeline, and its size.
+    fn sync_view(&self) {
+        let (h, v) = (self.scroll.hadjustment(), self.scroll.vadjustment());
+        let (cw, ch) = self.canvas.size_request();
+        let w = (h.page_size() as i32).clamp(1, cw.max(1));
+        let hh = (v.page_size() as i32).clamp(1, ch.max(1));
+        if self.area.size_request() != (w, hh) {
+            self.area.set_size_request(w, hh);
+        }
+        let (x, y) = (h.value().min((cw - w).max(0) as f64), v.value().min((ch - hh).max(0) as f64));
+        self.canvas.move_(&self.area, x, y);
         self.area.queue_draw();
     }
 
@@ -927,6 +982,31 @@ mod tests {
             assert_eq!(m.2, "Colossians 1");
             let y = centre_year(&t);
             assert!(y > (s - 40) as f64 && y < (e + 40) as f64, "centred near AD {s}–{e}, not {y:.0}");
+        });
+    }
+
+    #[test]
+    fn zoomed_far_in_the_drawing_stays_the_size_of_the_window() {
+        gtk_test(|| {
+            // 1 Kings 12 zooms in so its span fills the view: the timeline is
+            // then far wider than GTK can draw in one piece
+            let (_ctx, t) = page_reading("1Kgs", 12);
+            let (cw, _) = t.canvas.size_request();
+            assert!(cw > 20_000, "the timeline itself is wide: {cw}");
+            let adj = t.scroll.hadjustment();
+            assert!(t.area.width() <= adj.page_size() as i32 + 1, "the drawing is window-sized: {} for {}", t.area.width(), adj.page_size());
+            assert!(adj.upper() >= cw as f64 - 1.0, "and the scrollbar still covers it all");
+            // the drawing sits where the view is
+            let x = t.area.compute_point(&t.canvas, &gtk::graphene::Point::new(0.0, 0.0)).unwrap().x() as f64;
+            assert!((x - adj.value()).abs() < 1.0, "drawn at {x}, scrolled to {}", adj.value());
+            // and a click maps back to the whole timeline's coordinates
+            let (tx, _) = t.to_timeline(10.0, 0.0);
+            assert!((tx - adj.value() - 10.0).abs() < 1e-6);
+            // scrolling moves it along
+            adj.set_value(adj.value() + 500.0);
+            settle();
+            let x2 = t.area.compute_point(&t.canvas, &gtk::graphene::Point::new(0.0, 0.0)).unwrap().x() as f64;
+            assert!((x2 - adj.value()).abs() < 1.0, "follows the scroll: {x2} vs {}", adj.value());
         });
     }
 

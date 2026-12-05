@@ -21,7 +21,7 @@ const VIEWS: &[&str] = &[
 const HELPERS: &[&str] = &[
     "render", "i18n", "loader", "config", "log", "theme", "wiki", "history", "audio",
     "mpris", "sounds", "splash", "searchprovider", "export", "present", "initial", "update",
-    "map", "xref3d", "crossrefs_data", "fathers_data", "versemap_data", "trail", "architecture", "testutil",
+    "map", "xrefflow", "crossrefs_data", "fathers_data", "versemap_data", "trail", "architecture", "testutil",
 ];
 
 fn layer(m: &str) -> Option<&'static str> {

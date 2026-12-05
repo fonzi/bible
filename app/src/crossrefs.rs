@@ -126,7 +126,7 @@ const BUCKET_HELP: &[(&str, &str)] = &[
 ];
 
 /// The views menu's last entry opens the verse map page.
-use crate::crossrefs_data::{VERSE_MAP, VIEWS};
+use crate::crossrefs_data::{HIVE, RIPPLES, SANKEY, VERSE_MAP, VIEWS};
 
 fn bucket_help(name: &str) -> Option<&'static str> {
     BUCKET_HELP.iter().find(|(n, _)| *n == name).map(|(_, h)| *h)
@@ -219,10 +219,11 @@ pub struct CrossRefs {
     title: adw::WindowTitle,
     stack: gtk::Stack,
     area: gtk::DrawingArea,
-    /// the cube and globe, shown in place of the flat drawing
-    space: Rc<crate::xref3d::Space>,
+    /// Ripples, the Sankey and the hive plot, shown in place of the flat drawing
+    flows: Rc<crate::xrefflow::Flows>,
     pics: gtk::Stack,
-    is_3d: Cell<bool>,
+    /// whether one of them shows instead of the flat drawing
+    flow_on: Cell<bool>,
     status: adw::StatusPage,
     progress: gtk::ProgressBar,
     info: gtk::Label,
@@ -343,11 +344,11 @@ impl CrossRefs {
         busy.add_css_class("busy-card");
         busy.set_can_target(false);
         busy.set_visible(false);
-        let space = crate::xref3d::Space::new();
+        let flows = crate::xrefflow::Flows::new();
         let pics = gtk::Stack::new();
         pics.set_transition_type(gtk::StackTransitionType::Crossfade);
         pics.add_named(&area, Some("flat"));
-        pics.add_named(&space.area, Some("space"));
+        pics.add_named(&flows.area, Some("flow"));
         let overlay = gtk::Overlay::new();
         overlay.set_child(Some(&pics));
         overlay.add_overlay(&busy);
@@ -533,9 +534,9 @@ impl CrossRefs {
             title,
             stack,
             area,
-            space: space.clone(),
+            flows: flows.clone(),
             pics: pics.clone(),
-            is_3d: Cell::new(false),
+            flow_on: Cell::new(false),
             status,
             progress,
             info,
@@ -632,17 +633,18 @@ impl CrossRefs {
                 return;
             }
             x.last_mode.set(d.selected());
-            let shape = match d.selected() {
-                3 => Some(crate::xref3d::Shape::Cube),
-                4 => Some(crate::xref3d::Shape::Globe),
-                5 => Some(crate::xref3d::Shape::Mobius),
+            let sel = d.selected();
+            let flow = match sel {
+                RIPPLES => Some(crate::xrefflow::Kind::Ripples),
+                SANKEY => Some(crate::xrefflow::Kind::Sankey),
+                HIVE => Some(crate::xrefflow::Kind::Hive),
                 _ => None,
             };
-            x.is_3d.set(shape.is_some());
-            if let Some(sh) = shape {
-                x.space.set_shape(sh);
-                x.feed_space();
-                x.pics.set_visible_child_name("space");
+            x.flow_on.set(flow.is_some());
+            if let Some(k) = flow {
+                x.flows.set_kind(k);
+                x.feed_flows();
+                x.pics.set_visible_child_name("flow");
                 x.describe();
                 return;
             }
@@ -656,6 +658,28 @@ impl CrossRefs {
             x.describe();
             x.area.queue_draw();
         });
+        {
+            // Ripples: a verse clicked becomes the one picked, so Read opens it
+            let w = Rc::downgrade(&x);
+            x.flows.set_on_pick(move |(c, v)| {
+                if let Some(x) = w.upgrade() {
+                    x.selected.set(Some((c, Some(v))));
+                    x.describe();
+                }
+            });
+            let w = Rc::downgrade(&x);
+            x.flows.set_on_open(move || {
+                if let Some(x) = w.upgrade() {
+                    x.open();
+                }
+            });
+            let w = Rc::downgrade(&x);
+            x.flows.set_on_change(move || {
+                if let Some(x) = w.upgrade() {
+                    x.describe();
+                }
+            });
+        }
         x.build_themes();
         {
             let w = Rc::downgrade(&x);
@@ -688,14 +712,15 @@ impl CrossRefs {
             let w = Rc::downgrade(&x);
             b.connect_clicked(move |_| {
                 let Some(x) = w.upgrade() else { return };
-                if x.is_3d.get() {
+                if x.flow_on.get() {
                     if f == 0.0 {
-                        x.space.reset();
+                        x.flows.reset();
                     } else {
-                        x.space.zoom_by(f);
+                        x.flows.zoom_by(f);
                     }
                     return;
                 }
+
                 if f == 0.0 {
                     x.reset();
                 } else {
@@ -974,10 +999,10 @@ impl CrossRefs {
         *self.vlinks.borrow_mut() = Arc::new(links);
         *self.source.borrow_mut() = source.to_string();
         self.set_order(self.order.get());
-        self.feed_space();
+        self.feed_flows();
         self.stack.set_visible_child_name("view");
         self.area.queue_draw();
-        // for screenshots and tests: BIBLE_APP_XREF="rainbow|circle|matrix zoom book.chapter.verse"
+        // for screenshots and tests: BIBLE_APP_XREF="rainbow|circle|matrix|ripples|sankey|hive zoom book.chapter.verse"
         if let Ok(spec) = std::env::var("BIBLE_APP_XREF") {
             let p: Vec<&str> = spec.split_whitespace().collect();
             self.mode.set(match p.first().copied() {
@@ -995,11 +1020,12 @@ impl CrossRefs {
             });
             self.selected.set(pick);
             self.modes.set_selected(match p.first().copied() {
-                Some("cube") => 3,
-                Some("globe") => 4,
-                Some("mobius") => 5,
+                Some("ripples") => RIPPLES,
+                Some("sankey") => SANKEY,
+                Some("hive") => HIVE,
                 _ => self.mode.get() as u32,
             });
+            self.feed_flows();
             let u = pick.map(|(i, v)| self.u(i, v)).unwrap_or(0.5);
             self.pending.set(Some((u, zoom)));
             self.describe();
@@ -1150,8 +1176,6 @@ impl CrossRefs {
         *self.cache.borrow_mut() = None;
         self.kept.borrow_mut().clear();
         self.view.set(View::HOME);
-        // the 3D views follow the chosen order too
-        self.feed_space();
         self.describe();
         self.area.queue_draw();
     }
@@ -1229,10 +1253,11 @@ impl CrossRefs {
 
     /// Back to the whole Bible with nothing selected.
     fn reset(&self) {
-        if self.is_3d.get() {
-            self.space.reset();
+        if self.flow_on.get() {
+            self.flows.reset();
             return;
         }
+
         self.selected.set(None);
         self.describe();
         self.set_view(View::HOME);
@@ -1527,7 +1552,7 @@ impl CrossRefs {
     /// picks is instant; clearing the pick turns it back on.
     fn sync_faint(&self) {
         let sel = self.selected.get();
-        if sel.map(|(c, v)| (c, v)) != self.faint_for.get() {
+        if sel != self.faint_for.get() {
             self.faint_for.set(sel);
             // nothing picked: the whole rainbow; a pick: what you last chose, or off
             let on = sel.is_none() || self.faint_choice.get().unwrap_or(false);
@@ -1563,7 +1588,7 @@ impl CrossRefs {
 
     /// Which of the picked passage's links is under a click, if any.
     fn link_at(&self, px: f64, py: f64) -> Option<VLink> {
-        if self.is_3d.get() {
+        if self.flow_on.get() {
             return None;
         }
         let (w, h) = (self.area.width() as f64, self.area.height() as f64);
@@ -1600,7 +1625,7 @@ impl CrossRefs {
 
     /// The link picked, if it belongs to what's picked now.
     fn current_link(&self) -> Option<VLink> {
-        self.picked_link.get().filter(|_| !self.is_3d.get())
+        self.picked_link.get().filter(|_| !self.flow_on.get())
     }
 
     fn refs_of(&self, ch: u16, verse: Option<u16>) -> Vec<VLink> {
@@ -1615,15 +1640,45 @@ impl CrossRefs {
             .collect()
     }
 
-    /// Give the cube and globe this Bible's chapters and links.
-    fn feed_space(&self) {
-        if self.is_3d.get() {
-            let n = self.chs.borrow().len();
-            let order: Vec<f64> = (0..n as u16).map(|c| self.u(c, None)).collect();
-            self.space
-                .set_data(self.chs.borrow().clone(), self.links.borrow().as_ref().clone(), order);
+    /// Give the flows this Bible's chapters and links, and the verse to
+    /// ripple from: the one picked, else the most linked verse of the
+    /// chapter you're reading.
+    fn feed_flows(&self) {
+        if !self.flow_on.get() {
+            return;
         }
+        self.flows.set_data(self.chs.borrow().clone(), self.links.borrow().clone(), self.vlinks.borrow().clone());
+        self.flows.set_centre(self.ripple_centre());
     }
+
+    fn ripple_centre(&self) -> Option<(u16, u16)> {
+        if let Some((c, Some(v))) = self.selected.get() {
+            return Some((c, v));
+        }
+        let c = match self.selected.get() {
+            Some((c, None)) => c,
+            None => {
+                let (book, chapter) = {
+                    let cfg = self.ctx.config.borrow();
+                    (cfg.book.clone(), cfg.chapter)
+                };
+                self.chs.borrow().iter().position(|(b, ch, _)| *b == book && *ch == chapter)? as u16
+            }
+            Some(_) => unreachable!(),
+        };
+        // the verse of that chapter with the most links
+        let mut count: std::collections::HashMap<u16, usize> = Default::default();
+        for l in self.vlinks.borrow().iter() {
+            if l[0] == c {
+                *count.entry(l[1]).or_default() += 1;
+            }
+            if l[2] == c {
+                *count.entry(l[3]).or_default() += 1;
+            }
+        }
+        count.into_iter().max_by_key(|(v, n)| (*n, std::cmp::Reverse(*v))).map(|(v, _)| (c, v))
+    }
+
 
     /// The picked chapter or verse's links, one row per passage it links
     /// to, nearest first: the source verses and a dot in the arc's colour.
@@ -1652,7 +1707,7 @@ impl CrossRefs {
         *self.preview_ref.borrow_mut() = None;
         const MAX_ROWS: usize = 400;
         let mut drawer: Vec<Option<(u16, u16)>> = vec![];
-        let picked = self.selected.get().filter(|_| !self.is_3d.get());
+        let picked = self.selected.get().filter(|_| !self.flow_on.get());
         if picked.is_none() && self.themes.borrow().is_empty() {
             *self.drawer_rows.borrow_mut() = drawer;
             self.side_stack.set_visible_child_name("help");
@@ -1737,11 +1792,10 @@ impl CrossRefs {
     fn describe(&self) {
         self.sync_faint();
         self.fill_links();
-        if self.is_3d.get() {
-            self.read.set_visible(false);
-            self.info.set_text(
-                "Drag to turn, scroll to zoom · ⤢ resets · colours show how far apart the passages are",
-            );
+        if self.flow_on.get() {
+            let ripples = self.flows.kind() == crate::xrefflow::Kind::Ripples;
+            self.read.set_visible(ripples && self.flows.centre().is_some());
+            self.info.set_text(&self.flows.summary());
             return;
         }
         let total = self.vlinks.borrow().len();
@@ -2166,8 +2220,15 @@ impl CrossRefs {
             // resizing would otherwise start drawings it then throws away)
             // The card is shown just after this frame: shown from inside the
             // draw, GTK would draw it before giving it a size.
-            let b = self.busy.clone();
-            glib::idle_add_local_once(move || b.set_visible(true));
+            // Only if the drawing is still to come: it can finish first.
+            let w = self.me.borrow().clone();
+            glib::idle_add_local_once(move || {
+                if let Some(x) = w.upgrade() {
+                    if x.settle.borrow().is_some() {
+                        x.busy.set_visible(true);
+                    }
+                }
+            });
             let w = self.me.borrow().clone();
             let id = glib::timeout_add_local_once(SETTLE, move || {
                 if let Some(x) = w.upgrade() {
@@ -2646,6 +2707,72 @@ mod tests {
         x.draw(&cr, 900, 600);
         drop(cr);
         surface
+    }
+
+    #[test]
+    fn the_views_menu_has_no_3d_views_and_has_the_three_new_views() {
+        assert!(!VIEWS.iter().any(|v| v.contains("Cube") || v.contains("bius") || v.contains("Globe") || v.contains("3D")), "{VIEWS:?}");
+        assert_eq!(VIEWS[RIPPLES as usize], "Ripples");
+        assert_eq!(VIEWS[SANKEY as usize], "Sankey");
+        assert_eq!(VIEWS[HIVE as usize], "Hive plot");
+        assert_eq!(VIEWS[VERSE_MAP as usize], "Verse map");
+        // every view but the verse map (a page of its own) has its help line
+        assert_eq!(crate::crossrefs_data::MODE_HELP.len(), VIEWS.len() - 1);
+        for (v, h) in VIEWS.iter().zip(crate::crossrefs_data::MODE_HELP) {
+            assert!(h.starts_with(&format!("{v}:")), "{v}: {h}");
+        }
+    }
+
+    #[test]
+    fn ripples_start_at_the_picked_verse_and_a_click_moves_the_pick() {
+        crate::testutil::gtk_test(|| {
+            let Some(x) = loaded() else { return };
+            let col = x.chs.borrow().iter().position(|(b, c, _)| b == "Col" && *c == 1).unwrap() as u16;
+            x.selected.set(Some((col, Some(16))));
+            x.modes.set_selected(RIPPLES);
+            assert_eq!(x.pics.visible_child_name().as_deref(), Some("flow"));
+            assert_eq!(x.flows.centre(), Some((col, 16)), "Colossians 1:16 in the centre");
+            let sizes = x.flows.ring_sizes();
+            assert!(sizes.len() == 4 && sizes[1] > 10 && sizes[2] > sizes[1], "rings grow outward: {sizes:?}");
+            assert!(x.info.text().starts_with("Colossians 1:16"), "{}", x.info.text());
+            assert!(x.read.is_visible(), "Read opens the centre");
+            // a verse clicked in the rings becomes the page's pick too
+            let john = x.chs.borrow().iter().position(|(b, c, _)| b == "John" && *c == 1).unwrap() as u16;
+            x.flows.pick((john, 3)); // as a click on its dot does
+            assert_eq!(x.selected.get(), Some((john, Some(3))));
+            assert!(x.info.text().starts_with("John 1:3"), "{}", x.info.text());
+            // the Sankey and hive plot need no pick
+            for v in [SANKEY, HIVE] {
+                x.modes.set_selected(v);
+                assert_eq!(x.pics.visible_child_name().as_deref(), Some("flow"));
+                assert!(!x.read.is_visible());
+                assert!(x.info.text().contains("click a book"), "{}", x.info.text());
+            }
+            // back to a flat view
+            x.modes.set_selected(0);
+            assert_eq!(x.pics.visible_child_name().as_deref(), Some("flat"));
+            assert!(!x.flow_on.get());
+        });
+    }
+
+    #[test]
+    fn with_nothing_picked_ripples_start_in_the_chapter_you_are_reading() {
+        crate::testutil::gtk_test(|| {
+            let Some(x) = loaded() else { return };
+            {
+                let mut c = x.ctx.config.borrow_mut();
+                c.book = "Col".into();
+                c.chapter = 1;
+            }
+            x.selected.set(None);
+            x.modes.set_selected(RIPPLES);
+            let col = x.chs.borrow().iter().position(|(b, c, _)| b == "Col" && *c == 1).unwrap() as u16;
+            let (c, v) = x.flows.centre().expect("a centre");
+            assert_eq!(c, col, "a verse of Colossians 1");
+            // the most linked verse of the chapter
+            let links = |v: u16| x.vlinks.borrow().iter().filter(|l| (l[0] == col && l[1] == v) || (l[2] == col && l[3] == v)).count();
+            assert!((1..=29).all(|o| links(o) <= links(v)), "verse {v} has the most links");
+        });
     }
 
     #[test]

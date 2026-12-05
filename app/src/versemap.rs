@@ -108,38 +108,7 @@ fn save_name(name: &str) -> String {
     format!("{}.json", if stem.is_empty() { "theme" } else { stem })
 }
 
-pub fn group_of(osis: &str) -> &'static str {
-    const LAW: [&str; 5] = ["Gen", "Exod", "Lev", "Num", "Deut"];
-    const POETRY: [&str; 5] = ["Job", "Ps", "Prov", "Eccl", "Song"];
-    const GOSPELS: [&str; 4] = ["Matt", "Mark", "Luke", "John"];
-    const HISTORY: [&str; 12] = ["Josh", "Judg", "Ruth", "1Sam", "2Sam", "1Kgs", "2Kgs", "1Chr", "2Chr", "Ezra", "Neh", "Esth"];
-    const PROPHETS: [&str; 17] = ["Isa", "Jer", "Lam", "Ezek", "Dan", "Hos", "Joel", "Amos", "Obad", "Jonah", "Mic", "Nah", "Hab", "Zeph", "Hag", "Zech", "Mal"];
-    if LAW.contains(&osis) { "Law" }
-    else if HISTORY.contains(&osis) { "History" }
-    else if POETRY.contains(&osis) { "Poetry" }
-    else if PROPHETS.contains(&osis) { "Prophets" }
-    else if GOSPELS.contains(&osis) { "Gospels" }
-    else if osis == "Acts" { "Acts" }
-    else if osis == "Rev" { "Revelation" }
-    else { "Letters" }
-}
-
-/// Each part of the Bible's soft tint, so the blocks read as groups; muted so
-/// theme highlights and threads stay on top. Old Testament warm, New cool.
-pub const GROUPS: [(&str, (f64, f64, f64)); 8] = [
-    ("Law", (0.85, 0.55, 0.35)),
-    ("History", (0.80, 0.70, 0.40)),
-    ("Poetry", (0.70, 0.55, 0.85)),
-    ("Prophets", (0.85, 0.45, 0.55)),
-    ("Gospels", (0.35, 0.70, 0.90)),
-    ("Acts", (0.40, 0.80, 0.70)),
-    ("Letters", (0.45, 0.60, 0.95)),
-    ("Revelation", (0.55, 0.85, 0.55)),
-];
-
-pub fn group_colour(g: &str) -> (f64, f64, f64) {
-    GROUPS.iter().find(|(n, _)| *n == g).map(|(_, c)| *c).unwrap_or((0.6, 0.6, 0.6))
-}
+pub use crate::crossrefs_data::{group_colour, group_of, GROUPS};
 
 pub struct VerseMap {
     ctx: Rc<Ctx>,
@@ -2281,7 +2250,7 @@ mod tests {
             pump();
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
-        frame(&v);
+        frame(v);
     }
 
     fn click_book(v: &VerseMap, book: &str) {

@@ -409,7 +409,7 @@ mod tests {
 
     #[test]
     fn the_narrow_layout_switches_at_the_breakpoint() {
-        assert!(NARROW_SP > 640 && NARROW_SP < 860, "between half a screen and the sidebar's own breakpoint");
+        const { assert!(NARROW_SP > 640 && NARROW_SP < 860, "between half a screen and the sidebar's own breakpoint") };
     }
 
 

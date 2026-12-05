@@ -43,7 +43,7 @@ mod window;
 mod update;
 mod wiki;
 mod wordstudy;
-mod xref3d;
+mod xrefflow;
 #[cfg(test)]
 mod architecture;
 #[cfg(test)]

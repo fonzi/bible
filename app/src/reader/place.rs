@@ -65,7 +65,7 @@ impl Reader {
                 adj.set_value(y);
             }
         };
-        let h = hold.clone();
+        let h = hold;
         let w2 = w.clone();
         // each frame while the panes slide…
         self.scroller.add_tick_callback(move |_, _| {
