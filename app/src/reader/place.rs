@@ -27,6 +27,15 @@ impl Reader {
     /// The side panel opening or closing beside the text (not over it)
     /// keeps the place too. The Original keeps it from its own toggle.
     pub(super) fn wire_place(self: &Rc<Self>) {
+        // Something opened before the reader was in a window (the Original,
+        // at start) couldn't make room then: make it as the reader is first
+        // shown, before the window lays out its first frame.
+        let w = Rc::downgrade(self);
+        self.root.connect_map(move |_| {
+            if let Some(r) = w.upgrade() {
+                r.fit_width();
+            }
+        });
         let w = Rc::downgrade(self);
         self.split.connect_show_sidebar_notify(move |s| {
             if let Some(r) = w.upgrade() {

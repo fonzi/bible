@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Starting with the Original open no longer draws one frame too wide for
+  the window.
 - Timeline: a dashed line in each lane's colour separates the lanes.
 - The Timeline opens at the passage you're reading, marked, instead of
   around 1050 BC. Your own scrolling stays put until you read another
