@@ -377,8 +377,9 @@ impl TimelineView {
     }
 
     /// Pack each lane's events into rows so labels don't overlap.
-    /// Returns per-event (x, y, w) and total height.
-    fn layout(&self, pl: Option<&pango::Layout>) -> (Vec<(usize, f64, f64, f64, bool)>, f64) {
+    /// Returns per-event (x, y, w), the total height, and each lane's top.
+    #[allow(clippy::type_complexity)]
+    fn layout(&self, pl: Option<&pango::Layout>) -> (Vec<(usize, f64, f64, f64, bool)>, f64, Vec<(String, f64)>) {
         let tl = timeline::timeline();
         let tmp;
         let pl = match pl {
@@ -389,8 +390,10 @@ impl TimelineView {
             }
         };
         let mut out = Vec::new();
+        let mut tops = Vec::new();
         let mut y = ERA_H + AXIS_H + 8.0;
         for lane in &tl.lanes {
+            tops.push((lane.id.clone(), y));
             y += LANE_HEAD;
             let mut rows: Vec<f64> = vec![];
             let mut idxs: Vec<usize> = tl
@@ -426,7 +429,7 @@ impl TimelineView {
             }
             y += rows.len().max(1) as f64 * ROW_H + LANE_GAP;
         }
-        (out, y + 12.0)
+        (out, y + 12.0, tops)
     }
 
     fn draw(&self, area: &gtk::DrawingArea, cr: &gtk::cairo::Context, width: f64, height: f64) {
@@ -536,7 +539,20 @@ impl TimelineView {
         }
 
         // lanes
-        let (items, _) = self.layout(Some(&pl));
+        let (items, _, tops) = self.layout(Some(&pl));
+        // a dashed line in each lane's colour where it begins, between lanes
+        cr.save().ok();
+        cr.set_line_width(1.0);
+        cr.set_dash(&[6.0, 5.0], 0.0);
+        for (lane, top) in tops.iter().skip(1) {
+            let (r, g, b) = lane_colour(lane);
+            let y = top.round() - LANE_GAP / 2.0 + 0.5;
+            cr.set_source_rgba(r, g, b, 0.7);
+            cr.move_to(0.0, y);
+            cr.line_to(width, y);
+            let _ = cr.stroke();
+        }
+        cr.restore().ok();
         let mut hits = Vec::with_capacity(items.len());
         let mut lane_y: Vec<(String, f64)> = vec![];
         for (i, x, y, w, is_span) in &items {
@@ -954,6 +970,51 @@ mod tests {
     }
 
     #[test]
+    fn dashed_lines_in_each_lanes_colour_separate_the_lanes() {
+        gtk_test(|| {
+            let t = page();
+            let (_, _, tops) = t.layout(None);
+            assert!(tops.len() > 1, "several lanes");
+            let mut surface = gtk::cairo::ImageSurface::create(gtk::cairo::Format::ARgb32, 1200, 2000).unwrap();
+            {
+                let cr = gtk::cairo::Context::new(&surface).unwrap();
+                t.draw(&t.area, &cr, 1200.0, 2000.0);
+            }
+            surface.flush();
+            let stride = surface.stride() as usize;
+            let data = surface.data().unwrap();
+            let px = |x: usize, y: usize| {
+                let i = y * stride + x * 4; // BGRA, premultiplied
+                (data[i + 2] as f64, data[i + 1] as f64, data[i] as f64)
+            };
+            // a dashed row: drawn pixels (unlike the row two above) that repeat
+            // every 11 px (6 on, 5 off), about half of them drawn
+            let drawn = |x: usize, y: usize| {
+                let (a, b) = (px(x, y), px(x, y - 2));
+                (a.0 - b.0).abs() + (a.1 - b.1).abs() + (a.2 - b.2).abs() > 30.0
+            };
+            let mut found: Vec<(usize, (f64, f64, f64))> = vec![];
+            for y in 2..2000 {
+                let on: Vec<bool> = (300..1111).map(|x| drawn(x, y)).collect();
+                let n = on[..800].iter().filter(|b| **b).count();
+                let periodic = (0..800).filter(|x| on[*x] == on[x + 11]).count();
+                if (300..=600).contains(&n) && periodic > 720 && found.last().is_none_or(|(fy, _)| y > fy + 3) {
+                    let x = (300..1100).find(|x| drawn(*x, y)).unwrap();
+                    found.push((y, px(x, y)));
+                }
+            }
+            assert_eq!(found.len(), tops.len() - 1, "one dashed line between each pair of lanes: {found:?}");
+            for ((lane, _), (y, c)) in tops.iter().skip(1).zip(&found) {
+                let (r, g, b) = lane_colour(lane);
+                let want = [r, g, b];
+                let got = [c.0, c.1, c.2];
+                let strongest = |v: [f64; 3]| (0..3).max_by(|a, b| v[*a].partial_cmp(&v[*b]).unwrap()).unwrap();
+                assert_eq!(strongest(got), strongest(want), "{lane}: the line at y={y} is in its colour ({c:?})");
+            }
+        });
+    }
+
+    #[test]
     fn years_and_pixels_convert_both_ways() {
         gtk_test(|| {
             let t = page();
@@ -1029,7 +1090,7 @@ mod tests {
         gtk_test(|| {
             let t = page();
             t.zoom.set(3.0);
-            let (rows, height) = t.layout(None);
+            let (rows, height, _) = t.layout(None);
             assert!(!rows.is_empty() && height > 0.0);
         });
     }

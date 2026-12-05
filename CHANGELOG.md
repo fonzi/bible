@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Timeline: a dashed line in each lane's colour separates the lanes.
 - The Timeline opens at the passage you're reading, marked, instead of
   around 1050 BC. Your own scrolling stays put until you read another
   chapter; a passage with no date opens at the beginning.
