@@ -432,8 +432,9 @@ mod tests {
         crate::testutil::gtk_test(|| {
             let ctx = crate::testutil::ctx();
             let r = Reader::new(&ctx);
-            // a fixed 1000 px: with no window manager, a window may grow to fit
-            let win = gtk::Window::builder().default_width(1000).default_height(700).resizable(false).child(&r.root).build();
+            // a fixed 900 px, too narrow for the text, the Original and the panel
+            // (with no window manager, a window may grow to fit)
+            let win = gtk::Window::builder().default_width(900).default_height(700).resizable(false).child(&r.root).build();
             win.present();
             r.split.set_show_sidebar(true);
             r.il_revealer.set_transition_duration(0);
@@ -445,7 +446,7 @@ mod tests {
                 crate::testutil::pump();
             }
             let (app, reader, panel) = r.needed();
-            assert!(app + reader + panel <= 1000, "needs {app}+{reader}+{panel} px, has 1000");
+            assert!(app + reader + panel <= 900, "needs {app}+{reader}+{panel} px, has 900");
             assert!(!r.split.shows_sidebar(), "the study panel stepped aside");
         });
     }

@@ -26,14 +26,10 @@ CHANGELOG.md.
   appears, however each translation renders it: the strongest form of
   reading it out of the text. Needs a Bible with Strong's numbers (KJV)
   and a way to pick the word (from the Original pane or by typing G4416).
-- **Store listing (metainfo).** New screenshots (the ones in data/screenshots
-  are from November 23), a short opening paragraph before the feature list,
+- **Store listing (metainfo).** The two screenshots in data/screenshots
+  are new (December 4); add more (cross-references, Ripples, the verse
+  map) to the metainfo, a short opening paragraph before the feature list,
   light and dark brand colours, and the display requirements.
-- **README and website screenshots.** Retake them: the reader header,
-  Preferences, the verse map and the cross-reference views have all changed.
-- **Intro page width.** Opening a book introduction (Romans) at 1280 px
-  logs "AdwOverlaySplitView exceeds AdwApplicationWindow width: requested
-  1279 px, 1270 px available"; find what asks for the extra 9 px.
 - **Smoother rainbow zoom.** Zooming stretches the last picture, then
   redraws sharp after a short pause (now on every core). Could draw the
   zoomed view at lower detail first, or keep a sharper picture to stretch.

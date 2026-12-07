@@ -224,6 +224,9 @@ pub struct CrossRefs {
     pics: gtk::Stack,
     /// whether one of them shows instead of the flat drawing
     flow_on: Cell<bool>,
+    /// "drawing every cross-reference is demanding": not said over the
+    /// light views (Ripples, the Sankey, the hive plot)
+    heavy: adw::Banner,
     status: adw::StatusPage,
     progress: gtk::ProgressBar,
     info: gtk::Label,
@@ -393,7 +396,8 @@ impl CrossRefs {
         content.append(&stack);
         let (root, hb) = page(ctx, "Cross-references", "", &content);
         root.add_top_bar(&crate::trail::bar(ctx));
-        root.add_top_bar(&crate::ctx::heavy_drawing_banner(ctx));
+        let heavy = crate::ctx::heavy_drawing_banner(ctx);
+        root.add_top_bar(&heavy);
         let title = adw::WindowTitle::new("Cross-references", "");
         hb.set_title_widget(Some(&title));
         let back = gtk::Button::from_icon_name("go-previous-symbolic");
@@ -537,6 +541,7 @@ impl CrossRefs {
             flows: flows.clone(),
             pics: pics.clone(),
             flow_on: Cell::new(false),
+            heavy: heavy.clone(),
             status,
             progress,
             info,
@@ -641,6 +646,7 @@ impl CrossRefs {
                 _ => None,
             };
             x.flow_on.set(flow.is_some());
+            x.heavy.set_visible(flow.is_none());
             if let Some(k) = flow {
                 x.flows.set_kind(k);
                 x.feed_flows();
@@ -2761,8 +2767,10 @@ mod tests {
                 assert!(!x.read.is_visible());
                 assert!(x.info.text().contains("click a book"), "{}", x.info.text());
             }
+            assert!(!x.heavy.is_visible(), "no 'demanding' warning over a light view");
             // back to a flat view
             x.modes.set_selected(0);
+            assert!(x.heavy.is_visible(), "the warning is back where it applies");
             assert_eq!(x.pics.visible_child_name().as_deref(), Some("flat"));
             assert!(!x.flow_on.get());
         });

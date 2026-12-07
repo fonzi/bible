@@ -432,6 +432,32 @@ pub(super) fn header(ctx: &Rc<Ctx>) -> Header {
 }
 
 /// The study panel beside the text (Commentary, Notes, Map), the word details under the Original pane, and the split view that holds them.
+/// Labels for a drop-down of strings: shortened with "…" (for its button)
+/// or whole and wrapping (for its list).
+pub(super) fn dropdown_labels(short: bool) -> gtk::SignalListItemFactory {
+    let f = gtk::SignalListItemFactory::new();
+    f.connect_setup(move |_, item| {
+        let Some(item) = item.downcast_ref::<gtk::ListItem>() else { return };
+        let l = gtk::Label::new(None);
+        l.set_xalign(0.0);
+        if short {
+            l.set_ellipsize(gtk::pango::EllipsizeMode::End);
+            l.set_width_chars(10);
+        } else {
+            l.set_wrap(true);
+            l.set_max_width_chars(40);
+        }
+        item.set_child(Some(&l));
+    });
+    f.connect_bind(|_, item| {
+        let Some(item) = item.downcast_ref::<gtk::ListItem>() else { return };
+        let (Some(l), Some(s)) = (item.child().and_downcast::<gtk::Label>(), item.item().and_downcast::<gtk::StringObject>()) else { return };
+        l.set_text(&s.string());
+        l.set_tooltip_text(Some(&s.string()));
+    });
+    f
+}
+
 pub(super) struct StudyPanel {
     pub panel_stack: adw::ViewStack,
     pub com_dd: gtk::DropDown,
@@ -473,6 +499,11 @@ pub(super) fn study_panel(ctx: &Rc<Ctx>, parts: PanelParts) -> StudyPanel {
     let panel_stack = adw::ViewStack::new();
     let com_dd = gtk::DropDown::from_strings(&[]);
     com_dd.set_enable_search(true);
+    // a commentary's full name ("Matthew Henry's Concise Commentary on the
+    // Whole Bible") would widen the panel past the window: shortened on the
+    // button, whole in the list
+    com_dd.set_factory(Some(&dropdown_labels(true)));
+    com_dd.set_list_factory(Some(&dropdown_labels(false)));
     let com_ref = gtk::Label::new(None);
     com_ref.add_css_class("dim-label");
     com_ref.add_css_class("caption-heading");

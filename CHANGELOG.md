@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Ripples, the Sankey and the hive plot take their text colour from the page,
+  so your own themes get readable text, and the panel behind the centre
+  verse's name in Ripples is drawn again (only a sliver of it showed).
+- Ripples: a "Show every line" switch draws the lines out to the third ring
+  too (off by default: thousands of lines make a busy picture). Ripples also
+  draws faster.
+- The "drawing every cross-reference is demanding" notice no longer shows
+  over Ripples, the Sankey or the hive plot, which are light.
+- Fixed a book introduction being too wide for a 1280 px window: a
+  commentary's long name in the side panel is now shortened with "…".
 - Scrolling right after opening the Original, the side panel or study mode
   is no longer pulled back to the verse you were on.
 - Ripples has a search box: type a passage like "Col 1:16" to centre it.

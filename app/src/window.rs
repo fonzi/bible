@@ -483,4 +483,28 @@ mod tests {
         });
     }
 
+    #[test]
+    fn the_real_window_at_1280_fits_a_book_introduction() {
+        crate::testutil::gtk_test(|| {
+            let app = adw::Application::builder().application_id("org.test.intro").build();
+            let ctx = build(&app, false);
+            let win = ctx.window.get().unwrap().clone();
+            win.set_default_size(1280, 820);
+            win.present();
+            ctx.go("bible");
+            for _ in 0..30 {
+                crate::testutil::pump();
+            }
+            ctx.open_ref(&bible_core::Ref { book: "Rom".into(), chapter: 0, verse: 0, verse_end: 0 });
+            for _ in 0..80 {
+                crate::testutil::pump();
+            }
+            let all = crate::testutil::descendants(win.upcast_ref());
+            let split = all.iter().find_map(|w| w.clone().downcast::<adw::OverlaySplitView>().ok()).unwrap();
+            let (min, _, _, _) = split.measure(gtk::Orientation::Horizontal, -1);
+            assert!(min <= win.width() - 10, "needs {min} px, has {}:{}", win.width(), widest(split.upcast_ref(), win.width() - 10));
+            win.close();
+        });
+    }
+
 }

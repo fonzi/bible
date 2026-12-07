@@ -150,6 +150,9 @@ pub struct Flows {
     pub area: gtk::DrawingArea,
     /// Ripples: go to a verse; the Sankey and hive plot: find a book
     pub find: gtk::SearchEntry,
+    /// Ripples: draw the outer ring's lines too (off: they're fog)
+    pub every_line: gtk::Switch,
+    every_box: gtk::Box,
     /// each chapter's span (start, end) in the chosen book order, 0..1;
     /// empty for Bible order
     order: RefCell<Vec<(f64, f64)>>,
@@ -161,6 +164,9 @@ pub struct Flows {
     pairs: RefCell<Option<Rc<Vec<(usize, usize, u32)>>>>,
     centre: Cell<Option<Verse>>,
     rings: RefCell<Vec<Vec<(Verse, Verse)>>>,
+    /// each ring verse's angle and colour, worked out once per centre and
+    /// order rather than on every frame
+    looks: RefCell<Option<Rc<HashMap<Verse, (f64, (f64, f64, f64))>>>>,
     /// the book picked in the Sankey or the hive plot
     focus: Cell<Option<usize>>,
     zoom: Cell<f64>,
@@ -186,10 +192,24 @@ impl Flows {
         let root = gtk::Overlay::new();
         root.set_child(Some(&area));
         root.add_overlay(&find);
+        let every_line = gtk::Switch::builder().valign(gtk::Align::Center).build();
+        let every_label = gtk::Label::new(Some(crate::i18n::t("Show every line").as_str()));
+        every_label.set_mnemonic_widget(Some(&every_line));
+        let every_box = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        every_box.append(&every_label);
+        every_box.append(&every_line);
+        every_box.set_halign(gtk::Align::End);
+        every_box.set_valign(gtk::Align::Start);
+        every_box.set_margin_end(12);
+        every_box.set_margin_top(16);
+        every_box.set_tooltip_text(Some(crate::i18n::t("Draw the lines to the outer ring too: thousands of them, so the picture gets busy").as_str()));
+        root.add_overlay(&every_box);
         let f = Rc::new(Flows {
             root,
             area: area.clone(),
             find: find.clone(),
+            every_line: every_line.clone(),
+            every_box,
             order: RefCell::new(vec![]),
             kind: Cell::new(Kind::Ripples),
             chs: RefCell::new(vec![]),
@@ -199,6 +219,7 @@ impl Flows {
             pairs: RefCell::new(None),
             centre: Cell::new(None),
             rings: RefCell::new(vec![]),
+            looks: RefCell::new(None),
             focus: Cell::new(None),
             zoom: Cell::new(1.0),
             hits: RefCell::new(vec![]),
@@ -229,6 +250,8 @@ impl Flows {
             glib::Propagation::Stop
         });
         area.add_controller(scroll);
+        let a = area.clone();
+        every_line.connect_active_notify(move |_| a.queue_draw());
         let w = Rc::downgrade(&f);
         find.connect_activate(move |e| {
             if let Some(f) = w.upgrade() {
@@ -292,6 +315,7 @@ impl Flows {
     pub fn set_order(&self, spans: Vec<(f64, f64)>) {
         if *self.order.borrow() != spans {
             *self.order.borrow_mut() = spans;
+            *self.looks.borrow_mut() = None;
             self.area.queue_draw();
         }
     }
@@ -317,6 +341,7 @@ impl Flows {
             Kind::Sankey | Kind::Hive => "Find a book",
         };
         self.find.set_placeholder_text(Some(crate::i18n::t(hint).as_str()));
+        self.every_box.set_visible(k == Kind::Ripples);
         self.find.remove_css_class("error");
         self.zoom.set(1.0);
         self.area.queue_draw();
@@ -409,6 +434,7 @@ impl Flows {
             _ => vec![],
         };
         *self.rings.borrow_mut() = rings;
+        *self.looks.borrow_mut() = None;
         self.area.queue_draw();
     }
 
@@ -534,8 +560,10 @@ impl Flows {
 
     pub fn draw(&self, cr: &cairo::Context, w: f64, h: f64) {
         self.hits.borrow_mut().clear();
-        let dark = adw::StyleManager::default().is_dark();
-        let fg = if dark { 1.0 } else { 0.0 };
+        // the page's own text colour, so a theme of your own (a dark
+        // background in light mode, say) gets readable text too
+        let c = self.area.color();
+        let fg: Fg = (c.red() as f64, c.green() as f64, c.blue() as f64);
         let pl = pangocairo::functions::create_layout(cr);
         match self.kind.get() {
             Kind::Ripples => self.draw_ripples(cr, &pl, w, h, fg),
@@ -557,48 +585,93 @@ impl Flows {
         (tw as f64, th as f64)
     }
 
-    fn draw_ripples(&self, cr: &cairo::Context, pl: &pango::Layout, w: f64, h: f64, fg: f64) {
+    /// The angle and colour of every verse on the rings.
+    fn looks(&self) -> Rc<HashMap<Verse, (f64, (f64, f64, f64))>> {
+        if let Some(l) = self.looks.borrow().clone() {
+            return l;
+        }
+        let mut m = HashMap::new();
+        {
+            let chs = self.chs.borrow();
+            for ring in self.rings.borrow().iter() {
+                for (v, _) in ring {
+                    let a = self.place(*v) * std::f64::consts::TAU - std::f64::consts::FRAC_PI_2;
+                    let c = group_colour(group_of(chs.get(v.0 as usize).map(|c| c.0.as_str()).unwrap_or("")));
+                    m.insert(*v, (a, c));
+                }
+            }
+        }
+        let l = Rc::new(m);
+        *self.looks.borrow_mut() = Some(l.clone());
+        l
+    }
+
+    fn draw_ripples(&self, cr: &cairo::Context, pl: &pango::Layout, w: f64, h: f64, fg: Fg) {
         let (cx, cy) = (w / 2.0, h / 2.0);
         let rmax = w.min(h) * 0.44 * self.zoom.get();
         let rings = self.rings.borrow();
         let Some(&(centre, _)) = rings.first().and_then(|r| r.first()) else {
             let (tw, th) = Self::label(cr, pl, "Pick a verse to see its ripples", 13.0, false);
-            cr.set_source_rgba(fg, fg, fg, 0.6);
+            cr.set_source_rgba(fg.0, fg.1, fg.2, 0.6);
             cr.move_to(cx - tw / 2.0, cy - th / 2.0);
             pangocairo::functions::show_layout(cr, pl);
             return;
         };
         let depth = rings.len().saturating_sub(1).max(1);
         let radius = |k: usize| rmax * k as f64 / depth as f64;
+        let looks = self.looks();
+        let angle = |v: Verse| looks.get(&v).map(|l| l.0).unwrap_or(0.0);
         let at = |v: Verse, k: usize| {
-            let a = self.place(v) * std::f64::consts::TAU - std::f64::consts::FRAC_PI_2;
+            let a = angle(v);
             (cx + radius(k) * a.cos(), cy + radius(k) * a.sin())
         };
         // the rings themselves
         cr.set_line_width(1.0);
         for k in 1..=depth {
-            cr.set_source_rgba(fg, fg, fg, 0.12);
+            cr.set_source_rgba(fg.0, fg.1, fg.2, 0.12);
             cr.new_path();
             cr.arc(cx, cy, radius(k), 0.0, std::f64::consts::TAU);
             let _ = cr.stroke();
         }
         // threads from each verse back to the one that reached it, fainter outward
-        let chs = self.chs.borrow();
-        let colour = |v: Verse| group_colour(group_of(chs.get(v.0 as usize).map(|c| c.0.as_str()).unwrap_or("")));
-        // the third ring's threads (thousands) would only be fog: its dots say enough
-        for (k, ring) in rings.iter().enumerate().skip(1).take(2) {
-            let alpha = if k == 1 { 0.55 } else { 0.07 };
-            cr.set_line_width(if k == 1 { 1.2 } else { 0.6 });
+        let colour = |v: Verse| looks.get(&v).map(|l| l.1).unwrap_or((0.5, 0.5, 0.5));
+        // the third ring's threads (thousands) are fog unless asked for:
+        // its dots say enough
+        let every = self.every_line.is_active();
+        for (k, ring) in rings.iter().enumerate().skip(1).take(if every { 3 } else { 2 }) {
+            let alpha = match k {
+                1 => 0.55,
+                2 => 0.07,
+                _ => 0.035,
+            };
+            cr.set_line_width(match k {
+                1 => 1.2,
+                2 => 0.6,
+                _ => 0.4,
+            });
+            // one path per colour: thousands of lines stroke at once
+            let mut by_colour: Vec<((f64, f64, f64), Vec<(Verse, Verse)>)> = vec![];
             for (v, parent) in ring {
-                let (x0, y0) = at(*parent, k - 1);
-                let (x1, y1) = at(*v, k);
-                let (r, g, b) = colour(*v);
+                let c = colour(*v);
+                match by_colour.iter_mut().find(|(k, _)| *k == c) {
+                    Some((_, l)) => l.push((*v, *parent)),
+                    None => by_colour.push((c, vec![(*v, *parent)])),
+                }
+            }
+            // the outer ring's faint haze needn't be smoothed: far quicker
+            cr.set_antialias(if k >= 3 { cairo::Antialias::None } else { cairo::Antialias::Default });
+            for ((r, g, b), lines) in by_colour {
                 cr.set_source_rgba(r, g, b, alpha);
-                cr.move_to(x0, y0);
-                cr.line_to(x1, y1);
-                let _ = cr.stroke();
+                for (v, parent) in lines {
+                    let (x0, y0) = at(parent, k - 1);
+                    let (x1, y1) = at(v, k);
+                    cr.move_to(x0, y0);
+                    cr.line_to(x1, y1);
+                    let _ = cr.stroke();
+                }
             }
         }
+        cr.set_antialias(cairo::Antialias::Default);
         // the verses: larger near the centre
         let mut hits = self.hits.borrow_mut();
         for (k, ring) in rings.iter().enumerate().skip(1) {
@@ -623,7 +696,7 @@ impl Flows {
             if ring.len() <= 80 {
                 let mut placed: Vec<(f64, f64)> = vec![];
                 for (v, _) in ring {
-                    let a = self.place(*v) * std::f64::consts::TAU - std::f64::consts::FRAC_PI_2;
+                    let a = angle(*v);
                     let (x, y) = at(*v, 1);
                     let (tw, th) = Self::label(cr, pl, &self.short(*v), 9.0, false);
                     let lx = if a.cos() >= 0.0 { x + 8.0 } else { x - 8.0 - tw };
@@ -632,7 +705,7 @@ impl Flows {
                         continue;
                     }
                     placed.push((lx, ly));
-                    cr.set_source_rgba(fg, fg, fg, 0.8);
+                    cr.set_source_rgba(fg.0, fg.1, fg.2, 0.8);
                     cr.move_to(lx, ly);
                     pangocairo::functions::show_layout(cr, pl);
                 }
@@ -646,11 +719,12 @@ impl Flows {
         let _ = cr.fill();
         hits.push((cx, cy, 10.0, Target::Verse(centre)));
         let (tw, _) = Self::label(cr, pl, &self.name(centre), 12.0, true);
-        let bg = if fg > 0.5 { 0.12 } else { 0.97 };
+        // behind the centre's name: the opposite of the text, so it reads
+        let bg = if luminance(fg) > 0.5 { 0.12 } else { 0.97 };
         cr.set_source_rgba(bg, bg, bg, 0.85);
         rounded(cr, cx - tw / 2.0 - 6.0, cy + 12.0, tw + 12.0, 22.0, 6.0);
         let _ = cr.fill();
-        cr.set_source_rgba(fg, fg, fg, 0.95);
+        cr.set_source_rgba(fg.0, fg.1, fg.2, 0.95);
         cr.move_to(cx - tw / 2.0, cy + 14.0);
         pangocairo::functions::show_layout(cr, pl);
         // ring names
@@ -661,14 +735,14 @@ impl Flows {
                 _ => "3 steps",
             };
             let (tw, _) = Self::label(cr, pl, text, 8.5, false);
-            cr.set_source_rgba(fg, fg, fg, 0.45);
+            cr.set_source_rgba(fg.0, fg.1, fg.2, 0.45);
             cr.move_to(cx + radius(k) * 0.707 + 4.0, cy + radius(k) * 0.707 + 2.0);
             let _ = tw;
             pangocairo::functions::show_layout(cr, pl);
         }
     }
 
-    fn draw_sankey(&self, cr: &cairo::Context, pl: &pango::Layout, w: f64, h: f64, fg: f64) {
+    fn draw_sankey(&self, cr: &cairo::Context, pl: &pango::Layout, w: f64, h: f64, fg: Fg) {
         let bks = books(&self.chs.borrow());
         let nt = self.nt_book();
         if bks.is_empty() || nt >= bks.len() {
@@ -753,14 +827,14 @@ impl Flows {
             if hgt >= 7.0 || focus == Some(b) {
                 let (tw, th) = Self::label(cr, pl, &book_name(name), 8.5, focus == Some(b));
                 let tx = if left_side { x - 6.0 - tw } else { x + node_w + 6.0 };
-                cr.set_source_rgba(fg, fg, fg, if on { 0.85 } else { 0.4 });
+                cr.set_source_rgba(fg.0, fg.1, fg.2, if on { 0.85 } else { 0.4 });
                 cr.move_to(tx, y + hgt / 2.0 - th / 2.0);
                 pangocairo::functions::show_layout(cr, pl);
             }
         }
     }
 
-    fn draw_hive(&self, cr: &cairo::Context, pl: &pango::Layout, w: f64, h: f64, fg: f64) {
+    fn draw_hive(&self, cr: &cairo::Context, pl: &pango::Layout, w: f64, h: f64, fg: Fg) {
         let bks = books(&self.chs.borrow());
         if bks.is_empty() {
             return;
@@ -833,7 +907,7 @@ impl Flows {
         cr.set_line_width(2.0);
         for (a, (name, _)) in AXES.iter().enumerate() {
             let (dx, dy) = (angle(a).cos(), angle(a).sin());
-            cr.set_source_rgba(fg, fg, fg, 0.35);
+            cr.set_source_rgba(fg.0, fg.1, fg.2, 0.35);
             cr.move_to(cx + r0 * 0.6 * dx, cy + r0 * 0.6 * dy);
             cr.line_to(cx + (rmax + 6.0) * dx, cy + (rmax + 6.0) * dy);
             let _ = cr.stroke();
@@ -841,7 +915,7 @@ impl Flows {
             let (tx, ty) = (cx + (rmax + 18.0) * dx, cy + (rmax + 18.0) * dy);
             let tx = if dx.abs() < 0.1 { tx - tw / 2.0 } else if dx > 0.0 { tx - tw } else { tx };
             let ty = if dy.abs() < 0.1 { ty + 8.0 } else if dy > 0.0 { ty - th } else { ty };
-            cr.set_source_rgba(fg, fg, fg, 0.8);
+            cr.set_source_rgba(fg.0, fg.1, fg.2, 0.8);
             cr.move_to(tx, ty);
             pangocairo::functions::show_layout(cr, pl);
         }
@@ -858,7 +932,7 @@ impl Flows {
             hits.push((x, y, 7.0, Target::Book(b)));
             if focus == Some(b) {
                 let (_, th) = Self::label(cr, pl, &book_name(name), 10.0, true);
-                cr.set_source_rgba(fg, fg, fg, 0.95);
+                cr.set_source_rgba(fg.0, fg.1, fg.2, 0.95);
                 cr.move_to(x + 9.0, y - th / 2.0);
                 pangocairo::functions::show_layout(cr, pl);
             }
@@ -866,16 +940,20 @@ impl Flows {
     }
 }
 
+/// The text colour the drawings use.
+type Fg = (f64, f64, f64);
+
+fn luminance((r, g, b): Fg) -> f64 {
+    0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+
 fn rounded(cr: &cairo::Context, x: f64, y: f64, w: f64, h: f64, r: f64) {
     use std::f64::consts::PI;
-    cr.new_sub_path();
+    // one path for the four corners: a fresh path starts here, not between them
     cr.new_path();
     cr.arc(x + w - r, y + r, r, -PI / 2.0, 0.0);
-    cr.new_path();
     cr.arc(x + w - r, y + h - r, r, 0.0, PI / 2.0);
-    cr.new_path();
     cr.arc(x + r, y + h - r, r, PI / 2.0, PI);
-    cr.new_path();
     cr.arc(x + r, y + r, r, PI, 1.5 * PI);
     cr.close_path();
 }
@@ -1025,6 +1103,118 @@ mod tests {
                 assert!(!f.summary().starts_with("Isaiah"));
             }
         });
+    }
+
+    #[test]
+    fn show_every_line_draws_the_outer_rings_lines_too() {
+        crate::testutil::gtk_test(|| {
+            // a centre whose third ring is busy: 0:1 → 1..=4 → 10..=40 → 100..
+            let mut links: Vec<VLink> = vec![];
+            for a in 1..=4u16 {
+                links.push([0, 1, a, 1]);
+                for b in 0..8u16 {
+                    let b2 = a * 10 + b;
+                    links.push([a, 1, b2, 1]);
+                    for c in 0..8u16 {
+                        links.push([b2, 1, 400 + b2 * 8 + c, 1]);
+                    }
+                }
+            }
+            let f = Flows::new();
+            let chs: Vec<(String, u16, u16)> = (0..1000).map(|i| (["Gen", "Ps", "Matt", "Rom"][i * 4 / 1000].to_string(), 1, 1)).collect();
+            f.set_data(chs, Arc::new(vec![]), Arc::new(links));
+            f.set_centre(Some((0, 1)));
+            assert_eq!(f.ring_sizes(), [1, 4, 32, 256]);
+            assert!(!f.every_line.is_active(), "off by default");
+            assert!(f.every_box.is_visible());
+            let off = drawn_pixels(&f, 700, 700);
+            f.every_line.set_active(true);
+            let on = drawn_pixels(&f, 700, 700);
+            assert!(on > off + 500, "the outer ring's lines are drawn: {off} → {on}");
+            f.every_line.set_active(false);
+            assert_eq!(drawn_pixels(&f, 700, 700), off, "and gone again");
+            // only Ripples has rings
+            f.set_kind(Kind::Sankey);
+            assert!(!f.every_box.is_visible());
+            f.set_kind(Kind::Ripples);
+            assert!(f.every_box.is_visible());
+        });
+    }
+
+    #[test]
+    fn the_drawn_rings_follow_a_new_order_and_a_new_centre() {
+        crate::testutil::gtk_test(|| {
+            let f = sample();
+            f.set_centre(Some((3, 1)));
+            let dot = |f: &Flows, v: Verse| {
+                drawn_pixels(f, 600, 500);
+                f.hits.borrow().iter().find(|h| h.3 == Target::Verse(v)).map(|h| (h.0.round(), h.1.round()))
+            };
+            let before = dot(&f, (4, 2)).expect("Matt 1:2 on the first ring");
+            f.set_order(reversed());
+            let after = dot(&f, (4, 2)).unwrap();
+            assert_ne!(before, after, "redrawn in the new order, not from the old positions");
+            // a new centre: its own rings, not the old ones
+            f.set_centre(Some((0, 1)));
+            assert_eq!(dot(&f, (0, 1)), Some((300.0, 250.0)), "Gen 1:1 in the middle");
+            assert_ne!(dot(&f, (3, 1)), Some((300.0, 250.0)), "Isa 1:1 out on the first ring");
+        });
+    }
+
+    #[test]
+    fn text_follows_the_pages_own_colour() {
+        crate::testutil::gtk_test(|| {
+            let f = sample();
+            f.set_centre(Some((3, 1)));
+            // a theme that sets light text, whatever the system's mode
+            let css = gtk::CssProvider::new();
+            css.load_from_string(".ripple-test { color: rgb(250, 250, 250); }");
+            gtk::style_context_add_provider_for_display(&gtk::gdk::Display::default().unwrap(), &css, gtk::STYLE_PROVIDER_PRIORITY_USER);
+            f.area.add_css_class("ripple-test");
+            let c = f.area.color();
+            assert!(c.red() > 0.95, "the page's colour is the theme's");
+            // the centre's name, drawn: its brightest pixels are that light text
+            let mut s = cairo::ImageSurface::create(cairo::Format::ARgb32, 600, 500).unwrap();
+            {
+                let cr = cairo::Context::new(&s).unwrap();
+                f.draw(&cr, 600.0, 500.0);
+            }
+            s.flush();
+            let stride = s.stride() as usize;
+            let data = s.data().unwrap();
+            // the name sits just under the centre, on its own small panel
+            let mut sums: Vec<u32> = vec![];
+            for y in 262..284 {
+                for x in 240..360 {
+                    let i = y * stride + x * 4;
+                    if data[i + 3] > 200 {
+                        sums.push(data[i] as u32 + data[i + 1] as u32 + data[i + 2] as u32);
+                    }
+                }
+            }
+            sums.sort();
+            let panel = sums[sums.len() / 2]; // most of the area is the panel
+            let text = *sums.last().unwrap();
+            assert!(panel < 200, "a dark panel behind light text ({panel})");
+            assert!(text > 650, "light text on it ({text})");
+            assert!(luminance((0.98, 0.98, 0.98)) > 0.5 && luminance((0.1, 0.1, 0.1)) < 0.5);
+            gtk::style_context_remove_provider_for_display(&gtk::gdk::Display::default().unwrap(), &css);
+        });
+    }
+
+    #[test]
+    fn a_rounded_panel_is_one_whole_shape() {
+        let mut s = cairo::ImageSurface::create(cairo::Format::ARgb32, 100, 40).unwrap();
+        {
+            let cr = cairo::Context::new(&s).unwrap();
+            cr.set_source_rgb(1.0, 0.0, 0.0);
+            rounded(&cr, 10.0, 10.0, 80.0, 20.0, 5.0);
+            let _ = cr.fill();
+        }
+        s.flush();
+        let filled = s.data().unwrap().chunks(4).filter(|p| p[3] > 128).count();
+        // 80 × 20 less the four rounded corners
+        assert!(filled > 1500 && filled <= 1600, "{filled} pixels");
     }
 
     #[test]
