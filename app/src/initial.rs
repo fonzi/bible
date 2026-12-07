@@ -149,3 +149,65 @@ pub fn ornate_initial(letter: char, size: i32, dark: bool) -> gtk::DrawingArea {
     });
     area
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The initial drawn into an image, as bytes.
+    fn pixels(letter: char, dark: bool) -> Vec<u8> {
+        let (ink, paper) = if dark { ((0.92, 0.87, 0.78), (0.16, 0.14, 0.10)) } else { ((0.16, 0.12, 0.08), (0.96, 0.93, 0.85)) };
+        let mut s = cairo::ImageSurface::create(cairo::Format::ARgb32, 96, 96).unwrap();
+        {
+            let cr = cairo::Context::new(&s).unwrap();
+            let pl = pangocairo::functions::create_layout(&cr);
+            draw(&cr, 96.0, 96.0, letter, ink, paper, &pl);
+        }
+        s.flush();
+        let v = s.data().unwrap().to_vec();
+        v
+    }
+
+    #[test]
+    fn a_letter_always_looks_the_same_and_each_letter_differently() {
+        let a = pixels('A', false);
+        assert_eq!(a, pixels('A', false), "the same pattern every time");
+        assert_ne!(a, pixels('B', false), "another letter, another pattern");
+        assert!(a.chunks(4).filter(|p| p[3] > 0).count() > 96 * 96 / 2, "a filled block, not a stray mark");
+    }
+
+    #[test]
+    fn each_mode_draws_in_its_own_ink_and_paper() {
+        // how much of the block is (about) a colour; cairo stores BGRA
+        let share = |px: &[u8], (r, g, b): (f64, f64, f64)| {
+            let want = [(b * 255.0) as i32, (g * 255.0) as i32, (r * 255.0) as i32];
+            let n = px.chunks(4).filter(|p| (0..3).all(|i| (p[i] as i32 - want[i]).abs() <= 6)).count();
+            n as f64 / (px.len() / 4) as f64
+        };
+        let light = pixels('G', false);
+        let dark = pixels('G', true);
+        let (l_ink, l_paper) = ((0.16, 0.12, 0.08), (0.96, 0.93, 0.85));
+        let (d_ink, d_paper) = ((0.92, 0.87, 0.78), (0.16, 0.14, 0.10));
+        assert!(share(&light, l_ink) > 0.05 && share(&light, l_paper) > 0.05, "light: dark ink on light paper");
+        assert!(share(&dark, d_ink) > 0.05 && share(&dark, d_paper) > 0.05, "dark: light ink on dark paper");
+    }
+
+    #[test]
+    fn the_widget_is_square_and_styled() {
+        crate::testutil::gtk_test(|| {
+            let w = ornate_initial('i', 64, false);
+            assert_eq!((w.content_width(), w.content_height()), (64, 64));
+            assert!(w.has_css_class("ornate-initial"));
+            assert_eq!(w.valign(), gtk::Align::Start);
+        });
+    }
+
+    #[test]
+    fn the_pattern_generator_stays_between_0_and_1() {
+        let mut r = Rng(0x9E37_79B9_7F4A_7C15);
+        for _ in 0..10_000 {
+            let x = r.next();
+            assert!((0.0..1.0).contains(&x));
+        }
+    }
+}

@@ -74,3 +74,48 @@ fn stop() {
         }
     });
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn off_comes_first_and_every_sound_is_a_short_ogg_file() {
+        assert_eq!(SOUNDS[0].0, "off", "the default, at the top of the menu");
+        assert!(SOUNDS[0].2.is_empty());
+        let mut ids: Vec<&str> = SOUNDS.iter().map(|s| s.0).collect();
+        ids.sort();
+        ids.dedup();
+        assert_eq!(ids.len(), SOUNDS.len(), "each id once");
+        for (id, name, bytes) in &SOUNDS[1..] {
+            assert!(bytes.starts_with(b"OggS"), "{id} is an Ogg file");
+            // two seconds of audio stays well under 100 kB
+            assert!(bytes.len() > 1_000 && bytes.len() < 100_000, "{id}: {} bytes", bytes.len());
+            assert!(!name.is_empty());
+        }
+    }
+
+    #[test]
+    fn off_or_an_unknown_sound_plays_nothing() {
+        play("off");
+        play("no-such-sound");
+        PLAYING.with(|p| assert!(p.borrow().is_none()));
+    }
+
+    #[test]
+    fn a_sound_is_cached_to_disk_and_played_or_quietly_skipped() {
+        crate::testutil::gtk_test(|| {
+            if gst::init().is_err() {
+                return; // no GStreamer here: play() returns early by design
+            }
+            let (id, _, bytes) = SOUNDS[1];
+            play(id);
+            let path = dirs::cache_dir().unwrap_or_else(std::env::temp_dir).join(format!("bible-app/sounds/{id}.ogg"));
+            assert_eq!(std::fs::read(&path).unwrap(), bytes, "written to the cache exactly");
+            // a second play reuses the file and replaces the first player
+            play(id);
+            stop();
+            PLAYING.with(|p| assert!(p.borrow().is_none(), "stopped"));
+        });
+    }
+}

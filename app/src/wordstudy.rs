@@ -362,4 +362,144 @@ mod tests {
             assert_eq!(w.id(), "wordstudy");
         });
     }
+
+    fn occ(osis: &str, gloss: &str) -> Occurrence {
+        Occurrence { osis: osis.into(), text: "ἀγαπάω".into(), gloss: gloss.into() }
+    }
+
+    fn lex() -> bible_step::LexEntry {
+        bible_step::LexEntry {
+            strong: "G25".into(),
+            lemma: "ἀγαπάω".into(),
+            translit: "agapaō".into(),
+            morph: "V".into(),
+            gloss: "to love".into(),
+            definition: "<b>to love</b>, see <a href=\"bible://John.3.16\">John 3:16</a>".into(),
+        }
+    }
+
+    /// The bar rows of a section: (label, count) in order, after its heading.
+    fn bars_after(w: &WordStudy, title: &str) -> Vec<(String, String)> {
+        let mut out = vec![];
+        let mut on = false;
+        let mut c = w.body.first_child();
+        while let Some(x) = c {
+            if let Ok(l) = x.clone().downcast::<gtk::Label>() {
+                if on {
+                    break;
+                }
+                on = l.text() == title;
+            } else if on {
+                let t = crate::testutil::label_texts(&x);
+                if t.len() >= 2 {
+                    out.push((t[0].clone(), t[t.len() - 1].clone()));
+                } else {
+                    break;
+                }
+            }
+            c = x.next_sibling();
+        }
+        out
+    }
+
+    #[test]
+    fn the_word_card_shows_the_lemma_its_definition_and_the_count() {
+        crate::testutil::gtk_test(|| {
+            let w = WordStudy::new(&crate::testutil::ctx());
+            let occ = vec![occ("John.3.16", "loved"), occ("John.3.16", "loved"), occ("John.13.34", "love")];
+            w.show("G25", Some(lex()), occ);
+            assert_eq!(w.title.title(), "ἀγαπάω", "the lemma is the title");
+            let texts = crate::testutil::label_texts(w.body.upcast_ref());
+            assert!(texts.iter().any(|t| t == "agapaō · G25 · to love"), "{texts:?}");
+            assert!(texts.iter().any(|t| t == "Used 3 times in 2 verses"), "twice in one verse counts once as a verse");
+            // the definition keeps its markup, links included
+            let def = crate::testutil::descendants(w.body.upcast_ref())
+                .into_iter()
+                .filter_map(|x| x.downcast::<gtk::Label>().ok())
+                .find(|l| l.text().starts_with("to love, see"))
+                .expect("the definition");
+            assert!(def.uses_markup());
+        });
+    }
+
+    #[test]
+    fn glosses_are_tallied_without_steps_marks_and_case() {
+        crate::testutil::gtk_test(|| {
+            let w = WordStudy::new(&crate::testutil::ctx());
+            // "[the] Love", "love", "<love>" and "LOVE?" are one rendering
+            let occ = vec![
+                occ("John.3.16", "loved"),
+                occ("John.3.35", "[the] Love"),
+                occ("John.13.34", "love"),
+                occ("1John.4.7", "<love>"),
+                occ("1John.4.8", "LOVE?"),
+                occ("Rom.8.28", "¿"),
+            ];
+            w.show("G25", Some(lex()), occ);
+            let glossed = bars_after(&w, "How it is glossed");
+            assert_eq!(glossed, [("love".into(), "3".into()), ("loved".into(), "1".into()), ("the love".into(), "1".into())], "most used first; a mark alone isn't a rendering");
+        });
+    }
+
+    #[test]
+    fn only_ten_renderings_are_listed_then_how_many_more() {
+        crate::testutil::gtk_test(|| {
+            let w = WordStudy::new(&crate::testutil::ctx());
+            let occ: Vec<_> = (0..13).map(|i| occ(&format!("Matt.1.{}", i + 1), &format!("word{i}"))).collect();
+            w.show("G25", Some(lex()), occ);
+            assert_eq!(bars_after(&w, "How it is glossed").len(), 10);
+            assert!(crate::testutil::has_text(w.body.upcast_ref(), "and 3 other renderings"));
+        });
+    }
+
+    #[test]
+    fn by_book_follows_the_order_of_the_occurrences() {
+        crate::testutil::gtk_test(|| {
+            let w = WordStudy::new(&crate::testutil::ctx());
+            let occ = vec![occ("Matt.5.44", "love"), occ("Matt.22.37", "love"), occ("John.3.16", "loved"), occ("Rom.13.8", "love")];
+            w.show("G25", Some(lex()), occ);
+            let books = bars_after(&w, "By book");
+            assert_eq!(books, [("Matthew".into(), "2".into()), ("John".into(), "1".into()), ("Romans".into(), "1".into())]);
+        });
+    }
+
+    #[test]
+    fn every_verse_is_listed_once_up_to_the_limit() {
+        crate::testutil::gtk_test(|| {
+            let w = WordStudy::new(&crate::testutil::ctx());
+            // 250 verses, the first one twice
+            let mut occ: Vec<_> = (1..=250).map(|v| occ(&format!("Ps.119.{}", v.min(176)), "love")).collect();
+            occ.insert(1, super::tests::occ("Ps.119.1", "love"));
+            w.show("H157", None, occ);
+            let rows: Vec<adw::ActionRow> = crate::testutil::descendants(w.body.upcast_ref()).into_iter().filter_map(|x| x.downcast().ok()).collect();
+            assert_eq!(rows.len(), 176, "each verse once (Psalm 119 has 176)");
+            assert!(rows[0].title().starts_with("Psalms 119:1 ·"), "{}", rows[0].title());
+            assert!(crate::testutil::has_text(w.body.upcast_ref(), "Every verse"));
+            // no lexicon entry: the title stays, the card still counts
+            assert_eq!(w.title.title(), "Word study");
+            assert!(crate::testutil::has_text(w.body.upcast_ref(), "Used 251 times in 176 verses"));
+        });
+    }
+
+    #[test]
+    fn more_verses_than_shown_says_so() {
+        crate::testutil::gtk_test(|| {
+            let w = WordStudy::new(&crate::testutil::ctx());
+            let occ: Vec<_> = (0..SHOW + 20).map(|i| occ(&format!("Gen.{}.{}", i / 30 + 1, i % 30 + 1), "god")).collect();
+            w.show("H430", None, occ);
+            let rows = crate::testutil::descendants(w.body.upcast_ref()).into_iter().filter(|x| x.is::<adw::ActionRow>()).count();
+            assert_eq!(rows, SHOW);
+            assert!(crate::testutil::has_text(w.body.upcast_ref(), &format!("Every verse (first {SHOW})")));
+        });
+    }
+
+    #[test]
+    fn a_word_never_used_shows_only_its_card() {
+        crate::testutil::gtk_test(|| {
+            let w = WordStudy::new(&crate::testutil::ctx());
+            w.show("G25", Some(lex()), vec![]);
+            assert!(crate::testutil::has_text(w.body.upcast_ref(), "Used 0 times in 0 verses"));
+            assert!(!crate::testutil::has_text(w.body.upcast_ref(), "How it is glossed"));
+        });
+    }
 }

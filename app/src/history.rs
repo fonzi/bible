@@ -78,6 +78,36 @@ pub fn download(progress: &mut dyn FnMut(usize, usize)) -> std::io::Result<usize
 }
 
 #[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_event_is_saved_under_its_date_and_year() {
+        assert_eq!(key(10, 31, 1517), "10-31-1517");
+        assert_eq!(key(1, 1, -4), "1-1--4", "a year before Christ keeps its sign");
+    }
+
+    #[test]
+    fn saved_articles_load_back_and_a_broken_file_loads_as_none() {
+        crate::testutil::isolate();
+        let p = path();
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        let mut m = BTreeMap::new();
+        m.insert(key(10, 31, 1517), Article { title: "Ninety-five Theses".into(), extract: "A list of propositions…".into() });
+        std::fs::write(&p, serde_json::to_vec(&m).unwrap()).unwrap();
+        assert!(is_downloaded());
+        let got = load();
+        assert_eq!(got.len(), 1);
+        assert_eq!(got["10-31-1517"].title, "Ninety-five Theses");
+        std::fs::write(&p, b"{ not json").unwrap();
+        assert!(load().is_empty(), "a damaged file is no articles, not a crash");
+        std::fs::remove_file(&p).unwrap();
+        assert!(!is_downloaded());
+        assert!(load().is_empty());
+    }
+}
+
+#[cfg(test)]
 mod url_checks {
     /// One event looked up the way the download does: Wikipedia's search
     /// finds an article, and its summary has text.

@@ -57,27 +57,46 @@ impl Reader {
         let Some(place) = place_at(&self.verse_rows(), adj.value()) else { return };
         let w = self.me.borrow().clone();
         let start = std::time::Instant::now();
-        let hold = move |r: &Reader| {
-            let Some(y) = offset_for(&r.verse_rows(), place) else { return };
-            let adj = r.scroller.vadjustment();
-            let y = y.min(adj.upper() - adj.page_size()).max(0.0);
-            if (adj.value() - y).abs() > 0.5 {
-                adj.set_value(y);
+        // Where we last left the scroll. A reflow moves the text under the
+        // scroll, not the scroll itself; so if the scroll has moved, the
+        // reader scrolled, and their scrolling wins.
+        let ours = Rc::new(Cell::new(adj.value()));
+        let done = Rc::new(Cell::new(false));
+        let hold = {
+            let (ours, done) = (ours.clone(), done.clone());
+            move |r: &Reader| {
+                if done.get() {
+                    return;
+                }
+                let adj = r.scroller.vadjustment();
+                // (a shorter page pulls the scroll up to its new bottom: that's
+                // GTK, not the reader)
+                let at_bottom = (adj.value() - (adj.upper() - adj.page_size())).abs() < 1.0;
+                if (adj.value() - ours.get()).abs() > 1.0 && !at_bottom {
+                    done.set(true);
+                    return;
+                }
+                let Some(y) = offset_for(&r.verse_rows(), place) else { return };
+                let y = y.min(adj.upper() - adj.page_size()).max(0.0);
+                if (adj.value() - y).abs() > 0.5 {
+                    adj.set_value(y);
+                }
+                ours.set(adj.value());
             }
         };
-        let h = hold;
+        let h = hold.clone();
         let w2 = w.clone();
-        // each frame while the panes slide…
+        // each frame while the panes slide...
         self.scroller.add_tick_callback(move |_, _| {
             let Some(r) = w2.upgrade() else { return glib::ControlFlow::Break };
             h(&r);
-            if start.elapsed() > HOLD {
+            if done.get() || start.elapsed() > HOLD {
                 glib::ControlFlow::Break
             } else {
                 glib::ControlFlow::Continue
             }
         });
-        // …and once more after, in case no frame was drawn at the end
+        // ...and once more after, in case no frame was drawn at the end
         glib::timeout_add_local_once(HOLD + std::time::Duration::from_millis(50), move || {
             if let Some(r) = w.upgrade() {
                 hold(&r);
@@ -154,6 +173,20 @@ mod tests {
             r.il_toggle.set_active(false);
             run_for(1000);
             assert_eq!(top_verse(&r), 16, "and with it closed again");
+            win.close();
+        });
+    }
+
+    #[test]
+    fn scrolling_while_the_place_is_held_wins() {
+        crate::testutil::gtk_test(|| {
+            let Some((_ctx, r, win)) = reader_at(16) else { return };
+            r.il_toggle.set_active(true); // starts holding verse 16 at the top
+            run_for(60);
+            // the reader scrolls back to the start straight away
+            r.scroller.vadjustment().set_value(0.0);
+            run_for(1000);
+            assert_eq!(r.scroller.vadjustment().value(), 0.0, "not pulled back to 1:16");
             win.close();
         });
     }

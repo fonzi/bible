@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Scrolling right after opening the Original, the side panel or study mode
+  is no longer pulled back to the verse you were on.
 - Ripples has a search box: type a passage like "Col 1:16" to centre it.
   In the Sankey and the hive plot, type a book's name to pick it.
 - The book order (events, date written, writer, language, culture, genre,

@@ -37,7 +37,13 @@ pub fn fetch_latest() -> Result<Release, String> {
     let bytes = bible_sword::install::get_bytes(LATEST)
         .map_err(|e| e.to_string())?
         .ok_or("no releases yet")?;
-    let j: serde_json::Value = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+    parse_release(&bytes)
+}
+
+/// Read GitHub's answer for the latest release: its version, the .deb to
+/// install if there is one, and its page.
+fn parse_release(bytes: &[u8]) -> Result<Release, String> {
+    let j: serde_json::Value = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
     let tag = j["tag_name"].as_str().ok_or("no version in the release")?;
     let deb_url = j["assets"]
         .as_array()
@@ -118,11 +124,14 @@ fn offer(_ctx: &Rc<Ctx>, banner: &adw::Banner, r: Release) {
     if std::path::Path::new("/.flatpak-info").exists() {
         return;
     }
+    let can_install = r.deb_url.is_some() && glib::find_program_in_path("pkexec").is_some();
+    show_offer(banner, r, can_install);
+}
+
+/// The banner offering a newer version: Update (installs the .deb) when it
+/// can, else Download (opens the release page).
+fn show_offer(banner: &adw::Banner, r: Release, can_install: bool) {
     banner.set_title(&crate::i18n::t("Bible {} is available. You have {}.").replacen("{}", &r.version, 1).replacen("{}", CURRENT, 1));
-    // inside a Flatpak the .deb doesn't apply: send people to the release page
-    // (or their software centre, when installed from Flathub)
-    let flatpak = std::path::Path::new("/.flatpak-info").exists();
-    let can_install = !flatpak && r.deb_url.is_some() && glib::find_program_in_path("pkexec").is_some();
     banner.set_button_label(Some(&crate::i18n::t(if can_install { "Update" } else { "Download" })));
     banner.set_revealed(true);
     // 0: offering, 1: updating, 2: updated and ready to restart
@@ -178,6 +187,110 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_release_is_read_from_githubs_answer() {
+        let json = br#"{
+            "tag_name": "v0.16.0",
+            "html_url": "https://github.com/fonzi/bible/releases/tag/v0.16.0",
+            "assets": [
+                {"name": "bible-app-0.16.0.flatpak", "browser_download_url": "https://x/flatpak"},
+                {"name": "bible-app_0.16.0-1_amd64.deb", "browser_download_url": "https://x/deb"},
+                {"name": "bible-app-0.16.0-windows_untested.zip", "browser_download_url": "https://x/zip"}
+            ]
+        }"#;
+        let r = parse_release(json).unwrap();
+        assert_eq!(r.version, "0.16.0", "without the v");
+        assert_eq!(r.deb_url.as_deref(), Some("https://x/deb"), "the .deb, not the other files");
+        assert_eq!(r.page, "https://github.com/fonzi/bible/releases/tag/v0.16.0");
+    }
+
+    #[test]
+    fn a_release_without_a_deb_or_page_still_reads() {
+        let r = parse_release(br#"{"tag_name": "0.17.0", "assets": []}"#).unwrap();
+        assert_eq!(r.version, "0.17.0");
+        assert_eq!(r.deb_url, None);
+        assert_eq!(r.page, "https://github.com/fonzi/bible/releases", "the releases page instead");
+        let r = parse_release(br#"{"tag_name": "0.17.0"}"#).unwrap();
+        assert_eq!(r.deb_url, None, "no assets at all");
+    }
+
+    #[test]
+    fn a_broken_answer_is_an_error_not_a_crash() {
+        assert!(parse_release(b"not json").is_err());
+        assert_eq!(parse_release(br#"{"message": "Not Found"}"#).unwrap_err(), "no version in the release");
+    }
+
+    fn ctx_with(f: impl FnOnce(&mut crate::config::Config)) -> Rc<Ctx> {
+        let ctx = crate::testutil::ctx();
+        f(&mut ctx.config.borrow_mut());
+        ctx
+    }
+
+    #[test]
+    fn offline_no_check_is_made_and_preferences_hear_why() {
+        crate::testutil::gtk_test(|| {
+            let ctx = ctx_with(|c| {
+                c.offline = true;
+                c.update_checked = String::new();
+            });
+            let said = Rc::new(std::cell::RefCell::new(vec![]));
+            let s = said.clone();
+            check(&ctx, &adw::Banner::new(""), true, Some(Box::new(move |m| s.borrow_mut().push(m))));
+            assert_eq!(*said.borrow(), ["Work offline is on"]);
+            assert_eq!(ctx.config.borrow().update_checked, "", "nothing was checked");
+        });
+    }
+
+    #[test]
+    fn the_daily_check_waits_for_tomorrow_and_can_be_turned_off() {
+        crate::testutil::gtk_test(|| {
+            let today = chrono::Local::now().format("%Y-%m-%d").to_string();
+            // already checked today: nothing happens, nothing is said
+            let ctx = ctx_with(|c| {
+                c.offline = false;
+                c.check_updates = true;
+                c.update_checked = today.clone();
+            });
+            let said = Rc::new(std::cell::RefCell::new(Vec::<String>::new()));
+            let s = said.clone();
+            check(&ctx, &adw::Banner::new(""), false, Some(Box::new(move |m| s.borrow_mut().push(m))));
+            assert!(said.borrow().is_empty());
+            // turned off in Preferences: no check, the day isn't recorded
+            let ctx = ctx_with(|c| {
+                c.offline = false;
+                c.check_updates = false;
+                c.update_checked = "2000-01-01".into();
+            });
+            check(&ctx, &adw::Banner::new(""), false, None);
+            assert_eq!(ctx.config.borrow().update_checked, "2000-01-01");
+        });
+    }
+
+    fn release(deb: Option<&str>) -> Release {
+        Release { version: "9.9.9".into(), deb_url: deb.map(str::to_string), page: "https://example.org/r".into() }
+    }
+
+    #[test]
+    fn the_banner_offers_an_update_it_can_install() {
+        crate::testutil::gtk_test(|| {
+            let b = adw::Banner::new("");
+            show_offer(&b, release(Some("https://x/deb")), true);
+            assert!(b.is_revealed());
+            assert_eq!(b.title(), format!("Bible 9.9.9 is available. You have {CURRENT}."));
+            assert_eq!(b.button_label().as_deref(), Some("Update"));
+        });
+    }
+
+    #[test]
+    fn without_a_package_to_install_the_banner_offers_the_download_page() {
+        crate::testutil::gtk_test(|| {
+            let b = adw::Banner::new("");
+            show_offer(&b, release(None), false);
+            assert_eq!(b.button_label().as_deref(), Some("Download"));
+            assert!(b.is_revealed());
+        });
+    }
+
+    #[test]
     fn compares_versions_numerically() {
         assert!(is_newer("0.6.2", "0.6.1"));
         assert!(is_newer("v0.10.0", "0.9.9"));
@@ -185,5 +298,7 @@ mod tests {
         assert!(!is_newer("0.6.1", "0.6.1"));
         assert!(!is_newer("0.5.9", "0.6.0"));
         assert!(!is_newer("garbage", "0.1.0"));
+        assert!(is_newer("0.16.0-rc1", "0.15.9"), "a suffix after the numbers is ignored");
+        assert!(!is_newer("0.16", "0.16.0"), "a missing part counts as 0");
     }
 }

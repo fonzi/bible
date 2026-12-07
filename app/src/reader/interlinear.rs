@@ -384,3 +384,209 @@ pub(super) fn pane() -> Pane {
         .build();
     Pane { il_title, il_sub, il_prev, il_next, il_flow, il_missing, il_dl_btn, il_progress, il_stack, il_box, il_revealer }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn word(text: &str, strong: &str, variant: bool) -> Word {
+        Word {
+            text: text.into(),
+            translit: "agapaō".into(),
+            gloss: "loved".into(),
+            strong: strong.into(),
+            morph: "V-AAI-3S".into(),
+            lemma: "ἀγαπάω".into(),
+            lemma_gloss: "to love".into(),
+            variant,
+        }
+    }
+
+    fn reader() -> Rc<Reader> {
+        Reader::new(&crate::testutil::ctx_with_books())
+    }
+
+    /// A reader with the Original pane open, where words can be tapped.
+    fn reader_with_pane() -> Rc<Reader> {
+        let r = reader();
+        r.il_toggle.set_active(true);
+        r
+    }
+
+    /// Each word card's labels, in order.
+    fn cards(r: &Reader) -> Vec<Vec<String>> {
+        crate::testutil::descendants(r.il_flow.upcast_ref())
+            .into_iter()
+            .filter(|w| w.has_css_class("word-card"))
+            .map(|b| crate::testutil::label_texts(&b))
+            .collect()
+    }
+
+    #[test]
+    fn each_word_gets_a_card_with_its_text_transliteration_gloss_and_number() {
+        crate::testutil::gtk_test(|| {
+            let r = reader();
+            r.fill_interlinear(&[word("ἠγάπησεν", "G0025", false), word("ὁ", "G3588", false)], Pack::GreekNt);
+            assert_eq!(cards(&r), [vec!["ἠγάπησεν", "agapaō", "loved", "G0025"], vec!["ὁ", "agapaō", "loved", "G3588"]]);
+            assert_eq!(r.il_flow.direction(), gtk::TextDirection::Ltr, "Greek reads left to right");
+            // the grammar, spelled out, on hover
+            let b = crate::testutil::descendants(r.il_flow.upcast_ref()).into_iter().find(|w| w.has_css_class("word-card")).unwrap();
+            assert_eq!(b.tooltip_text().unwrap().as_str(), bible_step::morph::describe("V-AAI-3S"));
+        });
+    }
+
+    #[test]
+    fn hebrew_runs_right_to_left_and_variants_are_marked() {
+        crate::testutil::gtk_test(|| {
+            let r = reader();
+            r.fill_interlinear(&[word("בְּרֵאשִׁית", "H7225G", false), word("x", "G1", true)], Pack::HebrewOt);
+            assert_eq!(r.il_flow.direction(), gtk::TextDirection::Rtl);
+            let bs: Vec<gtk::Widget> = crate::testutil::descendants(r.il_flow.upcast_ref()).into_iter().filter(|w| w.has_css_class("word-card")).collect();
+            assert!(!bs[0].has_css_class("variant"));
+            assert!(bs[1].has_css_class("variant"));
+            assert!(bs[1].tooltip_text().unwrap().contains("Textus Receptus"));
+            // refilling replaces the cards
+            r.fill_interlinear(&[word("ὁ", "G3588", false)], Pack::GreekNt);
+            assert_eq!(cards(&r).len(), 1);
+        });
+    }
+
+    #[test]
+    fn a_verse_without_words_says_so() {
+        crate::testutil::gtk_test(|| {
+            let r = reader();
+            r.fill_interlinear(&[], Pack::GreekNt);
+            assert!(crate::testutil::has_text(r.il_flow.upcast_ref(), "No word-by-word data for this verse."));
+            assert!(cards(&r).is_empty());
+        });
+    }
+
+    #[test]
+    fn a_tapped_word_shows_its_meaning_and_grammar() {
+        crate::testutil::gtk_test(|| {
+            let r = reader_with_pane();
+            let w = word("ἠγάπησεν", "G0025", false);
+            r.show_word(&w, Pack::GreekNt);
+            assert!(r.w_stack.is_visible());
+            assert_eq!(r.w_stack.visible_child_name().as_deref(), Some("info"));
+            if !bible_step::is_installed(Pack::GreekNt) {
+                // without the lexicon: the word's own lemma and glosses
+                assert_eq!(r.w_lemma.text(), "ἀγαπάω");
+                assert_eq!(r.w_sub.text(), "agapaō · G0025");
+                assert_eq!(r.w_gloss.text(), "to love");
+                assert!(!r.w_def.is_visible(), "no definition to show");
+            }
+            let form = r.w_form.text();
+            assert!(form.contains("ἠγάπησεν") && form.contains("“loved”"), "{form}");
+            assert!(form.contains(&bible_step::morph::describe("V-AAI-3S")));
+            assert_eq!(*r.w_query.borrow(), "G25", "searched without the leading zeros");
+            // closing the Original closes the word's details with it
+            r.il_toggle.set_active(false);
+            assert!(!r.w_stack.is_visible());
+        });
+    }
+
+    #[test]
+    fn a_word_with_no_lemma_falls_back_to_its_text() {
+        crate::testutil::gtk_test(|| {
+            if bible_step::is_installed(Pack::HebrewOt) {
+                return;
+            }
+            let r = reader_with_pane();
+            let mut w = word("אֱלֹהִים", "H0430", false);
+            w.lemma.clear();
+            w.lemma_gloss.clear();
+            r.show_word(&w, Pack::HebrewOt);
+            assert_eq!(r.w_lemma.text(), "אֱלֹהִים");
+            assert!(!r.w_gloss.is_visible(), "no gloss: hidden");
+            assert_eq!(*r.w_query.borrow(), "H430");
+        });
+    }
+
+    #[test]
+    fn installed_strongs_dictionaries_are_listed_for_the_right_language() {
+        crate::testutil::gtk_test(|| {
+            let r = reader_with_pane();
+            let lib = r.ctx.lib();
+            let greek: Vec<_> = lib.of_kind(Kind::Lexicon).into_iter().filter(|m| m.strongs_lang() == Some('G') && m.ld().and_then(|l| l.get("G0025")).is_some()).collect();
+            r.show_word(&word("ἠγάπησεν", "G0025", false), Pack::GreekNt);
+            let heads: Vec<String> = crate::testutil::descendants(r.w_dicts.upcast_ref())
+                .into_iter()
+                .filter_map(|w| w.downcast::<gtk::Label>().ok())
+                .filter(|l| l.has_css_class("caption-heading"))
+                .map(|l| l.text().to_string())
+                .collect();
+            assert_eq!(heads, greek.iter().map(|m| m.description()).collect::<Vec<_>>(), "each Greek dictionary that has G25, and no Hebrew one");
+            // tapping another word replaces them, not adds to them
+            r.show_word(&word("ἠγάπησεν", "G0025", false), Pack::GreekNt);
+            let again = crate::testutil::descendants(r.w_dicts.upcast_ref()).into_iter().filter(|w| w.has_css_class("caption-heading")).count();
+            assert_eq!(again, heads.len());
+        });
+    }
+
+    #[test]
+    fn a_book_with_no_interlinear_says_so() {
+        crate::testutil::gtk_test(|| {
+            let r = reader();
+            r.il_toggle.set_active(true);
+            r.state.borrow_mut().book = "Tob".into();
+            r.state.borrow_mut().chapter = 1;
+            r.update_interlinear();
+            assert_eq!(r.il_stack.visible_child_name().as_deref(), Some("missing"));
+            assert_eq!(r.il_missing.title(), "No interlinear for this book");
+            assert!(!r.il_dl_btn.is_visible(), "nothing to download");
+        });
+    }
+
+    #[test]
+    fn without_the_data_the_pane_offers_the_download() {
+        crate::testutil::gtk_test(|| {
+            if bible_step::is_installed(Pack::GreekNt) {
+                return;
+            }
+            let r = reader();
+            r.il_toggle.set_active(true);
+            r.state.borrow_mut().book = "John".into();
+            r.state.borrow_mut().chapter = 3;
+            r.state.borrow_mut().sel = 16;
+            r.update_interlinear();
+            assert_eq!(r.il_title.text(), "Interlinear · John 3:16");
+            assert_eq!(r.il_sub.text(), "Greek New Testament · STEP Bible");
+            assert_eq!(r.il_missing.title(), "Get the Greek interlinear");
+            assert!(r.il_dl_btn.is_visible() && r.il_dl_btn.is_sensitive());
+        });
+    }
+
+    #[test]
+    fn the_pane_follows_the_picked_verse_and_steps_within_the_chapter() {
+        crate::testutil::gtk_test(|| {
+            let r = reader();
+            {
+                let mut st = r.state.borrow_mut();
+                st.verses = vec![1, 2, 3];
+                st.sel = 0;
+            }
+            assert_eq!(r.il_verse(), 1, "nothing picked: the first verse");
+            r.step_verse(1);
+            assert_eq!(r.state.borrow().sel, 2);
+            r.step_verse(1);
+            r.step_verse(1);
+            assert_eq!(r.state.borrow().sel, 3, "not past the last");
+            r.step_verse(-5);
+            assert_eq!(r.state.borrow().sel, 3, "a step past the start does nothing");
+            r.step_verse(-1);
+            assert_eq!(r.il_verse(), 2);
+        });
+    }
+
+    #[test]
+    fn the_interlinear_does_nothing_while_its_pane_is_closed() {
+        crate::testutil::gtk_test(|| {
+            let r = reader();
+            r.il_toggle.set_active(false);
+            r.il_title.set_text("untouched");
+            r.update_interlinear();
+            assert_eq!(r.il_title.text(), "untouched");
+        });
+    }
+}
