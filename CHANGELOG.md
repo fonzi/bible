@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.17.0
 
 - Ripples, the Sankey and the hive plot take their text colour from the page,
   so your own themes get readable text, and the panel behind the centre

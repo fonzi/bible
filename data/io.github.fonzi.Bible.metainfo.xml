@@ -39,7 +39,20 @@
     </screenshot>
   </screenshots>
   <releases>
-    <release version="0.16.0" date="2026-12-04">
+    <release version="0.17.0" date="2026-12-06">
+      <description>
+        <ul>
+          <li>Ripples, the Sankey and the hive plot take their text colour from the page, so your own themes get readable text, and the panel behind the centre verse's name in Ripples is drawn again (only a sliver of it showed).</li>
+          <li>Ripples: a "Show every line" switch draws the lines out to the third ring too (off by default: thousands of lines make a busy picture). Ripples also draws faster.</li>
+          <li>The "drawing every cross-reference is demanding" notice no longer shows over Ripples, the Sankey or the hive plot, which are light.</li>
+          <li>Fixed a book introduction being too wide for a 1280 px window: a commentary's long name in the side panel is now shortened with "…".</li>
+          <li>Scrolling right after opening the Original, the side panel or study mode is no longer pulled back to the verse you were on.</li>
+          <li>Ripples has a search box: type a passage like "Col 1:16" to centre it. In the Sankey and the hive plot, type a book's name to pick it.</li>
+          <li>The book order (events, date written, writer, language, culture, genre, literary form) now applies to Ripples, the Sankey and the hive plot too: round the rings, down each side, and out along each axis.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.16.0" date="2026-12-06">
       <description>
         <ul>
           <li>Three new cross-reference views. *Ripples* puts one verse in the centre: the first ring holds every verse it cross-references, the second what those reference, the third one step further. Click a verse to centre it, double-click to read it. *Sankey* shows Old Testament books flowing into New Testament books, each band as wide as the cross-references between them. *Hive plot* puts four parts of the Bible on four axes and joins the books that cross-reference each other across them. In the Sankey and the hive plot, click a book to follow its links.</li>
@@ -60,7 +73,7 @@
         </ul>
       </description>
     </release>
-    <release version="0.15.1" date="2026-12-04">
+    <release version="0.15.1" date="2026-12-06">
       <description>
         <ul>
           <li>Torrey's New Topical Textbook is no longer offered as a theme source: its topics came out with no verses. Nave's Topical Bible remains.</li>
@@ -69,7 +82,7 @@
         </ul>
       </description>
     </release>
-    <release version="0.15.0" date="2026-12-04">
+    <release version="0.15.0" date="2026-12-06">
       <description>
         <ul>
           <li>Cross-references: switching Bible no longer leaves a blank view; the whole drawing comes back on for the new Bible.</li>
@@ -86,7 +99,7 @@
         </ul>
       </description>
     </release>
-    <release version="0.14.0" date="2026-12-04">
+    <release version="0.14.0" date="2026-12-06">
       <description>
         <ul>
           <li>Cross-references: "All cross-references, faintly" in the drawer. It's on while nothing is picked; picking a passage turns it off, so only its links are drawn and switching between picks is instant. Switch it back on any time. (On the verse map it starts off.)</li>
@@ -108,7 +121,7 @@
         </ul>
       </description>
     </release>
-    <release version="0.13.0" date="2026-12-04">
+    <release version="0.13.0" date="2026-12-06">
       <description>
         <ul>
           <li>Study mode: the new Study button opens the commentary and the Greek or Hebrew beside the text, moves the app's sidebar out of the way, and keeps both on the verse you're reading as you scroll. Press it again to go back to what was open before. The side panel's own button is now called Panel.</li>
@@ -126,7 +139,7 @@
         </ul>
       </description>
     </release>
-    <release version="0.12.0" date="2026-12-04">
+    <release version="0.12.0" date="2026-12-06">
       <description>
         <ul>
           <li>New: Verse map in the sidebar, under Explore. It holds the rainbow and the other cross-reference views, and a new verse map view: the whole Bible in one box, every book a bordered block of its verses. Scroll to zoom from the whole Bible down to readable verses, drag to move. Type a word or phrase to highlight its verses and see the cross-references between them as threads in the accent colour; click a book to see its connections to the rest; double-click a verse to read it. Topic lists from Nave's, Torrey's and OpenBible.info come next.</li>
@@ -135,7 +148,7 @@
         </ul>
       </description>
     </release>
-    <release version="0.11.3" date="2026-12-04">
+    <release version="0.11.3" date="2026-12-06">
       <description>
         <ul>
           <li>Fixed: zooming far into the timeline, or opening a short passage on it, could close the app; GTK can't draw anything wider than 32,767 pixels. The timeline's zoom now stops before that.</li>
@@ -146,7 +159,7 @@
         </ul>
       </description>
     </release>
-    <release version="0.11.2" date="2026-12-04">
+    <release version="0.11.2" date="2026-12-06">
       <description>
         <ul>
           <li>Fixed: Hebrew word details read the last letter of a noun's code twice, so a construct noun showed as "masculine plural common, construct"; it now reads "masculine plural, construct".</li>
@@ -154,14 +167,14 @@
         </ul>
       </description>
     </release>
-    <release version="0.11.1" date="2026-12-04">
+    <release version="0.11.1" date="2026-12-06">
       <description>
         <ul>
           <li>Fixed: choosing another Bible in the cross-reference views' version menu froze the app. A new automatic test switches Bibles there on every build.</li>
         </ul>
       </description>
     </release>
-    <release version="0.11.0" date="2026-12-04">
+    <release version="0.11.0" date="2026-12-06">
       <description>
         <ul>
           <li>Much more of the app in Spanish. Downloads, the Reading room, the reader and its panels, cross-references, the church fathers, the timeline, search, bookmarks and plans now follow the app's language; 260 strings are translated, up from 116. A few spots are still in English.</li>
@@ -170,7 +183,7 @@
         </ul>
       </description>
     </release>
-    <release version="0.10.0" date="2026-12-04">
+    <release version="0.10.0" date="2026-12-06">
       <description>
         <ul>
           <li>The Reading room has a section list on the left with counts (Books, Devotionals, Dictionaries, Church fathers, the Quran), like Downloads.</li>
@@ -182,7 +195,7 @@
         </ul>
       </description>
     </release>
-    <release version="0.9.22" date="2026-12-04">
+    <release version="0.9.22" date="2026-12-06">
       <description>
         <ul>
           <li>Bible references in Wikipedia articles open in the app. Tap a reference such as John 3:16 in a book's introduction to go straight to it; the articles' other links no longer open the browser. This works for articles you've already saved too.</li>
@@ -191,21 +204,21 @@
         </ul>
       </description>
     </release>
-    <release version="0.9.21" date="2026-12-04">
+    <release version="0.9.21" date="2026-12-06">
       <description>
         <ul>
           <li>Maps and pictures now download with their modules. Downloads from CrossWire's main library now fetch the module's complete package, so the picture files that map and atlas modules need come along. If you already installed one (such as the SonLight maps), remove it and download it again to get its pictures.</li>
         </ul>
       </description>
     </release>
-    <release version="0.9.20" date="2026-12-04">
+    <release version="0.9.20" date="2026-12-06">
       <description>
         <ul>
           <li>Maps and pictures in books. Books and dictionaries that include pictures (maps, illustrations) now show them under the text in the Reading room, fitted to the page. The pictures come from the module itself.</li>
         </ul>
       </description>
     </release>
-    <release version="0.9.19" date="2026-12-04">
+    <release version="0.9.19" date="2026-12-06">
       <description>
         <ul>
           <li>How literally each Bible translates. In Downloads, Bibles now show whether they translate word for word, balanced, thought for thought, or as a paraphrase, as classified in Wikipedia's article on dynamic and formal equivalence. Bibles that article doesn't list show no such tag.</li>
@@ -213,7 +226,7 @@
         </ul>
       </description>
     </release>
-    <release version="0.9.18" date="2026-12-04">
+    <release version="0.9.18" date="2026-12-06">
       <description>
         <ul>
           <li>Many more cross-references from older-format Bibles. Bibles such as the ISV list their cross-references in the text rather than in notes; these are now read as cross-references, including lists like "1 Chr 22:10; 28:6" where the book isn't repeated. The ISV goes from about 400 to over 16,000 in the rainbow, and shows them as † notes while reading.</li>
@@ -221,33 +234,25 @@
         </ul>
       </description>
     </release>
-    <release version="0.9.17" date="2026-12-04">
+    <release version="0.9.17" date="2026-12-06">
       <description>
         <ul>
           <li>The rainbow uses your Bible's own cross-references whenever it has any, even an incomplete set (ESV, for example, brings over 85,000). The built-in OpenBible.info set is used only for Bibles with none of their own, and the footer says which you're seeing.</li>
         </ul>
       </description>
     </release>
-    <release version="0.9.16" date="2026-12-04">
+    <release version="0.9.16" date="2026-12-06">
       <description>
         <ul>
           <li>Tags on Bibles in Downloads. Up to three short tags say what a Bible can do: Cross-references (used by the rainbow), Word study (Strong's), Footnotes, Red letters or Headings. They come straight from each module's own description on the download server.</li>
         </ul>
       </description>
     </release>
-    <release version="0.9.15" date="2026-12-04">
+    <release version="0.9.15" date="2026-12-06">
       <description>
         <ul>
           <li>Bibles with their own cross-references are marked in Downloads with an "Own cross-references" tag; the rainbow and the other views use those links.</li>
           <li>Flatpak: your downloads stay when you update. Every release now checks this, along with the window opening with the splash screen on. (The re-downloads in the last few versions came from moving Flatpak downloads into the app's own folder in 0.9.11, and the Quran's new pronunciation in 0.9.13; neither repeats.)</li>
-        </ul>
-      </description>
-    </release>
-    <release version="0.9.14" date="2026-12-04">
-      <description>
-        <ul>
-          <li>In the Reading room, the Quran has its own section at the bottom instead of appearing under the church fathers.</li>
-          <li>The Quran's pronunciation shows long and emphatic letters underlined, as Tanzil marks them, instead of showing raw tags.</li>
         </ul>
       </description>
     </release>
