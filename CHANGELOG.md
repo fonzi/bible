@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Ripples has a search box: type a passage like "Col 1:16" to centre it.
+  In the Sankey and the hive plot, type a book's name to pick it.
+- The book order (events, date written, writer, language, culture, genre,
+  literary form) now applies to Ripples, the Sankey and the hive plot too:
+  round the rings, down each side, and out along each axis.
+
 ## 0.16.0
 
 - **Three new cross-reference views.** *Ripples* puts one verse in the

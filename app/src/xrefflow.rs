@@ -3,8 +3,9 @@
 //!
 //! Ripples: one verse in the centre; the first ring holds every verse it
 //! cross-references, the second what those reference, and so on outward.
-//! A verse's angle is its place in the Bible, so the same part of the
-//! Bible sits at the same angle on every ring.
+//! A verse's angle is its place in the chosen book order (Bible order
+//! unless another is picked), so the same books sit at the same angle on
+//! every ring.
 //!
 //! Sankey: Old Testament books on the left, New Testament books on the
 //! right, joined by bands as wide as the cross-references between them.
@@ -144,7 +145,14 @@ enum Target {
 }
 
 pub struct Flows {
+    /// the drawing with its search box over it
+    pub root: gtk::Overlay,
     pub area: gtk::DrawingArea,
+    /// Ripples: go to a verse; the Sankey and hive plot: find a book
+    pub find: gtk::SearchEntry,
+    /// each chapter's span (start, end) in the chosen book order, 0..1;
+    /// empty for Bible order
+    order: RefCell<Vec<(f64, f64)>>,
     kind: Cell<Kind>,
     chs: RefCell<Vec<(String, u16, u16)>>,
     links: RefCell<Arc<Vec<(u16, u16, u16)>>>,
@@ -167,8 +175,22 @@ impl Flows {
         let area = gtk::DrawingArea::new();
         area.set_hexpand(true);
         area.set_vexpand(true);
+        let find = gtk::SearchEntry::builder()
+            .placeholder_text(crate::i18n::t("Go to a verse, like Col 1:16").as_str())
+            .halign(gtk::Align::Start)
+            .valign(gtk::Align::Start)
+            .margin_start(12)
+            .margin_top(12)
+            .width_chars(24)
+            .build();
+        let root = gtk::Overlay::new();
+        root.set_child(Some(&area));
+        root.add_overlay(&find);
         let f = Rc::new(Flows {
+            root,
             area: area.clone(),
+            find: find.clone(),
+            order: RefCell::new(vec![]),
             kind: Cell::new(Kind::Ripples),
             chs: RefCell::new(vec![]),
             links: RefCell::new(Arc::new(vec![])),
@@ -207,11 +229,95 @@ impl Flows {
             glib::Propagation::Stop
         });
         area.add_controller(scroll);
+        let w = Rc::downgrade(&f);
+        find.connect_activate(move |e| {
+            if let Some(f) = w.upgrade() {
+                f.go_to(&e.text());
+            }
+        });
+        let w = Rc::downgrade(&f);
+        find.connect_search_changed(move |e| {
+            if let Some(f) = w.upgrade() {
+                // typing again clears the "not found" mark
+                e.remove_css_class("error");
+                let _ = f;
+            }
+        });
         f
+    }
+
+    /// Ripples: centre the verse typed ("Col 1:16", "john 3:16"; a chapter
+    /// alone starts at its first verse). The Sankey and hive plot: pick the
+    /// book typed. False, and the box marked, if it isn't in this Bible.
+    pub fn go_to(&self, text: &str) -> bool {
+        let found = self.find_target(text);
+        match found {
+            Some(Target::Verse(v)) => self.pick(v),
+            Some(Target::Book(b)) => {
+                self.focus.set(Some(b));
+                self.changed();
+            }
+            None => {}
+        }
+        if found.is_some() {
+            self.find.remove_css_class("error");
+        } else {
+            self.find.add_css_class("error");
+        }
+        found.is_some()
+    }
+
+    fn find_target(&self, text: &str) -> Option<Target> {
+        let text = text.trim();
+        if text.is_empty() {
+            return None;
+        }
+        let chs = self.chs.borrow();
+        let bks = books(&chs);
+        if self.kind.get() != Kind::Ripples {
+            // a book: by its code or name, or the book of a passage typed
+            let t = text.to_lowercase();
+            let by_name = bks.iter().position(|(b, _)| b.to_lowercase() == t || book_name(b).to_lowercase() == t);
+            let by_ref = || bible_core::refs::parse(text).and_then(|r| bks.iter().position(|(b, _)| *b == r.book));
+            return by_name.or_else(by_ref).map(Target::Book);
+        }
+        let r = bible_core::refs::parse(text)?;
+        let c = chs.iter().position(|(b, ch, _)| *b == r.book && *ch == r.chapter.max(1))?;
+        let verses = chs[c].2.max(1);
+        Some(Target::Verse((c as u16, r.verse.clamp(1, verses))))
+    }
+
+    /// The chosen book order: each chapter's (start, end) between 0 and 1.
+    /// Empty: Bible order.
+    pub fn set_order(&self, spans: Vec<(f64, f64)>) {
+        if *self.order.borrow() != spans {
+            *self.order.borrow_mut() = spans;
+            self.area.queue_draw();
+        }
+    }
+
+    /// Where a chapter starts in the chosen order.
+    fn chapter_at(&self, c: usize) -> f64 {
+        let n = self.chs.borrow().len().max(1);
+        self.order.borrow().get(c).map(|s| s.0).unwrap_or(c as f64 / n as f64)
+    }
+
+    /// The books, in the chosen order (by where each book's first chapter sits).
+    fn books_in_order(&self, among: impl Iterator<Item = usize>) -> Vec<usize> {
+        let bks = books(&self.chs.borrow());
+        let mut v: Vec<usize> = among.collect();
+        v.sort_by(|a, b| self.chapter_at(bks[*a].1).total_cmp(&self.chapter_at(bks[*b].1)).then(a.cmp(b)));
+        v
     }
 
     pub fn set_kind(&self, k: Kind) {
         self.kind.set(k);
+        let hint = match k {
+            Kind::Ripples => "Go to a verse, like Col 1:16",
+            Kind::Sankey | Kind::Hive => "Find a book",
+        };
+        self.find.set_placeholder_text(Some(crate::i18n::t(hint).as_str()));
+        self.find.remove_css_class("error");
         self.zoom.set(1.0);
         self.area.queue_draw();
     }
@@ -368,7 +474,7 @@ impl Flows {
                     None if self.kind.get() == Kind::Sankey => {
                         "Old Testament books on the left, New Testament on the right; a band's width is how many cross-references join them · click a book".into()
                     }
-                    None => "Each axis is a part of the Bible, each point a book (earlier books nearer the centre); curves join books in different parts · click a book".into(),
+                    None => "Each axis is a part of the Bible, each point a book (earlier in the book order nearer the centre); curves join books in different parts · click a book".into(),
                 }
             }
         }
@@ -414,11 +520,16 @@ impl Flows {
     }
 
     /// Where a verse sits round the rings: its place in the Bible, 0..1.
-    fn place(&self, v: Verse) -> f64 {
+    pub fn place(&self, v: Verse) -> f64 {
         let chs = self.chs.borrow();
         let n = chs.len().max(1) as f64;
         let verses = chs.get(v.0 as usize).map(|c| c.2.max(1)).unwrap_or(1) as f64;
-        (v.0 as f64 + (v.1.max(1) - 1) as f64 / verses) / n
+        let into = (v.1.max(1) - 1) as f64 / verses;
+        match self.order.borrow().get(v.0 as usize) {
+            // in the chosen order: that far into the chapter's span
+            Some(&(a, b)) => a + (b - a) * into,
+            None => (v.0 as f64 + into) / n,
+        }
     }
 
     pub fn draw(&self, cr: &cairo::Context, w: f64, h: f64) {
@@ -584,7 +695,7 @@ impl Flows {
             let scale = ((bottom - top) - gap * (n - 1.0)) / sum as f64;
             let mut y = top;
             let mut out = vec![(0.0, 0.0); bks.len()];
-            for b in range {
+            for b in self.books_in_order(range) {
                 let hgt = (total[b] as f64 * scale).max(1.0);
                 out[b] = (y, hgt);
                 y += hgt + gap;
@@ -599,6 +710,9 @@ impl Flows {
         let mut used_r = vec![0.0; bks.len()];
         let focus = self.focus.get();
         let mut drawn: Vec<(f64, f64, f64, f64, f64, f64, (f64, f64, f64), f64)> = vec![];
+        // within each book, bands stack in the order of the books they reach
+        let mut bands = bands;
+        bands.sort_by(|p, q| left[p.0].0.total_cmp(&left[q.0].0).then(right[p.1].0.total_cmp(&right[q.1].0)));
         for (a, b, c) in &bands {
             let t = *c as f64 * scale;
             let ya = left[*a].0 + used_l[*a];
@@ -658,8 +772,8 @@ impl Flows {
         let angle = |axis: usize| -std::f64::consts::FRAC_PI_2 + axis as f64 * std::f64::consts::FRAC_PI_2;
         // each book's place along its axis, earliest nearest the centre
         let mut on_axis: Vec<Vec<usize>> = vec![vec![]; AXES.len()];
-        for (i, (b, _)) in bks.iter().enumerate() {
-            on_axis[axis_of(b)].push(i);
+        for b in self.books_in_order(0..bks.len()) {
+            on_axis[axis_of(&bks[b].0)].push(b);
         }
         let mut pos = vec![(0usize, 0.0f64); bks.len()];
         for (a, list) in on_axis.iter().enumerate() {
@@ -910,6 +1024,118 @@ mod tests {
                 f.click(1.0, 1.0, 1);
                 assert!(!f.summary().starts_with("Isaiah"));
             }
+        });
+    }
+
+    #[test]
+    fn ripples_go_to_the_verse_typed() {
+        crate::testutil::gtk_test(|| {
+            let f = sample();
+            let heard = Rc::new(Cell::new(None));
+            let h = heard.clone();
+            f.set_on_pick(move |v| h.set(Some(v)));
+            assert!(f.go_to("Isa 1:1"));
+            assert_eq!(f.centre(), Some((3, 1)));
+            assert_eq!(heard.get(), Some((3, 1)), "the page hears of it, as from a click");
+            assert!(f.go_to("isaiah 1:2"), "lower case and full names");
+            assert_eq!(f.centre(), Some((3, 2)));
+            assert!(f.go_to("Matt 1"), "a chapter alone: its first verse");
+            assert_eq!(f.centre(), Some((4, 1)));
+            assert!(f.go_to("Rev 1:99"), "a verse past the end: the last one");
+            assert_eq!(f.centre(), Some((7, 20)));
+            // not in this Bible: nothing moves, and the box says so
+            assert!(!f.go_to("Tobit 1:1"));
+            assert!(!f.go_to("nonsense"));
+            assert_eq!(f.centre(), Some((7, 20)));
+            assert!(f.find.has_css_class("error"));
+            assert!(f.go_to("Gen 1:3"));
+            assert!(!f.find.has_css_class("error"), "found again: unmarked");
+        });
+    }
+
+    #[test]
+    fn the_sankey_and_hive_find_the_book_typed() {
+        crate::testutil::gtk_test(|| {
+            let f = sample();
+            for k in [Kind::Sankey, Kind::Hive] {
+                f.set_kind(k);
+                assert_eq!(f.find.placeholder_text().as_deref(), Some("Find a book"));
+                for typed in ["Isaiah", "isa", "Isa 53:5"] {
+                    f.reset();
+                    assert!(f.go_to(typed), "{k:?}: {typed}");
+                    assert!(f.summary().starts_with("Isaiah:"), "{k:?}: {typed}: {}", f.summary());
+                }
+                assert!(!f.go_to("Tobit"));
+            }
+            f.set_kind(Kind::Ripples);
+            assert_eq!(f.find.placeholder_text().as_deref(), Some("Go to a verse, like Col 1:16"));
+        });
+    }
+
+    /// The order of `chs()` reversed: the last chapter first.
+    fn reversed() -> Vec<(f64, f64)> {
+        let n = chs().len();
+        (0..n).map(|c| {
+            let slot = (n - 1 - c) as f64;
+            (slot / n as f64, (slot + 1.0) / n as f64)
+        }).collect()
+    }
+
+    #[test]
+    fn ripples_place_verses_in_the_chosen_order() {
+        crate::testutil::gtk_test(|| {
+            let f = sample();
+            let gen = f.place((0, 1));
+            let rev = f.place((7, 1));
+            assert!(gen < rev, "Bible order: Genesis before Revelation");
+            f.set_order(reversed());
+            assert!(f.place((0, 1)) > f.place((7, 1)), "reversed: Revelation first");
+            // a verse sits that far into its chapter's span
+            assert!((f.place((7, 11)) - (0.0 + 0.125 * 0.5)).abs() < 1e-9, "{}", f.place((7, 11)));
+            f.set_order(vec![]);
+            assert_eq!(f.place((0, 1)), gen, "back to Bible order");
+        });
+    }
+
+    /// Where each book was drawn, from what's clickable.
+    fn book_points(f: &Flows) -> HashMap<String, (f64, f64)> {
+        let bks = books(&f.chs.borrow());
+        f.hits.borrow().iter().filter_map(|h| match h.3 {
+            Target::Book(b) => Some((bks[b].0.clone(), (h.0, h.1))),
+            _ => None,
+        }).collect()
+    }
+
+    #[test]
+    fn the_sankey_stacks_each_side_in_the_chosen_order() {
+        crate::testutil::gtk_test(|| {
+            let f = sample();
+            f.set_kind(Kind::Sankey);
+            drawn_pixels(&f, 800, 600);
+            let p = book_points(&f);
+            assert!(p["Gen"].1 < p["Isa"].1 && p["Matt"].1 < p["Rev"].1, "Bible order, top down");
+            f.set_order(reversed());
+            drawn_pixels(&f, 800, 600);
+            let p = book_points(&f);
+            assert!(p["Isa"].1 < p["Gen"].1 && p["Rev"].1 < p["Matt"].1, "reversed on both sides");
+            assert!(p["Gen"].0 < p["Rev"].0, "still the Old Testament on the left");
+        });
+    }
+
+    #[test]
+    fn the_hive_orders_each_axis_by_the_chosen_order() {
+        crate::testutil::gtk_test(|| {
+            let f = sample();
+            f.set_kind(Kind::Hive);
+            let from_centre = |f: &Flows, b: &str| {
+                drawn_pixels(f, 800, 600);
+                let (x, y) = book_points(f)[b];
+                (x - 400.0).hypot(y - 300.0)
+            };
+            // Psalms and Isaiah share the Poetry and prophets axis
+            assert!(from_centre(&f, "Ps") < from_centre(&f, "Isa"), "Bible order: Psalms nearer the centre");
+            f.set_order(reversed());
+            assert!(from_centre(&f, "Isa") < from_centre(&f, "Ps"), "reversed: Isaiah nearer");
         });
     }
 

@@ -348,7 +348,7 @@ impl CrossRefs {
         let pics = gtk::Stack::new();
         pics.set_transition_type(gtk::StackTransitionType::Crossfade);
         pics.add_named(&area, Some("flat"));
-        pics.add_named(&flows.area, Some("flow"));
+        pics.add_named(&flows.root, Some("flow"));
         let overlay = gtk::Overlay::new();
         overlay.set_child(Some(&pics));
         overlay.add_overlay(&busy);
@@ -1176,6 +1176,8 @@ impl CrossRefs {
         *self.cache.borrow_mut() = None;
         self.kept.borrow_mut().clear();
         self.view.set(View::HOME);
+        // Ripples, the Sankey and the hive plot follow the order too
+        self.flows.set_order(self.chapter_spans());
         self.describe();
         self.area.queue_draw();
     }
@@ -1648,7 +1650,18 @@ impl CrossRefs {
             return;
         }
         self.flows.set_data(self.chs.borrow().clone(), self.links.borrow().clone(), self.vlinks.borrow().clone());
+        self.flows.set_order(self.chapter_spans());
         self.flows.set_centre(self.ripple_centre());
+    }
+
+    /// Each chapter's span along the drawing in the chosen book order.
+    fn chapter_spans(&self) -> Vec<(f64, f64)> {
+        let geo = self.geo.borrow();
+        let n = geo.verses.len().max(1) as f64;
+        (0..geo.verses.len()).map(|c| {
+            let slot = geo.slot_of.get(c).copied().unwrap_or(c as u16) as f64;
+            (slot / n, (slot + 1.0) / n)
+        }).collect()
     }
 
     fn ripple_centre(&self) -> Option<(u16, u16)> {
@@ -2752,6 +2765,45 @@ mod tests {
             x.modes.set_selected(0);
             assert_eq!(x.pics.visible_child_name().as_deref(), Some("flat"));
             assert!(!x.flow_on.get());
+        });
+    }
+
+    #[test]
+    fn the_book_order_reaches_ripples_the_sankey_and_the_hive() {
+        crate::testutil::gtk_test(|| {
+            let Some(x) = loaded() else { return };
+            x.modes.set_selected(RIPPLES);
+            x.set_order(0);
+            let gen = x.flows.place((0, 1));
+            let mut moved = false;
+            for o in 0..ORDERS.len() as u32 {
+                x.set_order(o);
+                // the view places each verse where the flat drawings put its chapter
+                for c in [0u16, 500, 1000] {
+                    let want = x.u(c, Some(1));
+                    let got = x.flows.place((c, 1));
+                    let width = 1.0 / x.chs.borrow().len() as f64;
+                    assert!((got - want).abs() <= width, "order {o}, chapter {c}: {got} vs {want}");
+                }
+                moved |= (x.flows.place((0, 1)) - gen).abs() > 1e-6;
+            }
+            assert!(moved, "some order moves Genesis");
+            x.set_order(0);
+        });
+    }
+
+    #[test]
+    fn typing_a_verse_in_ripples_centres_it_and_picks_it() {
+        crate::testutil::gtk_test(|| {
+            let Some(x) = loaded() else { return };
+            x.modes.set_selected(RIPPLES);
+            assert!(x.flows.find.is_visible() && x.flows.find.parent().is_some(), "the search box is on the page");
+            x.flows.find.set_text("Col 1:16");
+            x.flows.find.emit_activate();
+            let col = x.chs.borrow().iter().position(|(b, c, _)| b == "Col" && *c == 1).unwrap() as u16;
+            assert_eq!(x.flows.centre(), Some((col, 16)));
+            assert_eq!(x.selected.get(), Some((col, Some(16))), "Read opens it");
+            assert!(x.info.text().starts_with("Colossians 1:16"), "{}", x.info.text());
         });
     }
 
