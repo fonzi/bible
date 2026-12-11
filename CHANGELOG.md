@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Arch Linux: each release now includes a ready-built package
+  (`.pkg.tar.zst`) to install with `pacman -U`, no compiling. Building from
+  the PKGBUILD works again: Arch's link-time optimisation broke the link.
+
 ## 0.17.0
 
 - Ripples, the Sankey and the hive plot take their text colour from the page,

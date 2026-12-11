@@ -4,11 +4,12 @@ name: Release
 # on the commit that was built.
 #
 #   check ─┬─ linux   (tests + .deb, one build)   ─┐
-#          ├─ flatpak (build + install + start)    ├─ publish
+#          ├─ flatpak (build + install + start)    │
+#          ├─ arch    (makepkg + install + start)  ├─ publish
 #          ├─ windows (tests + zip, untested)      │
 #          └─ macos   (tests + zip, untested)     ─┘
 #
-# Nothing is published unless Linux and Flatpak pass. Windows and macOS are
+# Nothing is published unless Linux, Flatpak and Arch pass. Windows and macOS are
 # attached when they pass; we have no hardware to try them, so their files
 # are named _untested.
 on:
@@ -116,6 +117,27 @@ jobs:
         with:
           name: flatpak
           path: bible-app-${{ needs.check.outputs.version }}.flatpak
+
+  # the PKGBUILD, built with makepkg in Arch itself, as Arch users would
+  # (Arch's makepkg.conf, LTO default and all), then installed and started
+  arch:
+    needs: check
+    if: needs.check.outputs.new == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    container: archlinux:latest
+    steps:
+      - name: Git, for the checkout
+        run: pacman -Syu --noconfirm --needed git
+      - uses: actions/checkout@v5
+      # the tag doesn't exist yet: built from this checkout, packed like
+      # GitHub's source download
+      - name: Build, install and start it
+        run: bash packaging/arch/ci-build.sh local
+      - uses: actions/upload-artifact@v4
+        with:
+          name: arch
+          path: out/*.pkg.tar.zst
 
   windows:
     needs: check
@@ -232,11 +254,12 @@ jobs:
           path: bible-app-${{ needs.check.outputs.version }}-macos_untested.zip
 
   publish:
-    needs: [check, linux, flatpak, windows, macos]
-    # Linux and Flatpak must pass; untested platforms come along if they built
+    needs: [check, linux, flatpak, arch, windows, macos]
+    # Linux, Flatpak and Arch must pass; untested platforms come along if they built
     if: >-
       always() && needs.check.outputs.new == 'true' &&
-      needs.linux.result == 'success' && needs.flatpak.result == 'success'
+      needs.linux.result == 'success' && needs.flatpak.result == 'success' &&
+      needs.arch.result == 'success'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -266,6 +289,7 @@ jobs:
           files: |
             out/*.deb
             out/*.flatpak
+            out/*.pkg.tar.zst
             out/*.zip
           body_path: notes.md
           generate_release_notes: true

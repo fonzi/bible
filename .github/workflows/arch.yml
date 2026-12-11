@@ -1,0 +1,58 @@
+name: Arch package
+# Builds the PKGBUILD whenever it changes (or by hand from the Actions tab),
+# from the current release's own source download, exactly as Arch users get
+# it: Arch's makepkg.conf, LTO default and all. On main, the package then
+# replaces the one on that release, so a packaging fix reaches people
+# without a new version. (A new version's package is built by release.yml.)
+on:
+  push:
+    paths: ["packaging/arch/**", ".github/workflows/arch.yml"]
+  pull_request:
+    paths: ["packaging/arch/**", ".github/workflows/arch.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  arch:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    container: archlinux:latest
+    permissions:
+      contents: write
+    steps:
+      - name: Tools for the checkout and the release
+        run: pacman -Syu --noconfirm --needed git github-cli
+      - uses: actions/checkout@v5
+      - name: Is this version released yet?
+        id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ver=$(sed -n 's/^pkgver=//p' packaging/arch/PKGBUILD)
+          echo "version=$ver" >> "$GITHUB_OUTPUT"
+          if gh release view "v$ver" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "released=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "v$ver isn't released yet: the release workflow builds its package"
+          fi
+      - name: Build, install and start it
+        if: steps.v.outputs.released == 'true'
+        run: bash packaging/arch/ci-build.sh tag
+      - name: Put it on the release
+        if: >-
+          steps.v.outputs.released == 'true' &&
+          github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="v${{ steps.v.outputs.version }}"
+          # an earlier build of this version (an older pkgrel) goes
+          gh release view "$tag" -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' \
+            | grep -E '^bible-app-.*-x86_64\.pkg\.tar\.zst$' \
+            | while read -r a; do gh release delete-asset "$tag" "$a" -y -R "$GITHUB_REPOSITORY"; done
+          gh release upload "$tag" out/*.pkg.tar.zst --clobber -R "$GITHUB_REPOSITORY"
+      - uses: actions/upload-artifact@v4
+        if: steps.v.outputs.released == 'true'
+        with:
+          name: arch
+          path: out/*.pkg.tar.zst

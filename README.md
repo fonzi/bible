@@ -192,7 +192,13 @@ line can be skipped there.
 
 ### Arch Linux
 
-A PKGBUILD that builds the latest release from source:
+Download the `.pkg.tar.zst` from the [latest release](https://github.com/fonzi/bible/releases/latest), then:
+
+```sh
+sudo pacman -U ./bible-app-*-x86_64.pkg.tar.zst
+```
+
+Or build it yourself from the PKGBUILD:
 
 ```sh
 git clone https://github.com/fonzi/bible.git
