@@ -3,7 +3,7 @@
 # new version and run `updpkgsums`.
 pkgname=bible-app
 pkgver=0.17.0
-pkgrel=1
+pkgrel=2
 pkgdesc="Offline Bible study app for GNOME: SWORD modules, interlinear Greek and Hebrew, cross-references, timeline and maps"
 arch=('x86_64' 'aarch64')
 url="https://fonzi.github.io/bible/"
@@ -11,6 +11,11 @@ license=('GPL-3.0-or-later')
 depends=('gtk4>=4.14' 'libadwaita>=1.5' 'gst-plugins-good' 'gst-plugins-base-libs' 'glib2' 'cairo' 'pango')
 makedepends=('cargo' 'pkgconf')
 optdepends=('otf-eb-garamond: classic typography style')
+# No LTO: makepkg would compile the C and assembly in `ring` (used for
+# secure downloads) with -flto, into GCC's own intermediate form, which
+# Rust's linker (rust-lld) can't read, so the link fails with
+# "undefined symbol: ring_core_...". Rust's own code is optimised as usual.
+options=('!lto')
 source=("$pkgname-$pkgver.tar.gz::https://github.com/fonzi/bible/archive/refs/tags/v$pkgver.tar.gz")
 sha256sums=('SKIP')
 
