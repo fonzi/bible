@@ -242,6 +242,11 @@ impl Ctx {
         self.trail_changed();
     }
 
+    /// Redraw the trail bars (after the trail is switched on or off).
+    pub fn refresh_trail(&self) {
+        self.trail_changed();
+    }
+
     /// Call `f` whenever the trail changes.
     pub fn on_trail(&self, f: impl Fn() + 'static) {
         self.trail_cbs.borrow_mut().push(Box::new(f));

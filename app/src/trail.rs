@@ -64,7 +64,8 @@ fn fill(outer: &gtk::Box, ctx: &Rc<Ctx>) {
         outer.remove(&ch);
     }
     let trail = ctx.trail.borrow().clone();
-    outer.set_visible(trail.items().len() >= 2);
+    // switched off in Preferences, or not yet two passages to go between
+    outer.set_visible(ctx.config.borrow().show_trail && trail.items().len() >= 2);
     // the chips scroll sideways rather than ever widening the window
     let root = gtk::Box::new(gtk::Orientation::Horizontal, 4);
     let strip = gtk::ScrolledWindow::builder()
@@ -191,6 +192,26 @@ mod tests {
                 assert!(left >= 0.0 && right <= strip.width() as f32 + 0.5, "{width} px: the current chip at {left}..{right} in a strip {} wide", strip.width());
                 win.close();
             }
+        });
+    }
+
+    #[test]
+    fn the_trail_can_be_switched_off_and_on() {
+        crate::testutil::gtk_test(|| {
+            let ctx = crate::testutil::ctx();
+            let b = bar(&ctx);
+            ctx.push_trail(&r("John", 1, 1));
+            ctx.push_trail(&r("Rev", 5, 6));
+            assert!(b.is_visible());
+            ctx.config.borrow_mut().show_trail = false;
+            ctx.refresh_trail();
+            assert!(!b.is_visible(), "hidden when switched off");
+            ctx.push_trail(&r("Gen", 1, 1));
+            assert!(!b.is_visible(), "and stays hidden as you read");
+            assert_eq!(ctx.trail.borrow().items().len(), 3, "the trail is still kept");
+            ctx.config.borrow_mut().show_trail = true;
+            ctx.refresh_trail();
+            assert!(b.is_visible(), "back when switched on");
         });
     }
 

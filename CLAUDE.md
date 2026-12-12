@@ -39,3 +39,12 @@ When the owner asks for a release:
 - UI changes: check the window at 1280 px for `exceeds AdwApplicationWindow
   width` warnings in the log.
 - No mobile/phone layout work.
+
+## Bug hunts (qa-bug-hunter)
+
+- The workspace disk is small. Repro tests that need the app's internals run
+  in a copy of the tree under `qa-bug-hunt/repros/`; build that copy with
+  `CARGO_TARGET_DIR=<repo>/target CARGO_INCREMENTAL=0`, never a target
+  folder of its own, and delete the copy when the hunt ends.
+- Every confirmed bug becomes a unit test in the app's own suite, with its
+  fix.

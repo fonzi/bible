@@ -16,6 +16,9 @@ pub fn isolate() {
     ISOLATE.call_once(|| {
         let home = std::env::temp_dir().join(format!("bible-app-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&home);
+        // a run can't clean up after itself (tests have no "at exit"), so
+        // each run clears the folders of runs that have ended
+        sweep_stale(&std::env::temp_dir(), std::process::id());
         for sub in [".config", ".local/share", ".cache", "Documents"] {
             std::fs::create_dir_all(home.join(sub)).unwrap();
         }
@@ -26,6 +29,29 @@ pub fn isolate() {
         std::env::set_var("XDG_CACHE_HOME", home.join(".cache"));
         std::env::set_var("XDG_DOCUMENTS_DIR", home.join("Documents"));
     });
+}
+
+/// Remove the test folders (`bible-app-test-<pid>`) of earlier runs: those
+/// whose process has ended (on Linux, no /proc/<pid>), or, where that can't
+/// be told, older than a day. Never this run's own folder.
+fn sweep_stale(tmp: &std::path::Path, me: u32) {
+    let Ok(entries) = std::fs::read_dir(tmp) else { return };
+    let proc_known = std::path::Path::new("/proc/self").exists();
+    for e in entries.flatten() {
+        let name = e.file_name();
+        let Some(pid) = name.to_str().and_then(|n| n.strip_prefix("bible-app-test-")).and_then(|p| p.parse::<u32>().ok()) else { continue };
+        if pid == me {
+            continue;
+        }
+        let ended = if proc_known {
+            !std::path::Path::new(&format!("/proc/{pid}")).exists()
+        } else {
+            e.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|age| age.as_secs() > 24 * 3600)
+        };
+        if ended {
+            let _ = std::fs::remove_dir_all(e.path());
+        }
+    }
 }
 
 /// Write a small RawLD module (key, text pairs) into the test's ~/.sword.
@@ -169,4 +195,30 @@ pub fn in_window(child: &impl IsA<gtk::Widget>) -> gtk::Window {
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
     w
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn earlier_runs_test_folders_are_cleared_but_not_live_ones() {
+        let tmp = std::env::temp_dir().join(format!("bible-app-sweep-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp).unwrap();
+        let me = std::process::id();
+        // a run that has ended (no such process), this run, a live process,
+        // and a folder that isn't a test folder
+        let dead = (4_000_000..4_100_000).find(|p| !std::path::Path::new(&format!("/proc/{p}")).exists()).unwrap();
+        for n in [format!("bible-app-test-{dead}"), format!("bible-app-test-{me}"), "bible-app-test-1".to_string(), "something-else".to_string()] {
+            std::fs::create_dir_all(tmp.join(&n).join("Documents")).unwrap();
+        }
+        super::sweep_stale(&tmp, me);
+        let left = |n: &str| tmp.join(n).exists();
+        if std::path::Path::new("/proc/self").exists() {
+            assert!(!left(&format!("bible-app-test-{dead}")), "an ended run's folder goes");
+            assert!(left("bible-app-test-1"), "a live process's folder stays");
+        }
+        assert!(left(&format!("bible-app-test-{me}")), "this run's own folder stays");
+        assert!(left("something-else"), "other folders are left alone");
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
 }

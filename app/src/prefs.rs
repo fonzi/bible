@@ -53,13 +53,32 @@ impl Prefs {
         let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
         let cfg = ctx.config.borrow().clone();
 
-        // Appearance and reading
-        // the internet kill switch, first so it's easy to find
-        page.add(&general_group(ctx, &cfg));
+        // General: the app as a whole. The internet kill switch first, so
+        // it's easy to find; then how it looks, what happens when it opens,
+        // what shows while it works
+        let gg = general_group(ctx, &cfg);
+        page.add(&gg);
+        let look = adw::PreferencesGroup::builder().title(crate::i18n::t("Look")).build();
+        page.add(&look);
+        let opens = adw::PreferencesGroup::builder().title(crate::i18n::t("When it opens")).build();
+        page.add(&opens);
+        let works = adw::PreferencesGroup::builder().title(crate::i18n::t("While it works")).build();
+        page.add(&works);
 
-        let g = adw::PreferencesGroup::builder().title(crate::i18n::t("Reading")).build();
+        // Reading: which books, the text, the reader, notes
+        let books = adw::PreferencesGroup::builder().title(crate::i18n::t("Books")).build();
+        books.add(&switch(
+            ctx,
+            &crate::i18n::t("Show the Apocrypha / Deuterocanon"),
+            &crate::i18n::t("Only for versions that include these books. Changes the books listed everywhere"),
+            cfg.show_apocrypha,
+            Box::new(|c, v| c.config.borrow_mut().show_apocrypha = v),
+        ));
+        p_read.add(&books);
+        let g = adw::PreferencesGroup::builder().title(crate::i18n::t("Text")).build();
         let style = adw::ComboRow::builder()
             .title(crate::i18n::t("Style"))
+            .subtitle(crate::i18n::t("Light, dark, or as the desktop is"))
             .model(&gtk::StringList::new(&["Follow system", "Light", "Dark"]))
             .build();
         style.set_selected(match cfg.style.as_str() {
@@ -75,7 +94,7 @@ impl Prefs {
             apply_style(s);
             c.refresh_all();
         });
-        g.add(&style);
+        look.add(&style);
         let size = adw::SpinRow::with_range(10.0, 36.0, 1.0);
         size.set_title("Text size");
         size.set_subtitle("Also in the reader’s header, or press Ctrl + and Ctrl −");
@@ -110,9 +129,7 @@ impl Prefs {
             cfg.red_letters,
             Box::new(|c, v| c.config.borrow_mut().red_letters = v),
         ));
-        let look = adw::PreferencesGroup::builder().title(crate::i18n::t("Look and sound")).build();
-        page.add(&look);
-        look.add(&switch(
+        opens.add(&switch(
             ctx,
             &crate::i18n::t("Splash screen"),
             &crate::i18n::t("A short animation while the Bible opens"),
@@ -120,7 +137,7 @@ impl Prefs {
             Box::new(|c, v| c.config.borrow_mut().splash = v),
         ));
         // splash and loading animation: pick from live previews, no restart
-        look.add(&gallery(
+        opens.add(&gallery(
             &crate::i18n::t("Splash style"),
             &crate::i18n::t("Click one to see it full size"),
             crate::splash::STYLES.iter().map(|s| (s.0, s.1)).collect(),
@@ -137,7 +154,7 @@ impl Prefs {
                 }
             },
         ));
-        look.add(&gallery(
+        works.add(&gallery(
             &crate::i18n::t("Loading animation"),
             &crate::i18n::t("Shown while the app is busy, such as drawing or downloading"),
             crate::loader::STYLES.iter().map(|s| (s.0, s.1)).collect(),
@@ -177,7 +194,7 @@ impl Prefs {
             c.save_config();
             preview.set_sensitive(r.selected() != 0);
         });
-        look.add(&snd);
+        opens.add(&snd);
         let anames: Vec<String> = crate::theme::ACCENTS.iter().map(|a| crate::i18n::t(a.1)).collect();
         let anames: Vec<&str> = anames.iter().map(|s| s.as_str()).collect();
         let arow = adw::ComboRow::builder()
@@ -208,14 +225,7 @@ impl Prefs {
                 crate::theme::load_css(c);
             }),
         ));
-        g.add(&switch(
-            ctx,
-            &crate::i18n::t("Show the Apocrypha / Deuterocanon"),
-            &crate::i18n::t("Only for versions that include these books"),
-            cfg.show_apocrypha,
-            Box::new(|c, v| c.config.borrow_mut().show_apocrypha = v),
-        ));
-        g.add(&switch(
+        gg.add(&switch(
             ctx,
             &crate::i18n::t("Feature tips"),
             &crate::i18n::t("Small hints about things you can do"),
@@ -229,6 +239,25 @@ impl Prefs {
             }),
         ));
         p_read.add(&g);
+
+        // the reader: what the switches over the text don't set themselves
+        let reader = adw::PreferencesGroup::builder()
+            .title(crate::i18n::t("Reader"))
+            .description(crate::i18n::t("The switches over the text are remembered as you leave them; these are the rest."))
+            .build();
+        let trail = switch(
+            ctx,
+            &crate::i18n::t("Reading trail"),
+            &crate::i18n::t("The passages you’ve opened, as chips under the header"),
+            cfg.show_trail,
+            Box::new(|c, v| {
+                c.config.borrow_mut().show_trail = v;
+                c.refresh_trail();
+            }),
+        );
+        trail.set_widget_name("show-trail");
+        reader.add(&trail);
+        p_read.add(&reader);
 
         // Notes
         let g = adw::PreferencesGroup::builder()
@@ -892,6 +921,78 @@ mod tests {
             assert!(p.present(win.upcast_ref()), "a second call doesn't open it twice");
             p.dialog.close();
             win.close();
+        });
+    }
+
+    /// Each preferences group under `w`, in order: its title, and whether
+    /// each of `rows` is in it.
+    fn groups_of(w: &gtk::Widget) -> Vec<adw::PreferencesGroup> {
+        let mut out = vec![];
+        if let Some(g) = w.downcast_ref::<adw::PreferencesGroup>() {
+            out.push(g.clone());
+            return out;
+        }
+        let mut c = w.first_child();
+        while let Some(ch) = c {
+            out.extend(groups_of(&ch));
+            c = ch.next_sibling();
+        }
+        out
+    }
+
+    #[test]
+    fn each_setting_is_where_you_would_look_for_it() {
+        gtk_test(|| {
+            let ctx = crate::testutil::ctx();
+            let p = Prefs::new(&ctx);
+            let page = |n: &str| {
+                p.dialog.set_visible_page_name(n);
+                groups_of(p.dialog.visible_page().unwrap().upcast_ref())
+            };
+            let titles = |gs: &[adw::PreferencesGroup]| gs.iter().map(|g| g.title().to_string()).collect::<Vec<_>>();
+            let general = page("general");
+            assert_eq!(titles(&general)[..5], ["", "Look", "When it opens", "While it works", "Updates"]);
+            let reading = page("reading");
+            assert_eq!(titles(&reading), ["Books", "Text", "Reader", "Notes"]);
+            let in_group = |gs: &[adw::PreferencesGroup], t: &str, row: &str| {
+                gs.iter().find(|g| g.title() == t).is_some_and(|g| has_text(g.upcast_ref(), row))
+            };
+            // the app as a whole, on General
+            assert!(in_group(&general, "", "Work offline"));
+            assert!(in_group(&general, "", "Feature tips"), "tips aren't about reading");
+            assert!(in_group(&general, "Look", "Style"), "light or dark is the whole app");
+            assert!(in_group(&general, "Look", "Accent colour"));
+            assert!(in_group(&general, "When it opens", "Splash screen"));
+            assert!(in_group(&general, "When it opens", "Startup sound"));
+            assert!(in_group(&general, "While it works", "Loading animation"));
+            // the text and the reader, on Reading
+            assert!(in_group(&reading, "Books", "Show the Apocrypha / Deuterocanon"));
+            for r in ["Text size", "Verse numbers", "Words of Christ in red", "Classic typography"] {
+                assert!(in_group(&reading, "Text", r), "{r}");
+            }
+            assert!(in_group(&reading, "Reader", "Reading trail"));
+            assert!(!reading.iter().any(|g| has_text(g.upcast_ref(), "Feature tips") || has_text(g.upcast_ref(), "Accent colour")));
+        });
+    }
+
+    #[test]
+    fn the_reading_trail_switch_is_saved_and_hides_the_trail() {
+        gtk_test(|| {
+            let ctx = crate::testutil::ctx();
+            let p = Prefs::new(&ctx);
+            let bar = crate::trail::bar(&ctx);
+            ctx.push_trail(&bible_core::refs::Ref::new("John", 1, 1));
+            ctx.push_trail(&bible_core::refs::Ref::new("Rev", 5, 6));
+            assert!(bar.is_visible());
+            p.dialog.set_visible_page_name("reading");
+            let page: gtk::Widget = p.dialog.visible_page().unwrap().upcast();
+            let row = crate::ctx::find_named(&page, "show-trail").and_downcast::<adw::SwitchRow>().expect("the Reading trail switch");
+            assert!(row.is_active(), "on by default");
+            row.set_active(false);
+            assert!(!ctx.config.borrow().show_trail);
+            assert!(!bar.is_visible(), "the trail goes at once");
+            row.set_active(true);
+            assert!(bar.is_visible());
         });
     }
 

@@ -19,6 +19,10 @@
   longer marks verses with "sing", "blessing" or "business".
 - The reading trail keeps the passage you're on in sight when the chips
   don't all fit, as in a half-screen window.
+- Preferences are tidied: General holds what's about the whole app (Style
+  and Accent colour under Look, then what happens when it opens, and
+  Feature tips); Reading holds the Apocrypha switch, the text and your
+  notes. A new Reader group has a switch to hide the reading trail.
 - Side by side: the second version's picker is now the same as the first,
   showing the same kind of name and listing each Bible with its note.
 
