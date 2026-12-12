@@ -12,85 +12,81 @@ under the GPL-3.0-or-later.
 
 | Light | Dark |
 |---|---|
-| ![Colossians 1 beside the World English Bible, with a commentary, light](website/screenshots/reader-light.png) | ![Colossians 1 beside the World English Bible, with a commentary, dark](website/screenshots/reader-dark.png) |
-| ![The links of John 3:16 on the Rainbow, found with the search box, light](website/screenshots/rainbow-light.png) | ![The links of John 3:16 on the Rainbow, found with the search box, dark](website/screenshots/rainbow-dark.png) |
+| ![Today: the church day, the passage of the day, today in church history, light](website/screenshots/today-light.png) | ![Today: the church day, the passage of the day, today in church history, dark](website/screenshots/today-dark.png) |
 
 Most Bible apps now want an account and a connection, and the ones that
 still work offline tend to look like another decade. This one is meant to
 feel at home on a modern GNOME desktop and to keep working with the network
 switched off. Nothing is fetched until you ask for it.
 
-## Features
+## Reading and study
 
-**Reading**
-- Bibles from any SWORD library (CrossWire, eBible.org, or a server you
-  add), read offline, with footnotes, headings and the words of Christ in
-  red.
-- Two versions side by side; type a reference ("John 3:16") or pick book,
-  chapter and verse.
-- A reading trail of the passages you've opened, as chips you can go back to.
-- Classic printed-Bible typography, the Apocrypha / Deuterocanon for the
-  versions that have it, presentation mode, and light or dark with an accent
-  colour that can follow the church year.
-
-**Study**
-- A side panel beside the text: commentary, your notes, and a map of the
-  chapter's places. Study mode keeps the commentary and the Greek or Hebrew
-  on the verse you're reading.
-- Interlinear Greek and Hebrew from STEP Bible (Tyndale House): glosses,
-  grammar in plain English, lexicon entries, and every place a word is used.
-- Introductions to all 66 books and the 18 deuterocanonical books, with
-  their places and events; full Wikipedia articles to download and read
-  offline.
-- A Reading room for dictionaries, books and devotionals, and the 37 volumes
-  of the Ante-Nicene and Nicene and Post-Nicene Fathers.
-- Search across your Bible, and GNOME Shell search.
-
-**Cross-references and the verse map**
-- OpenBible.info's 343,000 cross-references as a rainbow of arcs, a circle or
-  a matrix, with the books in Bible order or by date, writer, language,
-  genre and more.
-- A search box in every view: type a passage to see its links, or a word to
-  see every verse that has it and how they connect.
-- Ripples (one verse with rings of what it references), a Sankey of the Old
-  Testament flowing into the New, and a hive plot of the Bible's parts.
-- The verse map: the whole Bible on one canvas, from all 66 books down to
-  readable verses, with themes from Nave's or Torrey's topical index or your
-  own.
-
-**The church year**
-- Today: the church day for your tradition (Catholic, Orthodox, Anglican,
-  Lutheran, Reformed and others), a passage of the day, today in church
-  history, a devotional and your reading plan.
-- A fasting calendar, a timeline from the patriarchs to the apostles, and
-  reading plans with progress.
-
-**Yours**
-- Notes as plain Markdown files in a folder you choose (Obsidian-compatible
-  links if you like), highlights in six named colours, bookmarks with tags,
-  and export.
-
-**Listening**
-- Chapter audio for the Berean Standard Bible, with GNOME media controls.
-
-**Other traditions.** Downloads also lists texts from outside historic
-Christianity, always below the Bible's own: the New World Translation and
-the Book of Mormon (linked, since they can't be downloaded freely), and the
-Quran in Arabic with an English translation. They're there for study and
-comparison.
+Bibles from any SWORD library (CrossWire, eBible.org or your own), read
+offline, two side by side. Beside the text: a commentary, your notes and a
+map of the chapter's places, and the Greek or Hebrew word by word from STEP
+Bible, with grammar in plain English.
 
 | Light | Dark |
 |---|---|
+| ![Colossians 1 beside the World English Bible, with a commentary, light](website/screenshots/reader-light.png) | ![Colossians 1 beside the World English Bible, with a commentary, dark](website/screenshots/reader-dark.png) |
+
+Every book has an introduction with its places and events, and there's a
+Reading room for dictionaries, books, devotionals and the 37 volumes of the
+church fathers.
+
+| Light | Dark |
+|---|---|
+| ![The introduction to a book, with its places and events, light](website/screenshots/intro-light.png) | ![The introduction to a book, with its places and events, dark](website/screenshots/intro-dark.png) |
+| ![The Reading room, light](website/screenshots/books-light.png) | ![The Reading room, dark](website/screenshots/books-dark.png) |
+
+## Cross-references
+
+OpenBible.info's 343,000 cross-references as a rainbow of arcs, a circle or
+a matrix. Type a passage to see its links, or a word to see every verse that
+has it and how they connect.
+
+| Light | Dark |
+|---|---|
+| ![The links of John 3:16, found with the search box, light](website/screenshots/rainbow-light.png) | ![The links of John 3:16, found with the search box, dark](website/screenshots/rainbow-dark.png) |
 | ![Every verse with "grace", and the links between them, light](website/screenshots/search-light.png) | ![Every verse with "grace", and the links between them, dark](website/screenshots/search-dark.png) |
+
+Ripples puts one verse in the centre with rings of what it references; the
+verse map shows the whole Bible on one canvas, with themes from Nave's or
+Torrey's topical index or your own.
+
+| Light | Dark |
+|---|---|
 | ![Ripples round Colossians 1:16, light](website/screenshots/ripples-light.png) | ![Ripples round Colossians 1:16, dark](website/screenshots/ripples-dark.png) |
 | ![The verse map, light](website/screenshots/versemap-light.png) | ![The verse map, dark](website/screenshots/versemap-dark.png) |
-| ![Today, light](website/screenshots/today-light.png) | ![Today, dark](website/screenshots/today-dark.png) |
-| ![Book introduction, light](website/screenshots/intro-light.png) | ![Book introduction, dark](website/screenshots/intro-dark.png) |
-| ![Timeline, light](website/screenshots/timeline-light.png) | ![Timeline, dark](website/screenshots/timeline-dark.png) |
-| ![Reading room, light](website/screenshots/books-light.png) | ![Reading room, dark](website/screenshots/books-dark.png) |
-| ![Fasting calendar, light](website/screenshots/fasting-light.png) | ![Fasting calendar, dark](website/screenshots/fasting-dark.png) |
+
+## The church year
+
+The church day for your tradition (Catholic, Orthodox, Anglican, Lutheran,
+Reformed and others), a fasting calendar, reading plans, and a timeline from
+the patriarchs to the apostles.
+
+| Light | Dark |
+|---|---|
+| ![The fasting calendar, light](website/screenshots/fasting-light.png) | ![The fasting calendar, dark](website/screenshots/fasting-dark.png) |
+| ![The timeline, light](website/screenshots/timeline-light.png) | ![The timeline, dark](website/screenshots/timeline-dark.png) |
+
+## And the rest
+
+Notes as plain Markdown files you own (Obsidian-compatible), highlights in
+six named colours, bookmarks, export, chapter audio for the Berean Standard
+Bible, GNOME Shell search, presentation mode and classic printed-Bible
+typography. Downloads lists what you have first, and everything can stay
+offline.
+
+| Light | Dark |
+|---|---|
 | ![Downloads, light](website/screenshots/library-light.png) | ![Downloads, dark](website/screenshots/library-dark.png) |
 | ![Preferences, light](website/screenshots/prefs-light.png) | ![Preferences, dark](website/screenshots/prefs-dark.png) |
+
+Downloads also lists texts from outside historic Christianity, always below
+the Bible's own: the New World Translation and the Book of Mormon (linked,
+since they can't be downloaded freely), and the Quran in Arabic with an
+English translation, for study and comparison.
 
 ## Install
 
