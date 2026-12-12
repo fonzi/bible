@@ -10,6 +10,8 @@
 - Cross-references: going from the Rainbow to Ripples, the Read button now
   follows each verse you click instead of keeping the first one.
 - The Sankey's "Find a book" box no longer covers Genesis.
+- Side by side: the second version's picker is now the same as the first,
+  showing the same kind of name and listing each Bible with its note.
 
 ## 0.17.0
 

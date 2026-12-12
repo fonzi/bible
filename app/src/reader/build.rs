@@ -175,6 +175,8 @@ pub(super) struct Header {
     pub panel_toggle: gtk::ToggleButton,
     pub par_toggle: gtk::ToggleButton,
     pub par_dd: gtk::DropDown,
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub par_btn: gtk::MenuButton,
     pub il_toggle: gtk::ToggleButton,
     pub study_btn: gtk::ToggleButton,
     pub listen_toggle: gtk::ToggleButton,
@@ -185,6 +187,94 @@ pub(super) struct Header {
     pub copy_ch_b: gtk::Button,
     pub more_pop: gtk::Popover,
     pub player: Rc<crate::audio::Player>,
+}
+
+/// A version picker: a menu button showing the chosen Bible's short,
+/// ellipsized name, with every Bible (and its note) listed in its popover.
+/// It drives `version_dd`, which holds the list and the choice. The first
+/// version and the side-by-side one use the same picker, so they look and
+/// read the same.
+fn version_picker(version_dd: &gtk::DropDown, version_notes: &Rc<RefCell<Vec<String>>>, what: &'static str) -> gtk::MenuButton {
+    let version_btn = gtk::MenuButton::new();
+    version_btn.set_always_show_arrow(true);
+    version_btn.set_tooltip_text(Some(crate::i18n::t(what).as_str()));
+    let version_lab = gtk::Label::new(None);
+    version_lab.set_ellipsize(gtk::pango::EllipsizeMode::End);
+    version_lab.set_max_width_chars(10);
+    version_lab.set_width_chars(4);
+    version_btn.set_child(Some(&version_lab));
+    let version_list = gtk::ListBox::new();
+    version_list.set_selection_mode(gtk::SelectionMode::None);
+    version_list.add_css_class("navigation-sidebar");
+    let version_scroll = gtk::ScrolledWindow::builder()
+        .child(&version_list)
+        .max_content_height(420)
+        .propagate_natural_height(true)
+        .propagate_natural_width(true)
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .build();
+    let version_pop = gtk::Popover::new();
+    version_pop.set_child(Some(&version_scroll));
+    version_btn.set_popover(Some(&version_pop));
+    {
+        let dd = version_dd.clone();
+        let pop = version_pop.clone();
+        version_list.connect_row_activated(move |_, row| {
+            dd.set_selected(row.index() as u32);
+            pop.popdown();
+        });
+    }
+    {
+        let lab = version_lab.clone();
+        let btn = version_btn.clone();
+        let list = version_list.clone();
+        let notes = version_notes.clone();
+        let update = move |dd: &gtk::DropDown| {
+            let text = dd
+                .selected_item()
+                .and_downcast::<gtk::StringObject>()
+                .map(|o| o.string().to_string())
+                .unwrap_or_default();
+            lab.set_text(&text);
+            btn.set_tooltip_text(Some(&format!("{}: {text}", crate::i18n::t(what))));
+            while let Some(c) = list.first_child() {
+                list.remove(&c);
+            }
+            if let Some(m) = dd.model() {
+                for i in 0..m.n_items() {
+                    let s = m
+                        .item(i)
+                        .and_downcast::<gtk::StringObject>()
+                        .map(|o| o.string().to_string())
+                        .unwrap_or_default();
+                    let row = gtk::Box::new(gtk::Orientation::Vertical, 2);
+                    row.set_margin_top(3);
+                    row.set_margin_bottom(3);
+                    let l = gtk::Label::new(Some(&s));
+                    l.set_xalign(0.0);
+                    if i == dd.selected() {
+                        l.add_css_class("heading");
+                    }
+                    row.append(&l);
+                    let note = notes.borrow().get(i as usize).cloned().unwrap_or_default();
+                    if !note.is_empty() && note != s {
+                        let n = gtk::Label::new(Some(&note));
+                        n.set_xalign(0.0);
+                        n.set_wrap(true);
+                        n.set_max_width_chars(34);
+                        n.add_css_class("caption");
+                        n.add_css_class("dim-label");
+                        row.append(&n);
+                    }
+                    list.append(&row);
+                }
+            }
+        };
+        let u = update.clone();
+        version_dd.connect_selected_notify(move |dd| u(dd));
+        version_dd.connect_model_notify(move |dd| update(dd));
+    }
+    version_btn
 }
 
 pub(super) fn header(ctx: &Rc<Ctx>) -> Header {
@@ -231,85 +321,7 @@ pub(super) fn header(ctx: &Rc<Ctx>) -> Header {
     title_box.append(&next);
     // the header shows a menu button with a short, ellipsized name, so a
     // long abbreviation never widens the window; it drives version_dd
-    let version_btn = gtk::MenuButton::new();
-    version_btn.set_always_show_arrow(true);
-    version_btn.set_tooltip_text(Some(crate::i18n::t("Version").as_str()));
-    let version_lab = gtk::Label::new(None);
-    version_lab.set_ellipsize(gtk::pango::EllipsizeMode::End);
-    version_lab.set_max_width_chars(10);
-    version_lab.set_width_chars(4);
-    version_btn.set_child(Some(&version_lab));
-    let version_list = gtk::ListBox::new();
-    version_list.set_selection_mode(gtk::SelectionMode::None);
-    version_list.add_css_class("navigation-sidebar");
-    let version_scroll = gtk::ScrolledWindow::builder()
-        .child(&version_list)
-        .max_content_height(420)
-        .propagate_natural_height(true)
-        .propagate_natural_width(true)
-        .hscrollbar_policy(gtk::PolicyType::Never)
-        .build();
-    let version_pop = gtk::Popover::new();
-    version_pop.set_child(Some(&version_scroll));
-    version_btn.set_popover(Some(&version_pop));
-    {
-        let dd = version_dd.clone();
-        let pop = version_pop.clone();
-        version_list.connect_row_activated(move |_, row| {
-            dd.set_selected(row.index() as u32);
-            pop.popdown();
-        });
-    }
-    {
-        let lab = version_lab.clone();
-        let btn = version_btn.clone();
-        let list = version_list.clone();
-        let notes = version_notes.clone();
-        let update = move |dd: &gtk::DropDown| {
-            let text = dd
-                .selected_item()
-                .and_downcast::<gtk::StringObject>()
-                .map(|o| o.string().to_string())
-                .unwrap_or_default();
-            lab.set_text(&text);
-            btn.set_tooltip_text(Some(&format!("Version: {text}")));
-            while let Some(c) = list.first_child() {
-                list.remove(&c);
-            }
-            if let Some(m) = dd.model() {
-                for i in 0..m.n_items() {
-                    let s = m
-                        .item(i)
-                        .and_downcast::<gtk::StringObject>()
-                        .map(|o| o.string().to_string())
-                        .unwrap_or_default();
-                    let row = gtk::Box::new(gtk::Orientation::Vertical, 2);
-                    row.set_margin_top(3);
-                    row.set_margin_bottom(3);
-                    let l = gtk::Label::new(Some(&s));
-                    l.set_xalign(0.0);
-                    if i == dd.selected() {
-                        l.add_css_class("heading");
-                    }
-                    row.append(&l);
-                    let note = notes.borrow().get(i as usize).cloned().unwrap_or_default();
-                    if !note.is_empty() && note != s {
-                        let n = gtk::Label::new(Some(&note));
-                        n.set_xalign(0.0);
-                        n.set_wrap(true);
-                        n.set_max_width_chars(34);
-                        n.add_css_class("caption");
-                        n.add_css_class("dim-label");
-                        row.append(&n);
-                    }
-                    list.append(&row);
-                }
-            }
-        };
-        let u = update.clone();
-        version_dd.connect_selected_notify(move |dd| u(dd));
-        version_dd.connect_model_notify(move |dd| update(dd));
-    }
+    let version_btn = version_picker(&version_dd, &version_notes, "Version");
     title_box.append(&version_btn);
     header.pack_start(&title_box);
     header.set_title_widget(Some(&gtk::Box::new(gtk::Orientation::Horizontal, 0)));
@@ -336,10 +348,12 @@ pub(super) fn header(ctx: &Rc<Ctx>) -> Header {
     let par_toggle = gtk::ToggleButton::new();
     par_toggle.set_icon_name("view-dual-symbolic");
     par_toggle.set_tooltip_text(Some(crate::i18n::t("Side by side").as_str()));
+    // the side-by-side version: the same picker as the first; par_dd holds
+    // its list and choice, and its visibility shows or hides the button
     let par_dd = gtk::DropDown::from_strings(&[]);
     par_dd.set_visible(false);
-    par_dd.set_enable_search(true);
-    par_dd.set_tooltip_text(Some(crate::i18n::t("Second version").as_str()));
+    let par_btn = version_picker(&par_dd, &version_notes, "Second version");
+    par_dd.bind_property("visible", &par_btn, "visible").sync_create().build();
     let il_toggle = gtk::ToggleButton::new();
     // "Αω" (Alpha and Omega) in the scripture serif; the font list lives in CSS, since
     // Pango markup can't fall back through a list on Windows
@@ -353,7 +367,7 @@ pub(super) fn header(ctx: &Rc<Ctx>) -> Header {
     il_toggle.set_child(Some(&il_box));
     il_toggle.set_tooltip_text(Some(crate::i18n::t("Interlinear: Greek and Hebrew word by word").as_str()));
     header.pack_end(&panel_toggle);
-    header.pack_end(&par_dd);
+    header.pack_end(&par_btn);
     header.pack_end(&il_toggle);
     // study mode: commentary and Original together, following as you read
     let study_btn = gtk::ToggleButton::builder()
@@ -428,7 +442,7 @@ pub(super) fn header(ctx: &Rc<Ctx>) -> Header {
     header.pack_end(&more);
     let player = crate::audio::Player::new(ctx);
 
-    Header { header, prev, next, passage_btn, passage_popover, version_dd, version_notes, title_box, verse_btn, verse_flow, verse_pop, panel_toggle, par_toggle, par_dd, il_toggle, study_btn, listen_toggle, listen_b, present_b, arcs_b, export_b, copy_ch_b, more_pop, player }
+    Header { header, prev, next, passage_btn, passage_popover, version_dd, version_notes, title_box, verse_btn, verse_flow, verse_pop, panel_toggle, par_toggle, par_dd, par_btn, il_toggle, study_btn, listen_toggle, listen_b, present_b, arcs_b, export_b, copy_ch_b, more_pop, player }
 }
 
 /// The study panel beside the text (Commentary, Notes, Map), the word details under the Original pane, and the split view that holds them.
@@ -766,7 +780,20 @@ mod tests {
             assert_eq!(h.verse_btn.popover().as_ref(), Some(&h.verse_pop));
             assert!(h.panel_toggle.is_active(), "the study panel starts open");
             assert!(!h.il_toggle.is_active(), "Original starts closed");
-            assert!(!h.par_dd.is_visible(), "the side-by-side picker shows only when asked");
+            assert!(!h.par_dd.is_visible() && !h.par_btn.is_visible(), "the side-by-side picker shows only when asked");
+            // both pickers are the same widget, showing a label the same way
+            h.version_dd.set_model(Some(&gtk::StringList::new(&["KJV (Authorized)", "ASV"])));
+            h.par_dd.set_model(Some(&gtk::StringList::new(&["KJV (Authorized)", "ASV"])));
+            h.version_dd.set_selected(0);
+            h.par_dd.set_selected(1);
+            h.par_dd.set_visible(true);
+            assert!(h.par_btn.is_visible());
+            let label = |b: &gtk::MenuButton| b.child().and_downcast::<gtk::Label>().map(|l| (l.text().to_string(), l.max_width_chars(), l.ellipsize()));
+            let first = h.title_box.last_child().and_downcast::<gtk::MenuButton>().expect("the version picker ends the title");
+            let (a, b) = (label(&first).unwrap(), label(&h.par_btn).unwrap());
+            assert_eq!((a.0.as_str(), b.0.as_str()), ("KJV (Authorized)", "ASV"));
+            assert_eq!((a.1, a.2), (b.1, b.2), "same width and shortening");
+            assert!(h.par_btn.popover().is_some() && h.par_btn.tooltip_text().is_some_and(|t| t.ends_with(": ASV")));
             for b in [&h.listen_b, &h.present_b, &h.arcs_b, &h.export_b, &h.copy_ch_b] {
                 assert!(b.child().is_some(), "every More item has a label");
             }
