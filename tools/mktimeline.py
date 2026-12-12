@@ -253,5 +253,5 @@ books = {
 
 json.dump(dict(eras=[dict(title=t, start=s, end=en) for t, s, en in eras],
                lanes=[dict(id=i, title=t, source=s) for i, t, s in lanes],
-               events=L, books=books), open("sys.argv[1]", "w"), ensure_ascii=False, indent=0)
+               events=L, books=books), open(sys.argv[1], "w"), ensure_ascii=False, indent=0)
 print(len(L), "events")
