@@ -5,6 +5,11 @@
 - Arch Linux: each release now includes a ready-built package
   (`.pkg.tar.zst`) to install with `pacman -U`, no compiling. Building from
   the PKGBUILD works again: Arch's link-time optimisation broke the link.
+- Cross-references: the links drawer stays open in every view, Ripples
+  included, and lists the links of the verse you last clicked.
+- Cross-references: going from the Rainbow to Ripples, the Read button now
+  follows each verse you click instead of keeping the first one.
+- The Sankey's "Find a book" box no longer covers Genesis.
 
 ## 0.17.0
 

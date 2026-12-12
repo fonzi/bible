@@ -29,6 +29,10 @@ pub enum Kind {
     Hive,
 }
 
+/// How far down the Sankey starts, clear of the search box over the
+/// drawing's top left corner (12 px margin, a 34 px box, room to spare).
+const SEARCH_CLEAR: f64 = 60.0;
+
 /// How many rings Ripples draws: by the third step most of the Bible is in.
 pub const RINGS: usize = 3;
 
@@ -758,7 +762,8 @@ impl Flows {
         if sum == 0 {
             return;
         }
-        let (top, bottom) = (16.0, h - 16.0);
+        // below the search box in the top left corner
+        let (top, bottom) = (SEARCH_CLEAR, h - 16.0);
         let label_w = 110.0;
         let (lx, rx) = (label_w, w - label_w);
         let node_w = 10.0;
@@ -1309,6 +1314,22 @@ mod tests {
             let p = book_points(&f);
             assert!(p["Isa"].1 < p["Gen"].1 && p["Rev"].1 < p["Matt"].1, "reversed on both sides");
             assert!(p["Gen"].0 < p["Rev"].0, "still the Old Testament on the left");
+        });
+    }
+
+    #[test]
+    fn the_sankey_starts_below_the_find_a_book_box() {
+        crate::testutil::gtk_test(|| {
+            let f = sample();
+            f.set_kind(Kind::Sankey);
+            drawn_pixels(&f, 800, 600);
+            let (_, box_h, _, _) = f.find.measure(gtk::Orientation::Vertical, -1);
+            let box_bottom = (f.find.margin_top() + box_h) as f64;
+            assert!(SEARCH_CLEAR >= box_bottom, "room for the box: {SEARCH_CLEAR} vs {box_bottom}");
+            // every book's node starts below the box, Genesis at the top included
+            let tops: Vec<f64> = f.hits.borrow().iter().filter_map(|(_, y, r, t)| matches!(t, Target::Book(_)).then_some(y - r)).collect();
+            assert!(!tops.is_empty());
+            assert!(tops.iter().all(|t| *t >= box_bottom - 0.5), "{tops:?} vs {box_bottom}");
         });
     }
 

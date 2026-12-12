@@ -1726,7 +1726,8 @@ impl CrossRefs {
         *self.preview_ref.borrow_mut() = None;
         const MAX_ROWS: usize = 400;
         let mut drawer: Vec<Option<(u16, u16)>> = vec![];
-        let picked = self.selected.get().filter(|_| !self.flow_on.get());
+        // the picked passage's links stay listed in every view
+        let picked = self.selected.get();
         if picked.is_none() && self.themes.borrow().is_empty() {
             *self.drawer_rows.borrow_mut() = drawer;
             self.side_stack.set_visible_child_name("help");
@@ -1811,6 +1812,14 @@ impl CrossRefs {
     fn describe(&self) {
         self.sync_faint();
         self.fill_links();
+        // Read names the passage picked, in every view (Ripples moves the
+        // pick with each verse clicked)
+        if let Some((i, v)) = self.selected.get() {
+            if let Some((b, c, _)) = self.chs.borrow().get(i as usize) {
+                let r = Ref::new(b, *c, v.unwrap_or(0));
+                self.read.set_label(&format!("Read {}", r));
+            }
+        }
         if self.flow_on.get() {
             let ripples = self.flows.kind() == crate::xrefflow::Kind::Ripples;
             self.read.set_visible(ripples && self.flows.centre().is_some());
@@ -1820,12 +1829,6 @@ impl CrossRefs {
         let total = self.vlinks.borrow().len();
         let source = self.source.borrow().clone();
         self.read.set_visible(self.selected.get().is_some());
-        if let Some((i, v)) = self.selected.get() {
-            if let Some((b, c, _)) = self.chs.borrow().get(i as usize) {
-                let r = Ref::new(b, *c, v.unwrap_or(0));
-                self.read.set_label(&format!("Read {}", r));
-            }
-        }
         let Some((i, verse)) = self.selected.get() else {
             // "from WEB itself", or plainly that the built-in set stands in
             let short = if let Some(own) = source.strip_prefix("Cross-references from ") {
@@ -2773,6 +2776,30 @@ mod tests {
             assert!(x.heavy.is_visible(), "the warning is back where it applies");
             assert_eq!(x.pics.visible_child_name().as_deref(), Some("flat"));
             assert!(!x.flow_on.get());
+        });
+    }
+
+    #[test]
+    fn from_the_rainbow_to_ripples_read_and_the_drawer_follow_each_click() {
+        crate::testutil::gtk_test(|| {
+            let Some(x) = loaded() else { return };
+            let pos = |b: &str, c: u16| x.chs.borrow().iter().position(|(bb, cc, _)| bb == b && *cc == c).unwrap() as u16;
+            // a chapter picked on the Rainbow first
+            x.modes.set_selected(0);
+            x.selected.set(Some((pos("Esth", 5), None)));
+            x.describe();
+            assert_eq!(x.read.label().as_deref(), Some("Read Esther 5"));
+            // then Ripples, and two verses clicked in turn
+            x.modes.set_selected(RIPPLES);
+            for (b, c, v, name) in [("John", 1, 3, "John 1:3"), ("Col", 1, 16, "Colossians 1:16")] {
+                x.flows.pick((pos(b, c), v));
+                assert_eq!(x.read.label().as_deref(), Some(format!("Read {name}").as_str()), "Read follows the click");
+                assert!(x.read.is_visible());
+                // the drawer lists the clicked verse's links, in Ripples too
+                assert!(x.links_title.text().starts_with(name), "{}", x.links_title.text());
+                assert!(!x.link_rows().is_empty() && x.links_list.row_at_index(0).is_some());
+                assert!(x.side.reveals_child());
+            }
         });
     }
 
