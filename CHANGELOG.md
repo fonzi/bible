@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.18.0
 
 - **A new reader header and side panel.** The header is icons only, each
   naming itself and what it does when you hover: Side by side and Original
