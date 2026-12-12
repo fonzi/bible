@@ -33,6 +33,18 @@ Released together once all of it is in.
 - **Reader settings:** Follow the verse, and right-click opens the side
   panel, in Preferences' Reader group.
 - **Screenshots** of the new reader, then the release.
+- **Colour-blind safe colours** (decided: a safer default palette for
+  everyone, no setting): the cross-reference distance colours and the
+  highlight colours change to ones that stay distinct for the common kinds
+  of colour blindness.
+- **Cognitive accessibility review** (decided: review first): go through
+  the W3C guidance "Making Content Usable for People with Cognitive and
+  Learning Disabilities", all eight objectives, against every page, with
+  ADHD in mind; write up the findings, then fix.
+- **Word study page** (decided: mock first): meanings grouped by stem, one
+  accent for the main glosses, books that open their verses.
+- **The side panel on the cross-reference page** (decided: yes), the same
+  panel as the reader's, in place of the links drawer.
 
 ## Next
 
@@ -60,19 +72,6 @@ Released together once all of it is in.
   zoomed view at lower detail first, or keep a sharper picture to stretch.
 
 ## Decide
-
-- **Colour-blind support.** The cross-reference colours run red to violet
-  by distance, and highlights are colours. Options: a palette that works
-  for the common kinds of colour blindness, and never colour alone (the
-  fasting legend already marks each kind by shape too).
-- **Cognitive accessibility** (W3C, "Making Content Usable for People with
-  Cognitive and Learning Disabilities"): go through its eight objectives
-  against the app; for ADHD especially, fewer interruptions, a calm
-  focused reading view, and nothing that moves unless asked.
-- **Word study page:** group meanings by stem, highlight only the main
-  glosses, books that open their verses.
-- **The side panel on the cross-reference page**, the same one as in the
-  reader, in place of the links drawer.
 
 - **GNOME Circle.** Expects the app on Flathub (dropped earlier), and has
   adopted the GNOME Shell extensions' AI policy (Flathub has tightened its
