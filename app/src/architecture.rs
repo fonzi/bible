@@ -1,4 +1,4 @@
-//! Keeps the code in line with the architecture diagram in README.md.
+//! Keeps the code in line with the architecture diagram in docs/ARCHITECTURE.md.
 //!
 //! Every module of the app sits in one layer. A view may use helpers, the
 //! shell's `ctx` and the library crates, but never another view; a helper
@@ -167,18 +167,18 @@ fn views_and_helpers_keep_to_their_layers() {
     let bad = crossings();
     assert!(
         bad.is_empty(),
-        "these modules cross the layers in README.md's diagram:\n  {}",
+        "these modules cross the layers in docs/ARCHITECTURE.md's diagram:\n  {}",
         bad.into_iter().collect::<Vec<_>>().join("\n  ")
     );
 }
 
 #[test]
 fn every_module_is_in_the_diagram() {
-    let readme = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../README.md")).unwrap();
+    let readme = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/ARCHITECTURE.md")).unwrap();
     let section = readme
         .split("## How it fits together")
         .nth(1)
-        .expect("README.md has a 'How it fits together' section")
+        .expect("docs/ARCHITECTURE.md has a 'How it fits together' section")
         .split("\n## ")
         .next()
         .unwrap();
@@ -191,7 +191,7 @@ fn every_module_is_in_the_diagram() {
         if layer(&name).is_none() {
             missing.push(format!("{name}: not in SHELL, VIEWS or HELPERS"));
         } else if name != "architecture" && name != "testutil" && name != "main" && !section.contains(&name) {
-            missing.push(format!("{name}: not named in README.md's diagram"));
+            missing.push(format!("{name}: not named in docs/ARCHITECTURE.md's diagram"));
         }
     }
     for m in SHELL.iter().chain(VIEWS).chain(HELPERS) {

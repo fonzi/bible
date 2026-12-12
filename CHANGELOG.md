@@ -15,6 +15,8 @@
   or a word ("grace") to mark every verse of your Bible that has it, with
   the links between them, as the verse map does. A passage found while
   zoomed in is brought into view.
+- With a word or a theme on, the whole drawing behind dims, as it does for
+  a picked passage, so their links stand out.
 - Word search, here and on the verse map, finds whole words only: "sin" no
   longer marks verses with "sing", "blessing" or "business".
 - The reading trail keeps the passage you're on in sight when the chips
@@ -23,6 +25,8 @@
   and Accent colour under Look, then what happens when it opens, and
   Feature tips); Reading holds the Apocrypha switch, the text and your
   notes. A new Reader group has a switch to hide the reading trail.
+- A shorter, tidier README with new screenshots, and a new section on the
+  website for word search.
 - Side by side: the second version's picker is now the same as the first,
   showing the same kind of name and listing each Bible with its note.
 

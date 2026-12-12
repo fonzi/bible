@@ -111,12 +111,12 @@ footer{border-top:1px solid var(--rule);padding:32px 0 48px;color:var(--muted);f
 <div class="text">
 <div class="kicker">Read and study</div>
 <h2>Your Bibles and commentaries, side by side</h2>
-<p>Download translations, commentaries, dictionaries and devotionals once from SWORD repositories, then read without a connection.</p>
+<p>Download translations, commentaries, dictionaries and devotionals once from SWORD repositories, then read without a connection. Put two versions side by side, verse by verse.</p>
 <p>Tap any word for the Greek or Hebrew behind it, with grammar in plain English and every other place it appears.</p>
 </div>
 <picture>
 <source srcset="screenshots/reader-dark.png" media="(prefers-color-scheme: dark)">
-<img class="shot" src="screenshots/reader-light.png" width="1280" height="820" alt="Reading John 3 with a commentary beside it" loading="lazy">
+<img class="shot" src="screenshots/reader-light.png" width="1280" height="820" alt="Colossians 1 in the King James Version beside the World English Bible, with a commentary on the verse" loading="lazy">
 </picture>
 </section>
 
@@ -125,11 +125,24 @@ footer{border-top:1px solid var(--rule);padding:32px 0 48px;color:var(--muted);f
 <div class="kicker">Cross-references</div>
 <h2>See how Scripture speaks to itself</h2>
 <p>343,000 cross-references drawn as arcs across the whole Bible. Zoom into a single verse and watch every passage that meets it.</p>
-<p>Reorder the books by when they were written, who wrote them, their language, culture or literary form, and the patterns change. Pick a chapter and its links line up beside it, nearest first, ready to read.</p>
+<p>Reorder the books by when they were written, who wrote them, their language, culture or literary form, and the patterns change. Pick a chapter, or type a passage in the search box, and its links line up beside it, nearest first, ready to read.</p>
 </div>
 <picture>
 <source srcset="screenshots/rainbow-dark.png" media="(prefers-color-scheme: dark)">
-<img class="shot" src="screenshots/rainbow-light.png" width="1280" height="820" alt="Every cross-reference drawn as arcs of colour, with John 3:16's links listed beside them" loading="lazy">
+<img class="shot" src="screenshots/rainbow-light.png" width="1280" height="820" alt="John 3:16 typed in the search box, its links drawn as arcs and listed beside them" loading="lazy">
+</picture>
+</section>
+
+<section class="feature">
+<div class="text">
+<div class="kicker">Search</div>
+<h2>Follow a word through the whole Bible</h2>
+<p>Type a word and every verse that has it lights up, with the cross-references that tie those verses together. “Grace” is in 159 verses of the King James Version, most of them in Romans, 2 Corinthians and Ephesians.</p>
+<p>The list beside the drawing takes you to each one.</p>
+</div>
+<picture>
+<source srcset="screenshots/search-dark.png" media="(prefers-color-scheme: dark)">
+<img class="shot" src="screenshots/search-light.png" width="1280" height="820" alt="Every verse with the word grace marked on the cross-reference rainbow, with the links between them and the verses listed beside" loading="lazy">
 </picture>
 </section>
 
@@ -226,6 +239,7 @@ footer{border-top:1px solid var(--rule);padding:32px 0 48px;color:var(--muted);f
 <div><dt>Listen</dt><dd>Chapter audio for the Berean Standard Bible, with GNOME's media controls.</dd></div>
 <div><dt>Bookmarks and export</dt><dd>Tag verses, then export chapters, notes and bookmarks as Markdown.</dd></div>
 <div><dt>Other traditions, for study</dt><dd>Below the Bible’s own texts: the Quran in Arabic with English and the Arabic’s pronunciation, and links to the New World Translation and the Book of Mormon. For study, comparison and apologetics.</dd></div>
+<div><dt>A reading trail</dt><dd>The passages you’ve opened, as chips you can go back to; switch it off in Preferences if you’d rather not.</dd></div>
 <div><dt>GNOME first</dt><dd>GTK 4 and libadwaita, light and dark, GNOME Shell search, and classic printed-Bible typography if you like.</dd></div>
 </dl>
 </section>
@@ -236,9 +250,9 @@ footer{border-top:1px solid var(--rule);padding:32px 0 48px;color:var(--muted);f
 <pre>sudo apt install ./bible-app_*_amd64.deb</pre>
 <p>On older systems such as Pop!_OS or Ubuntu 22.04, or any other distribution, use the <code>.flatpak</code> from the same release:</p>
 <pre>flatpak install --user ./bible-app-*.flatpak</pre>
-<p>On Arch, build it with the PKGBUILD in the repository:</p>
-<pre>git clone https://github.com/fonzi/bible.git
-cd bible/packaging/arch &amp;&amp; makepkg -si</pre>
+<p>On Arch, install the <code>.pkg.tar.zst</code> from the same release:</p>
+<pre>sudo pacman -U ./bible-app-*-x86_64.pkg.tar.zst</pre>
+<p>or build it from the PKGBUILD: <code>git clone https://github.com/fonzi/bible.git</code>, then <code>cd bible/packaging/arch &amp;&amp; makepkg -si</code>.</p>
 <p class="note">Needs GTK 4.14+ and libadwaita 1.5+: Ubuntu 24.04+, Pop!_OS 24.04, Linux Mint 22, Debian 13, Fedora 40+ or Arch. For Ubuntu and Pop!_OS 22.04, use the Flatpak; apt refuses the .deb there without changing anything.</p>
 <p class="note"><strong>Windows and macOS:</strong> Bible is made for GNOME first, with no plans to support other systems. Each release also has Windows and macOS builds, named <code>_untested</code>. They're built and tested automatically, but no one has tried them on a real PC or Mac, and you use them at your own risk. Issues reported from Windows or macOS are closed automatically.</p>
 </section>

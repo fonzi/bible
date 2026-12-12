@@ -1072,6 +1072,12 @@ impl CrossRefs {
             self.describe();
             self.area.queue_draw();
         }
+        // for screenshots and tests: BIBLE_APP_XREF_FIND=grace types into the
+        // flat views' search box and searches
+        if let Ok(q) = std::env::var("BIBLE_APP_XREF_FIND") {
+            self.find.set_text(&q);
+            self.go_to(&q);
+        }
     }
 
     // ---- geometry -------------------------------------------------------
@@ -1663,6 +1669,17 @@ impl CrossRefs {
         // a few views' worth: each is one window-sized picture
         while k.len() > 4 {
             k.remove(0);
+        }
+    }
+
+    /// How strongly the whole drawing shows behind what's on top: dimmed
+    /// when a passage is picked or a word or theme is on, so their links
+    /// stand out; full otherwise.
+    fn bg_alpha(&self) -> f64 {
+        if self.selected.get().is_some() || !self.themes.borrow().is_empty() {
+            0.22
+        } else {
+            1.0
         }
     }
 
@@ -2385,7 +2402,7 @@ impl CrossRefs {
             cr.translate(v.ox - c.view.ox * k, v.oy - c.view.oy * k);
             cr.scale(k, k);
             let _ = cr.set_source_surface(&c.surf, 0.0, 0.0);
-            let _ = cr.paint_with_alpha(if self.selected.get().is_some() { 0.22 } else { 1.0 });
+            let _ = cr.paint_with_alpha(self.bg_alpha());
             cr.restore().ok();
         }
         self.draw_themes(cr, w, h);
@@ -2943,6 +2960,25 @@ mod tests {
             assert!(x.go_to(""));
             assert!(!x.themes.borrow().iter().any(|t| t.1 == WORD_SOURCE));
             assert!(!x.find.has_css_class("error"));
+        });
+    }
+
+    #[test]
+    fn the_whole_drawing_dims_behind_a_word_a_theme_or_a_pick() {
+        crate::testutil::gtk_test(|| {
+            let Some(x) = loaded() else { return };
+            x.modes.set_selected(0);
+            assert_eq!(x.bg_alpha(), 1.0, "nothing on: the whole drawing");
+            assert!(x.go_to("grace"));
+            assert!(x.bg_alpha() < 0.5, "a word's links stand out");
+            x.find.set_text("");
+            assert!(x.go_to(""));
+            assert_eq!(x.bg_alpha(), 1.0);
+            x.set_theme("Mine", OWN_SOURCE, Some(vec![Ref::new("Gen", 1, 1), Ref::new("John", 1, 1)]));
+            assert!(x.bg_alpha() < 0.5, "and a theme's");
+            x.set_theme("Mine", OWN_SOURCE, None);
+            assert!(x.go_to("John 3:16"));
+            assert!(x.bg_alpha() < 0.5, "and a pick's, as before");
         });
     }
 

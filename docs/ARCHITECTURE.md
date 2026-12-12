@@ -1,0 +1,71 @@
+# How Bible is built
+
+For people working on the code. What the app does is in the
+[README](../README.md).
+
+## Layout
+
+- `crates/bible-core`: versification, references, notes, church year,
+  plans, calendars and built-in data (no UI)
+- `crates/bible-sword`: an independent GPL-3 reader and installer for SWORD
+  module formats
+- `crates/bible-step`: STEP Bible interlinear and lexicon data
+- `app`: the GTK interface
+- `tools`: the scripts that build the bundled data
+- `docs/TODO.md`: what's planned next
+
+## How it fits together
+
+`main` builds the `window`, which holds the sidebar and one page per view.
+Views share state and talk to each other only through `ctx`. They are built
+from shared helpers, and the helpers sit on the three library crates. A
+view never calls another view, and a helper never calls a view;
+`cargo test` checks this against the real code (app/src/architecture.rs),
+and also checks that every module is named here.
+
+```mermaid
+flowchart TB
+  main --> window & ctx
+  window --> Views
+  ctx --> Views
+  subgraph Views["Views, grouped as in the sidebar"]
+    direction LR
+    subgraph Read[" "]
+      today["today (Today)"]
+      reader["reader (Bible; interlinear, intro)"]
+      books["books (Reading room)"]
+      plans["plans (Reading plans)"]
+    end
+    subgraph Explore
+      timeline["timeline (Timeline)"]
+      crossrefs["crossrefs (Verse map: rainbow and other views)"]
+      search["search (Search)"]
+    end
+    subgraph Yours
+      notes_view["notes_view (Notes and highlights)"]
+      bookmarks["bookmarks (Bookmarks)"]
+    end
+    subgraph Below[" "]
+      library["library (Downloads)"]
+    end
+    subgraph Opened["Opened from other pages"]
+      versemap["versemap (verse map page, from its menu)"]
+      wordstudy["wordstudy (Word study)"]
+      fathers["fathers (church fathers and Quran reader)"]
+      fasting["fasting (Fasting)"]
+      prefs["prefs (Preferences)"]
+      about["about (About)"]
+    end
+  end
+  Views --> Helpers
+  subgraph Helpers
+    direction LR
+    render; i18n; loader; config; log; theme; trail
+    wiki; history; fathers_data; crossrefs_data; versemap_data
+    audio; mpris; sounds; map; xrefflow
+    splash; searchprovider; export; present; initial; update
+  end
+  Helpers --> core["bible-core: references, calendars, plans"]
+  Helpers --> sword["bible-sword: SWORD modules, markup, installs"]
+  Helpers --> step["bible-step: lexicons, morphology"]
+```
