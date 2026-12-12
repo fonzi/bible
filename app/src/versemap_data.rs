@@ -169,12 +169,48 @@ pub fn links_between(links: &[VLink], marked: &std::collections::HashSet<(u16, u
 }
 
 /// The links that start or end in the chapters `from..=to`.
+/// The words of a text, lower-cased, letters only ("Lord's" → lord, s).
+fn words_of(text: &str) -> Vec<String> {
+    text.split(|c: char| !c.is_alphabetic()).filter(|w| !w.is_empty()).map(|w| w.to_lowercase()).collect()
+}
+
+/// A search for a word (or a few words in a row) as a matcher: whole words
+/// only, any case, so "sin" finds "sin" but not "sing" or "business". None
+/// when it has no letters.
+pub fn word_matcher(query: &str) -> Option<impl Fn(&str) -> bool> {
+    let q = words_of(query);
+    if q.is_empty() {
+        return None;
+    }
+    Some(move |text: &str| {
+        let t = words_of(text);
+        t.windows(q.len()).any(|w| w == q.as_slice())
+    })
+}
+
 pub fn links_of_range(links: &[VLink], from: u16, to: u16) -> Vec<VLink> {
     links.iter().filter(|l| (from..=to).contains(&l[0]) || (from..=to).contains(&l[2])).copied().collect()
 }
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_word_search_matches_whole_words_only() {
+        let m = super::word_matcher("sin").unwrap();
+        assert!(m("he that is without sin among you"));
+        assert!(m("Sin lieth at the door"), "any case");
+        assert!(m("for sin: and"), "beside punctuation");
+        assert!(!m("And the Hivite, and the Arkite, and the Sinite,"), "not inside a word (Genesis 10:17)");
+        assert!(!m("and thou shalt be a blessing:"), "not inside a word (Genesis 12:2)");
+        assert!(!m("about my Father's business"));
+        // a few words in a row
+        let p = super::word_matcher("by grace").unwrap();
+        assert!(p("For by grace are ye saved"));
+        assert!(!p("grace by faith"), "in that order");
+        assert!(super::word_matcher("  ").is_none());
+        assert!(super::word_matcher("123").is_none());
+    }
+
     use super::*;
 
     fn bible() -> Vec<(String, u16, u16)> {

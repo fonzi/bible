@@ -10,6 +10,15 @@
 - Cross-references: going from the Rainbow to Ripples, the Read button now
   follows each verse you click instead of keeping the first one.
 - The Sankey's "Find a book" box no longer covers Genesis.
+- Cross-references: the Rainbow, the Circle and the Matrix have a search
+  box, like Ripples and the Sankey. Type a passage ("Col 1:16") to pick it,
+  or a word ("grace") to mark every verse of your Bible that has it, with
+  the links between them, as the verse map does. A passage found while
+  zoomed in is brought into view.
+- Word search, here and on the verse map, finds whole words only: "sin" no
+  longer marks verses with "sing", "blessing" or "business".
+- The reading trail keeps the passage you're on in sight when the chips
+  don't all fit, as in a half-screen window.
 - Side by side: the second version's picker is now the same as the first,
   showing the same kind of name and listing each Bible with its note.
 

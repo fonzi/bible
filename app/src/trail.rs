@@ -75,6 +75,14 @@ fn fill(outer: &gtk::Box, ctx: &Rc<Ctx>) {
         .hexpand(true)
         .build();
     outer.append(&strip);
+    // the passage you're on is the last chip: keep the strip scrolled to its
+    // end whenever the chips don't all fit, so it stays in sight
+    let adj = strip.hadjustment();
+    adj.connect_changed(|a| {
+        // after the strip has taken its new size (set now, it's undone)
+        let a = a.clone();
+        gtk::glib::idle_add_local_once(move || a.set_value(a.upper() - a.page_size()));
+    });
     let icon = gtk::Image::from_icon_name("document-open-recent-symbolic");
     icon.set_tooltip_text(Some(crate::i18n::t("Reading trail: passages opened this time").as_str()));
     root.append(&icon);
@@ -157,6 +165,33 @@ mod tests {
         assert_eq!(shown.last(), Some(&r("Gen", 1, 8)));
         t.clear();
         assert!(t.items().is_empty());
+    }
+
+    #[test]
+    fn the_current_chip_stays_in_sight_in_a_narrow_window() {
+        crate::testutil::gtk_test(|| {
+            for width in [480, 720] {
+                let ctx = crate::testutil::ctx();
+                let b = bar(&ctx);
+                let win = gtk::Window::new();
+                win.set_default_size(width, 80);
+                win.set_child(Some(&b));
+                win.present();
+                for (bk, c, v) in [("1Chr", 29, 11), ("Song", 8, 6), ("2Thess", 2, 13), ("Lam", 3, 22), ("1Cor", 15, 54), ("Rev", 22, 21)] {
+                    ctx.push_trail(&r(bk, c, v));
+                }
+                for _ in 0..40 {
+                    crate::testutil::pump();
+                    std::thread::sleep(std::time::Duration::from_millis(10));
+                }
+                let current = crate::testutil::button(b.upcast_ref(), "Revelation 22:21").expect("the current chip");
+                let strip = b.first_child().and_downcast::<gtk::ScrolledWindow>().expect("the chip strip");
+                let bounds = current.compute_bounds(&strip).expect("laid out");
+                let (left, right) = (bounds.x(), bounds.x() + bounds.width());
+                assert!(left >= 0.0 && right <= strip.width() as f32 + 0.5, "{width} px: the current chip at {left}..{right} in a strip {} wide", strip.width());
+                win.close();
+            }
+        });
     }
 
     #[test]

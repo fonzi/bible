@@ -1042,11 +1042,12 @@ impl VerseMap {
     fn find(&self) {
         let q = self.search.text().trim().to_lowercase();
         let mut marked = HashSet::new();
-        if q.chars().count() >= 3 {
+        // whole words only: "sin" isn't "sing" or "business"
+        if let (true, Some(has)) = (q.chars().count() >= 3, crate::versemap_data::word_matcher(&q)) {
             if let Some(m) = self.ctx.bible() {
                 for (i, (b, c, n)) in self.chapters.borrow().iter().enumerate() {
                     for vv in 1..=*n {
-                        if m.verse_plain(b, *c, vv).is_some_and(|t| t.to_lowercase().contains(&q)) {
+                        if m.verse_plain(b, *c, vv).is_some_and(|t| has(&t)) {
                             marked.insert((i as u16, vv));
                         }
                     }

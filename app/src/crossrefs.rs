@@ -177,6 +177,8 @@ fn next_step(stopped_for_newer: bool, drawn: bool, current: bool) -> Next {
 
 /// The source your own themes are listed under.
 const OWN_SOURCE: &str = "own";
+/// the source of a word found with the search box, drawn like a theme
+const WORD_SOURCE: &str = "search";
 
 /// How close a click must be to a link to pick it, in pixels.
 const LINK_HIT_PX: f64 = 5.0;
@@ -222,6 +224,9 @@ pub struct CrossRefs {
     /// Ripples, the Sankey and the hive plot, shown in place of the flat drawing
     flows: Rc<crate::xrefflow::Flows>,
     pics: gtk::Stack,
+    /// the search box over the Rainbow, the Circle and the Matrix: a
+    /// passage picks it, a word marks every verse that has it
+    find: gtk::SearchEntry,
     /// whether one of them shows instead of the flat drawing
     flow_on: Cell<bool>,
     /// "drawing every cross-reference is demanding": not said over the
@@ -350,7 +355,20 @@ impl CrossRefs {
         let flows = crate::xrefflow::Flows::new();
         let pics = gtk::Stack::new();
         pics.set_transition_type(gtk::StackTransitionType::Crossfade);
-        pics.add_named(&area, Some("flat"));
+        // the search box in the drawing's top left corner, as on Ripples and the Sankey
+        let find = gtk::SearchEntry::builder()
+            .placeholder_text(crate::i18n::t("Find a passage or word").as_str())
+            .width_chars(26)
+            .halign(gtk::Align::Start)
+            .valign(gtk::Align::Start)
+            .margin_start(12)
+            .margin_top(12)
+            .build();
+        find.set_tooltip_text(Some(crate::i18n::t("A passage, like Col 1:16, or a word, like grace").as_str()));
+        let flat = gtk::Overlay::new();
+        flat.set_child(Some(&area));
+        flat.add_overlay(&find);
+        pics.add_named(&flat, Some("flat"));
         pics.add_named(&flows.root, Some("flow"));
         let overlay = gtk::Overlay::new();
         overlay.set_child(Some(&pics));
@@ -540,6 +558,7 @@ impl CrossRefs {
             area,
             flows: flows.clone(),
             pics: pics.clone(),
+            find: find.clone(),
             flow_on: Cell::new(false),
             heavy: heavy.clone(),
             status,
@@ -607,6 +626,22 @@ impl CrossRefs {
             me: Default::default(),
         });
         *x.me.borrow_mut() = Rc::downgrade(&x);
+        let w = Rc::downgrade(&x);
+        x.find.connect_activate(move |e| {
+            if let Some(x) = w.upgrade() {
+                x.go_to(&e.text());
+            }
+        });
+        let w = Rc::downgrade(&x);
+        x.find.connect_search_changed(move |e| {
+            // typing again clears the "not found" mark; emptied, the word goes
+            e.remove_css_class("error");
+            if e.text().trim().is_empty() {
+                if let Some(x) = w.upgrade() {
+                    x.set_theme_quiet_off();
+                }
+            }
+        });
         let w = Rc::downgrade(&x);
         x.ver_dd.connect_selected_notify(move |dd| {
             let Some(x) = w.upgrade() else { return };
@@ -1471,6 +1506,87 @@ impl CrossRefs {
         };
         let refs: Vec<&str> = keys.iter().map(|k| k.as_str()).collect();
         self.theme_model.splice(0, self.theme_model.n_items(), &refs);
+    }
+
+    /// The search box: a passage ("Col 1:16", "Colossians") is picked as a
+    /// click would; anything else of three letters or more is a word, and
+    /// every verse of the open Bible that has it is marked, with the links
+    /// between them, like a theme (as the verse map's word search). False
+    /// when nothing is found.
+    fn go_to(&self, text: &str) -> bool {
+        let text = text.trim();
+        let found = if text.is_empty() {
+            self.set_theme_quiet_off();
+            true
+        } else if let Some(i) = bible_core::refs::parse(text).filter(|_| {
+            // a book alone needs three letters: "so", "is", "am" are words
+            // here, not the Song of Solomon, Isaiah and Amos ("So 2" still is)
+            text.chars().any(|c| c.is_ascii_digit()) || text.chars().count() >= 3
+        }).and_then(|r| {
+            let chs = self.chs.borrow();
+            let i = chs.iter().position(|(b, c, _)| *b == r.book && *c == r.chapter.max(1))?;
+            Some((i as u16, (r.verse > 0).then(|| r.verse.min(chs[i].2.max(1)))))
+        }) {
+            self.set_theme_quiet_off();
+            self.selected.set(Some(i));
+            self.picked_link.set(None);
+            // bring it into view at the zoom you're at (it may be off screen)
+            self.pending.set(Some((self.u(i.0, i.1), self.view.get().s)));
+            self.describe();
+            self.area.queue_draw();
+            true
+        } else {
+            let verses = self.verses_with(text);
+            let any = !verses.is_empty();
+            if any {
+                self.selected.set(None);
+                self.picked_link.set(None);
+                self.themes.borrow_mut().retain(|(_, s, _, _)| s != WORD_SOURCE);
+                let refs = verses.iter().map(|&(c, v)| {
+                    let chs = self.chs.borrow();
+                    Ref::new(&chs[c as usize].0, chs[c as usize].1, v)
+                });
+                self.set_theme(&format!("“{text}”"), WORD_SOURCE, Some(refs.collect()));
+            }
+            any
+        };
+        if found {
+            self.find.remove_css_class("error");
+        } else {
+            self.find.add_css_class("error");
+        }
+        found
+    }
+
+    /// Take a searched word off the drawing, if one is on.
+    fn set_theme_quiet_off(&self) {
+        let had = self.themes.borrow().iter().any(|(_, s, _, _)| s == WORD_SOURCE);
+        if had {
+            self.themes.borrow_mut().retain(|(_, s, _, _)| s != WORD_SOURCE);
+            self.fill_links();
+            self.describe_themes();
+            self.area.queue_draw();
+        }
+    }
+
+    /// The verses of the open Bible with this word in them (three letters
+    /// or more; whole words, any case), as (chapter index, verse).
+    fn verses_with(&self, word: &str) -> Vec<(u16, u16)> {
+        // a word has three letters or more, and no digits ("Col 9" isn't a word)
+        if word.trim().chars().count() < 3 || word.chars().any(|c| c.is_ascii_digit()) {
+            return vec![];
+        }
+        let Some(has) = crate::versemap_data::word_matcher(word) else { return vec![] };
+        let Some(m) = self.ctx.bible() else { return vec![] };
+        let mut out = vec![];
+        for (i, (b, c, n)) in self.chs.borrow().iter().enumerate() {
+            for v in 1..=*n {
+                if m.verse_plain(b, *c, v).is_some_and(|t| has(&t)) {
+                    out.push((i as u16, v));
+                }
+            }
+        }
+        out
     }
 
     /// Switch a theme on (its verses' links drawn in its colour) or off.
@@ -2776,6 +2892,158 @@ mod tests {
             assert!(x.heavy.is_visible(), "the warning is back where it applies");
             assert_eq!(x.pics.visible_child_name().as_deref(), Some("flat"));
             assert!(!x.flow_on.get());
+        });
+    }
+
+    #[test]
+    fn the_flat_views_search_finds_a_passage_or_a_word() {
+        crate::testutil::gtk_test(|| {
+            let Some(x) = loaded() else { return };
+            let pos = |b: &str, c: u16| x.chs.borrow().iter().position(|(bb, cc, _)| bb == b && *cc == c).unwrap() as u16;
+            for view in [0, 1, 2] {
+                x.modes.set_selected(view);
+                assert_eq!(x.pics.visible_child_name().as_deref(), Some("flat"));
+                assert!(x.find.is_visible() && x.find.parent().is_some(), "the box shows over the Rainbow, the Circle and the Matrix");
+                // a passage is picked as a click would
+                assert!(x.go_to("col 1:16"));
+                assert_eq!(x.selected.get(), Some((pos("Col", 1), Some(16))));
+                assert_eq!(x.read.label().as_deref(), Some("Read Colossians 1:16"));
+                assert!(x.links_title.text().starts_with("Colossians 1:16"), "{}", x.links_title.text());
+                let _ = paint(&x);
+                // a book alone: its first chapter
+                assert!(x.go_to("Colossians"));
+                assert_eq!(x.selected.get(), Some((pos("Col", 1), None)));
+            }
+            // a word: every verse with it, drawn like a theme, listed in the drawer
+            assert!(x.go_to("grace"));
+            assert_eq!(x.selected.get(), None, "a word clears the pick");
+            let (name, verses) = {
+                let t = x.themes.borrow();
+                let w = t.iter().find(|t| t.1 == WORD_SOURCE).expect("the word is on");
+                (w.0.clone(), w.3.clone())
+            };
+            assert_eq!(name, "“grace”");
+            assert!(verses.len() > 100, "{}", verses.len());
+            assert!(verses.contains(&(pos("Gen", 6), 8)), "Noah found grace (Genesis 6:8)");
+            assert!(x.info.text().contains("“grace”"), "{}", x.info.text());
+            let _ = paint(&x);
+            // a new word replaces it; a passage takes it off
+            assert!(x.go_to("glean"));
+            assert_eq!(x.themes.borrow().iter().filter(|t| t.1 == WORD_SOURCE).count(), 1);
+            assert!(x.themes.borrow().iter().any(|t| t.0 == "“glean”"));
+            assert!(x.go_to("Ruth 2:3"));
+            assert!(!x.themes.borrow().iter().any(|t| t.1 == WORD_SOURCE));
+            // nothing found: the box says so, and nothing changes
+            assert!(!x.go_to("xyzzyq"));
+            assert!(x.find.has_css_class("error"));
+            assert_eq!(x.selected.get(), Some((pos("Ruth", 2), Some(3))));
+            // emptying the box takes a word off
+            assert!(x.go_to("grace"));
+            x.find.set_text("");
+            assert!(x.go_to(""));
+            assert!(!x.themes.borrow().iter().any(|t| t.1 == WORD_SOURCE));
+            assert!(!x.find.has_css_class("error"));
+        });
+    }
+
+    #[test]
+    fn the_flat_views_search_handles_the_edges() {
+        crate::testutil::gtk_test(|| {
+            let Some(x) = loaded() else { return };
+            let pos = |b: &str, c: u16| x.chs.borrow().iter().position(|(bb, cc, _)| bb == b && *cc == c).unwrap() as u16;
+            x.modes.set_selected(0);
+            // a verse past the chapter's end: its last verse (Colossians 1 has 29)
+            assert!(x.go_to("Col 1:99"));
+            assert_eq!(x.selected.get(), Some((pos("Col", 1), Some(29))));
+            // a chapter past the book's end is not a passage, nor a word
+            assert!(!x.go_to("Col 9"));
+            assert!(x.find.has_css_class("error"));
+            assert_eq!(x.selected.get(), Some((pos("Col", 1), Some(29))), "nothing changes when nothing is found");
+            // a book this Bible doesn't have (KJV has no Tobit): not found
+            assert!(!x.go_to("Tobit 1:1"));
+            // two letters: neither a book (So, Is, Am) nor a word
+            for w in ["so", "is", "am"] {
+                assert!(!x.go_to(w), "{w}");
+                assert_eq!(x.selected.get(), Some((pos("Col", 1), Some(29))), "{w} didn't jump to a book");
+            }
+            // with a chapter, the short names work
+            assert!(x.go_to("So 2"));
+            assert_eq!(x.selected.get(), Some((pos("Song", 2), None)));
+            // a word that's also a book's name is the book (the suggestions offer the word)
+            assert!(x.go_to("mark"));
+            assert_eq!(x.selected.get(), Some((pos("Mark", 1), None)));
+            assert!(!x.themes.borrow().iter().any(|t| t.1 == WORD_SOURCE));
+            // case and spaces don't matter
+            assert!(x.go_to("  GRACE  "));
+            let n = x.themes.borrow().iter().find(|t| t.1 == WORD_SOURCE).map(|t| t.3.len()).unwrap();
+            assert!(x.go_to("grace"));
+            assert_eq!(x.themes.borrow().iter().find(|t| t.1 == WORD_SOURCE).map(|t| t.3.len()), Some(n));
+            assert!(!x.find.has_css_class("error"), "found again: the mark goes");
+            // a word and a theme together: the word doesn't switch the theme off
+            x.set_theme("Mine", OWN_SOURCE, Some(vec![Ref::new("Gen", 1, 1), Ref::new("John", 1, 1)]));
+            assert!(x.go_to("glean"));
+            assert!(x.themes.borrow().iter().any(|t| t.1 == OWN_SOURCE));
+            assert!(x.go_to("John 3:16"));
+            assert!(x.themes.borrow().iter().any(|t| t.1 == OWN_SOURCE), "a passage only takes the word off");
+            // the box isn't over Ripples (it has its own)
+            x.modes.set_selected(RIPPLES);
+            assert_eq!(x.pics.visible_child_name().as_deref(), Some("flow"));
+            assert!(!x.find.is_drawable());
+        });
+    }
+
+    #[test]
+    fn a_word_search_marks_only_verses_with_the_whole_word() {
+        crate::testutil::gtk_test(|| {
+            let Some(x) = loaded() else { return };
+            let m = x.ctx.bible().unwrap();
+            let hits = x.verses_with("sin");
+            assert!(hits.len() > 300, "{}", hits.len());
+            let chs = x.chs.borrow();
+            let pos = |b: &str, c: u16| chs.iter().position(|(bb, cc, _)| bb == b && *cc == c).unwrap() as u16;
+            assert!(!hits.contains(&(pos("Gen", 10), 17)), "Genesis 10:17 has \"Sinite\", not sin");
+            assert!(!hits.contains(&(pos("Gen", 12), 2)), "Genesis 12:2 has \"blessing\", not sin");
+            assert!(hits.contains(&(pos("John", 8), 7)), "John 8:7: without sin among you");
+            for (c, v) in &hits {
+                let (b, cc, _) = &chs[*c as usize];
+                let t = m.verse_plain(b, *cc, *v).unwrap_or_default().to_lowercase();
+                assert!(t.split(|c: char| !c.is_alphabetic()).any(|w| w == "sin"), "{b} {cc}:{v}: {t}");
+            }
+        });
+    }
+
+    #[test]
+    fn a_passage_found_while_zoomed_in_is_brought_into_view() {
+        crate::testutil::gtk_test(|| {
+            let Some(x) = loaded() else { return };
+            x.modes.set_selected(0);
+            // a real window, so the drawing has a size to keep the view in
+            let win = gtk::Window::new();
+            win.set_default_size(1100, 760);
+            win.set_child(Some(&x.root));
+            win.present();
+            for _ in 0..40 {
+                crate::testutil::pump();
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            let (wd, ht) = (x.area.width(), x.area.height());
+            assert!(wd > 300 && ht > 200, "{wd} × {ht}");
+            let (w, h) = (wd as f64, ht as f64);
+            // zoomed 8× on Genesis, at the left end
+            x.view.set(View { s: 8.0, ox: 0.0, oy: 0.0 });
+            assert!(x.go_to("Rev 22:21"));
+            let surface = cairo::ImageSurface::create(cairo::Format::ARgb32, wd, ht).unwrap();
+            let cr = cairo::Context::new(&surface).unwrap();
+            x.draw(&cr, wd, ht); // taking the move
+            drop(cr);
+            let (i, v) = x.selected.get().unwrap();
+            let (wx, _) = CrossRefs::world(Mode::Rainbow, x.u(i, v), w, h);
+            let view = x.view.get();
+            let sx = wx * view.s + view.ox;
+            assert!((0.0..=w).contains(&sx), "Revelation 22:21 drawn at x = {sx:.0}, off a {w} px drawing");
+            assert_eq!(view.s, 8.0, "at the zoom you were at");
+            win.set_child(gtk::Widget::NONE);
+            win.close();
         });
     }
 
