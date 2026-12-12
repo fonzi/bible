@@ -6,8 +6,33 @@ source that will last (Wikimedia Commons, Wikipedia, CrossWire, public
 archives), even if the user has to click Download. We don't invent data:
 anything shown as fact comes from a named source.
 
-Last release: 0.15.1 (2026-12-01). Details of every change are in
-CHANGELOG.md.
+Last release: 0.17.0. Details of every change are in CHANGELOG.md; what's
+done and waiting for the next release is under "Unreleased" there.
+
+## In progress: 0.18.0
+
+Released together once all of it is in.
+
+- **The new reader header and side panel**, as mocked on the design canvas:
+  icons only, each naming itself and what it does on hover; Side by side
+  and Original (αא) over the text; Commentary, Notes, Cross-references and
+  Map over the panel, any number on at once, stacked, each folding; Follow
+  the verse at the top of the panel, saying which verse it shows when it's
+  off; the Original always under the text; a slimmer ⋮ menu.
+- **The Cross-references section** of the panel: the verse's links, most
+  votes first, coloured by how far apart they are, with a button to open
+  them in the cross-reference page.
+- **The reading trail:** fold a long trail into "… n more", and drop the
+  chapter bar that repeats the current chip.
+- **Search suggestions** as you type, in all five search boxes: passages
+  first, then words from the Bible that's open, with how many verses have
+  them. The code is written (not yet wired in).
+- **Right-click a verse:** a verse menu (copy, copy with reference,
+  highlight, note, bookmark, cross-references, word study and search for a
+  word) in place of the text-editing one; it opens the side panel.
+- **Reader settings:** Follow the verse, and right-click opens the side
+  panel, in Preferences' Reader group.
+- **Screenshots** of the new reader, then the release.
 
 ## Next
 
@@ -35,6 +60,19 @@ CHANGELOG.md.
   zoomed view at lower detail first, or keep a sharper picture to stretch.
 
 ## Decide
+
+- **Colour-blind support.** The cross-reference colours run red to violet
+  by distance, and highlights are colours. Options: a palette that works
+  for the common kinds of colour blindness, and never colour alone (the
+  fasting legend already marks each kind by shape too).
+- **Cognitive accessibility** (W3C, "Making Content Usable for People with
+  Cognitive and Learning Disabilities"): go through its eight objectives
+  against the app; for ADHD especially, fewer interruptions, a calm
+  focused reading view, and nothing that moves unless asked.
+- **Word study page:** group meanings by stem, highlight only the main
+  glosses, books that open their verses.
+- **The side panel on the cross-reference page**, the same one as in the
+  reader, in place of the links drawer.
 
 - **GNOME Circle.** Expects the app on Flathub (dropped earlier), and has
   adopted the GNOME Shell extensions' AI policy (Flathub has tightened its
@@ -105,7 +143,33 @@ CHANGELOG.md.
   Liber Usualis and Graduale scans, freely licensed recordings on Wikimedia
   Commons; downloaded when the user clicks.
 
-## Done recently (0.12 to 0.15.1)
+## Done, waiting for 0.18.0
+
+- **Cross-references:** a search box on the Rainbow, Circle and Matrix
+  (a passage picks it, a word marks every verse that has it); whole-word
+  search here and on the verse map; a found passage is brought into view;
+  the drawing dims behind a word or theme; the links drawer stays in every
+  view; Read follows Ripples; the Sankey's search box no longer covers
+  Genesis.
+- **Reader:** the two version pickers match; the trail keeps the current
+  passage in sight.
+- **Preferences** tidied (General for the whole app, Reading for the text),
+  with a Reading trail switch.
+- **Arch:** a package with every release; the PKGBUILD builds again.
+- **Docs:** a shorter README with each feature beside its screenshots; the
+  architecture in docs/ARCHITECTURE.md; a README for each crate and for
+  tools/.
+- **Tests:** every bug from the QA bug hunt has a test; the suite clears its
+  old temporary folders.
+
+## Done in 0.16 and 0.17
+
+- **Ripples, the Sankey and the hive plot** in place of the 3D views; Ripples
+  has a search box and "Show every line"; the book order reaches every view.
+- **Every page fits a window about 640 px wide.**
+- Timeline, notes, downloads and side-panel fixes (see CHANGELOG.md).
+
+## Done earlier (0.12 to 0.15.1)
 
 - **Verse map:** the whole Bible as pages or columns, zoomable down to the
   words, coloured by group; themes from Nave's or your own (shareable
