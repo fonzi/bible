@@ -49,6 +49,8 @@ pub struct Config {
     pub feature_tips: bool,
     /// the reading trail's chips under the header
     pub show_trail: bool,
+    /// the side panel moves with the verse you're reading
+    pub follow_verse: bool,
     pub notes_dir: PathBuf,
     pub obsidian_links: bool,
     pub tradition: String,
@@ -121,6 +123,7 @@ impl Default for Config {
             show_apocrypha: false,
             feature_tips: true,
             show_trail: true,
+            follow_verse: true,
             notes_dir: notes,
             obsidian_links: true,
             tradition: "Western".into(),

@@ -6,45 +6,33 @@ source that will last (Wikimedia Commons, Wikipedia, CrossWire, public
 archives), even if the user has to click Download. We don't invent data:
 anything shown as fact comes from a named source.
 
-Last release: 0.17.0. Details of every change are in CHANGELOG.md; what's
+Last release: 0.18.0. Details of every change are in CHANGELOG.md; what's
 done and waiting for the next release is under "Unreleased" there.
 
-## In progress: 0.18.0
+## Next: 0.19.0
 
-Released together once all of it is in.
+Moved from 0.18 to keep the release small; decided and ready to build.
 
-- **The new reader header and side panel**, as mocked on the design canvas:
-  icons only, each naming itself and what it does on hover; Side by side
-  and Original (αא) over the text; Commentary, Notes, Cross-references and
-  Map over the panel, any number on at once, stacked, each folding; Follow
-  the verse at the top of the panel, saying which verse it shows when it's
-  off; the Original always under the text; a slimmer ⋮ menu.
-- **The Cross-references section** of the panel: the verse's links, most
-  votes first, coloured by how far apart they are, with a button to open
-  them in the cross-reference page.
-- **The reading trail:** fold a long trail into "… n more", and drop the
-  chapter bar that repeats the current chip.
-- **Search suggestions** as you type, in all five search boxes: passages
-  first, then words from the Bible that's open, with how many verses have
-  them. The code is written (not yet wired in).
-- **Right-click a verse:** a verse menu (copy, copy with reference,
-  highlight, note, bookmark, cross-references, word study and search for a
-  word) in place of the text-editing one; it opens the side panel.
-- **Reader settings:** Follow the verse, and right-click opens the side
-  panel, in Preferences' Reader group.
-- **Screenshots** of the new reader, then the release.
-- **Colour-blind safe colours** (decided: a safer default palette for
-  everyone, no setting): the cross-reference distance colours and the
-  highlight colours change to ones that stay distinct for the common kinds
-  of colour blindness.
-- **Cognitive accessibility review** (decided: review first): go through
-  the W3C guidance "Making Content Usable for People with Cognitive and
-  Learning Disabilities", all eight objectives, against every page, with
-  ADHD in mind; write up the findings, then fix.
-- **Word study page** (decided: mock first): meanings grouped by stem, one
-  accent for the main glosses, books that open their verses.
-- **The side panel on the cross-reference page** (decided: yes), the same
-  panel as the reader's, in place of the links drawer.
+- **Word study page**, as mocked on the design canvas: meanings grouped by
+  stem, one accent for the main glosses, books as chips that list their
+  verses.
+- **The side panel on the cross-reference page**, the same as the
+  reader's, in place of the links drawer.
+- **Colour-blind safe colours** for everyone: the cross-reference distance
+  colours and the highlight colours.
+- **Cognitive accessibility review** (W3C COGA, all eight objectives,
+  ADHD in mind): findings first, then fixes.
+- **Search suggestions** as you type in all five search boxes (the code is
+  written, not wired in).
+- **Right-click a verse:** a verse menu that opens the side panel.
+- **Reader settings:** Follow the verse and right-click in Preferences.
+- **The trail:** fold long trails into "… n more"; drop the chapter bar that
+  repeats the current chip.
+- **Narrow window (640 px):** the previous and next chapter arrows hide,
+  to make room for the panel's switches; chapters change from the passage
+  menu. Look again: perhaps the switches fold into one menu there instead.
+- **Test oddity:** in the test window, opening John 3:16 and then letting
+  GTK run moves the selection to 3:9; the running app doesn't. Find out why.
 
 ## Next
 

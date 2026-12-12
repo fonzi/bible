@@ -447,7 +447,7 @@ mod tests {
             }
             let (app, reader, panel) = r.needed();
             assert!(app + reader + panel <= 900, "needs {app}+{reader}+{panel} px, has 900");
-            assert!(!r.split.shows_sidebar(), "the study panel stepped aside");
+            assert!(r.split.shows_sidebar(), "the Original goes under the text, so the panel needn't step aside");
         });
     }
 

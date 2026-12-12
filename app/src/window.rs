@@ -470,7 +470,7 @@ mod tests {
                 crate::testutil::pump();
             }
             let all = crate::testutil::descendants(win.upcast_ref());
-            let tip = crate::i18n::t("Interlinear: Greek and Hebrew word by word");
+            let tip = format!("{}: {}", crate::i18n::t("Original"), crate::i18n::t("The Greek or Hebrew under the text, word by word"));
             let il = all.iter().find_map(|w| w.clone().downcast::<gtk::ToggleButton>().ok().filter(|b| b.tooltip_text().as_deref() == Some(tip.as_str()))).expect("the Original button");
             il.set_active(true);
             for _ in 0..60 {

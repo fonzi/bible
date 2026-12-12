@@ -18,6 +18,7 @@ mod interlinear;
 mod intro;
 mod place;
 mod signals;
+mod panel;
 mod study;
 
 struct State {
@@ -57,7 +58,17 @@ pub struct Reader {
     content_stack: gtk::Stack,
     tip: gtk::Revealer,
     // study panel
-    panel_stack: adw::ViewStack,
+    /// the panel's sections (Commentary, Notes, Cross-references, Map), any number on
+    panel_stack: Rc<panel::Sections>,
+    xref_list: gtk::ListBox,
+    xref_more: gtk::Button,
+    xref_none: gtk::Label,
+    /// how many of the verse's cross-references show: a few, or all
+    xref_all: Cell<bool>,
+    panel_ref: gtk::Label,
+    away: gtk::Revealer,
+    away_text: gtk::Label,
+    away_jump: gtk::Button,
     map: Rc<crate::map::MapView>,
     /// the map on an introduction page (kept alive while the page shows)
     intro_map: RefCell<Option<Rc<crate::map::MapView>>>,
@@ -73,16 +84,19 @@ pub struct Reader {
     // interlinear
     il_toggle: gtk::ToggleButton,
     /// study mode, what was open before it, and a scroll waiting to be followed
-    study_btn: gtk::ToggleButton,
-    study_was: Cell<(bool, bool, bool)>,
+    study_btn: gtk::Switch,
     follow_pending: Cell<bool>,
+    /// previous and next chapter, hidden in a narrow window
+    arrows: [gtk::Button; 2],
+    /// set when you scroll (not when the app does): only then does the
+    /// panel follow the page
+    user_scrolled: Cell<bool>,
     /// whether the side panel's opening state has been set from the library yet
     panel_decided: Cell<bool>,
     listen_toggle: gtk::ToggleButton,
     player: Rc<crate::audio::Player>,
     il_revealer: gtk::Revealer,
     /// the text and the Original pane, side by side (or stacked when narrow)
-    main_area: gtk::Box,
     /// the window is narrow: the header leaves the verse button out
     narrow: Cell<bool>,
     il_title: gtk::Label,
@@ -145,16 +159,18 @@ fn icon_button(icon: &str, tip: &str) -> gtk::Button {
 
 impl Reader {
     pub fn new(ctx: &Rc<Ctx>) -> Rc<Reader> {
-        let build::Header { header, prev, next, passage_btn, passage_popover, version_dd, version_notes, title_box, verse_btn, verse_flow, verse_pop, panel_toggle, par_toggle, par_dd, par_btn: _, il_toggle, study_btn, listen_toggle, listen_b, present_b, arcs_b, export_b, copy_ch_b, more_pop, player } = build::header(ctx);
+        let build::Header { header, prev, next, passage_btn, passage_popover, version_dd, version_notes, title_box, verse_btn, verse_flow, verse_pop, panel_toggle, par_toggle, par_dd, par_btn: _, il_toggle, study_btn, panel_slot, listen_toggle, listen_b, present_b, arcs_b, export_b, copy_ch_b, more_pop, player } = build::header(ctx);
         let build::Picker { picker_stack, go_entry, book_list, chapter_box, back, picker_book_title } = build::picker(&passage_popover);
         let build::Text { list, clamp, tip_label, tip_btn, tip_close, tip, scroller, empty_btn, content_stack, sticky } = build::text(&player);
         let interlinear::Pane { il_title, il_sub, il_prev, il_next, il_flow, il_missing, il_dl_btn, il_progress, il_stack, il_box, il_revealer } = interlinear::pane();
-        let main_area = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        // the Original goes under the text, at every width
+        let main_area = gtk::Box::new(gtk::Orientation::Vertical, 0);
         content_stack.set_hexpand(true);
+        content_stack.set_vexpand(true);
         main_area.append(&content_stack);
         main_area.append(&il_revealer);
 
-        let build::StudyPanel { panel_stack, com_dd, com_ref, com_text, com_get, com_stack, note_ref, hl_box, note_view, note_status, w_lemma, w_sub, w_form, w_gloss, w_def, w_dicts, w_search, w_stack, map, split } = build::study_panel(ctx, build::PanelParts { header: header.clone(), il_box: il_box.clone(), il_stack: il_stack.clone(), il_toggle: il_toggle.clone(), panel_toggle: panel_toggle.clone(), study_btn: study_btn.clone(), main_area: main_area.clone(), player: player.clone() });
+        let build::StudyPanel { panel_stack, xref_list, xref_more, xref_none, panel_ref, away, away_text, away_jump, com_dd, com_ref, com_text, com_get, com_stack, note_ref, hl_box, note_view, note_status, w_lemma, w_sub, w_form, w_gloss, w_def, w_dicts, w_search, w_stack, map, split } = build::study_panel(ctx, build::PanelParts { header: header.clone(), il_box: il_box.clone(), il_stack: il_stack.clone(), il_toggle: il_toggle.clone(), panel_toggle: panel_toggle.clone(), study_btn: study_btn.clone(), panel_slot, arcs_b: arcs_b.clone(), main_area: main_area.clone(), player: player.clone() });
         let root = split.clone();
 
         let cfg = ctx.config.borrow();
@@ -194,6 +210,14 @@ impl Reader {
             sticky,
             tip,
             panel_stack,
+            xref_list,
+            xref_more,
+            xref_none,
+            xref_all: Cell::new(false),
+            panel_ref,
+            away,
+            away_text,
+            away_jump,
             map,
             intro_map: RefCell::new(None),
             com_dd,
@@ -209,7 +233,6 @@ impl Reader {
             listen_toggle: listen_toggle.clone(),
             player: player.clone(),
             il_revealer,
-            main_area: main_area.clone(),
             narrow: Cell::new(false),
             il_title,
             il_sub,
@@ -221,8 +244,9 @@ impl Reader {
             side_was: Cell::new(false),
             fit_hooked: Cell::new(false),
             study_btn,
-            study_was: Cell::new((false, false, false)),
             follow_pending: Cell::new(false),
+            arrows: [prev.clone(), next.clone()],
+            user_scrolled: Cell::new(false),
             panel_decided: Cell::new(false),
             w_stack,
             w_lemma,
@@ -240,6 +264,34 @@ impl Reader {
         });
 
         r.wire_study();
+        // the panel shows while any section is on; closing it (or a narrow
+        // window's overlay) switches them off, opening brings the last back
+        {
+            let t = r.panel_toggle.clone();
+            let s = Rc::downgrade(&r.panel_stack);
+            r.panel_stack.connect_changed(move || {
+                if let Some(s) = s.upgrade() {
+                    if t.is_active() != s.any_on() {
+                        t.set_active(s.any_on());
+                    }
+                }
+            });
+            let w = Rc::downgrade(&r);
+            r.panel_toggle.connect_active_notify(move |t| {
+                if let Some(r) = w.upgrade() {
+                    r.panel_stack.set_open(t.is_active());
+                    r.update_panel();
+                }
+            });
+            r.panel_stack.set_open(r.panel_toggle.is_active());
+            let w = Rc::downgrade(&r);
+            r.xref_more.connect_clicked(move |_| {
+                if let Some(r) = w.upgrade() {
+                    r.xref_all.set(!r.xref_all.get());
+                    r.fill_xrefs();
+                }
+            });
+        }
         r.wire_place();
         signals::connect(r, ctx, signals::Controls { arcs_b, back, com_get, copy_ch_b, empty_btn, export_b, go_entry, il_dl_btn, il_next, il_prev, il_toggle, listen_b, more_pop, next, present_b, prev, tip_btn, tip_close, tip_label, verse_pop, w_search })
     }
@@ -527,14 +579,14 @@ impl Reader {
             self.nav_box.set_visible(false);
             self.par_toggle.set_visible(false);
             self.par_dd.set_visible(false);
-            self.panel_toggle.set_visible(false);
+            self.panel_stack.switches.set_visible(false);
             self.split.set_show_sidebar(false);
             return;
         };
         if !self.nav_box.is_visible() {
             self.nav_box.set_visible(true);
             self.par_toggle.set_visible(true);
-            self.panel_toggle.set_visible(true);
+            self.panel_stack.switches.set_visible(true);
             self.split.set_show_sidebar(true);
         }
         self.par_dd.set_visible(self.par_toggle.is_active());
@@ -1517,7 +1569,75 @@ impl Reader {
         self.note_view.grab_focus();
     }
 
+    /// The Cross-references section: the verse's links, most votes first,
+    /// coloured by how far apart they are; a few, or all of them.
+    fn fill_xrefs(&self) {
+        while let Some(c) = self.xref_list.first_child() {
+            self.xref_list.remove(&c);
+        }
+        let (book, chapter, sel) = {
+            let st = self.state.borrow();
+            (st.book.clone(), st.chapter, st.sel)
+        };
+        let here = if sel > 0 { Ref::new(&book, chapter, sel).to_string() } else if chapter > 0 { Ref::new(&book, chapter, 0).to_string() } else { String::new() };
+        self.panel_ref.set_text(&here);
+        if sel == 0 || chapter == 0 {
+            self.panel_stack.note("xrefs", "");
+            self.xref_none.set_text(&crate::i18n::t("Pick a verse to see its cross-references."));
+            self.xref_none.set_visible(true);
+            self.xref_more.set_visible(false);
+            return;
+        }
+        if !self.panel_stack.is_on("xrefs") {
+            return;
+        }
+        let links = panel::links_of(&book, chapter, sel);
+        self.panel_stack.note("xrefs", &links.len().to_string());
+        self.xref_none.set_visible(links.is_empty());
+        self.xref_none.set_text(&format!("{} {here}.", crate::i18n::t("No cross-references for")));
+        let books = bible_core::plans::books();
+        let from = books.iter().position(|b| *b == book).unwrap_or(0);
+        let shown = if self.xref_all.get() { links.len() } else { links.len().min(5) };
+        let bible = self.primary();
+        for ((b, c, v), _) in links.iter().take(shown) {
+            let code = books[*b as usize];
+            let r = Ref::new(code, *c, *v);
+            let (red, green, blue) = panel::distance_colour(from, *b as usize);
+            let dot = gtk::Label::new(None);
+            dot.set_markup(&format!("<span foreground=\"#{:02x}{:02x}{:02x}\">●</span>", (red * 255.0) as u8, (green * 255.0) as u8, (blue * 255.0) as u8));
+            dot.set_valign(gtk::Align::Start);
+            let name = gtk::Label::new(Some(&r.to_string()));
+            name.add_css_class("heading");
+            name.set_xalign(0.0);
+            let text = gtk::Label::new(bible.as_ref().and_then(|m| m.verse_plain(code, *c, *v)).as_deref());
+            text.set_wrap(true);
+            text.set_xalign(0.0);
+            text.set_lines(3);
+            text.set_ellipsize(gtk::pango::EllipsizeMode::End);
+            text.set_max_width_chars(1);
+            text.set_hexpand(true);
+            text.add_css_class("xref-text");
+            let col = gtk::Box::new(gtk::Orientation::Vertical, 2);
+            col.append(&name);
+            col.append(&text);
+            let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+            row.append(&dot);
+            row.append(&col);
+            let lr = gtk::ListBoxRow::new();
+            lr.set_child(Some(&row));
+            lr.set_tooltip_text(Some(&format!("{} {}", crate::i18n::t("Read"), r)));
+            let ctx = self.ctx.clone();
+            let click = gtk::GestureClick::new();
+            click.connect_released(move |_, _, _, _| ctx.open_ref(&r));
+            lr.add_controller(click);
+            self.xref_list.append(&lr);
+        }
+        self.xref_more.set_visible(links.len() > 5);
+        self.xref_more.set_label(&if self.xref_all.get() { crate::i18n::t("Show fewer") } else { format!("{} {}", crate::i18n::t("Show all"), links.len()) });
+    }
+
     fn update_panel(&self) {
+        self.fill_xrefs();
         self.update_commentary();
         {
             let st = self.state.borrow();
@@ -1665,15 +1785,15 @@ impl Section for Reader {
         // the side panel slides over the text instead of beside it, and the
         // Original goes under the text instead of beside it
         self.split.set_collapsed(on);
-        self.main_area.set_orientation(if on { gtk::Orientation::Vertical } else { gtk::Orientation::Horizontal });
-        self.il_revealer.set_transition_type(if on { gtk::RevealerTransitionType::SlideUp } else { gtk::RevealerTransitionType::SlideLeft });
-        // the header: no verse button (a click on a verse picks it), and
-        // Original shows only its Αω
+        // the header: no verse button (a click on a verse picks it)
         self.narrow.set(on);
         self.verse_btn.set_visible(!on);
-        if let Some(word) = crate::ctx::find_named(self.il_toggle.upcast_ref(), "il-word") {
-            word.set_visible(!on);
+        // and no previous/next arrows: the passage menu changes chapter, and
+        // the panel's switches need the room (half a laptop screen)
+        for a in &self.arrows {
+            a.set_visible(!on);
         }
+
     }
     fn title(&self) -> &'static str { crate::i18n::ts("Bible") }
     fn icon(&self) -> &'static str {

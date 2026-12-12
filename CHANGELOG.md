@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+- **A new reader header and side panel.** The header is icons only, each
+  naming itself and what it does when you hover: Side by side and Original
+  (αא) over the text; Commentary, Notes, Cross-references and Map at the
+  right, over the panel when it's open. Any number of panel sections can
+  be on at once; they stack, and each folds. The second version's picker
+  sits beside the first.
+- **Cross-references in the side panel:** the verse's links, most votes
+  first, coloured by how far apart they are in the Bible, with a button
+  to open them on the cross-reference page.
+- **Follow the verse** replaces Study mode: on (the default), the panel
+  moves with the verse you're reading as you scroll; off, it says which
+  verse it shows and offers to jump to yours. Opening a passage never moves
+  the verse you opened.
+- The Greek or Hebrew (Original) now opens under the text, at every width.
+- The ⋮ menu holds only actions on the chapter.
+- In a window about 640 px wide, the previous and next chapter arrows give
+  way to the panel's switches; the passage menu changes chapter.
 - Arch Linux: each release now includes a ready-built package
   (`.pkg.tar.zst`) to install with `pacman -U`, no compiling. Building from
   the PKGBUILD works again: Arch's link-time optimisation broke the link.

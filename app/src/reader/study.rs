@@ -37,14 +37,29 @@ impl Reader {
         verse_at(&self.verse_rows(), adj.value() + adj.page_size() * READ_LINE)
     }
 
-    /// With study mode on, move the panel and the Original to the verse
-    /// in the middle of the page. The page itself doesn't move.
+    /// With "Follow the verse" on, move the panel and the Original to the
+    /// verse in the middle of the page; with it off, say which verse the
+    /// panel shows while you read elsewhere. The page itself doesn't move.
     pub(super) fn follow_reading(&self) {
-        if !self.study_btn.is_active() {
+        // only scrolling you do: opening a passage scrolls the page too,
+        // and mustn't move the verse you opened
+        if !self.user_scrolled.replace(false) {
             return;
         }
         let Some(v) = self.reading_verse() else { return };
-        if v == self.state.borrow().sel || self.state.borrow().chapter == 0 {
+        let (sel, chapter, book) = {
+            let st = self.state.borrow();
+            (st.sel, st.chapter, st.book.clone())
+        };
+        if chapter == 0 {
+            return;
+        }
+        if !self.study_btn.is_active() {
+            self.show_away(sel, v, &book, chapter);
+            return;
+        }
+        self.away.set_reveal_child(false);
+        if v == sel {
             return;
         }
         self.state.borrow_mut().sel = v;
@@ -52,56 +67,98 @@ impl Reader {
         self.update_panel();
     }
 
-    /// Switch study mode on (commentary and Original open, the app's
-    /// sidebar out of the way, following as you read) or back off to what
-    /// was open before.
-    pub(super) fn set_study(&self, on: bool) {
-        if on {
-            let app = self.ctx.split.get().is_some_and(|s| s.shows_sidebar());
-            self.study_was.set((app, self.panel_toggle.is_active(), self.il_toggle.is_active()));
-            self.ctx.set_sidebar(false);
-            self.panel_toggle.set_active(true);
-            self.split.set_show_sidebar(true);
-            self.panel_stack.set_visible_child_name("commentary");
-            self.il_toggle.set_active(true);
-            self.fit_width();
-            self.follow_reading();
-        } else {
-            let (app, panel, il) = self.study_was.get();
-            self.il_toggle.set_active(il);
-            self.panel_toggle.set_active(panel);
-            if app {
-                self.ctx.set_sidebar(true);
-                self.fit_width();
-            }
+    /// With Follow off: "Showing 1:16 · you're at 1:18", and a way back.
+    fn show_away(&self, sel: u16, at: u16, book: &str, chapter: u16) {
+        let away = sel > 0 && sel != at;
+        if away {
+            let name = |v| format!("{chapter}:{v}");
+            self.away_text.set_text(&format!("{} {} · {}", crate::i18n::t("Showing"), name(sel), crate::i18n::t("you’re at").replace("{}", "") + " " + &name(at)));
+            self.away_jump.set_label(&format!("{} {}", crate::i18n::t("Jump to"), name(at)));
+            let _ = book;
         }
+        self.away.set_reveal_child(away && self.split.shows_sidebar());
     }
 
-    /// Wire the toggle and follow the page as it scrolls (at most once per
+    /// Follow the verse on or off: on, the panel catches up with your
+    /// place at once; the choice is kept.
+    pub(super) fn set_study(&self, on: bool) {
+        if self.ctx.config.borrow().follow_verse != on {
+            self.ctx.config.borrow_mut().follow_verse = on;
+            self.ctx.save_config();
+        }
+        self.follow_reading();
+    }
+
+    /// Wire the switch, and follow the page as it scrolls (at most once per
     /// frame's worth of idle time, so scrolling stays smooth).
     pub(super) fn wire_study(self: &Rc<Self>) {
-        // for screenshots: BIBLE_APP_STUDY=1 starts in study mode
+        self.study_btn.set_active(self.ctx.config.borrow().follow_verse);
+        // for screenshots: BIBLE_APP_STUDY=1 starts following
         if std::env::var_os("BIBLE_APP_STUDY").is_some() {
-            let b = self.study_btn.clone();
-            glib::timeout_add_local_once(std::time::Duration::from_millis(1500), move || b.set_active(true));
+            self.study_btn.set_active(true);
         }
         let w = Rc::downgrade(self);
-        self.study_btn.connect_toggled(move |b| {
+        self.study_btn.connect_active_notify(move |b| {
             if let Some(r) = w.upgrade() {
                 r.set_study(b.is_active());
             }
         });
         let w = Rc::downgrade(self);
+        self.away_jump.connect_clicked(move |_| {
+            let Some(r) = w.upgrade() else { return };
+            if let Some(v) = r.reading_verse() {
+                r.user_scrolled.set(false);
+                r.state.borrow_mut().sel = v;
+                r.mark_selected();
+                r.update_panel();
+                r.away.set_reveal_child(false);
+            }
+        });
+        // what counts as your scrolling: the wheel or touchpad, the
+        // scrollbar, and the keys that scroll
+        let mark = {
+            let w = Rc::downgrade(self);
+            move || {
+                if let Some(r) = w.upgrade() {
+                    r.user_scrolled.set(true);
+                }
+            }
+        };
+        let wheel = gtk::EventControllerScroll::new(gtk::EventControllerScrollFlags::VERTICAL);
+        let m = mark.clone();
+        wheel.connect_scroll(move |_, _, _| {
+            m();
+            glib::Propagation::Proceed
+        });
+        self.scroller.add_controller(wheel);
+        let keys = gtk::EventControllerKey::new();
+        let m = mark.clone();
+        keys.connect_key_pressed(move |_, k, _, _| {
+            use gtk::gdk::Key;
+            if [Key::Page_Down, Key::Page_Up, Key::Down, Key::Up, Key::space, Key::Home, Key::End].contains(&k) {
+                m();
+            }
+            glib::Propagation::Proceed
+        });
+        self.scroller.add_controller(keys);
+        if let Some(bar) = self.scroller.vscrollbar().downcast_ref::<gtk::Scrollbar>() {
+            let drag = gtk::GestureDrag::new();
+            let m = mark.clone();
+            drag.connect_drag_update(move |_, _, _| m());
+            bar.add_controller(drag);
+        }
+        let w = Rc::downgrade(self);
         self.scroller.vadjustment().connect_value_changed(move |_| {
             let Some(r) = w.upgrade() else { return };
-            if !r.study_btn.is_active() || r.follow_pending.replace(true) {
+            if r.follow_pending.replace(true) {
                 return;
             }
             let w = Rc::downgrade(&r);
             glib::timeout_add_local_once(std::time::Duration::from_millis(120), move || {
                 if let Some(r) = w.upgrade() {
                     r.follow_pending.set(false);
-                    r.follow_reading();
+                    r.user_scrolled.set(true); // as your scrolling does
+            r.follow_reading();
                 }
             });
         });
@@ -136,17 +193,105 @@ mod tests {
     }
 
     #[test]
-    fn study_mode_opens_commentary_and_original_and_puts_things_back() {
+    fn the_panel_s_sections_switch_on_together_from_the_header() {
         crate::testutil::gtk_test(|| {
             let Some((_ctx, r, win)) = reader_in_window() else { return };
-            r.il_toggle.set_active(false);
+            let side = r.split.sidebar().expect("the side panel");
+            assert!(r.study_btn.is_ancestor(&side), "Follow the verse is at the top of the panel");
+            r.panel_stack.set_open(false);
+            assert!(!r.panel_toggle.is_active() && !r.split.shows_sidebar(), "nothing on: no panel");
+            r.panel_stack.set_visible_child_name("commentary");
+            r.panel_stack.toggle("xrefs").unwrap().set_active(true);
+            assert!(r.split.shows_sidebar(), "a section on opens the panel");
+            assert!(r.panel_stack.is_on("commentary") && r.panel_stack.is_on("xrefs"), "two at once");
+            // closing the panel (as a narrow window's overlay does) switches them off
             r.panel_toggle.set_active(false);
+            assert!(!r.panel_stack.any_on());
+            r.panel_toggle.set_active(true);
+            assert!(r.panel_stack.is_on("xrefs"), "opening brings the last one back");
+            win.close();
+        });
+    }
+
+    #[test]
+    fn the_panel_follows_only_your_own_scrolling() {
+        crate::testutil::gtk_test(|| {
+            let Some((_ctx, r, win)) = reader_in_window() else { return };
             r.study_btn.set_active(true);
-            assert!(r.il_toggle.is_active(), "Original open");
-            assert!(r.panel_toggle.is_active(), "panel open");
-            assert_eq!(r.panel_stack.visible_child_name().as_deref(), Some("commentary"));
+            r.state.borrow_mut().sel = 16;
+            let adj = r.scroller.vadjustment();
+            adj.set_value((adj.upper() - adj.page_size()) / 3.0); // the app scrolling, as opening a passage does
+            for _ in 0..30 {
+                crate::testutil::pump();
+            }
+            r.follow_reading();
+            assert_eq!(r.state.borrow().sel, 16, "the verse you opened stays picked");
+            r.user_scrolled.set(true); // you scrolling
+            r.follow_reading();
+            assert_eq!(Some(r.state.borrow().sel), r.reading_verse(), "then it follows");
+            win.close();
+        });
+    }
+
+    #[test]
+    fn the_switches_sit_over_the_panel_while_it_is_open() {
+        crate::testutil::gtk_test(|| {
+            let Some((_ctx, r, win)) = reader_in_window() else { return };
+            let side = r.split.sidebar().unwrap();
+            r.panel_stack.set_visible_child_name("notes");
+            assert!(r.panel_stack.switches.is_ancestor(&side), "open: over the panel");
+            r.panel_stack.set_open(false);
+            assert!(!r.panel_stack.switches.is_ancestor(&side) && r.panel_stack.switches.parent().is_some(), "closed: in the text's header");
+            win.close();
+        });
+    }
+
+    #[test]
+    fn the_cross_references_section_lists_the_verse_s_links() {
+        crate::testutil::gtk_test(|| {
+            let Some((_ctx, r, win)) = reader_in_window() else { return };
+            r.panel_stack.set_visible_child_name("xrefs");
+            r.state.borrow_mut().sel = 16;
+            r.update_panel();
+            assert_eq!(r.panel_ref.text(), "John 3:16");
+            let rows = crate::testutil::descendants(r.xref_list.upcast_ref()).into_iter().filter(|w| w.is::<gtk::ListBoxRow>()).count();
+            assert_eq!(rows, 5, "a few, most votes first");
+            assert!(r.xref_more.is_visible() && r.xref_more.label().is_some_and(|l| l.starts_with("Show all")));
+            r.xref_more.emit_clicked();
+            let all = crate::testutil::descendants(r.xref_list.upcast_ref()).into_iter().filter(|w| w.is::<gtk::ListBoxRow>()).count();
+            assert_eq!(all, super::panel::links_of("John", 3, 16).len(), "then all of them");
+            // no verse picked: says what to do
+            r.state.borrow_mut().sel = 0;
+            r.update_panel();
+            assert!(r.xref_none.is_visible());
+            win.close();
+        });
+    }
+
+    #[test]
+    fn with_follow_off_the_panel_says_which_verse_it_shows() {
+        crate::testutil::gtk_test(|| {
+            let Some((ctx, r, win)) = reader_in_window() else { return };
+            r.panel_stack.set_visible_child_name("commentary");
             r.study_btn.set_active(false);
-            assert!(!r.il_toggle.is_active() && !r.panel_toggle.is_active(), "back as it was");
+            assert!(!ctx.config.borrow().follow_verse, "the choice is kept");
+            r.state.borrow_mut().sel = 1;
+            let adj = r.scroller.vadjustment();
+            adj.set_value((adj.upper() - adj.page_size()) / 2.0);
+            for _ in 0..30 {
+                crate::testutil::pump();
+            }
+            r.user_scrolled.set(true); // as your scrolling does
+            r.follow_reading();
+            let at = r.reading_verse().unwrap();
+            assert_eq!(r.state.borrow().sel, 1, "it stays on the verse you picked");
+            assert!(at != 1 && r.away.reveals_child(), "and says you're elsewhere");
+            assert!(r.away_text.text().contains("3:1") && r.away_text.text().contains(&format!("3:{at}")), "{}", r.away_text.text());
+            r.away_jump.emit_clicked();
+            assert_eq!(r.state.borrow().sel, at, "Jump goes to where you are");
+            assert!(!r.away.reveals_child());
+            r.study_btn.set_active(true);
+            assert!(ctx.config.borrow().follow_verse);
             win.close();
         });
     }
@@ -165,6 +310,7 @@ mod tests {
             for _ in 0..30 {
                 crate::testutil::pump();
             }
+            r.user_scrolled.set(true); // as your scrolling does
             r.follow_reading();
             let now = r.state.borrow().sel;
             assert_eq!(Some(now), r.reading_verse(), "the panel is on the verse in the middle");
@@ -179,22 +325,12 @@ mod tests {
             for _ in 0..30 {
                 crate::testutil::pump();
             }
+            r.user_scrolled.set(true); // as your scrolling does
             r.follow_reading();
             assert_eq!(r.state.borrow().sel, now);
             win.close();
         });
     }
-
-    #[test]
-    fn study_mode_is_switched_on_from_the_side_panel() {
-        crate::testutil::gtk_test(|| {
-            let r = Reader::new(&crate::testutil::ctx());
-            let side = r.split.sidebar().expect("the side panel");
-            assert!(r.study_btn.is_ancestor(&side), "Study is in the panel's header");
-            assert!(!r.panel_toggle.is_ancestor(&side), "the reader's header keeps Panel");
-        });
-    }
-
 
     #[test]
     fn the_pencil_on_a_verse_opens_its_note() {
@@ -238,10 +374,11 @@ mod tests {
             let (min, _, _, _) = r.root.measure(gtk::Orientation::Horizontal, -1);
             assert!(min <= 640, "needs {min} px with the Original and the panel open");
             assert!(r.split.is_collapsed(), "the panel slides over the text");
-            assert_eq!(r.main_area.orientation(), gtk::Orientation::Vertical, "the Original under the text");
+            let area = r.il_revealer.parent().and_downcast::<gtk::Box>().expect("the text and the Original");
+            assert_eq!(area.orientation(), gtk::Orientation::Vertical, "the Original under the text");
             r.set_narrow(false);
-            assert!(!r.split.is_collapsed(), "and sits beside it again when wide");
-            assert_eq!(r.main_area.orientation(), gtk::Orientation::Horizontal);
+            assert!(!r.split.is_collapsed(), "the panel sits beside the text again when wide");
+            assert_eq!(area.orientation(), gtk::Orientation::Vertical, "the Original stays under the text");
         });
     }
 

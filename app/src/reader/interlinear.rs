@@ -372,13 +372,14 @@ pub(super) fn pane() -> Pane {
     il_stack.set_vexpand(true);
     let il_box = gtk::Box::new(gtk::Orientation::Vertical, 0);
     il_box.add_css_class("il-pane");
-    il_box.set_width_request(380);
+    // under the text, at every width: the words across, their details beside
+    il_box.set_size_request(-1, 260);
     il_box.append(&il_head);
     il_box.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
     il_box.append(&il_stack);
     let il_revealer = gtk::Revealer::builder()
         .child(&il_box)
-        .transition_type(gtk::RevealerTransitionType::SlideLeft)
+        .transition_type(gtk::RevealerTransitionType::SlideUp)
         .transition_duration(280)
         .reveal_child(false)
         .build();

@@ -165,10 +165,10 @@ mod tests {
     fn opening_and_closing_the_original_keeps_your_place() {
         crate::testutil::gtk_test(|| {
             let Some((_ctx, r, win)) = reader_at(16) else { return };
-            let width = r.content_stack.width();
+            let height = r.content_stack.height();
             r.il_toggle.set_active(true);
             run_for(1000);
-            assert!(r.content_stack.width() < width, "the text column got narrower: {} from {width}", r.content_stack.width());
+            assert!(r.content_stack.height() < height, "the text got shorter, the Original under it: {} from {height}", r.content_stack.height());
             assert_eq!(top_verse(&r), 16, "still at 1:16 with the Original open");
             r.il_toggle.set_active(false);
             run_for(1000);
