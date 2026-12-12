@@ -47,7 +47,7 @@
           <li>Follow the verse replaces Study mode: on (the default), the panel moves with the verse you're reading as you scroll; off, it says which verse it shows and offers to jump to yours. Opening a passage never moves the verse you opened.</li>
           <li>The Greek or Hebrew (Original) now opens under the text, at every width.</li>
           <li>The ⋮ menu holds only actions on the chapter.</li>
-          <li>In a window about 640 px wide, the previous and next chapter arrows give way to the panel's switches; the passage menu changes chapter.</li>
+          <li>In a window about 640 px wide, the previous and next chapter arrows give way to the panel's switches, and the passage button shows the book's short name ("Col 1"); the passage menu changes chapter.</li>
           <li>Arch Linux: each release now includes a ready-built package (.pkg.tar.zst) to install with pacman -U, no compiling. Building from the PKGBUILD works again: Arch's link-time optimisation broke the link.</li>
           <li>Cross-references: the links drawer stays open in every view, Ripples included, and lists the links of the verse you last clicked.</li>
           <li>Cross-references: going from the Rainbow to Ripples, the Read button now follows each verse you click instead of keeping the first one.</li>

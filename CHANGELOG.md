@@ -18,7 +18,8 @@
 - The Greek or Hebrew (Original) now opens under the text, at every width.
 - The ⋮ menu holds only actions on the chapter.
 - In a window about 640 px wide, the previous and next chapter arrows give
-  way to the panel's switches; the passage menu changes chapter.
+  way to the panel's switches, and the passage button shows the book's
+  short name ("Col 1"); the passage menu changes chapter.
 - Arch Linux: each release now includes a ready-built package
   (`.pkg.tar.zst`) to install with `pacman -U`, no compiling. Building from
   the PKGBUILD works again: Arch's link-time optimisation broke the link.

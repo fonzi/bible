@@ -86,6 +86,8 @@ pub struct Reader {
     /// study mode, what was open before it, and a scroll waiting to be followed
     study_btn: gtk::Switch,
     follow_pending: Cell<bool>,
+    /// the passage button's names: full, and short for a narrow window
+    passage_names: RefCell<(String, String)>,
     /// previous and next chapter, hidden in a narrow window
     arrows: [gtk::Button; 2],
     /// set when you scroll (not when the app does): only then does the
@@ -245,6 +247,7 @@ impl Reader {
             fit_hooked: Cell::new(false),
             study_btn,
             follow_pending: Cell::new(false),
+            passage_names: RefCell::default(),
             arrows: [prev.clone(), next.clone()],
             user_scrolled: Cell::new(false),
             panel_decided: Cell::new(false),
@@ -607,8 +610,8 @@ impl Reader {
             .book(&book)
             .map(|b| b.name.clone())
             .unwrap_or_else(|| book.clone());
-        self.passage_btn
-            .set_label(&format!("{book_name} {chapter}"));
+        *self.passage_names.borrow_mut() = (format!("{book_name} {chapter}"), format!("{book} {chapter}"));
+        self.show_passage_name();
         {
             let sel = self.state.borrow().sel;
             self.verse_btn.set_visible(!self.narrow.get());
@@ -1636,6 +1639,13 @@ impl Reader {
         self.xref_more.set_label(&if self.xref_all.get() { crate::i18n::t("Show fewer") } else { format!("{} {}", crate::i18n::t("Show all"), links.len()) });
     }
 
+    /// The passage button: "Colossians 1", or "Col 1" in a narrow window.
+    fn show_passage_name(&self) {
+        let (long, short) = self.passage_names.borrow().clone();
+        self.passage_btn.set_label(if self.narrow.get() && !short.is_empty() { &short } else { &long });
+        self.passage_btn.set_tooltip_text(Some(&long));
+    }
+
     fn update_panel(&self) {
         self.fill_xrefs();
         self.update_commentary();
@@ -1793,6 +1803,8 @@ impl Section for Reader {
         for a in &self.arrows {
             a.set_visible(!on);
         }
+        self.show_passage_name();
+        self.panel_stack.set_compact(on);
 
     }
     fn title(&self) -> &'static str { crate::i18n::ts("Bible") }

@@ -184,6 +184,16 @@ impl Sections {
         }
     }
 
+    /// In a narrow window: no gap or line before the switches.
+    pub fn set_compact(&self, on: bool) {
+        if let Some(slot) = self.switches.parent().and_downcast::<gtk::Box>() {
+            slot.set_spacing(if on { 0 } else { 6 });
+            if let Some(sep) = slot.first_child().filter(|w| w.is::<gtk::Separator>()) {
+                sep.set_visible(!on && !self.any_on());
+            }
+        }
+    }
+
     pub fn note(&self, name: &str, text: &str) {
         if let Some(it) = self.item(name) {
             it.note.set_text(text);
