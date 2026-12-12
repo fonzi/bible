@@ -37,7 +37,7 @@ impl Reader {
         verse_at(&self.verse_rows(), adj.value() + adj.page_size() * READ_LINE)
     }
 
-    /// With "Follow the verse" on, move the panel and the Original to the
+    /// With "Follow my reading" on, move the panel and the Original to the
     /// verse in the middle of the page; with it off, say which verse the
     /// panel shows while you read elsewhere. The page itself doesn't move.
     pub(super) fn follow_reading(&self) {
@@ -79,7 +79,7 @@ impl Reader {
         self.away.set_reveal_child(away && self.split.shows_sidebar());
     }
 
-    /// Follow the verse on or off: on, the panel catches up with your
+    /// Follow my reading on or off: on, the panel catches up with your
     /// place at once; the choice is kept.
     pub(super) fn set_study(&self, on: bool) {
         if self.ctx.config.borrow().follow_verse != on {
@@ -197,7 +197,7 @@ mod tests {
         crate::testutil::gtk_test(|| {
             let Some((_ctx, r, win)) = reader_in_window() else { return };
             let side = r.split.sidebar().expect("the side panel");
-            assert!(r.study_btn.is_ancestor(&side), "Follow the verse is at the top of the panel");
+            assert!(r.study_btn.is_ancestor(&side), "Follow my reading is at the top of the panel");
             r.panel_stack.set_open(false);
             assert!(!r.panel_toggle.is_active() && !r.split.shows_sidebar(), "nothing on: no panel");
             r.panel_stack.set_visible_child_name("commentary");

@@ -179,6 +179,9 @@ fn next_step(stopped_for_newer: bool, drawn: bool, current: bool) -> Next {
 const OWN_SOURCE: &str = "own";
 /// the source of a word found with the search box, drawn like a theme
 const WORD_SOURCE: &str = "search";
+/// a searched word's links, and the mark on each of its verses
+const WORD_COLOUR: (f64, f64, f64) = (0.21, 0.52, 0.89);
+const WORD_DOT: (f64, f64, f64) = (0.96, 0.78, 0.25);
 
 /// How close a click must be to a link to pick it, in pixels.
 const LINK_HIT_PX: f64 = 5.0;
@@ -250,6 +253,14 @@ pub struct CrossRefs {
     faint_syncing: Cell<bool>,
     /// themes switched on here: (name, source, the links between its verses)
     themes: RefCell<Vec<(String, String, Vec<VLink>, Vec<(u16, u16)>)>>,
+    /// the open Bible's words, for word search: (Bible, index), made once in
+    /// the background the first time a word is searched
+    words: RefCell<Option<(String, Arc<crate::versemap_data::WordIndex>)>>,
+    words_building: Cell<bool>,
+    /// a word searched while the index was being made
+    word_wait: RefCell<Option<String>>,
+    /// tests make the index at once unless they test the background way
+    words_in_background: Cell<bool>,
     /// what each drawer row shows: a passage (chapter index, verse), or None for a heading
     drawer_rows: RefCell<Vec<Option<(u16, u16)>>>,
     themes_btn: gtk::MenuButton,
@@ -607,6 +618,10 @@ impl CrossRefs {
             faint_choice: Cell::new(None),
             faint_syncing: Cell::new(false),
             themes: RefCell::new(vec![]),
+            words: RefCell::default(),
+            words_building: Cell::new(false),
+            word_wait: RefCell::default(),
+            words_in_background: Cell::new(!cfg!(test)),
             drawer_rows: RefCell::new(vec![]),
             themes_btn,
             theme_srcs: RefCell::new(vec![]),
@@ -1542,19 +1557,24 @@ impl CrossRefs {
             self.area.queue_draw();
             true
         } else {
-            let verses = self.verses_with(text);
-            let any = !verses.is_empty();
-            if any {
-                self.selected.set(None);
-                self.picked_link.set(None);
-                self.themes.borrow_mut().retain(|(_, s, _, _)| s != WORD_SOURCE);
-                let refs = verses.iter().map(|&(c, v)| {
-                    let chs = self.chs.borrow();
-                    Ref::new(&chs[c as usize].0, chs[c as usize].1, v)
-                });
-                self.set_theme(&format!("“{text}”"), WORD_SOURCE, Some(refs.collect()));
+            match self.word_verses(text) {
+                Some(verses) if !verses.is_empty() => {
+                    self.selected.set(None);
+                    self.picked_link.set(None);
+                    self.set_word(text, verses);
+                    true
+                }
+                Some(_) => false,
+                // the Bible's words are being gathered: the search runs
+                // when they're ready, and the app stays usable meanwhile
+                None => {
+                    *self.word_wait.borrow_mut() = Some(text.to_string());
+                    self.busy.set_visible(true);
+                    self.info.set_text(&format!("{} “{text}”…", crate::i18n::t("Searching for")));
+                    self.find.remove_css_class("error");
+                    return true;
+                }
             }
-            any
         };
         if found {
             self.find.remove_css_class("error");
@@ -1577,22 +1597,88 @@ impl CrossRefs {
 
     /// The verses of the open Bible with this word in them (three letters
     /// or more; whole words, any case), as (chapter index, verse).
+    #[cfg(test)]
     fn verses_with(&self, word: &str) -> Vec<(u16, u16)> {
+        self.word_verses(word).unwrap_or_default()
+    }
+
+    /// The verses with this word, from the word index; None while the index
+    /// is still being made (in tests it's made at once).
+    fn word_verses(&self, word: &str) -> Option<Vec<(u16, u16)>> {
         // a word has three letters or more, and no digits ("Col 9" isn't a word)
         if word.trim().chars().count() < 3 || word.chars().any(|c| c.is_ascii_digit()) {
-            return vec![];
+            return Some(vec![]);
         }
-        let Some(has) = crate::versemap_data::word_matcher(word) else { return vec![] };
-        let Some(m) = self.ctx.bible() else { return vec![] };
-        let mut out = vec![];
-        for (i, (b, c, n)) in self.chs.borrow().iter().enumerate() {
-            for v in 1..=*n {
-                if m.verse_plain(b, *c, v).is_some_and(|t| has(&t)) {
-                    out.push((i as u16, v));
+        let ix = match self.word_index() {
+            Some(ix) => ix,
+            None if cfg!(test) && !self.words_in_background.get() => {
+                let (name, ix) = Self::make_word_index(self.ctx.bible()?, self.chs.borrow().clone());
+                *self.words.borrow_mut() = Some((name, ix.clone()));
+                ix
+            }
+            None => {
+                self.build_word_index();
+                return None;
+            }
+        };
+        Some(crate::versemap_data::find_words(&ix, word))
+    }
+
+    /// The open Bible's word index, if it's made.
+    fn word_index(&self) -> Option<Arc<crate::versemap_data::WordIndex>> {
+        // for this Bible and this list of chapters (the Apocrypha can change it)
+        let name = format!("{} {}", self.ctx.bible()?.name, self.chs.borrow().len());
+        self.words.borrow().as_ref().filter(|(n, _)| *n == name).map(|(_, ix)| ix.clone())
+    }
+
+    fn make_word_index(m: Arc<Module>, chs: Vec<(String, u16, u16)>) -> (String, Arc<crate::versemap_data::WordIndex>) {
+        let texts = chs.iter().enumerate().flat_map(|(i, (b, c, n))| {
+            let m = m.clone();
+            (1..=*n).filter_map(move |v| m.verse_plain(b, *c, v).map(|t| (i as u16, v, t)))
+        });
+        let key = format!("{} {}", m.name, chs.len());
+        (key, Arc::new(crate::versemap_data::word_index(texts)))
+    }
+
+    /// Make the word index in the background; then search for the word
+    /// that was waiting, if it's still in the box.
+    fn build_word_index(&self) {
+        if self.words_building.replace(true) {
+            return;
+        }
+        let Some(m) = self.ctx.bible() else {
+            self.words_building.set(false);
+            return;
+        };
+        let chs = self.chs.borrow().clone();
+        let w = self.me.borrow().clone();
+        glib::spawn_future_local(async move {
+            let res = gio::spawn_blocking(move || Self::make_word_index(m, chs)).await;
+            let Some(x) = w.upgrade() else { return };
+            x.words_building.set(false);
+            x.busy.set_visible(false);
+            if let Ok((name, ix)) = res {
+                *x.words.borrow_mut() = Some((name, ix));
+                let waiting = x.word_wait.borrow_mut().take();
+                if let Some(q) = waiting {
+                    if x.find.text().trim() == q {
+                        x.go_to(&q);
+                    }
                 }
             }
-        }
-        out
+        });
+    }
+
+    /// Show a searched word: its verses, and the links between them, drawn
+    /// in its colour and listed in the drawer.
+    fn set_word(&self, word: &str, verses: Vec<(u16, u16)>) {
+        self.themes.borrow_mut().retain(|(_, s, _, _)| s != WORD_SOURCE);
+        let marked: std::collections::HashSet<(u16, u16)> = verses.iter().copied().collect();
+        let links = crate::versemap_data::links_between(&self.vlinks.borrow(), &marked);
+        self.themes.borrow_mut().insert(0, (format!("“{word}”"), WORD_SOURCE.to_string(), links, verses));
+        self.fill_links();
+        self.describe_themes();
+        self.area.queue_draw();
     }
 
     /// Switch a theme on (its verses' links drawn in its colour) or off.
@@ -1626,34 +1712,80 @@ impl CrossRefs {
 
     /// The themes on, in their colours, under the drawing.
     fn describe_themes(&self) {
+        let colours = self.theme_colours();
         let parts: Vec<String> = self
             .themes
             .borrow()
             .iter()
             .enumerate()
-            .map(|(i, (k, _, links, _))| {
-                let (r, g, b) = crate::versemap_data::THEME_COLOURS[i % crate::versemap_data::THEME_COLOURS.len()];
-                format!("<span foreground=\"#{:02x}{:02x}{:02x}\">■</span> {} · {}", (r * 255.0) as u8, (g * 255.0) as u8, (b * 255.0) as u8, glib::markup_escape_text(k), links.len())
+            .map(|(i, (k, src, links, verses))| {
+                let (r, g, b) = colours[i];
+                let sw = format!("<span foreground=\"#{:02x}{:02x}{:02x}\">■</span>", (r * 255.0) as u8, (g * 255.0) as u8, (b * 255.0) as u8);
+                if src == WORD_SOURCE {
+                    // “family”: 76 verses, 13 links between them
+                    format!("{sw} {}: {} {}, {} {}", glib::markup_escape_text(k), verses.len(), crate::i18n::t(if verses.len() == 1 { "verse" } else { "verses" }), links.len(), crate::i18n::t("links between them"))
+                } else {
+                    format!("{sw} {} · {}", glib::markup_escape_text(k), links.len())
+                }
             })
             .collect();
         if parts.is_empty() {
             self.describe();
         } else {
-            self.info.set_markup(&format!("{}  ·  {}", parts.join("   "), glib::markup_escape_text(&crate::i18n::t("links between each theme's verses"))));
+            // a word says its own counts; themes count the links between their verses
+            let only_word = self.themes.borrow().iter().all(|(_, src, _, _)| src == WORD_SOURCE);
+            if only_word {
+                self.info.set_markup(&parts.join("   "));
+            } else {
+                self.info.set_markup(&format!("{}  ·  {}", parts.join("   "), glib::markup_escape_text(&crate::i18n::t("links between each theme's verses"))));
+            }
         }
     }
 
     /// Draw each theme's links in its colour, one stroke per theme.
+    /// Each theme's colour, in order: a searched word is blue; themes take
+    /// the theme colours in turn, the same whether or not a word is on.
+    fn theme_colours(&self) -> Vec<(f64, f64, f64)> {
+        let mut n = 0;
+        self.themes
+            .borrow()
+            .iter()
+            .map(|(_, src, _, _)| {
+                if src == WORD_SOURCE {
+                    WORD_COLOUR
+                } else {
+                    n += 1;
+                    crate::versemap_data::THEME_COLOURS[(n - 1) % crate::versemap_data::THEME_COLOURS.len()]
+                }
+            })
+            .collect()
+    }
+
     fn draw_themes(&self, cr: &cairo::Context, w: f64, h: f64) {
-        for (i, (_, _, links, _)) in self.themes.borrow().iter().enumerate() {
-            let (r, g, b) = crate::versemap_data::THEME_COLOURS[i % crate::versemap_data::THEME_COLOURS.len()];
+        let colours = self.theme_colours();
+        let (mode, view) = (self.mode.get(), self.view.get());
+        for (i, (_, src, links, verses)) in self.themes.borrow().iter().enumerate() {
+            let (r, g, b) = colours[i];
             cr.set_source_rgba(r, g, b, 0.85);
             cr.set_line_width(1.4);
             cr.new_path();
             for l in links {
                 self.link_path(cr, l, w, h);
             }
-            let _ = if self.mode.get() == Mode::Matrix { cr.fill() } else { cr.stroke() };
+            let _ = if mode == Mode::Matrix { cr.fill() } else { cr.stroke() };
+            // a searched word: every verse with it, marked where it sits
+            if src == WORD_SOURCE && mode != Mode::Matrix {
+                let (r, g, b) = WORD_DOT;
+                cr.set_source_rgb(r, g, b);
+                cr.new_path();
+                for (c, v) in verses {
+                    let (x, y) = Self::world(mode, self.u(*c, Some(*v)), w, h);
+                    let (px, py) = (x * view.s + view.ox, y * view.s + view.oy);
+                    cr.new_sub_path();
+                    cr.arc(px, py, 2.6, 0.0, std::f64::consts::TAU);
+                }
+                let _ = cr.fill();
+            }
         }
     }
 
@@ -1858,6 +1990,8 @@ impl CrossRefs {
         self.preview_read.set_visible(false);
         *self.preview_ref.borrow_mut() = None;
         const MAX_ROWS: usize = 400;
+        // a word's verses come with their text: fewer, so the list stays quick
+        const WORD_ROWS: usize = 150;
         let mut drawer: Vec<Option<(u16, u16)>> = vec![];
         // the picked passage's links stay listed in every view
         let picked = self.selected.get();
@@ -1873,6 +2007,7 @@ impl CrossRefs {
         let name = |c: u16, vv: u16| chs.get(c as usize).map(|(b, cc, _)| Ref::new(b, *cc, vv).to_string()).unwrap_or_default();
         self.links_title.set_text(&format!("{} · {} links", name(ch, v.unwrap_or(0)), rows.len()));
         let n = chs.len().max(1) as f64;
+        let bible_text = self.ctx.bible();
         for (c, vv, from) in rows.iter().take(MAX_ROWS) {
             let row = gtk::Box::new(gtk::Orientation::Horizontal, 10);
             let (r, g, b) = Self::hue((*c as f64 - ch as f64).abs() / n);
@@ -1883,13 +2018,24 @@ impl CrossRefs {
                 let _ = cr.fill();
             });
             row.append(&dot);
+            // as in the reader's Cross-references: the verse, and its text
             let l = gtk::Label::builder().label(name(*c, *vv)).xalign(0.0).hexpand(true).css_classes(["heading"]).build();
-            row.append(&l);
+            let top = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+            top.append(&l);
             let src: Vec<String> = from.iter().map(|f| format!("{}", f)).collect();
             let s = gtk::Label::builder().label(format!("from v. {}", src.join(", "))).css_classes(["dim-label", "caption"]).build();
             if v.is_none() {
-                row.append(&s);
+                top.append(&s);
             }
+            let col = gtk::Box::new(gtk::Orientation::Vertical, 2);
+            col.set_hexpand(true);
+            col.append(&top);
+            if let Some(t) = chs.get(*c as usize).and_then(|(b, cc, _)| bible_text.as_ref().and_then(|m| m.verse_plain(b, *cc, *vv))) {
+                col.append(&gtk::Label::builder().label(t).xalign(0.0).wrap(true).lines(2).ellipsize(gtk::pango::EllipsizeMode::End).max_width_chars(1).css_classes(["xref-text"]).build());
+            }
+            dot.set_valign(gtk::Align::Start);
+            dot.set_margin_top(5);
+            row.append(&col);
             self.links_list.append(&row);
             drawer.push(Some((*c, *vv)));
         }
@@ -1904,11 +2050,19 @@ impl CrossRefs {
         let chs = self.chs.borrow();
         let name = |c: u16, vv: u16| chs.get(c as usize).map(|(b, cc, _)| Ref::new(b, *cc, vv).to_string()).unwrap_or_default();
         if picked.is_none() {
-            let n: usize = self.themes.borrow().iter().map(|t| t.3.len()).sum();
-            self.links_title.set_text(&format!("{} · {n}", crate::i18n::t("Theme verses")));
+            let themes = self.themes.borrow();
+            let n: usize = themes.iter().map(|t| t.3.len()).sum();
+            // a searched word alone: "Verses with “family” · 76"
+            let title = match themes.as_slice() {
+                [(k, src, _, v)] if src == WORD_SOURCE => format!("{} {k} · {}", crate::i18n::t("Verses with"), v.len()),
+                _ => format!("{} · {n}", crate::i18n::t("Theme verses")),
+            };
+            self.links_title.set_text(&title);
         }
-        for (i, (k, _, _, verses)) in self.themes.borrow().iter().enumerate() {
-            let (r, g, b) = crate::versemap_data::THEME_COLOURS[i % crate::versemap_data::THEME_COLOURS.len()];
+        let colours = self.theme_colours();
+        let bible = self.ctx.bible();
+        for (i, (k, src, _, verses)) in self.themes.borrow().iter().enumerate() {
+            let (r, g, b) = colours[i];
             let head = gtk::Label::builder().xalign(0.0).css_classes(["heading"]).margin_top(10).build();
             head.set_markup(&format!("<span foreground=\"#{:02x}{:02x}{:02x}\">●</span> {} · {}", (r * 255.0) as u8, (g * 255.0) as u8, (b * 255.0) as u8, glib::markup_escape_text(k), verses.len()));
             self.links_list.append(&head);
@@ -1917,10 +2071,29 @@ impl CrossRefs {
                 row.set_selectable(false);
             }
             drawer.push(None);
-            for (c, vv) in verses.iter().take(MAX_ROWS) {
+            // a word's verses show their text, so you can see it in use
+            let word = src == WORD_SOURCE;
+            for (c, vv) in verses.iter().take(if word { WORD_ROWS } else { MAX_ROWS }) {
                 let l = gtk::Label::builder().label(name(*c, *vv)).xalign(0.0).margin_start(18).build();
-                self.links_list.append(&l);
+                if word {
+                    l.add_css_class("heading");
+                    let text = chs.get(*c as usize).and_then(|(b, cc, _)| bible.as_ref().and_then(|m| m.verse_plain(b, *cc, *vv))).unwrap_or_default();
+                    let t = gtk::Label::builder().label(text).xalign(0.0).wrap(true).lines(2).ellipsize(gtk::pango::EllipsizeMode::End).max_width_chars(1).hexpand(true).margin_start(18).css_classes(["xref-text"]).build();
+                    let b = gtk::Box::new(gtk::Orientation::Vertical, 2);
+                    b.append(&l);
+                    b.append(&t);
+                    self.links_list.append(&b);
+                } else {
+                    self.links_list.append(&l);
+                }
                 drawer.push(Some((*c, *vv)));
+            }
+            if word && verses.len() > WORD_ROWS {
+                let more = gtk::Label::new(Some(&format!("{} {} {}", crate::i18n::t("and"), verses.len() - WORD_ROWS, crate::i18n::t("more: zoom in, or pick one, to narrow them"))));
+                more.add_css_class("dim-label");
+                more.set_wrap(true);
+                self.links_list.append(&more);
+                drawer.push(None);
             }
         }
         drop(chs);
@@ -2979,6 +3152,58 @@ mod tests {
             x.set_theme("Mine", OWN_SOURCE, None);
             assert!(x.go_to("John 3:16"));
             assert!(x.bg_alpha() < 0.5, "and a pick's, as before");
+        });
+    }
+
+    #[test]
+    fn a_common_word_never_holds_up_the_app() {
+        crate::testutil::gtk_test(|| {
+            let Some(x) = loaded() else { return };
+            x.modes.set_selected(0);
+            x.words_in_background.set(true);
+            *x.words.borrow_mut() = None;
+            x.find.set_text("LORD");
+            let t = std::time::Instant::now();
+            assert!(x.go_to("LORD"));
+            // it only starts the work (generous, for a busy test machine)
+            assert!(t.elapsed().as_millis() < 2000, "the search returns at once ({} ms)", t.elapsed().as_millis());
+            assert!(x.info.text().contains("Searching for"), "{}", x.info.text());
+            assert!(x.busy.is_visible());
+            // the words are gathered in the background, then the search runs
+            let start = std::time::Instant::now();
+            while !x.themes.borrow().iter().any(|t| t.1 == WORD_SOURCE) {
+                assert!(start.elapsed().as_secs() < 120, "the word index never came");
+                crate::testutil::pump();
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            let n = x.themes.borrow().iter().find(|t| t.1 == WORD_SOURCE).map(|t| t.3.len()).unwrap();
+            assert!(n > 5000, "LORD is in thousands of verses: {n}");
+            assert!(!x.busy.is_visible());
+            // and from now on a word is a lookup, answered at once
+            assert!(x.word_verses("grace").is_some_and(|v| !v.is_empty()), "no waiting: the index is there");
+            assert!(x.go_to("grace"));
+            assert!(!x.info.text().contains("Searching for"), "{}", x.info.text());
+            let _ = paint(&x);
+        });
+    }
+
+    #[test]
+    fn a_searched_word_has_its_own_list_line_and_marks() {
+        crate::testutil::gtk_test(|| {
+            let Some(x) = loaded() else { return };
+            x.modes.set_selected(0);
+            assert!(x.go_to("family"));
+            let n = x.themes.borrow()[0].3.len();
+            assert_eq!(x.links_title.text(), format!("Verses with “family” · {n}"), "not \"Theme verses\"");
+            assert!(x.info.text().contains(&format!("“family”: {n} verses")) && x.info.text().contains("links between them"), "{}", x.info.text());
+            let texts = crate::testutil::descendants(x.links_list.upcast_ref()).into_iter().filter_map(|w| w.downcast::<gtk::Label>().ok()).filter(|l| l.has_css_class("xref-text")).count();
+            assert!(texts > 0, "each verse shows its text");
+            assert_eq!(x.theme_colours()[0], WORD_COLOUR, "a word is blue, with gold marks on its verses");
+            // a theme alongside keeps its own colour and the list its own heading
+            x.set_theme("Mine", OWN_SOURCE, Some(vec![Ref::new("Gen", 1, 1), Ref::new("John", 1, 1)]));
+            assert_eq!(x.theme_colours()[1], crate::versemap_data::THEME_COLOURS[0]);
+            assert!(x.links_title.text().starts_with("Theme verses"));
+            let _ = paint(&x);
         });
     }
 

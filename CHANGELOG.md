@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- Cross-references: searching for a common word ("LORD") no longer freezes
+  the app. Each Bible's words are gathered once in the background, and
+  then every word search is instant.
+- A searched word has its own look: its links in blue, a gold mark on every
+  verse that has it, "Verses with “family” · 76" in the list with each
+  verse's text, and "“family”: 76 verses, 13 links between them" under the
+  drawing (it no longer shows as a theme).
+- The cross-reference list shows each linked verse's text, as the reader's
+  side panel does.
+- "Follow the verse" is now "Follow my reading", and its tooltip says what
+  on and off do.
+
 ## 0.18.0
 
 - **A new reader header and side panel.** The header is icons only, each

@@ -174,6 +174,38 @@ fn words_of(text: &str) -> Vec<String> {
     text.split(|c: char| !c.is_alphabetic()).filter(|w| !w.is_empty()).map(|w| w.to_lowercase()).collect()
 }
 
+/// Every word of a Bible and the verses it's in, as (chapter index, verse),
+/// in Bible order: made once per Bible, so a word search is a lookup.
+pub type WordIndex = std::collections::HashMap<String, Vec<(u16, u16)>>;
+
+/// Make a word index from each verse's (chapter index, verse, text).
+pub fn word_index(verses: impl Iterator<Item = (u16, u16, String)>) -> WordIndex {
+    let mut ix: WordIndex = Default::default();
+    for (c, v, text) in verses {
+        let mut seen: Vec<String> = vec![];
+        for w in words_of(&text) {
+            if !seen.contains(&w) {
+                ix.entry(w.clone()).or_default().push((c, v));
+                seen.push(w);
+            }
+        }
+    }
+    ix
+}
+
+/// The verses with every word of `query` (whole words, any case): one
+/// lookup per word, then what they have in common.
+pub fn find_words(ix: &WordIndex, query: &str) -> Vec<(u16, u16)> {
+    let words = words_of(query);
+    let Some((first, rest)) = words.split_first() else { return vec![] };
+    let mut hits = ix.get(first).cloned().unwrap_or_default();
+    for w in rest {
+        let other: std::collections::HashSet<&(u16, u16)> = ix.get(w).map(|v| v.iter().collect()).unwrap_or_default();
+        hits.retain(|h| other.contains(h));
+    }
+    hits
+}
+
 /// A search for a word (or a few words in a row) as a matcher: whole words
 /// only, any case, so "sin" finds "sin" but not "sing" or "business". None
 /// when it has no letters.
@@ -194,6 +226,20 @@ pub fn links_of_range(links: &[VLink], from: u16, to: u16) -> Vec<VLink> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_word_index_finds_whole_words_at_once() {
+        let ix = super::word_index(
+            [(0u16, 1u16, "In the beginning God created"), (0, 2, "And the LORD God formed man"), (1, 1, "Sing unto the LORD"), (1, 2, "for sin is a reproach")]
+                .into_iter()
+                .map(|(c, v, t)| (c, v, t.to_string())),
+        );
+        assert_eq!(super::find_words(&ix, "LORD"), [(0, 2), (1, 1)], "any case, in Bible order");
+        assert_eq!(super::find_words(&ix, "sin"), [(1, 2)], "not \"Sing\"");
+        assert_eq!(super::find_words(&ix, "the LORD God"), [(0, 2)], "every word");
+        assert!(super::find_words(&ix, "nothing").is_empty());
+        assert!(super::find_words(&ix, "  ").is_empty());
+    }
+
     #[test]
     fn a_word_search_matches_whole_words_only() {
         let m = super::word_matcher("sin").unwrap();

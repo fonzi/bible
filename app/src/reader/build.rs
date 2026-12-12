@@ -178,7 +178,7 @@ pub(super) struct Header {
     #[cfg_attr(not(test), allow(dead_code))]
     pub par_btn: gtk::MenuButton,
     pub il_toggle: gtk::ToggleButton,
-    /// "Follow the verse", at the top of the side panel
+    /// "Follow my reading", at the top of the side panel
     pub study_btn: gtk::Switch,
     /// where the side panel's switches go: the header's right end, beside the panel
     pub panel_slot: gtk::Box,
@@ -382,10 +382,14 @@ pub(super) fn header(ctx: &Rc<Ctx>) -> Header {
     // right to left: the panel's switches, the chapter's actions, then
     // what goes over the text
     header.pack_end(&panel_slot);
-    // "Follow the verse": the side panel moves with the verse you're reading
+    // "Follow my reading": the side panel moves with the verse you're reading
     let study_btn = gtk::Switch::new();
     study_btn.set_valign(gtk::Align::Center);
-    tip(study_btn.upcast_ref(), "Follow the verse", "The side panel shows the verse you’re reading as you move through the text");
+    tip(
+        study_btn.upcast_ref(),
+        "Follow my reading",
+        "On: as you scroll, the panel shows the verse in the middle of the page. Off: it stays on the verse you picked",
+    );
     let listen_toggle = gtk::ToggleButton::new();
     listen_toggle.set_icon_name("audio-headphones-symbolic");
     listen_toggle.set_tooltip_text(Some(crate::i18n::t("Listen to this chapter").as_str()));
@@ -746,13 +750,13 @@ pub(super) fn study_panel(ctx: &Rc<Ctx>, parts: PanelParts) -> StudyPanel {
     panel_slot.append(&slot_sep);
     panel_slot.append(&sections.switches);
 
-    // the panel's top: the verse it shows, and "Follow the verse"
+    // the panel's top: the verse it shows, and "Follow my reading"
     let panel_ref = gtk::Label::new(None);
     panel_ref.add_css_class("heading");
     panel_ref.set_xalign(0.0);
     panel_ref.set_hexpand(true);
     panel_ref.set_ellipsize(gtk::pango::EllipsizeMode::End);
-    let follow_label = gtk::Label::new(Some(crate::i18n::t("Follow the verse").as_str()));
+    let follow_label = gtk::Label::new(Some(crate::i18n::t("Follow my reading").as_str()));
     let follow_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     follow_row.append(&panel_ref);
     follow_row.append(&follow_label);
