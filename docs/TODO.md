@@ -31,6 +31,10 @@ Moved from 0.18 to keep the release small; decided and ready to build.
 - **Narrow window (640 px):** the previous and next chapter arrows hide,
   to make room for the panel's switches; chapters change from the passage
   menu. Look again: perhaps the switches fold into one menu there instead.
+- **A slow-machine test:** `flow_picking_switching_views_and_highlighting_never_get_stuck`
+  gives up after 2 minutes of drawing; the release's Linux build hit it
+  once (it passed on a rerun, and in CI on the same commit). Make it wait
+  on the drawing finishing rather than on the clock.
 - **Test oddity:** in the test window, opening John 3:16 and then letting
   GTK run moves the selection to 3:9; the running app doesn't. Find out why.
 
