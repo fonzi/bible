@@ -208,6 +208,27 @@ impl View {
     const HOME: View = View { s: 1.0, ox: 0.0, oy: 0.0 };
 }
 
+/// Past this many links, themes and searched words are drawn in the
+/// background (with the spinner), not on every frame: a common word such
+/// as "LORD" has tens of thousands of links between its verses.
+const LIVE_THEME_LINKS: usize = 3000;
+
+/// One theme or word to draw: its colour, whether it's a word (its verses
+/// get a mark), its links and verses.
+type ThemeLayer = ((f64, f64, f64), bool, Vec<VLink>, Vec<(u16, u16)>);
+
+/// Themes and words drawn in the background, for this size, view and set
+/// of themes.
+struct ThemeCache {
+    w: i32,
+    h: i32,
+    mode: Mode,
+    order: u32,
+    view: View,
+    themes: u64,
+    surf: cairo::ImageSurface,
+}
+
 #[derive(Clone)]
 struct Cached {
     w: i32,
@@ -277,6 +298,11 @@ pub struct CrossRefs {
     /// a drawing is being made off the main thread
     inflight: Cell<bool>,
     again: Cell<bool>,
+    /// themes and words drawn in the background when they're big
+    theme_cache: RefCell<Option<ThemeCache>>,
+    /// bumped whenever a theme or word goes on or off
+    themes_gen: Cell<u64>,
+    theme_inflight: Cell<bool>,
     /// bumped to stop a drawing that is no longer wanted, part way
     paint_gen: std::sync::Arc<std::sync::atomic::AtomicU64>,
     /// finished whole-Bible drawings of each view, so switching back to one is
@@ -580,6 +606,9 @@ impl CrossRefs {
             geo: RefCell::new(Arc::new(Geo::default())),
             inflight: Cell::new(false),
             again: Cell::new(false),
+            theme_cache: RefCell::default(),
+            themes_gen: Cell::new(0),
+            theme_inflight: Cell::new(false),
             paint_gen: Default::default(),
             kept: RefCell::new(vec![]),
             paints: Cell::new(0),
@@ -875,6 +904,8 @@ impl CrossRefs {
             let Some(x) = w.upgrade() else { return };
             if let Some((i, v)) = x.selected.get() {
                 if let Some((b, c, _)) = x.chs.borrow().get(i as usize) {
+                    // its links follow you: the reader opens with Cross-references showing
+                    x.ctx.open_with.set(Some("xrefs"));
                     x.ctx.open_ref(&Ref::new(b, *c, v.unwrap_or(0)));
                 }
             }
@@ -897,6 +928,7 @@ impl CrossRefs {
             let Some(x) = w.upgrade() else { return };
             let r = x.preview_ref.borrow().clone();
             if let Some(r) = r {
+                x.ctx.open_with.set(Some("xrefs"));
                 x.ctx.open_ref(&r);
             }
         });
@@ -1609,6 +1641,7 @@ impl CrossRefs {
     fn set_theme_quiet_off(&self) {
         let had = self.themes.borrow().iter().any(|(_, s, _, _)| s == WORD_SOURCE);
         if had {
+            self.themes_gen.set(self.themes_gen.get() + 1);
             self.themes.borrow_mut().retain(|(_, s, _, _)| s != WORD_SOURCE);
             self.fill_links();
             self.describe_themes();
@@ -1674,6 +1707,7 @@ impl CrossRefs {
     /// Show a searched word: its verses, and the links between them, drawn
     /// in its colour and listed in the drawer.
     fn set_word(&self, word: &str, verses: Vec<(u16, u16)>) {
+        self.themes_gen.set(self.themes_gen.get() + 1);
         self.themes.borrow_mut().retain(|(_, s, _, _)| s != WORD_SOURCE);
         let marked: std::collections::HashSet<(u16, u16)> = verses.iter().copied().collect();
         let links = crate::versemap_data::links_between(&self.vlinks.borrow(), &marked);
@@ -1685,6 +1719,7 @@ impl CrossRefs {
 
     /// Switch a theme on (its verses' links drawn in its colour) or off.
     fn set_theme(&self, name: &str, source: &str, refs: Option<Vec<Ref>>) {
+        self.themes_gen.set(self.themes_gen.get() + 1);
         self.themes.borrow_mut().retain(|(k, s, _, _)| !(k == name && s == source));
         if let Some(refs) = refs {
             let marked = crate::versemap_data::mark_refs(&self.chs.borrow(), &refs);
@@ -1761,6 +1796,96 @@ impl CrossRefs {
                 }
             })
             .collect()
+    }
+
+    /// The themes and words: drawn at once when small; when big, drawn in
+    /// the background (the spinner shows) and kept until the view, the
+    /// order or the themes change, so the app never stops answering.
+    fn draw_theme_layer(&self, cr: &cairo::Context, wd: i32, ht: i32) {
+        let total: usize = self.themes.borrow().iter().map(|t| t.2.len()).sum();
+        if total == 0 {
+            return;
+        }
+        if total <= LIVE_THEME_LINKS {
+            self.draw_themes(cr, wd as f64, ht as f64);
+            return;
+        }
+        let current = |c: &ThemeCache| {
+            c.w == wd && c.h == ht && c.mode == self.mode.get() && c.order == self.order.get() && c.view == self.view.get() && c.themes == self.themes_gen.get()
+        };
+        if let Some(c) = self.theme_cache.borrow().as_ref().filter(|c| current(c)) {
+            let _ = cr.set_source_surface(&c.surf, 0.0, 0.0);
+            let _ = cr.paint();
+            return;
+        }
+        self.render_themes(wd, ht);
+    }
+
+    /// Draw the themes and words in the background; show them when done.
+    fn render_themes(&self, wd: i32, ht: i32) {
+        if self.theme_inflight.replace(true) {
+            return;
+        }
+        self.busy.set_visible(true);
+        let colours = self.theme_colours();
+        let layers: Vec<ThemeLayer> = self
+            .themes
+            .borrow()
+            .iter()
+            .enumerate()
+            .map(|(i, (_, src, links, verses))| (colours[i], src == WORD_SOURCE, links.clone(), if src == WORD_SOURCE { verses.clone() } else { vec![] }))
+            .collect();
+        let (mode, order, view, themes) = (self.mode.get(), self.order.get(), self.view.get(), self.themes_gen.get());
+        let geo = self.geo.borrow().clone();
+        let w = self.me.borrow().clone();
+        glib::spawn_future_local(async move {
+            let res = gio::spawn_blocking(move || Self::paint_themes(&geo, mode, view, &layers, wd, ht)).await;
+            let Some(x) = w.upgrade() else { return };
+            x.theme_inflight.set(false);
+            if let Ok(Some((stride, data))) = res {
+                if let Ok(surf) = cairo::ImageSurface::create_for_data(data, cairo::Format::ARgb32, wd, ht, stride) {
+                    *x.theme_cache.borrow_mut() = Some(ThemeCache { w: wd, h: ht, mode, order, view, themes, surf });
+                }
+            }
+            if !x.inflight.get() {
+                x.busy.set_visible(false);
+            }
+            x.area.queue_draw();
+        });
+    }
+
+    /// Paint themes and words into pixels (any thread): links in each one's
+    /// colour, and a mark on each of a word's verses.
+    fn paint_themes(geo: &Geo, mode: Mode, view: View, layers: &[ThemeLayer], wd: i32, ht: i32) -> Option<(i32, Vec<u8>)> {
+        let mut surf = cairo::ImageSurface::create(cairo::Format::ARgb32, wd, ht).ok()?;
+        {
+            let cr = cairo::Context::new(&surf).ok()?;
+            let (w, h) = (wd as f64, ht as f64);
+            for ((r, g, b), word, links, verses) in layers {
+                cr.set_source_rgba(*r, *g, *b, if links.len() > LIVE_THEME_LINKS { 0.35 } else { 0.85 });
+                cr.set_line_width(if links.len() > LIVE_THEME_LINKS { 0.8 } else { 1.4 });
+                cr.new_path();
+                for l in links {
+                    Self::link_path_geo(&cr, geo, mode, view, l, w, h);
+                }
+                let _ = if mode == Mode::Matrix { cr.fill() } else { cr.stroke() };
+                if *word && mode != Mode::Matrix {
+                    let (r, g, b) = WORD_DOT;
+                    cr.set_source_rgb(r, g, b);
+                    cr.new_path();
+                    for (c, v) in verses {
+                        let (x, y) = Self::world(mode, geo.u(*c, Some(*v)), w, h);
+                        cr.new_sub_path();
+                        cr.arc(x * view.s + view.ox, y * view.s + view.oy, 2.2, 0.0, std::f64::consts::TAU);
+                    }
+                    let _ = cr.fill();
+                }
+            }
+        }
+        surf.flush();
+        let stride = surf.stride();
+        let data = surf.data().ok()?.to_vec();
+        Some((stride, data))
     }
 
     fn draw_themes(&self, cr: &cairo::Context, w: f64, h: f64) {
@@ -1840,8 +1965,12 @@ impl CrossRefs {
 
     /// One link's shape, as a path on `cr` (or a dot, in the matrix).
     fn link_path(&self, cr: &cairo::Context, l: &VLink, w: f64, h: f64) {
-        let (mode, v) = (self.mode.get(), self.view.get());
-        let (ua, ub) = (self.u(l[0], Some(l[1])), self.u(l[2], Some(l[3])));
+        Self::link_path_geo(cr, &self.geo.borrow(), self.mode.get(), self.view.get(), l, w, h);
+    }
+
+    /// A link's path, from the chapters' places (so a drawing thread can use it).
+    fn link_path_geo(cr: &cairo::Context, geo: &Geo, mode: Mode, v: View, l: &VLink, w: f64, h: f64) {
+        let (ua, ub) = (geo.u(l[0], Some(l[1])), geo.u(l[2], Some(l[3])));
         match mode {
             Mode::Rainbow => {
                 Self::arc(cr, ua, ub, w, h, v);
@@ -2580,7 +2709,7 @@ impl CrossRefs {
             let _ = cr.paint_with_alpha(self.bg_alpha());
             cr.restore().ok();
         }
-        self.draw_themes(cr, w, h);
+        self.draw_theme_layer(cr, wd, ht);
         // the chosen chapter's or verse's links on top, meeting at the verse
         if let Some((i, verse)) = self.selected.get() {
             let refs = self.refs_of(i, verse);
@@ -3186,6 +3315,45 @@ mod tests {
             assert!(x.go_to("grace"));
             assert!(!x.info.text().contains("Searching for"), "{}", x.info.text());
             let _ = paint(&x);
+        });
+    }
+
+    #[test]
+    fn read_takes_the_links_along_to_the_bible() {
+        crate::testutil::gtk_test(|| {
+            let Some(x) = loaded() else { return };
+            x.modes.set_selected(3);
+            assert!(x.go_to("1 Kings 8:54"));
+            x.read.emit_clicked();
+            assert_eq!(x.ctx.open_with.get(), Some("xrefs"), "the reader is asked to open with Cross-references");
+        });
+    }
+
+    #[test]
+    fn a_common_word_is_drawn_in_the_background_never_on_every_frame() {
+        crate::testutil::gtk_test(|| {
+            let Some(x) = loaded() else { return };
+            x.modes.set_selected(0);
+            assert!(x.go_to("LORD"));
+            let links: usize = x.themes.borrow().iter().map(|t| t.2.len()).sum();
+            assert!(links > LIVE_THEME_LINKS, "LORD's verses share {links} links: too many to draw on every frame");
+            // a frame doesn't draw them: it starts the background drawing
+            let t = std::time::Instant::now();
+            let _ = paint(&x);
+            assert!(t.elapsed().as_secs() < 5, "a frame took {:?}", t.elapsed());
+            assert!(x.theme_inflight.get() && x.busy.is_visible(), "drawn in the background, the spinner showing");
+            let start = std::time::Instant::now();
+            while x.theme_inflight.get() {
+                assert!(start.elapsed().as_secs() < 120, "the background drawing never finished");
+                crate::testutil::pump();
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            // then each frame shows what was drawn, until something changes
+            assert!(x.theme_cache.borrow().as_ref().is_some_and(|c| c.themes == x.themes_gen.get()));
+            let _ = paint(&x);
+            assert!(!x.theme_inflight.get(), "the kept drawing is shown, not redrawn");
+            assert!(x.go_to("grace"));
+            assert!(x.theme_cache.borrow().as_ref().is_some_and(|c| c.themes != x.themes_gen.get()), "a new word is drawn afresh");
         });
     }
 

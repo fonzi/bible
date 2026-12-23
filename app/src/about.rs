@@ -1,4 +1,4 @@
-//! About: what the app is, who made it, and its licences, as the standard
+//! About: what the app is, where its texts come from, and its licences, as the standard
 //! GNOME about dialog.
 
 use crate::ctx::{Ctx, Section};
@@ -37,6 +37,26 @@ const CREDITS: [(&str, &str); 13] = [
     ("Versification data", "Book, chapter and verse counts for 18 versification systems."),
 ];
 
+/// Credits: the people and projects whose texts, data and recordings the
+/// app is made of (a link after a space opens their site).
+const THANKS: [(&str, &[&str]); 4] = [
+    (
+        "Bibles and books",
+        &[
+            "CrossWire Bible Society (SWORD) https://crosswire.org",
+            "eBible.org https://ebible.org",
+            "Christian Classics Ethereal Library https://ccel.org",
+            "Tanzil https://tanzil.net",
+        ],
+    ),
+    ("Greek and Hebrew", &["STEP Bible, Tyndale House, Cambridge https://www.stepbible.org"]),
+    (
+        "Cross-references, places and maps",
+        &["OpenBible.info https://www.openbible.info", "Natural Earth https://www.naturalearthdata.com", "Wikipedia and Wikimedia Commons https://www.wikipedia.org"],
+    ),
+    ("Recordings", &["Bob Souer, Berean Standard Bible audio https://openbible.com", "Paterm, Kyrie XI (Orbis Factor) https://commons.wikimedia.org"]),
+];
+
 const WARNING: &str = "Owning or reading religious texts is restricted or illegal in some countries. Please take precautions when downloading.";
 
 impl About {
@@ -45,7 +65,6 @@ impl About {
             .application_name("Bible")
             .application_icon(APP_ID)
             .version(env!("CARGO_PKG_VERSION"))
-            .developer_name("Alfonso Vazquez")
             .website("https://fonzi.github.io/bible/")
             .issue_url("https://github.com/fonzi/bible/issues")
             .license_type(gtk::License::Gpl30)
@@ -56,7 +75,11 @@ impl About {
             dialog.add_legal_section(title, None, gtk::License::Custom, Some(&glib::markup_escape_text(note)));
         }
         dialog.add_legal_section("Before you download", None, gtk::License::Custom, Some(WARNING));
-        dialog.add_credit_section(Some("Built with"), &["Rust", "GTK 4", "libadwaita", "gtk-rs", "flate2", "tar", "ureq", "serde", "chrono", "regex"]);
+        // credits go to where the texts and data come from; their licences
+        // are under Legal
+        for (title, names) in THANKS {
+            dialog.add_credit_section(Some(title), names);
+        }
         Rc::new(About { dialog, root: gtk::Box::new(gtk::Orientation::Vertical, 0) })
     }
 }
@@ -102,6 +125,12 @@ mod tests {
             for (title, note) in CREDITS {
                 assert!(!title.is_empty() && !note.is_empty());
             }
+            // no person's name as the developer, and credits for the sources
+            // of the texts, not for code libraries
+            assert!(a.dialog.developer_name().is_empty());
+            let thanked: Vec<&str> = THANKS.iter().flat_map(|(_, n)| n.iter().copied()).collect();
+            assert!(thanked.iter().any(|n| n.starts_with("CrossWire")) && thanked.iter().any(|n| n.starts_with("STEP Bible")));
+            assert!(!thanked.iter().any(|n| ["regex", "serde", "Rust", "GTK 4"].iter().any(|lib| n.starts_with(lib))));
         });
     }
 }

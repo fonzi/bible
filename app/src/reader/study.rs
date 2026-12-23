@@ -234,6 +234,22 @@ mod tests {
     }
 
     #[test]
+    fn coming_from_the_cross_references_the_bible_opens_with_their_links() {
+        crate::testutil::gtk_test(|| {
+            let Some((ctx, r, win)) = reader_in_window() else { return };
+            r.panel_stack.set_open(false);
+            ctx.open_with.set(Some("xrefs"));
+            ctx.open_ref(&Ref::new("1Kgs", 8, 54));
+            assert!(r.split.shows_sidebar() && r.panel_stack.is_on("xrefs"), "Cross-references showing");
+            assert_eq!(r.panel_ref.text(), "1 Kings 8:54");
+            let rows = crate::testutil::descendants(r.xref_list.upcast_ref()).into_iter().filter(|w| w.is::<gtk::ListBoxRow>()).count();
+            assert!(rows > 0, "the same verse's links");
+            assert_eq!(ctx.open_with.get(), None, "asked once");
+            win.close();
+        });
+    }
+
+    #[test]
     fn the_switches_sit_over_the_panel_while_it_is_open() {
         crate::testutil::gtk_test(|| {
             let Some((_ctx, r, win)) = reader_in_window() else { return };

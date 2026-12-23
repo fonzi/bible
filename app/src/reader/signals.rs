@@ -258,6 +258,12 @@ fn panel_and_tips(r: &Rc<Reader>, ctx: &Rc<Ctx>, c: &Controls) {
     ctx.set_open_ref(move |rf| {
         if let Some(r) = w.upgrade() {
             r.open(rf);
+            // a page that sent you here may ask for a section of the panel:
+            // the cross-reference page's links come along as Cross-references
+            if let Some(section) = r.ctx.open_with.take() {
+                r.panel_stack.set_visible_child_name(section);
+                r.update_panel();
+            }
         }
     });
 

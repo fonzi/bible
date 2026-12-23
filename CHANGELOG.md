@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Cross-references: searching for "LORD" no longer stops the app. A word
+  in thousands of verses has tens of thousands of links between them;
+  those are now drawn in the background with the spinner, then kept, not
+  redrawn on every frame.
+- Read on the cross-reference page opens the Bible with Cross-references
+  showing in the side panel: the same verse's links come along.
+- About: Credits now thank the sources of the texts and data (CrossWire and
+  SWORD, eBible.org, STEP Bible, OpenBible.info, Natural Earth, Wikipedia,
+  the readers of the recordings), not code libraries; no developer name.
 - Suggestions as you type in the cross-reference and verse map search
   boxes: books and chapters first ("col" → Colossians, Colossians 1), then
   words from the Bible you have open, with how many verses have them. Up to

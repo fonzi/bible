@@ -47,6 +47,9 @@ pub struct Ctx {
     pub toasts: OnceCell<adw::ToastOverlay>,
     pub update_banner: OnceCell<adw::Banner>,
     open_ref_cb: RefCell<Option<Box<dyn Fn(&Ref)>>>,
+    /// the side panel section the next opened passage should show (the
+    /// cross-reference page asks for its links to come along)
+    pub open_with: std::cell::Cell<Option<&'static str>>,
     open_book_cb: RefCell<Option<Box<dyn Fn(&str, Option<&str>)>>>,
     open_volume_cb: RefCell<Option<Box<dyn Fn(&str)>>>,
     xref_view_cb: RefCell<Option<Box<dyn Fn(Option<u32>)>>>,
@@ -78,6 +81,7 @@ impl Ctx {
             toasts: OnceCell::new(),
             update_banner: OnceCell::new(),
             open_ref_cb: RefCell::new(None),
+            open_with: std::cell::Cell::new(None),
             open_book_cb: RefCell::new(None),
             open_volume_cb: RefCell::new(None),
             xref_view_cb: RefCell::new(None),
