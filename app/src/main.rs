@@ -32,6 +32,7 @@ mod render;
 mod search;
 mod sounds;
 mod splash;
+mod suggest;
 mod searchprovider;
 mod theme;
 mod timeline;

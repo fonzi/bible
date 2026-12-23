@@ -193,6 +193,72 @@ pub fn word_index(verses: impl Iterator<Item = (u16, u16, String)>) -> WordIndex
     ix
 }
 
+/// One Bible's word index at a time, shared by every page that searches
+/// words (the cross-references, the verse map, the suggestions), keyed by
+/// the Bible's name and its number of chapters (the Apocrypha changes it).
+static WORDS: std::sync::Mutex<Option<(String, std::sync::Arc<WordIndex>)>> = std::sync::Mutex::new(None);
+static WORDS_BUILDING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn words_key(bible: &str, chapters: usize) -> String {
+    format!("{bible} {chapters}")
+}
+
+/// Drop the kept word index (tests start from none).
+#[cfg(test)]
+pub fn forget_words() {
+    if let Ok(mut w) = WORDS.lock() {
+        *w = None;
+    }
+}
+
+/// The word index for this key, if it's made.
+pub fn cached_words(key: &str) -> Option<std::sync::Arc<WordIndex>> {
+    WORDS.lock().ok()?.as_ref().filter(|(k, _)| k == key).map(|(_, ix)| ix.clone())
+}
+
+/// Make a Bible's word index (slow: reads every verse) and keep it.
+pub fn make_words(m: &bible_sword::Module, chs: &[(String, u16, u16)]) -> std::sync::Arc<WordIndex> {
+    let texts = chs.iter().enumerate().flat_map(|(i, (b, c, n))| (1..=*n).filter_map(move |v| m.verse_plain(b, *c, v).map(|t| (i as u16, v, t))));
+    let ix = std::sync::Arc::new(word_index(texts));
+    if let Ok(mut w) = WORDS.lock() {
+        *w = Some((words_key(&m.name, chs.len()), ix.clone()));
+    }
+    ix
+}
+
+/// Call `done` with the Bible's word index: at once if it's made, else when
+/// it is, made in the background (once, even if several pages ask).
+pub fn when_words(m: std::sync::Arc<bible_sword::Module>, chs: Vec<(String, u16, u16)>, done: impl FnOnce(std::sync::Arc<WordIndex>) + 'static) {
+    use std::sync::atomic::Ordering;
+    let key = words_key(&m.name, chs.len());
+    if let Some(ix) = cached_words(&key) {
+        done(ix);
+        return;
+    }
+    let mut done = Some(done);
+    if !WORDS_BUILDING.swap(true, Ordering::SeqCst) {
+        gtk::glib::spawn_future_local(async move {
+            let res = gtk::gio::spawn_blocking(move || make_words(&m, &chs)).await;
+            WORDS_BUILDING.store(false, Ordering::SeqCst);
+            if let (Ok(ix), Some(f)) = (res, done.take()) {
+                f(ix);
+            }
+        });
+    } else {
+        // another page is making it: wait for it
+        gtk::glib::timeout_add_local(std::time::Duration::from_millis(250), move || match cached_words(&key) {
+            Some(ix) => {
+                if let Some(f) = done.take() {
+                    f(ix);
+                }
+                gtk::glib::ControlFlow::Break
+            }
+            None if WORDS_BUILDING.load(Ordering::SeqCst) => gtk::glib::ControlFlow::Continue,
+            None => gtk::glib::ControlFlow::Break,
+        });
+    }
+}
+
 /// The verses with every word of `query` (whole words, any case): one
 /// lookup per word, then what they have in common.
 pub fn find_words(ix: &WordIndex, query: &str) -> Vec<(u16, u16)> {
@@ -209,6 +275,7 @@ pub fn find_words(ix: &WordIndex, query: &str) -> Vec<(u16, u16)> {
 /// A search for a word (or a few words in a row) as a matcher: whole words
 /// only, any case, so "sin" finds "sin" but not "sing" or "business". None
 /// when it has no letters.
+#[cfg(test)]
 pub fn word_matcher(query: &str) -> Option<impl Fn(&str) -> bool> {
     let q = words_of(query);
     if q.is_empty() {

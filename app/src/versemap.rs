@@ -173,6 +173,8 @@ pub struct VerseMap {
     about: gtk::Label,
     dl_status: gtk::Label,
     me: RefCell<Weak<VerseMap>>,
+    /// suggestions under the search box (kept alive here)
+    suggest: RefCell<Option<Rc<crate::suggest::Suggest>>>,
     /// the last drawing, moved while you zoom or drag
     snap: RefCell<Option<Snap>>,
     dirty: Cell<bool>,
@@ -427,6 +429,7 @@ impl VerseMap {
             about,
             dl_status,
             me: RefCell::new(Weak::new()),
+            suggest: RefCell::default(),
             snap: RefCell::new(None),
             dirty: Cell::new(true),
             moving: Cell::new(false),
@@ -471,6 +474,15 @@ impl VerseMap {
                 v.reset();
             }
         });
+        // suggestions as you type: passages, then words of the open Bible
+        let w = Rc::downgrade(&v);
+        let sug = crate::suggest::Suggest::attach(&v.search, move |typed| {
+            let Some(v) = w.upgrade() else { return vec![] };
+            let chs = v.chapters.borrow().clone();
+            let ix = v.ctx.bible().and_then(|m| crate::versemap_data::cached_words(&crate::versemap_data::words_key(&m.name, chs.len())));
+            crate::suggest::suggestions(&chs, ix.as_deref(), typed)
+        });
+        *v.suggest.borrow_mut() = Some(sug);
         let w = Rc::downgrade(&v);
         v.search.connect_search_changed(move |_| {
             if let Some(v) = w.upgrade() {
@@ -1042,14 +1054,21 @@ impl VerseMap {
     fn find(&self) {
         let q = self.search.text().trim().to_lowercase();
         let mut marked = HashSet::new();
-        // whole words only: "sin" isn't "sing" or "business"
-        if let (true, Some(has)) = (q.chars().count() >= 3, crate::versemap_data::word_matcher(&q)) {
+        // whole words only ("sin" isn't "sing"), from the Bible's word index:
+        // made once in the background, then every search is a lookup
+        if q.chars().count() >= 3 && !q.chars().any(|c| c.is_ascii_digit()) {
             if let Some(m) = self.ctx.bible() {
-                for (i, (b, c, n)) in self.chapters.borrow().iter().enumerate() {
-                    for vv in 1..=*n {
-                        if m.verse_plain(b, *c, vv).is_some_and(|t| has(&t)) {
-                            marked.insert((i as u16, vv));
-                        }
+                let key = crate::versemap_data::words_key(&m.name, self.chapters.borrow().len());
+                match crate::versemap_data::cached_words(&key) {
+                    Some(ix) => marked.extend(crate::versemap_data::find_words(&ix, &q)),
+                    None if cfg!(test) => marked.extend(crate::versemap_data::find_words(&crate::versemap_data::make_words(&m, &self.chapters.borrow()), &q)),
+                    None => {
+                        let w = self.me.borrow().clone();
+                        crate::versemap_data::when_words(m, self.chapters.borrow().clone(), move |_| {
+                            if let Some(v) = w.upgrade() {
+                                v.find();
+                            }
+                        });
                     }
                 }
             }

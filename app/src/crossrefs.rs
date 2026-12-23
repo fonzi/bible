@@ -253,14 +253,13 @@ pub struct CrossRefs {
     faint_syncing: Cell<bool>,
     /// themes switched on here: (name, source, the links between its verses)
     themes: RefCell<Vec<(String, String, Vec<VLink>, Vec<(u16, u16)>)>>,
-    /// the open Bible's words, for word search: (Bible, index), made once in
-    /// the background the first time a word is searched
-    words: RefCell<Option<(String, Arc<crate::versemap_data::WordIndex>)>>,
     words_building: Cell<bool>,
     /// a word searched while the index was being made
     word_wait: RefCell<Option<String>>,
     /// tests make the index at once unless they test the background way
     words_in_background: Cell<bool>,
+    /// the suggestions under the two search boxes (kept alive here)
+    suggests: RefCell<Vec<Rc<crate::suggest::Suggest>>>,
     /// what each drawer row shows: a passage (chapter index, verse), or None for a heading
     drawer_rows: RefCell<Vec<Option<(u16, u16)>>>,
     themes_btn: gtk::MenuButton,
@@ -618,10 +617,10 @@ impl CrossRefs {
             faint_choice: Cell::new(None),
             faint_syncing: Cell::new(false),
             themes: RefCell::new(vec![]),
-            words: RefCell::default(),
             words_building: Cell::new(false),
             word_wait: RefCell::default(),
             words_in_background: Cell::new(!cfg!(test)),
+            suggests: RefCell::default(),
             drawer_rows: RefCell::new(vec![]),
             themes_btn,
             theme_srcs: RefCell::new(vec![]),
@@ -641,6 +640,28 @@ impl CrossRefs {
             me: Default::default(),
         });
         *x.me.borrow_mut() = Rc::downgrade(&x);
+        // suggestions as you type: passages first, then words of the open
+        // Bible (the Rainbow, Circle and Matrix); Ripples, the Sankey and the
+        // hive plot search by passage or book, so passages there
+        {
+            let w = Rc::downgrade(&x);
+            let flat = crate::suggest::Suggest::attach(&x.find, move |typed| {
+                let Some(x) = w.upgrade() else { return vec![] };
+                let ix = x.word_index();
+                if ix.is_none() && typed.trim().chars().count() >= crate::suggest::WORD_MIN && typed.trim().chars().all(char::is_alphabetic) {
+                    x.build_word_index();
+                }
+                let chs = x.chs.borrow().clone();
+                crate::suggest::suggestions(&chs, ix.as_deref(), typed)
+            });
+            let w = Rc::downgrade(&x);
+            let flows = crate::suggest::Suggest::attach(&x.flows.find, move |typed| {
+                let Some(x) = w.upgrade() else { return vec![] };
+                let chs = x.chs.borrow().clone();
+                crate::suggest::suggestions(&chs, None, typed)
+            });
+            *x.suggests.borrow_mut() = vec![flat, flows];
+        }
         let w = Rc::downgrade(&x);
         x.find.connect_activate(move |e| {
             if let Some(x) = w.upgrade() {
@@ -1611,11 +1632,7 @@ impl CrossRefs {
         }
         let ix = match self.word_index() {
             Some(ix) => ix,
-            None if cfg!(test) && !self.words_in_background.get() => {
-                let (name, ix) = Self::make_word_index(self.ctx.bible()?, self.chs.borrow().clone());
-                *self.words.borrow_mut() = Some((name, ix.clone()));
-                ix
-            }
+            None if cfg!(test) && !self.words_in_background.get() => crate::versemap_data::make_words(&*self.ctx.bible()?, &self.chs.borrow()),
             None => {
                 self.build_word_index();
                 return None;
@@ -1624,20 +1641,10 @@ impl CrossRefs {
         Some(crate::versemap_data::find_words(&ix, word))
     }
 
-    /// The open Bible's word index, if it's made.
+    /// The open Bible's word index, if it's made (shared with the verse map).
     fn word_index(&self) -> Option<Arc<crate::versemap_data::WordIndex>> {
-        // for this Bible and this list of chapters (the Apocrypha can change it)
-        let name = format!("{} {}", self.ctx.bible()?.name, self.chs.borrow().len());
-        self.words.borrow().as_ref().filter(|(n, _)| *n == name).map(|(_, ix)| ix.clone())
-    }
-
-    fn make_word_index(m: Arc<Module>, chs: Vec<(String, u16, u16)>) -> (String, Arc<crate::versemap_data::WordIndex>) {
-        let texts = chs.iter().enumerate().flat_map(|(i, (b, c, n))| {
-            let m = m.clone();
-            (1..=*n).filter_map(move |v| m.verse_plain(b, *c, v).map(|t| (i as u16, v, t)))
-        });
-        let key = format!("{} {}", m.name, chs.len());
-        (key, Arc::new(crate::versemap_data::word_index(texts)))
+        let key = crate::versemap_data::words_key(&self.ctx.bible()?.name, self.chs.borrow().len());
+        crate::versemap_data::cached_words(&key)
     }
 
     /// Make the word index in the background; then search for the word
@@ -1650,20 +1657,15 @@ impl CrossRefs {
             self.words_building.set(false);
             return;
         };
-        let chs = self.chs.borrow().clone();
         let w = self.me.borrow().clone();
-        glib::spawn_future_local(async move {
-            let res = gio::spawn_blocking(move || Self::make_word_index(m, chs)).await;
+        crate::versemap_data::when_words(m, self.chs.borrow().clone(), move |_| {
             let Some(x) = w.upgrade() else { return };
             x.words_building.set(false);
             x.busy.set_visible(false);
-            if let Ok((name, ix)) = res {
-                *x.words.borrow_mut() = Some((name, ix));
-                let waiting = x.word_wait.borrow_mut().take();
-                if let Some(q) = waiting {
-                    if x.find.text().trim() == q {
-                        x.go_to(&q);
-                    }
+            let waiting = x.word_wait.borrow_mut().take();
+            if let Some(q) = waiting {
+                if x.find.text().trim() == q {
+                    x.go_to(&q);
                 }
             }
         });
@@ -3161,7 +3163,7 @@ mod tests {
             let Some(x) = loaded() else { return };
             x.modes.set_selected(0);
             x.words_in_background.set(true);
-            *x.words.borrow_mut() = None;
+            crate::versemap_data::forget_words();
             x.find.set_text("LORD");
             let t = std::time::Instant::now();
             assert!(x.go_to("LORD"));
@@ -3204,6 +3206,31 @@ mod tests {
             assert_eq!(x.theme_colours()[1], crate::versemap_data::THEME_COLOURS[0]);
             assert!(x.links_title.text().starts_with("Theme verses"));
             let _ = paint(&x);
+        });
+    }
+
+    #[test]
+    fn typing_in_the_search_box_suggests_books_then_words() {
+        crate::testutil::gtk_test(|| {
+            let Some(x) = loaded() else { return };
+            x.modes.set_selected(0);
+            // the words are ready (as after the first word search)
+            crate::versemap_data::make_words(&x.ctx.bible().unwrap(), &x.chs.borrow());
+            let flat = x.suggests.borrow()[0].clone();
+            flat.show(crate::suggest::suggestions(&x.chs.borrow(), x.word_index().as_deref(), "col"));
+            let items = flat.items.borrow().clone();
+            assert_eq!(items[0].label, "Colossians", "the book first");
+            assert!(items.iter().any(|i| i.word && i.label == "cold"), "then words from the KJV: {items:?}");
+            assert!(items.len() <= crate::suggest::MAX);
+            // Ripples, the Sankey and the hive plot: passages only
+            let flows = x.suggests.borrow()[1].clone();
+            flows.show(crate::suggest::suggestions(&x.chs.borrow(), None, "col"));
+            assert!(flows.items.borrow().iter().all(|i| !i.word));
+            // choosing a suggestion searches for it
+            flat.show(crate::suggest::suggestions(&x.chs.borrow(), x.word_index().as_deref(), "col 1:1"));
+            flat.list.row_at_index(0).unwrap().emit_activate();
+            assert_eq!(x.find.text(), "Colossians 1:1");
+            assert_eq!(x.read.label().as_deref(), Some("Read Colossians 1:1"));
         });
     }
 

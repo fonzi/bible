@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- Suggestions as you type in the cross-reference and verse map search
+  boxes: books and chapters first ("col" → Colossians, Colossians 1), then
+  words from the Bible you have open, with how many verses have them. Up to
+  six; arrow keys choose one, and Enter still searches what you typed.
+- The verse map's word search no longer reads the whole Bible on every key
+  you press: it shares the word index with the cross-references, made once
+  in the background.
+
 ## 0.18.1
 
 - Cross-references: searching for a common word ("LORD") no longer freezes
