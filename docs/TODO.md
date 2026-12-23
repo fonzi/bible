@@ -6,19 +6,19 @@ source that will last (Wikimedia Commons, Wikipedia, CrossWire, public
 archives), even if the user has to click Download. We don't invent data:
 anything shown as fact comes from a named source.
 
-Last release: 0.18.1. Details of every change are in CHANGELOG.md; what's
+Last release: 0.19.0. Details of every change are in CHANGELOG.md; what's
 done and waiting for the next release is under "Unreleased" there.
 
-## Next: 0.19.0
+## Next: 0.20.0
 
-Done so far (under Unreleased in CHANGELOG.md): search suggestions as you
-type; one shared word index, so the verse map's word search doesn't freeze;
-the right-click verse menu; the Reader settings in Preferences.
-
-Moved from 0.18 to keep the release small; decided and ready to build.
+Moved from 0.19 to keep the release small.
 
 - **Cognitive accessibility fixes:** the findings are in
-  docs/ACCESSIBILITY.md; fix them in the order it gives.
+  docs/ACCESSIBILITY.md; fix them in the order it gives. First the ones
+  that need no decision: Undo for removing a bookmark, a highlight or the
+  trail; Reduce animation for the loader and splash; the three wordings.
+  Then decide on labels beside icons, the cross-reference header, help on
+  more pages, a Focus switch and line spacing.
 - **Narrow window (640 px):** the previous and next chapter arrows hide,
   to make room for the panel's switches; chapters change from the passage
   menu. Look again: perhaps the switches fold into one menu there instead.

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.19.0
 
 - The cross-reference page has the reader's side panel in place of its
   links drawer: the links are its Cross-references, and Commentary and
