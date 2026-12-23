@@ -17,8 +17,8 @@ the right-click verse menu; the Reader settings in Preferences.
 
 Moved from 0.18 to keep the release small; decided and ready to build.
 
-- **Cognitive accessibility review** (W3C COGA, all eight objectives,
-  ADHD in mind): findings first, then fixes.
+- **Cognitive accessibility fixes:** the findings are in
+  docs/ACCESSIBILITY.md; fix them in the order it gives.
 - **Narrow window (640 px):** the previous and next chapter arrows hide,
   to make room for the panel's switches; chapters change from the passage
   menu. Look again: perhaps the switches fold into one menu there instead.
