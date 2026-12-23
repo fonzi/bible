@@ -180,7 +180,7 @@ const OWN_SOURCE: &str = "own";
 /// the source of a word found with the search box, drawn like a theme
 const WORD_SOURCE: &str = "search";
 /// a searched word's links, and the mark on each of its verses
-const WORD_COLOUR: (f64, f64, f64) = (0.21, 0.52, 0.89);
+const WORD_COLOUR: (f64, f64, f64) = (0.0, 0.447, 0.698); // #0072b2
 const WORD_DOT: (f64, f64, f64) = (0.96, 0.78, 0.25);
 
 /// How close a click must be to a link to pick it, in pixels.
@@ -189,7 +189,7 @@ const LINK_HIT_PX: f64 = 5.0;
 /// The drawer's width: fixed, so nothing inside it can resize the drawing.
 const DRAWER_W: i32 = 340;
 
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, PartialEq, Debug)]
 enum Mode {
     Rainbow,
     Circle,
@@ -2347,21 +2347,19 @@ impl CrossRefs {
         ));
     }
 
+    /// The colour for a link's distance: bright gold for near neighbours,
+    /// through rose, to deep violet for the far ends of the Bible. It grows
+    /// steadily darker, so it reads by lightness alone, whatever colours
+    /// someone sees (part of the "plasma" scale).
     fn hue(t: f64) -> (f64, f64, f64) {
-        // red for near neighbours through to violet for the far ends of the Bible
-        let h = t.clamp(0.0, 1.0) * 0.78;
-        let i = (h * 6.0).floor();
-        let f = h * 6.0 - i;
-        let (v, s) = (0.92, 0.85);
-        let (p, q, u) = (v * (1.0 - s), v * (1.0 - s * f), v * (1.0 - s * (1.0 - f)));
-        match i as i32 % 6 {
-            0 => (v, u, p),
-            1 => (q, v, p),
-            2 => (p, v, u),
-            3 => (p, q, v),
-            4 => (u, p, v),
-            _ => (v, p, q),
-        }
+        const STOPS: [u32; 11] = [0x0d0887, 0x41049d, 0x6a00a8, 0x8f0da4, 0xb12a90, 0xcc4778, 0xe16462, 0xf2844b, 0xfca636, 0xfcce25, 0xf0f921];
+        let x = (0.9 - 0.68 * t.clamp(0.0, 1.0)) * 10.0;
+        let i = (x.floor() as usize).min(9);
+        let f = x - i as f64;
+        let ch = |c: u32, k: u32| ((c >> k) & 0xff) as f64 / 255.0;
+        let (a, b) = (STOPS[i], STOPS[i + 1]);
+        let mix = |k| ch(a, k) + (ch(b, k) - ch(a, k)) * f;
+        (mix(16), mix(8), mix(0))
     }
 
     // ---- drawing --------------------------------------------------------
@@ -3923,16 +3921,35 @@ mod tests {
 
 
     #[test]
-    #[ignore]
-    fn time_a_full_drawing() {
+    fn distance_reads_by_lightness_for_every_kind_of_colour_blindness() {
+        // near to far grows steadily darker however the hues look
+        let seen: Vec<_> = (0..=50).map(|i| crate::testutil::seen_as(CrossRefs::hue(i as f64 / 50.0))).collect();
+        for k in 0..4 {
+            for w in seen.windows(2) {
+                assert!(w[0][k].0 > w[1][k].0, "sight {k}: lightness falls from near to far");
+            }
+            assert!(seen[0][k].0 - seen[50][k].0 > 40.0, "sight {k}: near and far far apart in lightness");
+        }
+    }
+
+    #[test]
+    fn theme_colours_and_a_searched_word_stay_apart_for_every_kind_of_colour_blindness() {
+        let mut all = crate::versemap_data::THEME_COLOURS.to_vec();
+        all.extend([WORD_COLOUR, WORD_DOT]);
+        let least = crate::testutil::least_apart(&all);
+        assert!(least >= 15.0, "every pair, as anyone sees them: {least:.1}");
+    }
+
+    #[test]
+    fn a_full_drawing_of_every_link_completes() {
         crate::testutil::gtk_test(|| {
             let Some(x) = loaded() else { return };
             let (geo, links, vlinks) = (x.geo.borrow().clone(), x.links.borrow().clone(), x.vlinks.borrow().clone());
-            eprintln!("links {} vlinks {}", links.len(), vlinks.len());
-            for (m, name) in [(Mode::Rainbow, "rainbow"), (Mode::Circle, "circle")] {
-                let t = std::time::Instant::now();
-                let _ = CrossRefs::paint(&geo, &links, &vlinks, m, View { s: 1.0, ox: 0.0, oy: 0.0 }, 1283, 961, true, &|| false);
-                eprintln!("TIME {name} {:?}", t.elapsed());
+            assert!(vlinks.len() > 300_000, "every cross-reference: {}", vlinks.len());
+            for m in [Mode::Rainbow, Mode::Circle] {
+                let (stride, data) = CrossRefs::paint(&geo, &links, &vlinks, m, View { s: 1.0, ox: 0.0, oy: 0.0 }, 640, 480, true, &|| false).expect("a drawing");
+                assert!(stride >= 640 * 4 && data.len() >= stride as usize * 480);
+                assert!(data.iter().any(|b| *b != 0), "{m:?}: something drawn");
             }
         });
     }

@@ -19,14 +19,32 @@ pub struct HighlightColour {
     pub hex: String,
 }
 
+/// The highlight colours before 0.19: a palette still using one of these
+/// for its own colour moves to the new one; colours a person chose stay.
+const OLD_PALETTE: [(&str, &str); 6] =
+    [("promises", "#f5c211"), ("christ", "#3584e4"), ("sin", "#e01b24"), ("commands", "#2ec27e"), ("prayer", "#9141ac"), ("history", "#e66100")];
+
+/// Move the highlight colours left at the old defaults to the new ones.
+pub fn update_palette(palette: &mut [HighlightColour]) {
+    let new = default_palette();
+    for c in palette.iter_mut() {
+        let was_default = OLD_PALETTE.iter().any(|(id, hex)| *id == c.id && hex.eq_ignore_ascii_case(&c.hex));
+        if let Some(n) = new.iter().find(|n| n.id == c.id).filter(|_| was_default) {
+            c.hex = n.hex.clone();
+        }
+    }
+}
+
 pub fn default_palette() -> Vec<HighlightColour> {
     [
-        ("promises", "Promises", "#f5c211"),
-        ("christ", "Christ", "#3584e4"),
-        ("sin", "Sin and judgement", "#e01b24"),
-        ("commands", "Commands", "#2ec27e"),
-        ("prayer", "Prayer", "#9141ac"),
-        ("history", "History", "#e66100"),
+        // chosen to stay apart for every kind of colour blindness (Okabe-Ito
+        // and Paul Tol's sets); the test in config checks it
+        ("promises", "Promises", "#f0e442"),
+        ("christ", "Christ", "#0077bb"),
+        ("sin", "Sin and judgement", "#cc3311"),
+        ("commands", "Commands", "#66ccee"),
+        ("prayer", "Prayer", "#cc79a7"),
+        ("history", "History", "#ee6677"),
     ]
     .iter()
     .map(|(id, n, h)| HighlightColour {
@@ -92,7 +110,9 @@ pub struct Config {
     pub accent: String,
     /// a short hymn when the app opens (opt in): an id from sounds::SOUNDS
     pub startup_sound: String,
-    /// bumped when a default must be applied again to existing configs
+    /// bumped when a default must be applied again to existing configs; a
+    /// file without it predates them all
+    #[serde(default)]
     pub defaults_version: u32,
     /// the reading plan being followed
     pub plan: Option<bible_core::plans::PlanState>,
@@ -170,7 +190,7 @@ impl Default for Config {
     }
 }
 
-const DEFAULTS_VERSION: u32 = 1;
+const DEFAULTS_VERSION: u32 = 2;
 
 fn path() -> PathBuf {
     dirs::config_dir()
@@ -218,6 +238,9 @@ impl Config {
             // the legal notice is opt-out: earlier versions turned it off with one click
             c.legal_notice = true;
         }
+        if c.defaults_version < 2 {
+            update_palette(&mut c.palette);
+        }
         c.defaults_version = DEFAULTS_VERSION;
         c
     }
@@ -254,6 +277,31 @@ impl Config {
 
 #[cfg(test)]
 mod tests {
+    use crate::testutil::{least_apart, rgb_of};
+
+    #[test]
+    fn the_highlight_colours_stay_apart_for_every_kind_of_colour_blindness() {
+        let new: Vec<_> = super::default_palette().iter().map(|c| rgb_of(&c.hex)).collect();
+        let old: Vec<_> = super::OLD_PALETTE.iter().map(|(_, h)| rgb_of(h)).collect();
+        assert!(least_apart(&old) < 15.0, "the old colours ran together: {:.1}", least_apart(&old));
+        assert!(least_apart(&new) >= 20.0, "every pair, as anyone sees them: {:.1}", least_apart(&new));
+    }
+
+    #[test]
+    fn highlights_left_at_the_old_colours_move_and_chosen_ones_stay() {
+        let mut p = super::default_palette();
+        p[0].hex = "#F5C211".into(); // the old promises colour
+        p[2].hex = "#123456".into(); // chosen by hand
+        p[3].hex = "#f5c211".into(); // the old promises colour, but for commands: chosen
+        super::update_palette(&mut p);
+        assert_eq!(p[0].hex, "#f0e442");
+        assert_eq!(p[2].hex, "#123456");
+        assert_eq!(p[3].hex, "#f5c211");
+        // a file from before the defaults were versioned gets them too
+        let c: super::Config = serde_json::from_str(r##"{"palette":[{"id":"sin","name":"Sin","hex":"#e01b24"}]}"##).unwrap();
+        assert_eq!(c.defaults_version, 0);
+    }
+
     use super::*;
 
     fn with_plan() -> Config {

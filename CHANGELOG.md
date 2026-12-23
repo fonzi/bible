@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Colours that stay apart for every kind of colour blindness, for everyone:
+  the cross-reference distance colours now run from bright gold (nearby) to
+  deep violet (opposite ends), getting steadily darker so they read by
+  lightness alone; highlight colours, theme colours and a searched word's
+  colour come from the Okabe-Ito and Paul Tol sets. Highlight colours you
+  changed yourself stay as they are.
+- Long reading trails fold their older passages into "… n more", and the
+  reader's small chapter heading steps aside while the trail's current
+  chip already names the chapter.
 - Right-click a verse for a verse menu: copy with the reference or the text
   alone, highlight, add a note, bookmark, its cross-references and
   commentary in the side panel, and for the word under the pointer, its

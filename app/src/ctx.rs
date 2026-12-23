@@ -251,6 +251,11 @@ impl Ctx {
         self.trail_changed();
     }
 
+    /// Whether the trail bars show: switched on, and two passages to go between.
+    pub fn trail_shows(&self) -> bool {
+        self.config.borrow().show_trail && self.trail.borrow().items().len() >= 2
+    }
+
     /// Call `f` whenever the trail changes.
     pub fn on_trail(&self, f: impl Fn() + 'static) {
         self.trail_cbs.borrow_mut().push(Box::new(f));

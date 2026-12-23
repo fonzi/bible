@@ -186,6 +186,59 @@ pub fn button(root: &gtk::Widget, text: &str) -> Option<gtk::Button> {
     })
 }
 
+/// The first widget under `root` with this widget name.
+pub fn find_named(root: &gtk::Widget, name: &str) -> Option<gtk::Widget> {
+    descendants(root).into_iter().find(|w| w.widget_name() == name)
+}
+
+/// Every button under `root`.
+pub fn buttons(root: &gtk::Widget) -> Vec<gtk::Button> {
+    descendants(root).into_iter().filter_map(|w| w.downcast::<gtk::Button>().ok()).collect()
+}
+
+/// How a colour (sRGB, 0–1) looks with each kind of colour blindness, and
+/// with normal sight, as CIE L*a*b* (Machado, Oliveira and Fernandes 2009,
+/// full severity).
+pub fn seen_as(c: (f64, f64, f64)) -> [(f64, f64, f64); 4] {
+    const M: [[[f64; 3]; 3]; 4] = [
+        [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+        [[0.152286, 1.052583, -0.204868], [0.114503, 0.786281, 0.099216], [-0.003882, -0.048116, 1.051998]],
+        [[0.367322, 0.860646, -0.227968], [0.280085, 0.672501, 0.047413], [-0.011820, 0.042940, 0.968881]],
+        [[1.255528, -0.076749, -0.178779], [-0.078411, 0.930809, 0.147602], [0.004733, 0.691367, 0.303900]],
+    ];
+    let lin = |v: f64| if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) };
+    let l = [lin(c.0), lin(c.1), lin(c.2)];
+    M.map(|m| {
+        let s: Vec<f64> = (0..3).map(|i| (m[i][0] * l[0] + m[i][1] * l[1] + m[i][2] * l[2]).clamp(0.0, 1.0)).collect();
+        let x = 0.4124 * s[0] + 0.3576 * s[1] + 0.1805 * s[2];
+        let y = 0.2126 * s[0] + 0.7152 * s[1] + 0.0722 * s[2];
+        let z = 0.0193 * s[0] + 0.1192 * s[1] + 0.9505 * s[2];
+        let f = |t: f64| if t > 0.008856 { t.cbrt() } else { 7.787 * t + 16.0 / 116.0 };
+        let (fx, fy, fz) = (f(x / 0.9505), f(y), f(z / 1.089));
+        (116.0 * fy - 16.0, 500.0 * (fx - fy), 200.0 * (fy - fz))
+    })
+}
+
+/// The closest two of `colours` come, as anyone sees them (ΔE, CIE 1976).
+pub fn least_apart(colours: &[(f64, f64, f64)]) -> f64 {
+    let seen: Vec<_> = colours.iter().map(|c| seen_as(*c)).collect();
+    let mut least = f64::MAX;
+    for i in 0..seen.len() {
+        for j in i + 1..seen.len() {
+            for (a, b) in seen[i].iter().zip(seen[j].iter()) {
+                least = least.min(((a.0 - b.0).powi(2) + (a.1 - b.1).powi(2) + (a.2 - b.2).powi(2)).sqrt());
+            }
+        }
+    }
+    least
+}
+
+/// An "#rrggbb" colour as sRGB, 0–1.
+pub fn rgb_of(hex: &str) -> (f64, f64, f64) {
+    let v = u32::from_str_radix(hex.trim_start_matches('#'), 16).expect("a colour");
+    (((v >> 16) & 0xff) as f64 / 255.0, ((v >> 8) & 0xff) as f64 / 255.0, (v & 0xff) as f64 / 255.0)
+}
+
 /// Put `child` in a 1280×800 window and show it, so it gets a real size.
 pub fn in_window(child: &impl IsA<gtk::Widget>) -> gtk::Window {
     let w = gtk::Window::builder().default_width(1280).default_height(800).child(child).build();

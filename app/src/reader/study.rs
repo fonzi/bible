@@ -307,6 +307,25 @@ mod tests {
     }
 
     #[test]
+    fn the_small_chapter_heading_steps_aside_while_the_trail_names_the_chapter() {
+        crate::testutil::gtk_test(|| {
+            let Some((ctx, r, win)) = reader_in_window() else { return };
+            ctx.clear_trail();
+            assert!(r.sticky.is_visible(), "no trail: the small heading names the chapter");
+            ctx.push_trail(&bible_core::refs::Ref::new("Gen", 1, 1));
+            ctx.push_trail(&bible_core::refs::Ref::new("John", 3, 1));
+            assert!(!r.sticky.is_visible(), "the trail's current chip names it: no second heading");
+            ctx.config.borrow_mut().show_trail = false;
+            ctx.refresh_trail();
+            assert!(r.sticky.is_visible(), "trail switched off: the heading is back");
+            ctx.config.borrow_mut().show_trail = true;
+            ctx.clear_trail();
+            assert!(r.sticky.is_visible());
+            win.close();
+        });
+    }
+
+    #[test]
     fn the_switches_sit_over_the_panel_while_it_is_open() {
         crate::testutil::gtk_test(|| {
             let Some((_ctx, r, win)) = reader_in_window() else { return };

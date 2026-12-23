@@ -22,12 +22,8 @@ Moved from 0.18 to keep the release small; decided and ready to build.
   verses.
 - **The side panel on the cross-reference page**, the same as the
   reader's, in place of the links drawer.
-- **Colour-blind safe colours** for everyone: the cross-reference distance
-  colours and the highlight colours.
 - **Cognitive accessibility review** (W3C COGA, all eight objectives,
   ADHD in mind): findings first, then fixes.
-- **The trail:** fold long trails into "… n more"; drop the chapter bar that
-  repeats the current chip.
 - **Narrow window (640 px):** the previous and next chapter arrows hide,
   to make room for the panel's switches; chapters change from the passage
   menu. Look again: perhaps the switches fold into one menu there instead.

@@ -164,6 +164,17 @@ impl Reader {
         let build::Header { header, prev, next, passage_btn, passage_popover, version_dd, version_notes, title_box, verse_btn, verse_flow, verse_pop, panel_toggle, par_toggle, par_dd, par_btn: _, il_toggle, study_btn, panel_slot, listen_toggle, listen_b, present_b, arcs_b, export_b, copy_ch_b, more_pop, player } = build::header(ctx);
         let build::Picker { picker_stack, go_entry, book_list, chapter_box, back, picker_book_title } = build::picker(&passage_popover);
         let build::Text { list, clamp, tip_label, tip_btn, tip_close, tip, scroller, empty_btn, content_stack, sticky } = build::text(&player);
+        // the trail's current chip already names the chapter: no second heading then
+        {
+            let (w, c) = (sticky.downgrade(), Rc::downgrade(ctx));
+            let sync = move || {
+                if let (Some(s), Some(c)) = (w.upgrade(), c.upgrade()) {
+                    s.set_visible(!c.trail_shows());
+                }
+            };
+            sync();
+            ctx.on_trail(sync);
+        }
         let interlinear::Pane { il_title, il_sub, il_prev, il_next, il_flow, il_missing, il_dl_btn, il_progress, il_stack, il_box, il_revealer } = interlinear::pane();
         // the Original goes under the text, at every width
         let main_area = gtk::Box::new(gtk::Orientation::Vertical, 0);

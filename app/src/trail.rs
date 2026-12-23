@@ -9,7 +9,7 @@ use std::rc::Rc;
 
 /// The most passages kept; older ones drop off the front.
 pub const MAX: usize = 50;
-/// Chips shown in the bar; older ones fold into the "earlier" menu.
+/// Chips shown in the bar; older ones fold into the "… n more" menu.
 pub const SHOWN: usize = 5;
 
 #[derive(Default, Clone)]
@@ -65,7 +65,7 @@ fn fill(outer: &gtk::Box, ctx: &Rc<Ctx>) {
     }
     let trail = ctx.trail.borrow().clone();
     // switched off in Preferences, or not yet two passages to go between
-    outer.set_visible(ctx.config.borrow().show_trail && trail.items().len() >= 2);
+    outer.set_visible(ctx.trail_shows());
     // the chips scroll sideways rather than ever widening the window
     let root = gtk::Box::new(gtk::Orientation::Horizontal, 4);
     let strip = gtk::ScrolledWindow::builder()
@@ -95,10 +95,12 @@ fn fill(outer: &gtk::Box, ctx: &Rc<Ctx>) {
         }
         let pop = gtk::Popover::builder().child(&list).build();
         let more = gtk::MenuButton::builder()
-            .label(format!("{} earlier", earlier.len()))
+            .label(fold_label(earlier.len()))
+            .tooltip_text(crate::i18n::t("Earlier passages").as_str())
             .popover(&pop)
             .css_classes(["flat"])
             .build();
+        more.set_widget_name("trail-more");
         root.append(&more);
     }
     for (i, r) in shown.iter().enumerate() {
@@ -113,6 +115,11 @@ fn fill(outer: &gtk::Box, ctx: &Rc<Ctx>) {
     let c = ctx.clone();
     clear.connect_clicked(move |_| c.clear_trail());
     outer.append(&clear);
+}
+
+/// The fold for older passages: "… 3 more".
+pub fn fold_label(n: usize) -> String {
+    format!("… {n} more")
 }
 
 fn chip(ctx: &Rc<Ctx>, r: &Ref, current: bool, in_menu: bool) -> gtk::Button {
@@ -166,6 +173,31 @@ mod tests {
         assert_eq!(shown.last(), Some(&r("Gen", 1, 8)));
         t.clear();
         assert!(t.items().is_empty());
+    }
+
+    #[test]
+    fn a_long_trail_folds_its_older_passages_into_n_more() {
+        crate::testutil::gtk_test(|| {
+            let ctx = crate::testutil::ctx();
+            let b = bar(&ctx);
+            for v in 1..=8 {
+                ctx.push_trail(&r("Gen", 1, v));
+            }
+            let more = crate::testutil::find_named(b.upcast_ref(), "trail-more").and_downcast::<gtk::MenuButton>().expect("the fold");
+            assert_eq!(more.label().as_deref(), Some("… 3 more"));
+            assert!(more.tooltip_text().is_some(), "it says what it holds");
+            let chips = crate::testutil::buttons(b.upcast_ref()).into_iter().filter(|x| x.label().is_some_and(|l| l.starts_with("Genesis")) && x.ancestor(gtk::Popover::static_type()).is_none()).count();
+            assert_eq!(chips, SHOWN, "only the newest show as chips");
+            for _ in 0..3 {
+                ctx.push_trail(&r("Gen", 2, 1));
+            }
+            assert!(crate::testutil::find_named(b.upcast_ref(), "trail-more").is_some());
+            ctx.clear_trail();
+            for v in 1..=SHOWN as u16 {
+                ctx.push_trail(&r("Gen", 1, v));
+            }
+            assert!(crate::testutil::find_named(b.upcast_ref(), "trail-more").is_none(), "a short trail has no fold");
+        });
     }
 
     #[test]
