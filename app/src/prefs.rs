@@ -215,6 +215,18 @@ impl Prefs {
             crate::theme::load_css(&c);
         });
         look.add(&arow);
+        let crow = adw::ComboRow::builder()
+            .title(crate::i18n::t("Colours"))
+            .subtitle(crate::i18n::t("For links, highlights and themes everywhere. Easier to tell apart works for every kind of colour blindness; Classic is the rainbow from before 0.19"))
+            .model(&gtk::StringList::new(&[crate::i18n::t("Easier to tell apart").as_str(), crate::i18n::t("Classic").as_str()]))
+            .build();
+        crow.set_widget_name("colour-set");
+        crow.set_selected(u32::from(cfg.colour_set == crate::colours::CLASSIC_SET));
+        let c = ctx.clone();
+        crow.connect_selected_notify(move |r| {
+            c.set_colour_set(if r.selected() == 1 { crate::colours::CLASSIC_SET } else { crate::colours::SAFE });
+        });
+        look.add(&crow);
         g.add(&switch(
             ctx,
             &crate::i18n::t("Classic typography"),
@@ -1011,6 +1023,37 @@ mod tests {
             assert!(!bar.is_visible(), "the trail goes at once");
             row.set_active(true);
             assert!(bar.is_visible());
+        });
+    }
+
+    #[test]
+    fn one_colours_setting_switches_the_whole_app_and_is_saved() {
+        gtk_test(|| {
+            let _l = crate::colours::lock();
+            let ctx = crate::testutil::ctx();
+            crate::theme::load_css(&ctx);
+            let p = Prefs::new(&ctx);
+            p.dialog.set_visible_page_name("general");
+            let page: gtk::Widget = p.dialog.visible_page().unwrap().upcast();
+            let row = crate::ctx::find_named(&page, "colour-set").and_downcast::<adw::ComboRow>().expect("the Colours setting, under General → Look");
+            assert_eq!(row.selected(), 0, "easier to tell apart by default");
+            let safe = (crate::colours::distance(0.5), crate::colours::themes(), crate::colours::word());
+            let notes = Rc::new(std::cell::Cell::new(0));
+            let n = notes.clone();
+            ctx.on_colours(move || n.set(n.get() + 1));
+            row.set_selected(1);
+            assert_eq!(ctx.config.borrow().colour_set, "classic", "saved");
+            assert!(crate::colours::classic());
+            assert_ne!(crate::colours::distance(0.5), safe.0, "the drawings");
+            assert_ne!(crate::colours::themes(), safe.1, "the themes");
+            assert_ne!(crate::colours::word(), safe.2, "a searched word");
+            assert_eq!(ctx.config.borrow().palette[0].hex, "#f5c211", "the highlights");
+            assert!(crate::theme::distance_key_css().contains(&format!("rgb({},", (crate::colours::distance(0.0).0 * 255.0).round())), "the reader's key");
+            assert_eq!(notes.get(), 1, "every drawing is told to draw again");
+            row.set_selected(0);
+            assert!(!crate::colours::classic());
+            assert_eq!(ctx.config.borrow().palette[0].hex, "#f0e442");
+            assert_eq!((crate::colours::distance(0.5), crate::colours::themes(), crate::colours::word()), safe, "and back");
         });
     }
 

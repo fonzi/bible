@@ -66,7 +66,6 @@ struct Theme {
 }
 
 /// Each theme takes the next colour; the word search is amber.
-use crate::versemap_data::THEME_COLOURS;
 const WORD: usize = usize::MAX;
 /// The source a theme of the reader's own carries, so it never mixes with an index's topics.
 const OWN: &str = "own";
@@ -152,7 +151,7 @@ pub struct VerseMap {
     /// themes switched on, each with its own colour, and the word search's verses
     themes: RefCell<Vec<Theme>>,
     word: RefCell<HashSet<(u16, u16)>>,
-    /// which colour each marked verse takes (index into THEME_COLOURS; WORD for the search)
+    /// which colour each marked verse takes (index into colours::themes(); WORD for the search)
     colour_of: RefCell<std::collections::HashMap<(u16, u16), usize>>,
     /// the side panel's switches
     bg_on: Cell<bool>,
@@ -454,6 +453,13 @@ impl VerseMap {
             });
         }
         v.fill_own();
+        // a new colour set from Preferences: draw again in it
+        let w = Rc::downgrade(&v);
+        ctx.on_colours(move || {
+            if let Some(v) = w.upgrade() {
+                v.area.queue_draw();
+            }
+        });
         let w = Rc::downgrade(&v);
         v.area.set_draw_func(move |_, cr, width, height| {
             if let Some(v) = w.upgrade() {
@@ -675,7 +681,7 @@ impl VerseMap {
         }
         let themes: Vec<(String, String, usize)> = self.themes.borrow().iter().map(|t| (t.key.clone(), t.source.clone(), t.verses.len())).collect();
         for (i, (key, source, n)) in themes.iter().enumerate() {
-            let (r, g, b) = THEME_COLOURS[i % THEME_COLOURS.len()];
+            let (r, g, b) = crate::colours::themes()[i % 6];
             // a compact row: the colour, the whole name with its count, and ×
             let chip = gtk::Box::new(gtk::Orientation::Horizontal, 6);
             chip.set_margin_start(8);
@@ -883,7 +889,7 @@ impl VerseMap {
         let mut colour: std::collections::HashMap<(u16, u16), usize> = Default::default();
         for (i, t) in self.themes.borrow().iter().enumerate() {
             for v in &t.verses {
-                colour.entry(*v).or_insert(i % THEME_COLOURS.len());
+                colour.entry(*v).or_insert(i % 6);
             }
         }
         for v in self.word.borrow().iter() {
@@ -900,7 +906,7 @@ impl VerseMap {
             .iter()
             .enumerate()
             .map(|(i, t)| {
-                let (r, g, b) = THEME_COLOURS[i % THEME_COLOURS.len()];
+                let (r, g, b) = crate::colours::themes()[i % 6];
                 {
                     let mine = if t.source == OWN { format!(" ({})", crate::i18n::t("your list")) } else { String::new() };
                     format!("<span foreground=\"#{:02x}{:02x}{:02x}\">■</span> {}{} · {}", (r * 255.0) as u8, (g * 255.0) as u8, (b * 255.0) as u8, glib::markup_escape_text(&t.key), mine, t.verses.len())
@@ -1410,7 +1416,7 @@ impl VerseMap {
                     }
                     if hit {
                         let (r, g, b) = match self.colour_of.borrow().get(&(ch, vv)) {
-                            Some(&i) if i != WORD => THEME_COLOURS[i],
+                            Some(&i) if i != WORD => crate::colours::themes()[i],
                             _ => (0.95, 0.76, 0.31),
                         };
                         cr.set_source_rgba(r, g, b, 0.85);

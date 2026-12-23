@@ -38,11 +38,10 @@ pub(super) fn links_of(book: &str, chapter: u16, verse: u16) -> Vec<(Key, i32)> 
     index.get(&(b as u8, chapter, verse)).cloned().unwrap_or_default()
 }
 
-/// The colour of a link by how far apart its two verses are in the Bible,
-/// on the same scale as the cross-reference drawings' key: red for
-/// neighbours, through yellow and green, to violet for opposite ends.
+/// The colour of a link by how far apart its two books are in the Bible,
+/// on the cross-reference drawings' scale (crate::colours::distance).
 pub(super) fn distance_colour(from_book: usize, to_book: usize) -> (f64, f64, f64) {
-    crate::crossrefs_data::distance_colour((from_book as f64 - to_book as f64).abs() / 65.0)
+    crate::colours::distance((from_book as f64 - to_book as f64).abs() / 65.0)
 }
 
 #[cfg(test)]
@@ -55,8 +54,10 @@ mod tests {
 
     #[test]
     fn the_readers_cross_references_use_the_colour_blind_safe_distance_colours() {
-        assert_eq!(distance_colour(40, 40), crate::crossrefs_data::distance_colour(0.0), "a neighbour: gold");
-        assert_eq!(distance_colour(0, 65), crate::crossrefs_data::distance_colour(1.0), "the far ends: violet");
+        let _l = crate::colours::lock();
+        crate::colours::set_classic(false);
+        assert_eq!(distance_colour(40, 40), crate::colours::distance(0.0), "a neighbour: gold");
+        assert_eq!(distance_colour(0, 65), crate::colours::distance(1.0), "the far ends: violet");
         let seen = |b| crate::testutil::seen_as(distance_colour(0, b))[2].0;
         assert!(seen(5) > seen(30) && seen(30) > seen(60), "darker the further, for every kind of sight");
     }

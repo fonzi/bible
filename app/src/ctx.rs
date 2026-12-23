@@ -61,6 +61,7 @@ pub struct Ctx {
     /// passages opened this session (never saved)
     pub trail: RefCell<crate::trail::Trail>,
     trail_cbs: RefCell<Vec<Box<dyn Fn()>>>,
+    colour_cbs: RefCell<Vec<Box<dyn Fn()>>>,
     open_search_cb: RefCell<Option<Box<dyn Fn(&str)>>>,
     open_time_cb: RefCell<Option<Box<dyn Fn(i32, i32, &str)>>>,
     play_audio_cb: RefCell<Option<Box<dyn Fn(&str, u16)>>>,
@@ -90,6 +91,7 @@ impl Ctx {
             heavy_banners: RefCell::new(vec![]),
             trail: RefCell::new(Default::default()),
             trail_cbs: RefCell::new(vec![]),
+            colour_cbs: RefCell::new(vec![]),
             open_search_cb: RefCell::new(None),
             open_time_cb: RefCell::new(None),
             play_audio_cb: RefCell::new(None),
@@ -254,6 +256,32 @@ impl Ctx {
     /// Whether the trail bars show: switched on, and two passages to go between.
     pub fn trail_shows(&self) -> bool {
         self.config.borrow().show_trail && self.trail.borrow().items().len() >= 2
+    }
+
+    /// Switch the app's colour set (Preferences → Look): highlights still at
+    /// a default move to the new set, the CSS reloads, and every drawing is
+    /// told to draw again.
+    pub fn set_colour_set(&self, set: &str) {
+        {
+            let mut c = self.config.borrow_mut();
+            c.colour_set = set.to_string();
+            crate::colours::switch_palette(&mut c.palette, set == crate::colours::CLASSIC_SET);
+        }
+        self.save_config();
+        crate::theme::load_css(self);
+        let cbs = std::mem::take(&mut *self.colour_cbs.borrow_mut());
+        for f in &cbs {
+            f();
+        }
+        let mut now = self.colour_cbs.borrow_mut();
+        let added = std::mem::take(&mut *now);
+        *now = cbs;
+        now.extend(added);
+    }
+
+    /// Call `f` when the colour set changes.
+    pub fn on_colours(&self, f: impl Fn() + 'static) {
+        self.colour_cbs.borrow_mut().push(Box::new(f));
     }
 
     /// Call `f` whenever the trail changes.

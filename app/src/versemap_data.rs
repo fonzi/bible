@@ -153,18 +153,6 @@ pub fn locate(blocks: &[Block], ch: usize) -> Option<(&Block, usize)> {
 
 /// The links whose both ends are among `marked` verses (chapter index, verse),
 /// each pair once.
-/// Each theme switched on takes the next of these colours, in every view.
-/// They stay apart, and apart from a searched word's blue and gold, for
-/// every kind of colour blindness (Okabe-Ito and Paul Tol's sets).
-pub const THEME_COLOURS: [(f64, f64, f64); 6] = [
-    (0.933, 0.467, 0.200), // #ee7733
-    (0.400, 0.800, 0.933), // #66ccee
-    (0.000, 0.620, 0.451), // #009e73
-    (0.800, 0.475, 0.655), // #cc79a7
-    (0.667, 0.200, 0.467), // #aa3377
-    (0.800, 0.200, 0.067), // #cc3311
-];
-
 pub fn links_between(links: &[VLink], marked: &std::collections::HashSet<(u16, u16)>) -> Vec<VLink> {
     let mut out: Vec<VLink> = links
         .iter()

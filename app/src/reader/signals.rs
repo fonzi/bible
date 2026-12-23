@@ -254,6 +254,13 @@ fn panel_and_tips(r: &Rc<Reader>, ctx: &Rc<Ctx>, c: &Controls) {
         glib::Propagation::Stop
     });
 
+    // a new colour set from Preferences: the Cross-references dots follow
+    let w = Rc::downgrade(r);
+    ctx.on_colours(move || {
+        if let Some(r) = w.upgrade() {
+            r.update_panel();
+        }
+    });
     let w = Rc::downgrade(r);
     ctx.set_open_ref(move |rf| {
         if let Some(r) = w.upgrade() {

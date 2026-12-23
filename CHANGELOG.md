@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.19.1
+
+- A Colours setting in Preferences → Look: "Easier to tell apart" (the
+  default, for every kind of colour blindness) or "Classic" (the rainbow
+  and highlight colours from before 0.19). It changes the whole app at
+  once: the cross-reference drawings and their keys, the reader's
+  Cross-references, highlights, themes and a searched word. Highlight
+  colours you changed yourself stay as they are.
+- The reader's Cross-references key now shows the same colours as the
+  cross-reference page's legend.
+
 ## 0.19.0
 
 - The cross-reference page has the reader's side panel in place of its

@@ -43,7 +43,9 @@ pub fn season_accent(colour: &str, dark: bool) -> (&'static str, &'static str) {
 /// (Re)load the app stylesheet; text size and highlight colours come from settings.
 pub fn load_css(ctx: &Ctx) {
     let cfg = ctx.config.borrow();
+    crate::colours::set_classic(cfg.colour_set == crate::colours::CLASSIC_SET);
     let mut css = String::from(include_str!("style.css"));
+    css.push_str(&distance_key_css());
     css.push_str(&format!(
         ".scripture {{ font-size: {}pt; }}\n",
         cfg.text_size
@@ -145,6 +147,18 @@ pub fn load_css(ctx: &Ctx) {
         );
         *slot = Some(p);
     });
+}
+
+/// The reader's distance key: the same colours, from near to far, as the
+/// cross-reference page's legend, in whichever set Preferences chose.
+pub fn distance_key_css() -> String {
+    let stops: Vec<String> = (0..=8)
+        .map(|i| {
+            let (r, g, b) = crate::colours::distance(i as f64 / 8.0);
+            format!("rgb({},{},{})", (r * 255.0).round(), (g * 255.0).round(), (b * 255.0).round())
+        })
+        .collect();
+    format!(".xref-key {{ border-radius: 3px; background: linear-gradient(to right, {}); }}\n", stops.join(", "))
 }
 
 #[cfg(test)]

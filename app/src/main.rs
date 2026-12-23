@@ -33,6 +33,7 @@ mod search;
 mod sounds;
 mod splash;
 mod sections;
+mod colours;
 mod suggest;
 mod searchprovider;
 mod theme;

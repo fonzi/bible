@@ -39,6 +39,14 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.19.1" date="2026-12-23">
+      <description>
+        <ul>
+          <li>A Colours setting in Preferences → Look: "Easier to tell apart" (the default, for every kind of colour blindness) or "Classic" (the rainbow and highlight colours from before 0.19). It changes the whole app at once: the cross-reference drawings and their keys, the reader's Cross-references, highlights, themes and a searched word. Highlight colours you changed yourself stay as they are.</li>
+          <li>The reader's Cross-references key now shows the same colours as the cross-reference page's legend.</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.19.0" date="2026-12-23">
       <description>
         <ul>
@@ -274,14 +282,6 @@
         <ul>
           <li>How literally each Bible translates. In Downloads, Bibles now show whether they translate word for word, balanced, thought for thought, or as a paraphrase, as classified in Wikipedia's article on dynamic and formal equivalence. Bibles that article doesn't list show no such tag.</li>
           <li>The website now thanks and links CrossWire, the SWORD Project and eBible.org, where most downloads come from.</li>
-        </ul>
-      </description>
-    </release>
-    <release version="0.9.18" date="2026-12-23">
-      <description>
-        <ul>
-          <li>Many more cross-references from older-format Bibles. Bibles such as the ISV list their cross-references in the text rather than in notes; these are now read as cross-references, including lists like "1 Chr 22:10; 28:6" where the book isn't repeated. The ISV goes from about 400 to over 16,000 in the rainbow, and shows them as † notes while reading.</li>
-          <li>Every CrossWire category in Downloads. Maps and pictures have their own category, and texts CrossWire files under other traditions (such as the Book of Mormon) are listed last under Other traditions instead of among the Bibles.</li>
         </ul>
       </description>
     </release>

@@ -180,8 +180,7 @@ const OWN_SOURCE: &str = "own";
 /// the source of a word found with the search box, drawn like a theme
 const WORD_SOURCE: &str = "search";
 /// a searched word's links, and the mark on each of its verses
-const WORD_COLOUR: (f64, f64, f64) = (0.0, 0.447, 0.698); // #0072b2
-const WORD_DOT: (f64, f64, f64) = (0.96, 0.78, 0.25);
+use crate::colours::WORD_DOT;
 
 /// How close a click must be to a link to pick it, in pixels.
 const LINK_HIT_PX: f64 = 5.0;
@@ -989,6 +988,13 @@ impl CrossRefs {
                 x.ctx.open_with.set(Some("xrefs"));
                 x.ctx.open_ref(&r);
             }
+        });
+        // a new colour set from Preferences: drop every drawing made in the
+        // old one (stopping any in progress) and draw again
+        let w = Rc::downgrade(&x);
+        ctx.on_colours(move || {
+            let Some(x) = w.upgrade() else { return };
+            x.recolour();
         });
         // a note is written in the Bible, which opens with its Notes on
         let w = Rc::downgrade(&x);
@@ -1856,10 +1862,10 @@ impl CrossRefs {
             .iter()
             .map(|(_, src, _, _)| {
                 if src == WORD_SOURCE {
-                    WORD_COLOUR
+                    crate::colours::word()
                 } else {
                     n += 1;
-                    crate::versemap_data::THEME_COLOURS[(n - 1) % crate::versemap_data::THEME_COLOURS.len()]
+                    crate::colours::themes()[(n - 1) % 6]
                 }
             })
             .collect()
@@ -2208,7 +2214,7 @@ impl CrossRefs {
         let bible_text = self.ctx.bible();
         for (c, vv, from) in rows.iter().take(MAX_ROWS) {
             let row = gtk::Box::new(gtk::Orientation::Horizontal, 10);
-            let (r, g, b) = Self::hue((*c as f64 - ch as f64).abs() / n);
+            let (r, g, b) = crate::colours::distance((*c as f64 - ch as f64).abs() / n);
             let dot = gtk::DrawingArea::builder().content_width(10).content_height(10).valign(gtk::Align::Center).build();
             dot.set_draw_func(move |_, cr, w, h| {
                 cr.set_source_rgb(r, g, b);
@@ -2299,6 +2305,18 @@ impl CrossRefs {
         self.side_stack.set_visible_child_name("links");
         self.side.set_reveal_child(true);
         self.fill_study();
+    }
+
+    /// Draw everything again in the colour set now chosen.
+    fn recolour(&self) {
+        use std::sync::atomic::Ordering;
+        self.paint_gen.fetch_add(1, Ordering::SeqCst);
+        self.cache.borrow_mut().take();
+        self.kept.borrow_mut().clear();
+        self.theme_cache.borrow_mut().take();
+        self.themes_gen.set(self.themes_gen.get() + 1);
+        self.fill_links();
+        self.area.queue_draw();
     }
 
     /// The picked verse: its book, chapter and verse (None for a chapter, or nothing).
@@ -2465,11 +2483,6 @@ impl CrossRefs {
         ));
     }
 
-    /// The colour for a link's distance (see crossrefs_data::distance_colour).
-    fn hue(t: f64) -> (f64, f64, f64) {
-        crate::crossrefs_data::distance_colour(t)
-    }
-
     // ---- drawing --------------------------------------------------------
 
     /// One rainbow arc between two positions, in screen coordinates.
@@ -2592,7 +2605,7 @@ impl CrossRefs {
                         }
                         let (ua, ub) = (geo.u(*a, None), geo.u(*b, None));
                         if Self::arc(&c2, ua, ub, w, h, v) {
-                            let (r, g, bl) = Self::hue((ua - ub).abs());
+                            let (r, g, bl) = crate::colours::distance((ua - ub).abs());
                             c2.set_source_rgba(r, g, bl, (0.10 + 0.05 * (*cnt as f64).ln_1p()).min(0.5));
                             let _ = c2.stroke();
                         }
@@ -2611,7 +2624,7 @@ impl CrossRefs {
                             continue;
                         }
                         if Self::arc(&c2, ua, ub, w, h, v) {
-                            let (r, g, bl) = Self::hue((ua - ub).abs());
+                            let (r, g, bl) = crate::colours::distance((ua - ub).abs());
                             c2.set_source_rgba(r, g, bl, alpha);
                             let _ = c2.stroke();
                         }
@@ -2628,7 +2641,7 @@ impl CrossRefs {
                     }
                     let (ua, ub) = (geo.u(*a, None), geo.u(*b, None));
                     Self::chord(&c2, ua, ub, w, h);
-                    let (r, g, bl) = Self::hue((ua - ub).abs());
+                    let (r, g, bl) = crate::colours::distance((ua - ub).abs());
                     c2.set_source_rgba(r, g, bl, (0.06 + 0.04 * (*cnt as f64).ln_1p()).min(0.4));
                     let _ = c2.stroke();
                 }
@@ -2652,7 +2665,7 @@ impl CrossRefs {
                     if px < -dot || py < -dot || px > w || py > h {
                         continue;
                     }
-                    let (r, g, bl) = Self::hue((ua - ub).abs());
+                    let (r, g, bl) = crate::colours::distance((ua - ub).abs());
                     c2.set_source_rgba(r, g, bl, 0.55);
                     c2.rectangle(px, py, dot, dot);
                     let _ = c2.fill();
@@ -2951,7 +2964,7 @@ impl CrossRefs {
         let steps = 60;
         for k in 0..steps {
             let t = k as f64 / steps as f64;
-            let (r, g, b) = Self::hue(t);
+            let (r, g, b) = crate::colours::distance(t);
             cr.set_source_rgb(r, g, b);
             cr.rectangle(x + t * bw, y, bw / steps as f64 + 0.5, bh);
             let _ = cr.fill();
@@ -3466,6 +3479,7 @@ mod tests {
     #[test]
     fn a_searched_word_has_its_own_list_line_and_marks() {
         crate::testutil::gtk_test(|| {
+            let _l = crate::colours::lock();
             let Some(x) = loaded() else { return };
             x.modes.set_selected(0);
             assert!(x.go_to("family"));
@@ -3474,10 +3488,10 @@ mod tests {
             assert!(x.info.text().contains(&format!("“family”: {n} verses")) && x.info.text().contains("links between them"), "{}", x.info.text());
             let texts = crate::testutil::descendants(x.links_list.upcast_ref()).into_iter().filter_map(|w| w.downcast::<gtk::Label>().ok()).filter(|l| l.has_css_class("xref-text")).count();
             assert!(texts > 0, "each verse shows its text");
-            assert_eq!(x.theme_colours()[0], WORD_COLOUR, "a word is blue, with gold marks on its verses");
+            assert_eq!(x.theme_colours()[0], crate::colours::word(), "a word is blue, with gold marks on its verses");
             // a theme alongside keeps its own colour and the list its own heading
             x.set_theme("Mine", OWN_SOURCE, Some(vec![Ref::new("Gen", 1, 1), Ref::new("John", 1, 1)]));
-            assert_eq!(x.theme_colours()[1], crate::versemap_data::THEME_COLOURS[0]);
+            assert_eq!(x.theme_colours()[1], crate::colours::themes()[0]);
             assert!(x.links_title.text().starts_with("Theme verses"));
             let _ = paint(&x);
         });
@@ -4070,8 +4084,10 @@ mod tests {
 
     #[test]
     fn distance_reads_by_lightness_for_every_kind_of_colour_blindness() {
+        let _l = crate::colours::lock();
+        crate::colours::set_classic(false);
         // near to far grows steadily darker however the hues look
-        let seen: Vec<_> = (0..=50).map(|i| crate::testutil::seen_as(CrossRefs::hue(i as f64 / 50.0))).collect();
+        let seen: Vec<_> = (0..=50).map(|i| crate::testutil::seen_as(crate::colours::distance(i as f64 / 50.0))).collect();
         for k in 0..4 {
             for w in seen.windows(2) {
                 assert!(w[0][k].0 > w[1][k].0, "sight {k}: lightness falls from near to far");
@@ -4082,8 +4098,10 @@ mod tests {
 
     #[test]
     fn theme_colours_and_a_searched_word_stay_apart_for_every_kind_of_colour_blindness() {
-        let mut all = crate::versemap_data::THEME_COLOURS.to_vec();
-        all.extend([WORD_COLOUR, WORD_DOT]);
+        let _l = crate::colours::lock();
+        crate::colours::set_classic(false);
+        let mut all = crate::colours::SAFE_THEMES.to_vec();
+        all.extend([crate::colours::word(), WORD_DOT]);
         let least = crate::testutil::least_apart(&all);
         assert!(least >= 15.0, "every pair, as anyone sees them: {least:.1}");
     }

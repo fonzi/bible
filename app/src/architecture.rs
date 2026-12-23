@@ -21,7 +21,7 @@ const VIEWS: &[&str] = &[
 const HELPERS: &[&str] = &[
     "render", "i18n", "loader", "config", "log", "theme", "wiki", "history", "audio",
     "mpris", "sounds", "splash", "searchprovider", "export", "present", "initial", "update",
-    "map", "xrefflow", "crossrefs_data", "fathers_data", "versemap_data", "trail", "suggest", "sections", "architecture", "testutil",
+    "map", "xrefflow", "crossrefs_data", "fathers_data", "versemap_data", "trail", "suggest", "sections", "colours", "architecture", "testutil",
 ];
 
 fn layer(m: &str) -> Option<&'static str> {
@@ -212,4 +212,33 @@ fn skips_test_blocks_anywhere() {
 fn reads_braced_imports() {
     let u = uses("use crate::{config::Config, i18n::t};\nlet x = crate::render::spans(a);");
     assert_eq!(u.into_iter().collect::<Vec<_>>(), ["config", "i18n", "render"]);
+}
+
+/// The app's colour sets live in colours.rs alone, so a setting that
+/// changes them reaches every view: no view keeps its own copy of a set's
+/// colours, its own distance scale, or a fixed gradient for the key.
+#[test]
+fn colour_sets_are_defined_in_one_place() {
+    // values only the colour sets use (the classic highlights are GNOME's
+    // palette, which accents use too, so they're found through these)
+    let only_sets = [
+        "#f0e442", "#0077bb", "#cc3311", "#66ccee", "#cc79a7", "#ee6677", "0x0d0887", "0xf0f921", "0.933, 0.467", "0.94, 0.44, 0.37",
+        "0.0, 0.447, 0.698", "* 0.78", "fn hue(", "fn distance_colour(t",
+    ];
+    let mut found = vec![];
+    for (name, text) in modules() {
+        if name == "colours" || name == "architecture" {
+            continue;
+        }
+        for v in only_sets {
+            if text.to_lowercase().contains(&v.to_lowercase()) {
+                found.push(format!("  {name}: {v}"));
+            }
+        }
+    }
+    let css = std::fs::read_to_string(src().join("style.css")).unwrap();
+    if css.contains("linear-gradient") {
+        found.push("  style.css: a fixed gradient (build it from crate::colours in theme.rs)".into());
+    }
+    assert!(found.is_empty(), "colours defined outside colours.rs:\n{}", found.join("\n"));
 }

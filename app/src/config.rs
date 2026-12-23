@@ -19,40 +19,20 @@ pub struct HighlightColour {
     pub hex: String,
 }
 
-/// The highlight colours before 0.19: a palette still using one of these
-/// for its own colour moves to the new one; colours a person chose stay.
-const OLD_PALETTE: [(&str, &str); 6] =
-    [("promises", "#f5c211"), ("christ", "#3584e4"), ("sin", "#e01b24"), ("commands", "#2ec27e"), ("prayer", "#9141ac"), ("history", "#e66100")];
-
-/// Move the highlight colours left at the old defaults to the new ones.
+/// Move highlight colours left at the pre-0.19 defaults to the current set.
 pub fn update_palette(palette: &mut [HighlightColour]) {
-    let new = default_palette();
-    for c in palette.iter_mut() {
-        let was_default = OLD_PALETTE.iter().any(|(id, hex)| *id == c.id && hex.eq_ignore_ascii_case(&c.hex));
-        if let Some(n) = new.iter().find(|n| n.id == c.id).filter(|_| was_default) {
-            c.hex = n.hex.clone();
-        }
-    }
+    crate::colours::switch_palette(palette, false);
 }
 
 pub fn default_palette() -> Vec<HighlightColour> {
-    [
-        // chosen to stay apart for every kind of colour blindness (Okabe-Ito
-        // and Paul Tol's sets); the test in config checks it
-        ("promises", "Promises", "#f0e442"),
-        ("christ", "Christ", "#0077bb"),
-        ("sin", "Sin and judgement", "#cc3311"),
-        ("commands", "Commands", "#66ccee"),
-        ("prayer", "Prayer", "#cc79a7"),
-        ("history", "History", "#ee6677"),
-    ]
-    .iter()
-    .map(|(id, n, h)| HighlightColour {
-        id: id.to_string(),
-        name: n.to_string(),
-        hex: h.to_string(),
-    })
-    .collect()
+    // chosen to stay apart for every kind of colour blindness (Okabe-Ito and
+    // Paul Tol's sets); Preferences can switch to the classic ones
+    let names = ["Promises", "Christ", "Sin and judgement", "Commands", "Prayer", "History"];
+    crate::colours::HIGHLIGHTS
+        .iter()
+        .zip(names)
+        .map(|((id, hex, _), n)| HighlightColour { id: id.to_string(), name: n.to_string(), hex: hex.to_string() })
+        .collect()
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -85,6 +65,8 @@ pub struct Config {
     pub update_checked: String,
     pub sources: Vec<SourceCfg>,
     pub palette: Vec<HighlightColour>,
+    /// "safe" (easier to tell apart, the default) or "classic"
+    pub colour_set: String,
     pub bible: String,
     pub parallel: String,
     pub commentary: String,
@@ -168,6 +150,7 @@ impl Default for Config {
                 })
                 .collect(),
             palette: default_palette(),
+            colour_set: crate::colours::SAFE.into(),
             bible: String::new(),
             parallel: String::new(),
             commentary: String::new(),
@@ -282,7 +265,7 @@ mod tests {
     #[test]
     fn the_highlight_colours_stay_apart_for_every_kind_of_colour_blindness() {
         let new: Vec<_> = super::default_palette().iter().map(|c| rgb_of(&c.hex)).collect();
-        let old: Vec<_> = super::OLD_PALETTE.iter().map(|(_, h)| rgb_of(h)).collect();
+        let old: Vec<_> = crate::colours::HIGHLIGHTS.iter().map(|(_, _, h)| rgb_of(h)).collect();
         assert!(least_apart(&old) < 15.0, "the old colours ran together: {:.1}", least_apart(&old));
         assert!(least_apart(&new) >= 20.0, "every pair, as anyone sees them: {:.1}", least_apart(&new));
     }

@@ -6,7 +6,7 @@ source that will last (Wikimedia Commons, Wikipedia, CrossWire, public
 archives), even if the user has to click Download. We don't invent data:
 anything shown as fact comes from a named source.
 
-Last release: 0.19.0. Details of every change are in CHANGELOG.md; what's
+Last release: 0.19.1. Details of every change are in CHANGELOG.md; what's
 done and waiting for the next release is under "Unreleased" there.
 
 ## Next: 0.20.0

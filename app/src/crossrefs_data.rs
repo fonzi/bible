@@ -392,21 +392,6 @@ pub fn group_colour(g: &str) -> (f64, f64, f64) {
     GROUPS.iter().find(|(n, _)| *n == g).map(|(_, c)| *c).unwrap_or((0.6, 0.6, 0.6))
 }
 
-/// The colour for a link's distance (0 nearby, 1 the far ends of the
-/// Bible): bright gold through rose to deep violet, steadily darker, so it
-/// reads by lightness alone whatever colours someone sees (part of the
-/// "plasma" scale). Every view and the reader's Cross-references use it.
-pub fn distance_colour(t: f64) -> (f64, f64, f64) {
-    const STOPS: [u32; 11] = [0x0d0887, 0x41049d, 0x6a00a8, 0x8f0da4, 0xb12a90, 0xcc4778, 0xe16462, 0xf2844b, 0xfca636, 0xfcce25, 0xf0f921];
-    let x = (0.9 - 0.68 * t.clamp(0.0, 1.0)) * 10.0;
-    let i = (x.floor() as usize).min(9);
-    let f = x - i as f64;
-    let ch = |c: u32, k: u32| ((c >> k) & 0xff) as f64 / 255.0;
-    let (a, b) = (STOPS[i], STOPS[i + 1]);
-    let mix = |k| ch(a, k) + (ch(b, k) - ch(a, k)) * f;
-    (mix(16), mix(8), mix(0))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
