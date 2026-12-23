@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.18.1
 
 - Cross-references: searching for a common word ("LORD") no longer freezes
   the app. Each Bible's words are gathered once in the background, and

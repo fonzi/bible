@@ -6,7 +6,7 @@ source that will last (Wikimedia Commons, Wikipedia, CrossWire, public
 archives), even if the user has to click Download. We don't invent data:
 anything shown as fact comes from a named source.
 
-Last release: 0.18.0. Details of every change are in CHANGELOG.md; what's
+Last release: 0.18.1. Details of every change are in CHANGELOG.md; what's
 done and waiting for the next release is under "Unreleased" there.
 
 ## Next: 0.19.0
@@ -35,6 +35,10 @@ Moved from 0.18 to keep the release small; decided and ready to build.
   gives up after 2 minutes of drawing; the release's Linux build hit it
   once (it passed on a rerun, and in CI on the same commit). Make it wait
   on the drawing finishing rather than on the clock.
+- **Place tests and fonts:** the three tests in reader/place.rs that set the
+  page to start at a verse fail where the scripture font is missing (the
+  serif falls back): they read rows before the layout settles. CI passes.
+  Make them wait for the layout, not a fixed time.
 - **Test oddity:** in the test window, opening John 3:16 and then letting
   GTK run moves the selection to 3:9; the running app doesn't. Find out why.
 
