@@ -12,7 +12,8 @@ done and waiting for the next release is under "Unreleased" there.
 ## Next: 0.19.0
 
 Done so far (under Unreleased in CHANGELOG.md): search suggestions as you
-type; one shared word index, so the verse map's word search doesn't freeze.
+type; one shared word index, so the verse map's word search doesn't freeze;
+the right-click verse menu; the Reader settings in Preferences.
 
 Moved from 0.18 to keep the release small; decided and ready to build.
 
@@ -25,8 +26,6 @@ Moved from 0.18 to keep the release small; decided and ready to build.
   colours and the highlight colours.
 - **Cognitive accessibility review** (W3C COGA, all eight objectives,
   ADHD in mind): findings first, then fixes.
-- **Right-click a verse:** a verse menu that opens the side panel.
-- **Reader settings:** Follow the verse and right-click in Preferences.
 - **The trail:** fold long trails into "… n more"; drop the chapter bar that
   repeats the current chip.
 - **Narrow window (640 px):** the previous and next chapter arrows hide,
@@ -36,10 +35,6 @@ Moved from 0.18 to keep the release small; decided and ready to build.
   gives up after 2 minutes of drawing; the release's Linux build hit it
   once (it passed on a rerun, and in CI on the same commit). Make it wait
   on the drawing finishing rather than on the clock.
-- **Place tests and fonts:** the three tests in reader/place.rs that set the
-  page to start at a verse fail where the scripture font is missing (the
-  serif falls back): they read rows before the layout settles. CI passes.
-  Make them wait for the layout, not a fixed time.
 - **Test oddity:** in the test window, opening John 3:16 and then letting
   GTK run moves the selection to 3:9; the running app doesn't. Find out why.
 

@@ -250,6 +250,63 @@ mod tests {
     }
 
     #[test]
+    fn a_right_click_opens_the_verse_menu_and_its_cross_references() {
+        crate::testutil::gtk_test(|| {
+            let Some((ctx, r, win)) = reader_in_window() else { return };
+            r.panel_stack.set_open(false);
+            let row = r.row_for(16).expect("John 3:16 on the page");
+            let pop = r.show_verse_menu(row.upcast_ref(), 16, Some("loved".into()), None);
+            assert_eq!(r.state.borrow().sel, 16, "the verse is picked");
+            assert!(r.panel_stack.is_on("xrefs") && r.split.shows_sidebar(), "its cross-references beside the text");
+            let labels: Vec<String> = crate::testutil::descendants(pop.upcast_ref())
+                .into_iter()
+                .filter_map(|w| w.downcast::<gtk::Button>().ok())
+                .filter_map(|b| b.label().map(|l| l.to_string()))
+                .collect();
+            for want in ["Copy with reference", "Copy the text", "Highlight…", "Add note", "Cross-references", "Commentary", "Word study: “loved”", "Search the Bible for “loved”"] {
+                assert!(labels.iter().any(|l| l == want), "{want} in {labels:?}");
+            }
+            assert!(!labels.iter().any(|l| ["Cut", "Paste", "Delete"].contains(&l.as_str())), "no text-editing items");
+            pop.popdown();
+            // switched off in Preferences: the menu alone
+            ctx.config.borrow_mut().right_click_panel = false;
+            r.panel_stack.set_open(false);
+            let pop = r.show_verse_menu(row.upcast_ref(), 17, None, None);
+            assert!(!r.panel_stack.any_on(), "the panel stays closed");
+            let labels = crate::testutil::descendants(pop.upcast_ref()).into_iter().filter_map(|w| w.downcast::<gtk::Button>().ok()).filter_map(|b| b.label()).count();
+            assert!(labels >= 6, "no word under the pointer: no word items, the rest still there");
+            pop.popdown();
+            win.close();
+        });
+    }
+
+    #[test]
+    fn the_word_under_the_pointer_and_its_original() {
+        assert_eq!(super::super::word_around("For God so loved the world", 13).as_deref(), Some("loved"));
+        assert_eq!(super::super::word_around("For God so loved the world", 0).as_deref(), Some("For"));
+        assert_eq!(super::super::word_around("the Lord’s house", 6).as_deref(), Some("Lord’s"));
+        assert_eq!(super::super::word_around("a, b", 1), None, "punctuation, or one letter, isn't a word");
+        let w = |gloss: &str, strong: &str| bible_step::Word { gloss: gloss.into(), strong: strong.into(), ..Default::default() };
+        let words = [w("For", "G1063"), w("so", "G3779"), w("loved", "G0025"), w("God", "G2316")];
+        assert_eq!(super::super::strong_for(&words, "Loved").as_deref(), Some("G0025"), "any case");
+        assert_eq!(super::super::strong_for(&words, "love"), None, "whole words");
+    }
+
+    #[test]
+    fn follow_my_reading_follows_preferences() {
+        crate::testutil::gtk_test(|| {
+            let Some((ctx, r, win)) = reader_in_window() else { return };
+            ctx.config.borrow_mut().follow_verse = false;
+            crate::ctx::Section::shown(&*r);
+            assert!(!r.study_btn.is_active(), "switched off in Preferences, off in the reader");
+            ctx.config.borrow_mut().follow_verse = true;
+            crate::ctx::Section::shown(&*r);
+            assert!(r.study_btn.is_active());
+            win.close();
+        });
+    }
+
+    #[test]
     fn the_switches_sit_over_the_panel_while_it_is_open() {
         crate::testutil::gtk_test(|| {
             let Some((_ctx, r, win)) = reader_in_window() else { return };

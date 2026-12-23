@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Right-click a verse for a verse menu: copy with the reference or the text
+  alone, highlight, add a note, bookmark, its cross-references and
+  commentary in the side panel, and for the word under the pointer, its
+  word study (with the Greek or Hebrew interlinear) and a search for it.
+  The text-editing menu (Cut, Paste, Delete) is gone from the verses.
+- Preferences' Reader group: Follow my reading, and Right-click opens the
+  side panel (on: a right click shows the verse's cross-references).
 - Cross-references: searching for "LORD" no longer stops the app. A word
   in thousands of verses has tens of thousands of links between them;
   those are now drawn in the background with the spinner, then kept, not

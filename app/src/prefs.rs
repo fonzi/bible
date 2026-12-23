@@ -256,6 +256,24 @@ impl Prefs {
             }),
         );
         trail.set_widget_name("show-trail");
+        let follow = switch(
+            ctx,
+            &crate::i18n::t("Follow my reading"),
+            &crate::i18n::t("As you scroll, the side panel shows the verse in the middle of the page"),
+            cfg.follow_verse,
+            Box::new(|c, v| c.config.borrow_mut().follow_verse = v),
+        );
+        follow.set_widget_name("follow-verse");
+        reader.add(&follow);
+        let right = switch(
+            ctx,
+            &crate::i18n::t("Right-click opens the side panel"),
+            &crate::i18n::t("Right-clicking a verse shows its cross-references beside the text"),
+            cfg.right_click_panel,
+            Box::new(|c, v| c.config.borrow_mut().right_click_panel = v),
+        );
+        right.set_widget_name("right-click-panel");
+        reader.add(&right);
         reader.add(&trail);
         p_read.add(&reader);
 

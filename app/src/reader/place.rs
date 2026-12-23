@@ -150,7 +150,9 @@ mod tests {
         let win = gtk::Window::builder().default_width(1280).default_height(560).child(&r.root).build();
         win.present();
         r.il_toggle.set_active(false);
-        r.open(&Ref { book: "Col".into(), chapter: 1, verse: 1, verse_end: 0 });
+        // a long chapter, so any verse can come to the top whatever the
+        // font (a short one can't scroll far enough where lines are shorter)
+        r.open(&Ref { book: "Ps".into(), chapter: 119, verse: 1, verse_end: 0 });
         run_for(1200);
         let rows = r.verse_rows();
         let (_, t, _) = rows.iter().find(|(n, _, _)| *n == v).unwrap_or_else(|| panic!("verse {v} isn't on the page: {} rows", rows.len()));

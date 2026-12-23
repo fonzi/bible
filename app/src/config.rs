@@ -51,6 +51,8 @@ pub struct Config {
     pub show_trail: bool,
     /// the side panel moves with the verse you're reading
     pub follow_verse: bool,
+    /// a right click on a verse shows its cross-references in the side panel
+    pub right_click_panel: bool,
     pub notes_dir: PathBuf,
     pub obsidian_links: bool,
     pub tradition: String,
@@ -124,6 +126,7 @@ impl Default for Config {
             feature_tips: true,
             show_trail: true,
             follow_verse: true,
+            right_click_panel: true,
             notes_dir: notes,
             obsidian_links: true,
             tradition: "Western".into(),

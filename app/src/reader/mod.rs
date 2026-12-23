@@ -1133,6 +1133,19 @@ impl Reader {
     fn make_interactive(&self, l: &gtk::Label, v: u16, prefix: isize, plain: String) {
         l.set_selectable(true);
         l.set_focus_on_click(false);
+        // a right click opens the verse menu, in place of the label's
+        // text-editing menu (Cut, Paste and Delete do nothing here)
+        let rc = gtk::GestureClick::new();
+        rc.set_button(3);
+        rc.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let w = self.me.borrow().clone();
+        rc.connect_pressed(move |g, _, x, y| {
+            g.set_state(gtk::EventSequenceState::Claimed);
+            let (Some(me), Some(label)) = (w.upgrade(), g.widget().and_downcast::<gtk::Label>()) else { return };
+            let word = word_at(&label, x, y);
+            me.show_verse_menu(label.upcast_ref(), v, word, Some((x, y)));
+        });
+        l.add_controller(rc);
         // a legacy controller sees the release even though the label claims the click
         let g = gtk::EventControllerLegacy::new();
         g.set_propagation_phase(gtk::PropagationPhase::Capture);
@@ -1540,6 +1553,157 @@ impl Reader {
         pop.popup();
     }
 
+    /// The verse menu (a right click): copy, highlight, note, bookmark, the
+    /// panel's sections for this verse, and for the word under the pointer,
+    /// its word study and a search for it. With "Right-click opens the side
+    /// panel" on, the verse's cross-references show in the panel too.
+    pub(super) fn show_verse_menu(self: &Rc<Self>, at: &gtk::Widget, v: u16, word: Option<String>, point: Option<(f64, f64)>) -> gtk::Popover {
+        self.state.borrow_mut().sel = v;
+        self.mark_selected();
+        if self.ctx.config.borrow().right_click_panel {
+            self.panel_stack.set_visible_child_name("xrefs");
+        }
+        self.update_panel();
+        let (book, chapter) = {
+            let st = self.state.borrow();
+            (st.book.clone(), st.chapter)
+        };
+        let r = Ref::new(&book, chapter, v);
+        let pop = gtk::Popover::new();
+        pop.set_parent(at);
+        pop.set_has_arrow(false);
+        pop.set_position(gtk::PositionType::Bottom);
+        if let Some((x, y)) = point {
+            pop.set_pointing_to(Some(&gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
+        }
+        pop.add_css_class("menu");
+        let body = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        let item = |label: String| {
+            let b = gtk::Button::with_label(&label);
+            b.add_css_class("flat");
+            if let Some(l) = b.child().and_downcast::<gtk::Label>() {
+                l.set_xalign(0.0);
+            }
+            body.append(&b);
+            b
+        };
+        let heading = gtk::Label::new(Some(&r.to_string()));
+        heading.add_css_class("heading");
+        heading.set_xalign(0.0);
+        heading.set_margin_start(12);
+        heading.set_margin_top(6);
+        heading.set_margin_bottom(4);
+        body.append(&heading);
+        let copy = item(crate::i18n::t("Copy with reference"));
+        let copy_text = item(crate::i18n::t("Copy the text"));
+        body.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+        let highlight = item(crate::i18n::t("Highlight…"));
+        let note = item(crate::i18n::t("Add note"));
+        body.append(&self.bookmark_button(&pop, &book, chapter, v));
+        if let Some(b) = body.last_child().and_downcast::<gtk::Button>() {
+            b.add_css_class("flat");
+        }
+        body.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+        let xrefs = item(crate::i18n::t("Cross-references"));
+        let commentary = item(crate::i18n::t("Commentary"));
+        if let Some(word) = word.clone() {
+            body.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+            let study = item(format!("{} “{word}”", crate::i18n::t("Word study:")));
+            study.set_widget_name("menu-word-study");
+            let search = item(format!("{} “{word}”", crate::i18n::t("Search the Bible for")));
+            search.set_widget_name("menu-search");
+            let me = self.clone();
+            let p = pop.clone();
+            let w2 = word.clone();
+            study.connect_clicked(move |_| {
+                p.popdown();
+                me.word_study_for(v, &w2);
+            });
+            let me = self.clone();
+            let p = pop.clone();
+            search.connect_clicked(move |_| {
+                p.popdown();
+                me.ctx.open_search(&word);
+            });
+        }
+        let text = |me: &Reader, r: &Ref| me.primary().and_then(|m| m.verse_plain(&r.book, r.chapter, r.verse).map(|t| (t, m.abbreviation())));
+        {
+            let (me, p, r) = (self.clone(), pop.clone(), r.clone());
+            copy.connect_clicked(move |b| {
+                p.popdown();
+                if let Some((t, abbr)) = text(&me, &r) {
+                    b.clipboard().set_text(&format!("“{t}” — {r} ({abbr})"));
+                    me.ctx.toast(crate::i18n::t("Verse copied").as_str());
+                }
+            });
+        }
+        {
+            let (me, p, r) = (self.clone(), pop.clone(), r.clone());
+            copy_text.connect_clicked(move |b| {
+                p.popdown();
+                if let Some((t, _)) = text(&me, &r) {
+                    b.clipboard().set_text(&t);
+                    me.ctx.toast(crate::i18n::t("Verse copied").as_str());
+                }
+            });
+        }
+        {
+            let (me, p) = (self.clone(), pop.clone());
+            highlight.connect_clicked(move |_| {
+                p.popdown();
+                if let Some(row) = me.row_for(v) {
+                    me.show_verse_popover(&row, v);
+                }
+            });
+        }
+        for (b, section) in [(&note, "notes"), (&xrefs, "xrefs"), (&commentary, "commentary")] {
+            let (me, p) = (self.clone(), pop.clone());
+            b.connect_clicked(move |_| {
+                p.popdown();
+                me.panel_stack.set_visible_child_name(section);
+                me.update_panel();
+                if section == "notes" {
+                    me.note_view.grab_focus();
+                }
+            });
+        }
+        pop.set_child(Some(&body));
+        pop.connect_closed(|p| {
+            let p = p.clone();
+            glib::idle_add_local_once(move || {
+                if p.parent().is_some() {
+                    p.unparent();
+                }
+            });
+        });
+        pop.popup();
+        pop
+    }
+
+    /// Word study for an English word of a verse: the original word whose
+    /// gloss has it, from the interlinear data (loaded in the background).
+    fn word_study_for(self: &Rc<Self>, v: u16, word: &str) {
+        let (book, chapter) = {
+            let st = self.state.borrow();
+            (st.book.clone(), st.chapter)
+        };
+        let Some(pack) = bible_step::Pack::for_book(&book) else { return };
+        if !bible_step::is_installed(pack) {
+            self.ctx.toast(&crate::i18n::t("Word study needs the Greek or Hebrew interlinear, from Downloads"));
+            return;
+        }
+        let me = self.clone();
+        let word = word.to_lowercase();
+        glib::spawn_future_local(async move {
+            let il = gtk::gio::spawn_blocking(move || bible_step::Interlinear::get(pack)).await.ok().flatten();
+            let strong = il.and_then(|il| strong_for(il.verse(&book, chapter, v), &word));
+            match strong {
+                Some(s) => me.ctx.open_word_study(&s),
+                None => me.ctx.toast(&format!("{} “{word}”", crate::i18n::t("No original word found for"))),
+            }
+        });
+    }
+
     fn set_highlight(&self, v: u16, id: &str) {
         let (book, chapter) = {
             let mut st = self.state.borrow_mut();
@@ -1823,6 +1987,11 @@ impl Section for Reader {
     /// views' version menu): catch up when shown.
     fn shown(&self) {
         self.hook_fit();
+        // and Follow my reading may have been switched in Preferences
+        let follow = self.ctx.config.borrow().follow_verse;
+        if self.study_btn.is_active() != follow {
+            self.study_btn.set_active(follow);
+        }
         let want = self.ctx.config.borrow().bible.clone();
         let showing = self.versions.borrow().get(self.version_dd.selected() as usize).cloned();
         if showing.as_deref() != Some(want.as_str()) {
@@ -2039,4 +2208,37 @@ mod range_tests {
         assert_eq!(verse_range("John", 3, 1, 8), "John 3:1–8");
         assert_eq!(verse_range("John", 3, 16, 16), "John 3:16");
     }
+}
+
+/// The word under a point of a label (letters and apostrophes), if any.
+fn word_at(label: &gtk::Label, x: f64, y: f64) -> Option<String> {
+    let layout = label.layout();
+    let (ox, oy) = label.layout_offsets();
+    let s = gtk::pango::SCALE as f64;
+    let (inside, index, _) = layout.xy_to_index(((x - ox as f64) * s) as i32, ((y - oy as f64) * s) as i32);
+    if !inside {
+        return None;
+    }
+    let text = layout.text();
+    word_around(text.as_str(), index as usize)
+}
+
+/// The word around a byte position in a text: two letters or more.
+fn word_around(text: &str, at: usize) -> Option<String> {
+    let is_word = |c: char| c.is_alphabetic() || c == '\'' || c == '’';
+    let at = (0..=at.min(text.len())).rev().find(|i| text.is_char_boundary(*i))?;
+    let start = text[..at].char_indices().rev().take_while(|(_, c)| is_word(*c)).last().map(|(i, _)| i).unwrap_or(at);
+    let end = text[at..].char_indices().find(|(_, c)| !is_word(*c)).map(|(i, _)| at + i).unwrap_or(text.len());
+    let w = text[start..end].trim_matches(|c| c == '\'' || c == '’');
+    (w.chars().filter(|c| c.is_alphabetic()).count() >= 2).then(|| w.to_string())
+}
+
+/// The Strong's number of the verse's original word whose gloss has this
+/// English word (whole word, any case).
+fn strong_for(words: &[bible_step::Word], english: &str) -> Option<String> {
+    let english = english.to_lowercase();
+    words
+        .iter()
+        .find(|w| w.gloss.to_lowercase().split(|c: char| !c.is_alphabetic()).any(|g| g == english))
+        .map(|w| w.strong.clone())
 }
