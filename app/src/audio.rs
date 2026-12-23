@@ -189,14 +189,14 @@ impl Player {
         let labels = gtk::Box::new(gtk::Orientation::Vertical, 0);
         labels.set_valign(gtk::Align::Center);
         labels.set_hexpand(false);
-        labels.set_width_request(120);
+        labels.set_width_request(90);
         labels.append(&title);
         labels.append(&sub);
 
         let scale = gtk::Scale::with_range(gtk::Orientation::Horizontal, 0.0, 1.0, 0.001);
         scale.set_draw_value(false);
         scale.set_hexpand(true);
-        scale.set_width_request(140);
+        scale.set_width_request(60);
         scale.set_valign(gtk::Align::Center);
         let time = gtk::Label::new(Some("0:00"));
         time.add_css_class("numeric");
@@ -208,13 +208,17 @@ impl Player {
         controls.append(&scale);
         controls.append(&time);
 
-        let dl = gtk::Button::with_label("Download");
+        // icons, each naming itself on hover, so the bar fits half a
+        // laptop screen
+        let dl = gtk::Button::from_icon_name("folder-download-symbolic");
         dl.set_tooltip_text(Some("Download this chapter’s audio"));
+        dl.update_property(&[gtk::accessible::Property::Label("Download this chapter’s audio")]);
         dl.add_css_class("suggested-action");
         dl.set_valign(gtk::Align::Center);
-        let dl_book = gtk::Button::with_label("Whole book");
+        let dl_book = gtk::Button::from_icon_name("bibleapp-book-symbolic");
         dl_book.set_valign(gtk::Align::Center);
         dl_book.set_tooltip_text(Some("Download every chapter of this book"));
+        dl_book.update_property(&[gtk::accessible::Property::Label("Download every chapter of this book")]);
         let progress = gtk::ProgressBar::new();
         progress.set_valign(gtk::Align::Center);
         progress.set_hexpand(true);
@@ -702,6 +706,27 @@ impl Player {
                     p.load(true);
                 }
                 Err(_) => p.load(true),
+            }
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use gtk::prelude::*;
+
+    #[test]
+    fn the_player_bar_fits_half_a_laptop_screen() {
+        crate::testutil::gtk_test(|| {
+            let ctx = crate::testutil::ctx();
+            let p = super::Player::new(&ctx);
+            let (min, _, _, _) = p.root.measure(gtk::Orientation::Horizontal, -1);
+            // the reader at 640 px has a little under that for the bar
+            assert!(min <= 600, "the player bar needs {min} px");
+            // the download buttons are icons that say what they do
+            for b in [&p.dl, &p.dl_book] {
+                assert!(b.label().is_none() && b.icon_name().is_some());
+                assert!(b.tooltip_text().is_some_and(|t| t.starts_with("Download")));
             }
         });
     }

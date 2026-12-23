@@ -13,6 +13,9 @@
   side panel does.
 - "Follow the verse" is now "Follow my reading", and its tooltip says what
   on and off do.
+- The audio player bar fits half a laptop screen: its download buttons are
+  icons now, each naming itself on hover. Before, wherever audio could play
+  it made the reader wider than a half-screen window.
 
 ## 0.18.0
 

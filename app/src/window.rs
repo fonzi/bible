@@ -387,6 +387,19 @@ mod tests {
             }
             c = x.next_sibling();
         }
+        // none too wide alone: list them all, since together they are
+        if out.is_empty() {
+            let mut c = w.first_child();
+            while let Some(x) = c {
+                if x.is_visible() {
+                    let m = x.measure(gtk::Orientation::Horizontal, -1).0;
+                    let name = x.widget_name();
+                    let tip = x.tooltip_text().map(|t| format!(" \"{}\"", t.chars().take(24).collect::<String>())).unwrap_or_default();
+                    out.push_str(&format!(" {}#{name}({m}){tip}", x.type_().name()));
+                }
+                c = x.next_sibling();
+            }
+        }
         out
     }
 

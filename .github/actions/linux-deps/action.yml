@@ -16,7 +16,7 @@ runs:
       with:
         path: ~/apt-cache
         # bump v1 when the package list below changes
-        key: apt-v3-${{ runner.os }}-${{ steps.week.outputs.week }}
+        key: apt-v4-${{ runner.os }}-${{ steps.week.outputs.week }}
     - name: Install packages
       shell: bash
       env:
@@ -24,6 +24,7 @@ runs:
       run: |
         pkgs="libgtk-4-dev libadwaita-1-dev libgstreamer1.0-dev libssl-dev pkg-config
               xvfb mold clang appstream desktop-file-utils xdotool
+              gstreamer1.0-plugins-base
               sword-text-kjv sword-text-web"
         c=$HOME/apt-cache
         mkdir -p $c/archives/partial $c/lists/partial
