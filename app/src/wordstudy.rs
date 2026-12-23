@@ -31,19 +31,26 @@ fn heading(text: &str) -> gtk::Label {
     l
 }
 
-/// A row with a label, a bar and a count.
-fn bar_row(label: &str, n: usize, max: usize) -> gtk::Box {
-    let r = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+/// A row with a label, a bar and a count; `main` marks the chief renderings
+/// in the accent colour, the rest in grey.
+fn bar_row(label: &str, n: usize, max: usize, main: bool) -> gtk::Box {
+    let r = gtk::Box::new(gtk::Orientation::Horizontal, 12);
     let l = gtk::Label::new(Some(label));
     l.set_xalign(0.0);
     l.set_width_chars(16);
     l.set_max_width_chars(22);
     l.set_ellipsize(gtk::pango::EllipsizeMode::End);
+    if main {
+        l.add_css_class("heading");
+    }
     let bar = gtk::LevelBar::for_interval(0.0, max.max(1) as f64);
     bar.set_value(n as f64);
     bar.set_hexpand(true);
     bar.set_valign(gtk::Align::Center);
     bar.add_css_class("study-bar");
+    if !main {
+        bar.add_css_class("study-bar-other");
+    }
     let c = gtk::Label::new(Some(&n.to_string()));
     c.add_css_class("numeric");
     c.add_css_class("dim-label");
@@ -54,6 +61,157 @@ fn bar_row(label: &str, n: usize, max: usize) -> gtk::Box {
     r.append(&c);
     r
 }
+
+/// The Hebrew and Aramaic verb stems a definition may group its senses by.
+const STEMS: &[&str] = &[
+    "Qal", "Niphal", "Piel", "Pual", "Hiphil", "Hophal", "Hithpael", "Polel", "Polal", "Hithpolel", "Poel", "Poal", "Hithpoel",
+    "Pilpel", "Pulpal", "Hithpalpel", "Pilel", "Pulal", "Hothpael", "Tiphel", "Peal", "Peil", "Ithpeel", "Pael", "Ithpaal", "Ithpael",
+    "Aphel", "Haphel", "Hophal", "Shaphel", "Ishtaphel", "Hishtaphel", "Hithpeel",
+];
+
+/// A definition's senses grouped by verb stem, as the lexicon itself groups
+/// them ("1a) (Niphal)" then "1a1) …"). Empty when it doesn't.
+pub fn stems(definition: &str) -> Vec<(String, Vec<String>)> {
+    let mut out: Vec<(String, Vec<String>)> = vec![];
+    let mut within: Option<String> = None; // the numbering of the stem being read
+    for line in definition.lines().map(str::trim) {
+        let plain = gtk::pango::parse_markup(line, '\0').map(|(_, t, _)| t.to_string()).unwrap_or_else(|_| line.to_string());
+        let Some((num, rest)) = plain.split_once(") ") else {
+            within = None;
+            continue;
+        };
+        if num.is_empty() || !num.chars().all(|c| c.is_ascii_alphanumeric()) {
+            within = None;
+            continue;
+        }
+        let rest = rest.trim();
+        if let Some(inner) = rest.strip_prefix('(').and_then(|r| r.split_once(')')) {
+            let name = inner.0.trim();
+            let name = if name == "Hiph" { "Hiphil" } else { name };
+            if let Some(stem) = STEMS.iter().find(|s| s.eq_ignore_ascii_case(name)) {
+                let mut senses = vec![];
+                let after = inner.1.trim();
+                if !after.is_empty() {
+                    senses.push(after.to_string());
+                }
+                out.push((stem.to_string(), senses));
+                within = Some(num.to_string());
+                continue;
+            }
+        }
+        match &within {
+            Some(w) if num.len() > w.len() && num.starts_with(w.as_str()) => {
+                if let Some(last) = out.last_mut() {
+                    last.1.push(rest.to_string());
+                }
+            }
+            _ => within = None,
+        }
+    }
+    out
+}
+
+/// "Hebrew verb" from a lexicon's "H:V"; None when the code isn't known.
+pub fn part_of_speech(morph: &str) -> Option<String> {
+    let (lang, part) = morph.split_once(':')?;
+    let lang = match lang.trim() {
+        "H" => "Hebrew",
+        "A" => "Aramaic",
+        "G" => "Greek",
+        "N" => return Some("Name".into()),
+        _ => return None,
+    };
+    let part = match part.split(['-', ' ']).next()?.to_ascii_uppercase().as_str() {
+        "V" => "verb",
+        "N" => "noun",
+        "A" => "adjective",
+        "ADV" => "adverb",
+        "PREP" => "preposition",
+        "CONJ" => "conjunction",
+        "INTJ" | "INJ" => "interjection",
+        "PRT" | "PART" => "particle",
+        "NEG" => "negative",
+        "COND" => "conditional",
+        _ => return Some(lang.into()),
+    };
+    Some(format!("{lang} {part}"))
+}
+
+/// The renderings STEP gives, without its marks and case, most used first.
+pub fn renderings(occ: &[Occurrence]) -> Vec<(String, usize)> {
+    let mut glosses: BTreeMap<String, usize> = BTreeMap::new();
+    for o in occ {
+        let g = clean_gloss(&o.gloss);
+        if !g.is_empty() {
+            *glosses.entry(g).or_default() += 1;
+        }
+    }
+    let mut glosses: Vec<(String, usize)> = glosses.into_iter().collect();
+    glosses.sort_by_key(|g| std::cmp::Reverse(g.1));
+    glosses
+}
+
+/// STEP marks implied words with brackets and questions with ¿.
+fn clean_gloss(g: &str) -> String {
+    let g: String = g.chars().filter(|c| !matches!(c, '[' | ']' | '<' | '>' | '¿' | '?' | '/' | '{' | '}')).collect();
+    g.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase()
+}
+
+/// The chief renderings: those used nearly as often as the most used.
+pub fn is_main(n: usize, max: usize) -> bool {
+    n * 5 >= max * 4
+}
+
+/// Each book the word is used in, in Bible order, with its uses.
+pub fn by_book(occ: &[Occurrence]) -> Vec<(String, Vec<Occurrence>)> {
+    let mut books: Vec<(String, Vec<Occurrence>)> = vec![];
+    for o in occ {
+        let b = o.osis.split('.').next().unwrap_or("").to_string();
+        match books.last_mut() {
+            Some((x, v)) if *x == b => v.push(o.clone()),
+            _ => books.push((b, vec![o.clone()])),
+        }
+    }
+    books
+}
+
+/// A verse's text as markup, with the word's rendering marked (bold and
+/// underlined, so not by colour alone) where the verse uses those words.
+pub fn mark(text: &str, gloss: &str) -> String {
+    // words STEP puts in brackets were supplied by the translators: not this word
+    let mut own = String::new();
+    let mut depth = 0;
+    for c in gloss.chars() {
+        match c {
+            '[' => depth += 1,
+            ']' => depth = (depth - 1).max(0),
+            _ if depth == 0 => own.push(c),
+            _ => {}
+        }
+    }
+    let g = clean_gloss(&own);
+    let lower = text.to_lowercase();
+    let found = (!g.is_empty()).then(|| {
+        lower.match_indices(&g).find(|(i, _)| {
+            let before = lower[..*i].chars().next_back();
+            let after = lower[i + g.len()..].chars().next();
+            !before.is_some_and(char::is_alphanumeric) && !after.is_some_and(char::is_alphanumeric)
+        })
+    });
+    match found.flatten() {
+        // lowercasing keeps byte offsets for the scripts used here; check anyway
+        Some((i, _)) if text.is_char_boundary(i) && text.is_char_boundary(i + g.len()) => format!(
+            "{}<b><u>{}</u></b>{}",
+            glib::markup_escape_text(&text[..i]),
+            glib::markup_escape_text(&text[i..i + g.len()]),
+            glib::markup_escape_text(&text[i + g.len()..])
+        ),
+        _ => glib::markup_escape_text(text).to_string(),
+    }
+}
+
+/// Book chips shown before "More books".
+const CHIPS: usize = 12;
 
 impl WordStudy {
     pub fn new(ctx: &Rc<Ctx>) -> Rc<WordStudy> {
@@ -164,148 +322,203 @@ impl WordStudy {
     }
 
     fn show(&self, strong: &str, lex: Option<bible_step::LexEntry>, occ: Vec<Occurrence>) {
-        // the word
-        let card = gtk::Box::new(gtk::Orientation::Vertical, 4);
-        card.add_css_class("card");
-        card.add_css_class("today-card");
-        card.add_css_class("word-card");
+        let verses: std::collections::BTreeSet<&str> = occ.iter().map(|o| o.osis.as_str()).collect();
+        // the word: large, with its gloss beside it
+        let top = gtk::Box::new(gtk::Orientation::Horizontal, 24);
+        top.add_css_class("word-head");
+        let facts = gtk::Box::new(gtk::Orientation::Vertical, 2);
+        facts.set_valign(gtk::Align::Center);
         if let Some(l) = &lex {
             self.title.set_title(&l.lemma);
             let lemma = gtk::Label::new(Some(&l.lemma));
-            lemma.add_css_class("orig");
-            lemma.add_css_class("title-1");
-            lemma.set_xalign(0.0);
-            card.append(&lemma);
-            let sub = gtk::Label::new(Some(&format!("{} · {strong} · {}", l.translit, l.gloss)));
+            lemma.add_css_class("orig-lemma");
+            lemma.add_css_class("word-lemma");
+            top.append(&lemma);
+            let gloss = gtk::Label::new(Some(&l.gloss));
+            gloss.add_css_class("title-2");
+            gloss.set_xalign(0.0);
+            facts.append(&gloss);
+            let mut sub = vec![l.translit.clone()];
+            sub.extend(part_of_speech(&l.morph));
+            sub.push(strong.to_string());
+            let sub = gtk::Label::new(Some(&sub.join(" · ")));
             sub.set_xalign(0.0);
             sub.add_css_class("dim-label");
-            card.append(&sub);
-            let def = gtk::Label::new(None);
-            // the pack stores definitions already as Pango markup
-            if crate::render::markup_ok(&l.definition) {
-                def.set_markup(&l.definition);
-            } else {
-                def.set_text(&l.definition);
-            }
-            def.set_wrap(true);
-            def.set_xalign(0.0);
-            def.set_margin_top(8);
-            let c = self.ctx.clone();
-            def.connect_activate_link(move |_, uri| {
-                if let Some(r) = Ref::from_uri(uri) {
-                    c.open_ref(&r);
-                }
-                glib::Propagation::Stop
-            });
-            card.append(&def);
+            facts.append(&sub);
         }
-        let verses: std::collections::BTreeSet<&str> =
-            occ.iter().map(|o| o.osis.as_str()).collect();
-        let stat = gtk::Label::new(Some(&format!(
-            "Used {} times in {} verses",
-            occ.len(),
-            verses.len()
-        )));
+        let stat = gtk::Label::new(None);
+        stat.set_markup(&format!("Used <b>{} times</b> in {} verses", occ.len(), verses.len()));
         stat.set_xalign(0.0);
-        stat.add_css_class("heading");
-        stat.set_margin_top(8);
-        card.append(&stat);
-        self.body.append(&card);
+        stat.set_margin_top(4);
+        facts.append(&stat);
+        top.append(&facts);
+        self.body.append(&top);
+
+        // what it means: by stem where the lexicon groups it so, else as written
+        if let Some(l) = &lex {
+            self.body.append(&heading("What it means"));
+            let groups = stems(&l.definition);
+            if groups.is_empty() {
+                let def = gtk::Label::new(None);
+                // the pack stores definitions already as Pango markup
+                if crate::render::markup_ok(&l.definition) {
+                    def.set_markup(&l.definition);
+                } else {
+                    def.set_text(&l.definition);
+                }
+                def.set_wrap(true);
+                def.set_xalign(0.0);
+                let c = self.ctx.clone();
+                def.connect_activate_link(move |_, uri| {
+                    if let Some(r) = Ref::from_uri(uri) {
+                        c.open_ref(&r);
+                    }
+                    glib::Propagation::Stop
+                });
+                self.body.append(&def);
+            } else {
+                let note = gtk::Label::new(Some("Grouped by the verb’s stem, which changes its sense"));
+                note.set_xalign(0.0);
+                note.add_css_class("dim-label");
+                self.body.append(&note);
+                // three to a row, as wide as each other
+                let row = gtk::Grid::builder().column_homogeneous(true).column_spacing(12).row_spacing(12).build();
+                row.set_widget_name("word-stems");
+                for (k, (stem, senses)) in groups.iter().enumerate() {
+                    let card = gtk::Box::new(gtk::Orientation::Vertical, 6);
+                    card.add_css_class("card");
+                    card.add_css_class("stem-card");
+                    let name = gtk::Label::new(Some(stem));
+                    name.add_css_class("heading");
+                    name.set_xalign(0.0);
+                    card.append(&name);
+                    for sense in senses {
+                        let l = gtk::Label::new(Some(&format!("• {sense}")));
+                        l.set_wrap(true);
+                        l.set_xalign(0.0);
+                        card.append(&l);
+                    }
+                    row.attach(&card, (k % 3) as i32, (k / 3) as i32, 1, 1);
+                }
+                // fewer than three: they still take a third each
+                for k in groups.len()..3 {
+                    row.attach(&gtk::Box::new(gtk::Orientation::Vertical, 0), k as i32, 0, 1, 1);
+                }
+                self.body.append(&row);
+            }
+        }
         if occ.is_empty() {
             return;
         }
 
-        // how it is translated
-        let mut glosses: BTreeMap<String, usize> = BTreeMap::new();
-        for o in &occ {
-            // STEP marks implied words with brackets and questions with ¿
-            let g: String = o
-                .gloss
-                .chars()
-                .filter(|c| !matches!(c, '[' | ']' | '<' | '>' | '¿' | '?' | '/' | '{' | '}'))
-                .collect();
-            let g = g
-                .split_whitespace()
-                .collect::<Vec<_>>()
-                .join(" ")
-                .to_lowercase();
-            if !g.is_empty() {
-                *glosses.entry(g).or_default() += 1;
+        // how it's translated: the chief renderings in the accent colour
+        self.body.append(&heading("How it’s translated"));
+        let glosses = renderings(&occ);
+        let max = glosses.first().map(|g| g.1).unwrap_or(1);
+        let rows = gtk::Box::new(gtk::Orientation::Vertical, 6);
+        rows.set_widget_name("word-renderings");
+        // bold or not, every label the same width, so the bars line up
+        let labels = gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal);
+        let row_of = |g: &str, n: usize| {
+            let r = bar_row(g, n, max, is_main(n, max));
+            if let Some(l) = r.first_child() {
+                labels.add_widget(&l);
+            }
+            r
+        };
+        for (g, n) in glosses.iter().take(10) {
+            rows.append(&row_of(g, *n));
+        }
+        self.body.append(&rows);
+        if glosses.len() > 10 {
+            let rest = gtk::Box::new(gtk::Orientation::Vertical, 6);
+            for (g, n) in glosses.iter().skip(10) {
+                rest.append(&row_of(g, *n));
+            }
+            let reveal = gtk::Revealer::builder().child(&rest).reveal_child(false).build();
+            reveal.set_widget_name("word-renderings-rest");
+            let more = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+            let count = gtk::Label::new(Some(&format!("and {} other renderings", glosses.len() - 10)));
+            count.add_css_class("dim-label");
+            let all = gtk::Button::with_label("Show all");
+            all.add_css_class("flat");
+            all.set_widget_name("word-show-all");
+            let (r, c) = (reveal.clone(), count.clone());
+            all.connect_clicked(move |b| {
+                r.set_reveal_child(true);
+                c.set_visible(false);
+                b.set_visible(false);
+            });
+            more.append(&count);
+            more.append(&all);
+            self.body.append(&more);
+            self.body.append(&reveal);
+        }
+
+        // where it's used: a chip per book; the chosen book's verses below
+        self.body.append(&heading("Where it’s used"));
+        let books = Rc::new(by_book(&occ));
+        let chips = gtk::FlowBox::builder().selection_mode(gtk::SelectionMode::None).column_spacing(8).row_spacing(8).max_children_per_line(8).build();
+        chips.set_widget_name("word-books");
+        let list = gtk::Box::new(gtk::Orientation::Vertical, 6);
+        list.set_widget_name("word-verses");
+        let mut group: Option<gtk::ToggleButton> = None;
+        let mut extra = vec![];
+        for (i, (b, uses)) in books.iter().enumerate() {
+            let chip = gtk::ToggleButton::new();
+            chip.add_css_class("book-chip");
+            let inner = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+            let name = gtk::Label::new(Some(&Ref::new(b, 1, 0).book_name()));
+            name.add_css_class("heading");
+            let count = uses.iter().map(|o| o.osis.as_str()).collect::<std::collections::BTreeSet<_>>().len();
+            let n = gtk::Label::new(Some(&count.to_string()));
+            n.add_css_class("numeric");
+            n.add_css_class("dim-label");
+            inner.append(&name);
+            inner.append(&n);
+            chip.set_child(Some(&inner));
+            chip.set_tooltip_text(Some(&format!("Show the {} in {}", if count == 1 { "verse".to_string() } else { format!("{count} verses") }, Ref::new(b, 1, 0).book_name())));
+            match &group {
+                Some(g) => chip.set_group(Some(g)),
+                None => group = Some(chip.clone()),
+            }
+            let (me, list, books) = (self.me.borrow().clone(), list.clone(), books.clone());
+            chip.connect_toggled(move |t| {
+                if let (true, Some(me)) = (t.is_active(), me.upgrade()) {
+                    me.list_verses(&list, &books[i].1);
+                }
+            });
+            chips.append(&chip);
+            // a chip as wide as its book, not its column
+            if let Some(child) = chips.last_child() {
+                child.set_halign(gtk::Align::Start);
+            }
+            if i >= CHIPS {
+                if let Some(child) = chips.last_child() {
+                    child.set_visible(false);
+                    extra.push(child);
+                }
             }
         }
-        let mut glosses: Vec<(String, usize)> = glosses.into_iter().collect();
-        glosses.sort_by_key(|g| std::cmp::Reverse(g.1));
-        self.body.append(&heading("How it is glossed"));
-        let max = glosses.first().map(|g| g.1).unwrap_or(1);
-        for (g, n) in glosses.iter().take(10) {
-            self.body.append(&bar_row(g, *n, max));
-        }
-        if glosses.len() > 10 {
-            let more = gtk::Label::new(Some(&format!(
-                "and {} other renderings",
-                glosses.len() - 10
-            )));
-            more.set_xalign(0.0);
-            more.add_css_class("dim-label");
-            more.add_css_class("caption");
+        self.body.append(&chips);
+        if !extra.is_empty() {
+            let more = gtk::Button::with_label(&format!("{} more books", extra.len()));
+            more.add_css_class("flat");
+            more.set_halign(gtk::Align::Start);
+            more.set_widget_name("word-more-books");
+            more.connect_clicked(move |b| {
+                for c in &extra {
+                    c.set_visible(true);
+                }
+                b.set_visible(false);
+            });
             self.body.append(&more);
         }
-
-        // where it clusters
-        let mut books: Vec<(String, usize)> = vec![];
-        for o in &occ {
-            let b = o.osis.split('.').next().unwrap_or("").to_string();
-            match books.last_mut() {
-                Some((x, n)) if *x == b => *n += 1,
-                _ => books.push((b, 1)),
-            }
-        }
-        self.body.append(&heading("By book"));
-        let max = books.iter().map(|b| b.1).max().unwrap_or(1);
-        for (b, n) in &books {
-            self.body
-                .append(&bar_row(&Ref::new(b, 1, 0).book_name(), *n, max));
-        }
-
-        // every verse
-        self.body.append(&heading(&format!(
-            "Every verse{}",
-            if verses.len() > SHOW {
-                format!(" (first {SHOW})")
-            } else {
-                String::new()
-            }
-        )));
-        let list = gtk::ListBox::new();
-        list.add_css_class("boxed-list");
-        list.set_selection_mode(gtk::SelectionMode::None);
-        let bible = self.ctx.bible();
-        let mut seen = std::collections::HashSet::new();
-        for o in occ
-            .iter()
-            .filter(|o| seen.insert(o.osis.clone()))
-            .take(SHOW)
-        {
-            let Some(r) = parse_osis(&o.osis) else {
-                continue;
-            };
-            let text = bible
-                .as_ref()
-                .and_then(|m| m.verse_plain(&r.book, r.chapter, r.verse))
-                .unwrap_or_default();
-            let row = adw::ActionRow::builder()
-                .title(
-                    glib::markup_escape_text(&format!("{r} · {} “{}”", o.text, o.gloss)).as_str(),
-                )
-                .subtitle(glib::markup_escape_text(&text).as_str())
-                .subtitle_lines(2)
-                .activatable(true)
-                .build();
-            let c = self.ctx.clone();
-            row.connect_activated(move |_| c.open_ref(&r));
-            list.append(&row);
-        }
         self.body.append(&list);
+        if let Some(first) = group {
+            first.set_active(true);
+        }
+
         let search = gtk::Button::with_label("Search your Bible for this word");
         search.add_css_class("pill");
         search.set_halign(gtk::Align::Start);
@@ -320,6 +533,58 @@ impl WordStudy {
         credit.add_css_class("caption");
         credit.add_css_class("dim-label");
         self.body.append(&credit);
+    }
+
+    /// One book's verses, each once, with the word marked and a Read button.
+    fn list_verses(&self, list: &gtk::Box, uses: &[Occurrence]) {
+        while let Some(c) = list.first_child() {
+            list.remove(&c);
+        }
+        let bible = self.ctx.bible();
+        let mut seen = std::collections::HashSet::new();
+        let unique: Vec<&Occurrence> = uses.iter().filter(|o| seen.insert(o.osis.clone())).collect();
+        for o in unique.iter().take(SHOW) {
+            let Some(r) = parse_osis(&o.osis) else { continue };
+            let text = bible.as_ref().and_then(|m| m.verse_plain(&r.book, r.chapter, r.verse)).unwrap_or_default();
+            let row = gtk::Box::new(gtk::Orientation::Horizontal, 14);
+            row.add_css_class("card");
+            row.add_css_class("word-verse");
+            let at = gtk::Label::new(Some(&r.to_string()));
+            at.add_css_class("heading");
+            at.set_xalign(0.0);
+            at.set_valign(gtk::Align::Start);
+            at.set_width_chars(14);
+            let words = gtk::Box::new(gtk::Orientation::Vertical, 2);
+            words.set_hexpand(true);
+            let verse = gtk::Label::new(None);
+            verse.set_markup(&mark(&text, &o.gloss));
+            verse.set_wrap(true);
+            verse.set_xalign(0.0);
+            verse.add_css_class("word-verse-text");
+            // each part isolated, so Hebrew beside English keeps its order
+            let orig = gtk::Label::new(Some(&format!("\u{2068}“{}”\u{2069} · \u{2068}{}\u{2069}", clean_gloss(&o.gloss), o.text)));
+            orig.set_xalign(0.0);
+            orig.add_css_class("caption");
+            orig.add_css_class("dim-label");
+            words.append(&verse);
+            words.append(&orig);
+            let read = gtk::Button::with_label("Read");
+            read.add_css_class("flat");
+            read.set_valign(gtk::Align::Start);
+            read.set_tooltip_text(Some(&format!("Open {r}")));
+            let c = self.ctx.clone();
+            read.connect_clicked(move |_| c.open_ref(&r));
+            row.append(&at);
+            row.append(&words);
+            row.append(&read);
+            list.append(&row);
+        }
+        if unique.len() > SHOW {
+            let more = gtk::Label::new(Some(&format!("The first {SHOW} of {} verses", unique.len())));
+            more.add_css_class("dim-label");
+            more.set_xalign(0.0);
+            list.append(&more);
+        }
     }
 }
 
@@ -378,41 +643,92 @@ mod tests {
         }
     }
 
-    /// The bar rows of a section: (label, count) in order, after its heading.
-    fn bars_after(w: &WordStudy, title: &str) -> Vec<(String, String)> {
+    /// The bar rows under a named box: (label, count, main) in order.
+    fn bars(w: &WordStudy, name: &str) -> Vec<(String, String, bool)> {
+        let Some(b) = crate::testutil::find_named(w.body.upcast_ref(), name) else { return vec![] };
         let mut out = vec![];
-        let mut on = false;
-        let mut c = w.body.first_child();
+        let mut c = b.first_child();
         while let Some(x) = c {
-            if let Ok(l) = x.clone().downcast::<gtk::Label>() {
-                if on {
-                    break;
-                }
-                on = l.text() == title;
-            } else if on {
-                let t = crate::testutil::label_texts(&x);
-                if t.len() >= 2 {
-                    out.push((t[0].clone(), t[t.len() - 1].clone()));
-                } else {
-                    break;
-                }
+            let t = crate::testutil::label_texts(&x);
+            let bar = crate::testutil::descendants(&x).into_iter().find(|d| d.is::<gtk::LevelBar>()).unwrap();
+            out.push((t[0].clone(), t[t.len() - 1].clone(), !bar.has_css_class("study-bar-other")));
+            c = x.next_sibling();
+        }
+        out
+    }
+
+    fn chips(w: &WordStudy) -> Vec<gtk::ToggleButton> {
+        let b = crate::testutil::find_named(w.body.upcast_ref(), "word-books").unwrap();
+        crate::testutil::descendants(&b).into_iter().filter_map(|x| x.downcast().ok()).collect()
+    }
+
+    fn verse_refs(w: &WordStudy) -> Vec<String> {
+        let list = crate::testutil::find_named(w.body.upcast_ref(), "word-verses").unwrap();
+        let mut out = vec![];
+        let mut c = list.first_child();
+        while let Some(x) = c {
+            if let Some(t) = crate::testutil::label_texts(&x).first() {
+                out.push(t.clone());
             }
             c = x.next_sibling();
         }
         out
     }
 
+    /// STEP's brief lexicon entry for H5324, as the pack stores it.
+    const NATSAV: &str = "1) to stand, take one's stand, stand upright, be set (over), establish\n1a) (Niphal)\n1a1) to station oneself, take one's stand\n1a2) to stand, be stationed\n1a3) to stand, take an upright position\n1a4) to be stationed, be appointed\n1a5) deputy, prefect, appointed, deputed (subst)\n1a6) to stand firm\n1b) (Hiphil)\n1b1) to station, set\n1b2) to set up, erect\n1b3) to cause to stand erect\n1b4) to fix, establish\n1c) (Hophal) to be fixed, be determined, be stationary";
+
     #[test]
-    fn the_word_card_shows_the_lemma_its_definition_and_the_count() {
+    fn senses_are_grouped_by_stem_as_the_lexicon_groups_them() {
+        let g = stems(NATSAV);
+        let names: Vec<_> = g.iter().map(|(n, _)| n.as_str()).collect();
+        assert_eq!(names, ["Niphal", "Hiphil", "Hophal"]);
+        assert_eq!(g[0].1.len(), 6);
+        assert_eq!(g[0].1[0], "to station oneself, take one's stand");
+        assert_eq!(g[1].1, ["to station, set", "to set up, erect", "to cause to stand erect", "to fix, establish"]);
+        assert_eq!(g[2].1, ["to be fixed, be determined, be stationary"], "a sense on the stem's own line");
+        // a Greek definition, or a note in brackets that isn't a stem, groups nothing
+        assert!(stems("1) to love\n1a) (metaph) to cherish").is_empty());
+        assert!(stems("<b>to love</b>, see John 3:16").is_empty());
+        // a sense after the stem's senses, back at the top level, isn't the stem's
+        let g = stems("1) x\n1a) (Qal) to go\n1b) (Piel)\n1b1) to send\n2) a going");
+        assert_eq!(g, [("Qal".to_string(), vec!["to go".to_string()]), ("Piel".to_string(), vec!["to send".to_string()])]);
+    }
+
+    #[test]
+    fn the_part_of_speech_is_named_only_when_known() {
+        assert_eq!(part_of_speech("H:V").as_deref(), Some("Hebrew verb"));
+        assert_eq!(part_of_speech("G:N-M").as_deref(), Some("Greek noun"));
+        assert_eq!(part_of_speech("A:Adv").as_deref(), Some("Aramaic adverb"));
+        assert_eq!(part_of_speech("N:N-M-P").as_deref(), Some("Name"));
+        assert_eq!(part_of_speech("H:Xyz").as_deref(), Some("Hebrew"));
+        assert_eq!(part_of_speech("V"), None);
+    }
+
+    #[test]
+    fn the_word_heads_the_page_with_its_meaning_by_stem() {
+        crate::testutil::gtk_test(|| {
+            let w = WordStudy::new(&crate::testutil::ctx());
+            let l = bible_step::LexEntry { strong: "H5324".into(), lemma: "נָצַב".into(), translit: "na.tsav".into(), morph: "H:V".into(), gloss: "to stand".into(), definition: NATSAV.into() };
+            w.show("H5324", Some(l), vec![occ("Ruth.2.5", "set over"), occ("Ruth.2.6", "set over")]);
+            assert_eq!(w.title.title(), "נָצַב");
+            let texts = crate::testutil::label_texts(w.body.upcast_ref());
+            for t in ["to stand", "na.tsav · Hebrew verb · H5324", "Used 2 times in 2 verses", "What it means", "Niphal", "Hiphil", "Hophal", "• to cause to stand erect"] {
+                assert!(texts.iter().any(|x| x == t), "{t:?} in {texts:?}");
+            }
+            assert!(crate::testutil::find_named(w.body.upcast_ref(), "word-stems").is_some());
+        });
+    }
+
+    #[test]
+    fn without_stems_the_definition_shows_as_written_links_and_all() {
         crate::testutil::gtk_test(|| {
             let w = WordStudy::new(&crate::testutil::ctx());
             let occ = vec![occ("John.3.16", "loved"), occ("John.3.16", "loved"), occ("John.13.34", "love")];
             w.show("G25", Some(lex()), occ);
             assert_eq!(w.title.title(), "ἀγαπάω", "the lemma is the title");
-            let texts = crate::testutil::label_texts(w.body.upcast_ref());
-            assert!(texts.iter().any(|t| t == "agapaō · G25 · to love"), "{texts:?}");
-            assert!(texts.iter().any(|t| t == "Used 3 times in 2 verses"), "twice in one verse counts once as a verse");
-            // the definition keeps its markup, links included
+            assert!(crate::testutil::has_text(w.body.upcast_ref(), "Used 3 times in 2 verses"), "twice in one verse counts once as a verse");
+            assert!(crate::testutil::find_named(w.body.upcast_ref(), "word-stems").is_none());
             let def = crate::testutil::descendants(w.body.upcast_ref())
                 .into_iter()
                 .filter_map(|x| x.downcast::<gtk::Label>().ok())
@@ -423,7 +739,7 @@ mod tests {
     }
 
     #[test]
-    fn glosses_are_tallied_without_steps_marks_and_case() {
+    fn glosses_are_tallied_without_steps_marks_and_case_the_chief_ones_in_the_accent() {
         crate::testutil::gtk_test(|| {
             let w = WordStudy::new(&crate::testutil::ctx());
             // "[the] Love", "love", "<love>" and "LOVE?" are one rendering
@@ -436,61 +752,86 @@ mod tests {
                 occ("Rom.8.28", "¿"),
             ];
             w.show("G25", Some(lex()), occ);
-            let glossed = bars_after(&w, "How it is glossed");
-            assert_eq!(glossed, [("love".into(), "3".into()), ("loved".into(), "1".into()), ("the love".into(), "1".into())], "most used first; a mark alone isn't a rendering");
+            assert_eq!(
+                bars(&w, "word-renderings"),
+                [("love".into(), "3".into(), true), ("loved".into(), "1".into(), false), ("the love".into(), "1".into(), false)],
+                "most used first, the chief one in the accent; a mark alone isn't a rendering"
+            );
+            assert!(is_main(5, 5) && is_main(4, 5) && !is_main(3, 5));
         });
     }
 
     #[test]
-    fn only_ten_renderings_are_listed_then_how_many_more() {
+    fn ten_renderings_show_then_show_all_reveals_the_rest() {
         crate::testutil::gtk_test(|| {
             let w = WordStudy::new(&crate::testutil::ctx());
             let occ: Vec<_> = (0..13).map(|i| occ(&format!("Matt.1.{}", i + 1), &format!("word{i}"))).collect();
             w.show("G25", Some(lex()), occ);
-            assert_eq!(bars_after(&w, "How it is glossed").len(), 10);
+            assert_eq!(bars(&w, "word-renderings").len(), 10);
             assert!(crate::testutil::has_text(w.body.upcast_ref(), "and 3 other renderings"));
+            let rest = crate::testutil::find_named(w.body.upcast_ref(), "word-renderings-rest").and_downcast::<gtk::Revealer>().unwrap();
+            assert!(!rest.reveals_child());
+            crate::testutil::find_named(w.body.upcast_ref(), "word-show-all").and_downcast::<gtk::Button>().unwrap().emit_clicked();
+            assert!(rest.reveals_child(), "every rendering");
         });
     }
 
     #[test]
-    fn by_book_follows_the_order_of_the_occurrences() {
+    fn each_book_is_a_chip_and_choosing_one_lists_its_verses() {
         crate::testutil::gtk_test(|| {
             let w = WordStudy::new(&crate::testutil::ctx());
-            let occ = vec![occ("Matt.5.44", "love"), occ("Matt.22.37", "love"), occ("John.3.16", "loved"), occ("Rom.13.8", "love")];
+            let occ = vec![occ("Matt.5.44", "love"), occ("Matt.22.37", "love"), occ("Matt.22.37", "love"), occ("John.3.16", "loved"), occ("Rom.13.8", "love")];
             w.show("G25", Some(lex()), occ);
-            let books = bars_after(&w, "By book");
-            assert_eq!(books, [("Matthew".into(), "2".into()), ("John".into(), "1".into()), ("Romans".into(), "1".into())]);
+            let c = chips(&w);
+            let labels: Vec<_> = c.iter().map(|b| crate::testutil::label_texts(b.upcast_ref()).join(" ")).collect();
+            assert_eq!(labels, ["Matthew 2", "John 1", "Romans 1"].map(String::from), "the order of the Bible, each book's verses");
+            assert!(c[0].is_active(), "the first book is chosen");
+            assert_eq!(verse_refs(&w), ["Matthew 5:44", "Matthew 22:37"], "each verse once");
+            c[1].set_active(true);
+            assert!(!c[0].is_active(), "one book at a time");
+            assert_eq!(verse_refs(&w), ["John 3:16"]);
+            let read = crate::testutil::button(&crate::testutil::find_named(w.body.upcast_ref(), "word-verses").unwrap(), "Read").expect("a Read button");
+            assert_eq!(read.tooltip_text().as_deref(), Some("Open John 3:16"));
         });
     }
 
     #[test]
-    fn every_verse_is_listed_once_up_to_the_limit() {
+    fn many_books_fold_behind_more_books() {
         crate::testutil::gtk_test(|| {
             let w = WordStudy::new(&crate::testutil::ctx());
-            // 250 verses, the first one twice
-            let mut occ: Vec<_> = (1..=250).map(|v| occ(&format!("Ps.119.{}", v.min(176)), "love")).collect();
-            occ.insert(1, super::tests::occ("Ps.119.1", "love"));
-            w.show("H157", None, occ);
-            let rows: Vec<adw::ActionRow> = crate::testutil::descendants(w.body.upcast_ref()).into_iter().filter_map(|x| x.downcast().ok()).collect();
-            assert_eq!(rows.len(), 176, "each verse once (Psalm 119 has 176)");
-            assert!(rows[0].title().starts_with("Psalms 119:1 ·"), "{}", rows[0].title());
-            assert!(crate::testutil::has_text(w.body.upcast_ref(), "Every verse"));
-            // no lexicon entry: the title stays, the card still counts
+            let books = ["Gen", "Exod", "Lev", "Num", "Deut", "Josh", "Judg", "Ruth", "1Sam", "2Sam", "1Kgs", "2Kgs", "1Chr", "2Chr", "Ezra"];
+            let occ: Vec<_> = books.iter().map(|b| occ(&format!("{b}.1.1"), "god")).collect();
+            w.show("H430", None, occ);
+            let shown = chips(&w).iter().filter(|c| c.parent().is_some_and(|p| p.is_visible())).count();
+            assert_eq!(shown, CHIPS);
+            let more = crate::testutil::find_named(w.body.upcast_ref(), "word-more-books").and_downcast::<gtk::Button>().unwrap();
+            assert_eq!(more.label().as_deref(), Some("3 more books"));
+            more.emit_clicked();
+            assert_eq!(chips(&w).iter().filter(|c| c.parent().is_some_and(|p| p.is_visible())).count(), books.len());
+            // no lexicon entry: the title stays, the count still shows
             assert_eq!(w.title.title(), "Word study");
-            assert!(crate::testutil::has_text(w.body.upcast_ref(), "Used 251 times in 176 verses"));
+            assert!(crate::testutil::has_text(w.body.upcast_ref(), "Used 15 times in 15 verses"));
         });
     }
 
     #[test]
-    fn more_verses_than_shown_says_so() {
+    fn a_book_with_more_verses_than_shown_says_so() {
         crate::testutil::gtk_test(|| {
             let w = WordStudy::new(&crate::testutil::ctx());
             let occ: Vec<_> = (0..SHOW + 20).map(|i| occ(&format!("Gen.{}.{}", i / 30 + 1, i % 30 + 1), "god")).collect();
             w.show("H430", None, occ);
-            let rows = crate::testutil::descendants(w.body.upcast_ref()).into_iter().filter(|x| x.is::<adw::ActionRow>()).count();
-            assert_eq!(rows, SHOW);
-            assert!(crate::testutil::has_text(w.body.upcast_ref(), &format!("Every verse (first {SHOW})")));
+            let refs = verse_refs(&w);
+            assert_eq!(refs.len(), SHOW + 1);
+            assert_eq!(refs.last().map(String::as_str), Some(format!("The first {SHOW} of {} verses", SHOW + 20).as_str()));
         });
+    }
+
+    #[test]
+    fn the_rendering_is_marked_in_the_verse_where_it_appears() {
+        assert_eq!(mark("Whose damsel is this? said he that was set over the reapers", "[was] set over"), "Whose damsel is this? said he that was <b><u>set over</u></b> the reapers");
+        assert_eq!(mark("God so Loved the world", "loved"), "God so <b><u>Loved</u></b> the world", "any case");
+        assert_eq!(mark("the beloved & the lover", "love"), "the beloved &amp; the lover", "whole words only, escaped");
+        assert_eq!(mark("", "love"), "");
     }
 
     #[test]
@@ -499,7 +840,8 @@ mod tests {
             let w = WordStudy::new(&crate::testutil::ctx());
             w.show("G25", Some(lex()), vec![]);
             assert!(crate::testutil::has_text(w.body.upcast_ref(), "Used 0 times in 0 verses"));
-            assert!(!crate::testutil::has_text(w.body.upcast_ref(), "How it is glossed"));
+            assert!(!crate::testutil::has_text(w.body.upcast_ref(), "How it’s translated"));
+            assert!(crate::testutil::find_named(w.body.upcast_ref(), "word-books").is_none());
         });
     }
 }

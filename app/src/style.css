@@ -99,6 +99,15 @@ row.plan-next {
 levelbar.study-bar block.filled {
   background-color: @accent_bg_color;
 }
+levelbar.study-bar.study-bar-other block.filled {
+  background-color: alpha(currentColor, 0.35);
+}
+/* word study: the stems, the book chips, the verses */
+.stem-card { padding: 14px 16px; }
+button.book-chip { border-radius: 999px; padding: 4px 12px; }
+.word-verse { padding: 10px 12px; }
+.word-verse-text { font-family: "Literata", "Source Serif 4", "Noto Serif", "DejaVu Serif", "Georgia", serif; font-size: 12pt; line-height: 1.5; }
+.word-lemma { font-size: 40pt; }
 levelbar.study-bar trough {
   min-height: 8px;
 }

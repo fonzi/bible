@@ -17,9 +17,6 @@ the right-click verse menu; the Reader settings in Preferences.
 
 Moved from 0.18 to keep the release small; decided and ready to build.
 
-- **Word study page**, as mocked on the design canvas: meanings grouped by
-  stem, one accent for the main glosses, books as chips that list their
-  verses.
 - **The side panel on the cross-reference page**, the same as the
   reader's, in place of the links drawer.
 - **Cognitive accessibility review** (W3C COGA, all eight objectives,

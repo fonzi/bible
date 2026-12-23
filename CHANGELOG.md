@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- A new word study page: the word large with its meaning, part of speech
+  and how often it's used; for Hebrew verbs, its senses grouped by stem
+  (Qal, Niphal, Hiphil…) as the lexicon groups them; how it's translated,
+  with the chief renderings in the accent colour and "Show all" for the
+  rest; and a chip for each book it's used in, which lists that book's
+  verses with the word marked where the verse uses it.
 - Colours that stay apart for every kind of colour blindness, for everyone:
   the cross-reference distance colours now run from bright gold (nearby) to
   deep violet (opposite ends), getting steadily darker so they read by
