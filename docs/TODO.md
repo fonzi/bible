@@ -11,6 +11,9 @@ done and waiting for the next release is under "Unreleased" there.
 
 ## Next: 0.19.0
 
+Done so far (under Unreleased in CHANGELOG.md): search suggestions as you
+type; one shared word index, so the verse map's word search doesn't freeze.
+
 Moved from 0.18 to keep the release small; decided and ready to build.
 
 - **Word study page**, as mocked on the design canvas: meanings grouped by
@@ -22,8 +25,6 @@ Moved from 0.18 to keep the release small; decided and ready to build.
   colours and the highlight colours.
 - **Cognitive accessibility review** (W3C COGA, all eight objectives,
   ADHD in mind): findings first, then fixes.
-- **Search suggestions** as you type in all five search boxes (the code is
-  written, not wired in).
 - **Right-click a verse:** a verse menu that opens the side panel.
 - **Reader settings:** Follow the verse and right-click in Preferences.
 - **The trail:** fold long trails into "… n more"; drop the chapter bar that
