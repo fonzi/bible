@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- The cross-reference page has the reader's side panel in place of its
+  links drawer: the links are its Cross-references, and Commentary and
+  Notes show the picked verse's commentary and your note on it, with a
+  button that opens the verse in the Bible to write or edit the note.
 - A new word study page: the word large with its meaning, part of speech
   and how often it's used; for Hebrew verbs, its senses grouped by stem
   (Qal, Niphal, Hiphil…) as the lexicon groups them; how it's translated,
@@ -12,7 +16,8 @@
   the cross-reference distance colours now run from bright gold (nearby) to
   deep violet (opposite ends), getting steadily darker so they read by
   lightness alone; highlight colours, theme colours and a searched word's
-  colour come from the Okabe-Ito and Paul Tol sets. Highlight colours you
+  colour come from the Okabe-Ito and Paul Tol sets; the reader's
+  Cross-references dots follow the same distance colours. Highlight colours you
   changed yourself stay as they are.
 - Long reading trails fold their older passages into "… n more", and the
   reader's small chapter heading steps aside while the trail's current

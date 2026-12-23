@@ -319,6 +319,13 @@ pub struct CrossRefs {
     /// the side panel: help, or the links of what's picked (the drawer)
     side: gtk::Revealer,
     side_stack: gtk::Stack,
+    /// the reader's panel: Cross-references, Commentary and Notes for what's picked
+    study: Rc<crate::sections::Sections>,
+    com_head: gtk::Label,
+    com_text: gtk::Label,
+    note_head: gtk::Label,
+    note_text: gtk::Label,
+    note_edit: gtk::Button,
     links_title: gtk::Label,
     links_list: gtk::ListBox,
     preview: gtk::Label,
@@ -558,11 +565,56 @@ impl CrossRefs {
         drawer.append(&faint_row);
         drawer.append(&links_sc);
         drawer.append(&pv);
+        // the same panel as the reader's: the links are its Cross-references,
+        // with the picked verse's Commentary and Notes beside them
+        let com_head = gtk::Label::builder().xalign(0.0).wrap(true).css_classes(["dim-label", "caption"]).build();
+        let com_text = gtk::Label::builder()
+            .xalign(0.0)
+            .wrap(true)
+            .wrap_mode(gtk::pango::WrapMode::WordChar)
+            .max_width_chars(1)
+            .hexpand(true)
+            .selectable(true)
+            .use_markup(true)
+            .build();
+        let com_box = gtk::Box::new(gtk::Orientation::Vertical, 8);
+        com_box.append(&com_head);
+        com_box.append(&com_text);
+        let com_sc = gtk::ScrolledWindow::builder().child(&com_box).hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).build();
+        com_sc.set_margin_start(14);
+        com_sc.set_margin_end(14);
+        com_sc.set_margin_bottom(8);
+        let note_head = gtk::Label::builder().xalign(0.0).wrap(true).css_classes(["dim-label", "caption"]).build();
+        let note_text = gtk::Label::builder().xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).max_width_chars(1).hexpand(true).selectable(true).build();
+        let note_edit = gtk::Button::builder().css_classes(["pill"]).halign(gtk::Align::Start).visible(false).build();
+        note_edit.set_widget_name("xref-note-edit");
+        let note_box = gtk::Box::new(gtk::Orientation::Vertical, 8);
+        for w in [note_head.upcast_ref::<gtk::Widget>(), note_text.upcast_ref(), note_edit.upcast_ref()] {
+            note_box.append(w);
+        }
+        let note_sc = gtk::ScrolledWindow::builder().child(&note_box).hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).build();
+        note_sc.set_margin_start(14);
+        note_sc.set_margin_end(14);
+        note_sc.set_margin_bottom(8);
+        drawer.set_margin_top(0);
+        let study = crate::sections::Sections::new(vec![
+            // as in the reader: the same names, icons and order
+            crate::sections::Spec { name: "commentary", title: "Commentary", icon: "bibleapp-book-symbolic", what: "What an installed commentary says on this verse", body: com_sc.upcast(), extra: None },
+            crate::sections::Spec { name: "notes", title: "Notes", icon: "document-edit-symbolic", what: "Your own notes on this verse", body: note_sc.upcast(), extra: None },
+            crate::sections::Spec { name: "xrefs", title: "Cross-references", icon: "emblem-shared-symbolic", what: "Other verses that speak of the same thing", body: drawer.clone().upcast(), extra: None },
+        ]);
+        study.set_visible_child_name("xrefs");
+        let study_box = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        study.switches.set_halign(gtk::Align::End);
+        study.switches.set_margin_top(6);
+        study.switches.set_margin_end(8);
+        study_box.append(&study.switches);
+        study_box.append(&study.root);
         let side_stack = gtk::Stack::new();
         side_stack.set_size_request(DRAWER_W, -1);
         side_stack.set_hexpand(false);
         side_stack.add_named(&sc, Some("help"));
-        side_stack.add_named(&drawer, Some("links"));
+        side_stack.add_named(&study_box, Some("links"));
         let panel = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         panel.append(&gtk::Separator::new(gtk::Orientation::Vertical));
         panel.append(&side_stack);
@@ -619,6 +671,12 @@ impl CrossRefs {
             help: help.clone(),
             side: revealer.clone(),
             side_stack: side_stack.clone(),
+            study: study.clone(),
+            com_head: com_head.clone(),
+            com_text: com_text.clone(),
+            note_head: note_head.clone(),
+            note_text: note_text.clone(),
+            note_edit: note_edit.clone(),
             links_title: links_title.clone(),
             links_list: links_list.clone(),
             preview: preview.clone(),
@@ -930,6 +988,15 @@ impl CrossRefs {
             if let Some(r) = r {
                 x.ctx.open_with.set(Some("xrefs"));
                 x.ctx.open_ref(&r);
+            }
+        });
+        // a note is written in the Bible, which opens with its Notes on
+        let w = Rc::downgrade(&x);
+        x.note_edit.connect_clicked(move |_| {
+            let Some(x) = w.upgrade() else { return };
+            if let Some((b, c, Some(v))) = x.picked_verse() {
+                x.ctx.open_with.set(Some("notes"));
+                x.ctx.open_ref(&Ref::new(&b, c, v));
             }
         });
         // Esc clears the selection and zoom
@@ -2231,6 +2298,57 @@ impl CrossRefs {
         *self.drawer_rows.borrow_mut() = drawer;
         self.side_stack.set_visible_child_name("links");
         self.side.set_reveal_child(true);
+        self.fill_study();
+    }
+
+    /// The picked verse: its book, chapter and verse (None for a chapter, or nothing).
+    fn picked_verse(&self) -> Option<(String, u16, Option<u16>)> {
+        let (ch, v) = self.selected.get()?;
+        let chs = self.chs.borrow();
+        let (b, c, _) = chs.get(ch as usize)?;
+        Some((b.clone(), *c, v))
+    }
+
+    /// The panel's Commentary and Notes, for the picked verse.
+    fn fill_study(&self) {
+        let picked = self.picked_verse();
+        let verse = picked.as_ref().and_then(|(b, c, v)| v.map(|v| (b.clone(), *c, v)));
+        // commentary
+        match (&verse, crate::sections::commentary_module(&self.ctx)) {
+            (_, None) => {
+                self.com_head.set_text("");
+                self.com_text.set_markup(&format!("<i>{}</i>", glib::markup_escape_text(&crate::i18n::t("No commentary installed: get one from Downloads."))));
+            }
+            (None, Some(m)) => {
+                self.com_head.set_text(&m.abbreviation());
+                self.com_text.set_markup(&format!("<i>{}</i>", glib::markup_escape_text(&crate::i18n::t("Zoom in and pick a verse to read its commentary."))));
+            }
+            (Some((b, c, v)), Some(m)) => {
+                let (head, text) = crate::sections::commentary_entry(&m, b, *c, *v, adw::StyleManager::default().is_dark());
+                self.com_head.set_text(&head);
+                self.com_text.set_markup(&text);
+            }
+        }
+        // notes: shown here, written in the Bible, so there's one place to edit
+        match &verse {
+            None => {
+                self.note_head.set_text("");
+                self.note_text.set_text(&crate::i18n::t("Zoom in and pick a verse to see your note on it."));
+                self.note_edit.set_visible(false);
+                self.study.note("notes", "");
+            }
+            Some((b, c, v)) => {
+                let r = Ref::new(b, *c, *v);
+                let note = self.ctx.notes().load(b, *c).notes.get(v).cloned().unwrap_or_default();
+                self.note_head.set_text(&r.to_string());
+                let has = !note.trim().is_empty();
+                self.note_text.set_text(if has { note.trim() } else { "" });
+                self.note_text.set_visible(has);
+                self.note_edit.set_label(&crate::i18n::t(if has { "Edit in the Bible" } else { "Write a note in the Bible" }));
+                self.note_edit.set_visible(true);
+                self.study.note("notes", if has { "1" } else { "" });
+            }
+        }
     }
 
     /// Show the text of the drawer's `i`th passage, with a Read button.
@@ -2347,19 +2465,9 @@ impl CrossRefs {
         ));
     }
 
-    /// The colour for a link's distance: bright gold for near neighbours,
-    /// through rose, to deep violet for the far ends of the Bible. It grows
-    /// steadily darker, so it reads by lightness alone, whatever colours
-    /// someone sees (part of the "plasma" scale).
+    /// The colour for a link's distance (see crossrefs_data::distance_colour).
     fn hue(t: f64) -> (f64, f64, f64) {
-        const STOPS: [u32; 11] = [0x0d0887, 0x41049d, 0x6a00a8, 0x8f0da4, 0xb12a90, 0xcc4778, 0xe16462, 0xf2844b, 0xfca636, 0xfcce25, 0xf0f921];
-        let x = (0.9 - 0.68 * t.clamp(0.0, 1.0)) * 10.0;
-        let i = (x.floor() as usize).min(9);
-        let f = x - i as f64;
-        let ch = |c: u32, k: u32| ((c >> k) & 0xff) as f64 / 255.0;
-        let (a, b) = (STOPS[i], STOPS[i + 1]);
-        let mix = |k| ch(a, k) + (ch(b, k) - ch(a, k)) * f;
-        (mix(16), mix(8), mix(0))
+        crate::crossrefs_data::distance_colour(t)
     }
 
     // ---- drawing --------------------------------------------------------
@@ -3644,6 +3752,46 @@ mod tests {
             let d = |r: &(u16, u16, Vec<u16>)| (r.0 as i32 - esth5 as i32).abs();
             assert!(rows.windows(2).all(|w| d(&w[0]) <= d(&w[1])), "nearest first");
             assert!(x.links_list.row_at_index(0).is_some());
+        });
+    }
+
+    #[test]
+    fn the_side_panel_is_the_readers_with_commentary_and_notes_for_the_picked_verse() {
+        crate::testutil::gtk_test(|| {
+            let Some(x) = loaded() else { return };
+            // the reader's sections, by the same names, in the same order
+            let names: Vec<_> = x.study.items.iter().map(|i| i.name).collect();
+            assert_eq!(names, ["commentary", "notes", "xrefs"]);
+            assert!(x.study.is_on("xrefs") && !x.study.is_on("commentary") && !x.study.is_on("notes"), "the links show first");
+            assert!(x.links_list.is_ancestor(&x.study.root), "the links are its Cross-references");
+            // a note written in the Bible shows here
+            let notes = x.ctx.notes();
+            let mut ch = notes.load("John", 3);
+            ch.notes.insert(16, "God's love, for the whole world".into());
+            notes.save("John", 3, &ch).unwrap();
+            let john3 = x.chs.borrow().iter().position(|(b, c, _)| b == "John" && *c == 3).unwrap() as u16;
+            // a chapter picked: Commentary and Notes ask for a verse
+            x.selected.set(Some((john3, None)));
+            x.describe();
+            assert!(x.note_text.text().contains("pick a verse"), "{}", x.note_text.text());
+            assert!(!x.note_edit.is_visible());
+            // a verse picked: its note, and a way to edit it in the Bible
+            x.selected.set(Some((john3, Some(16))));
+            x.describe();
+            x.study.set_visible_child_name("notes");
+            x.study.set_visible_child_name("commentary");
+            assert!(x.study.is_on("xrefs"), "sections stack: the links stay on");
+            assert_eq!(x.note_head.text(), "John 3:16");
+            assert_eq!(x.note_text.text(), "God's love, for the whole world");
+            assert_eq!(x.note_edit.label().as_deref(), Some("Edit in the Bible"));
+            assert!(!x.com_text.text().is_empty(), "the commentary, or how to get one");
+            x.note_edit.emit_clicked();
+            assert_eq!(x.ctx.open_with.get(), Some("notes"), "the Bible opens with its Notes on");
+            // a verse without a note offers to write one
+            x.selected.set(Some((john3, Some(17))));
+            x.describe();
+            assert_eq!(x.note_edit.label().as_deref(), Some("Write a note in the Bible"));
+            assert!(!x.note_text.is_visible());
         });
     }
 

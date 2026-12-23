@@ -59,7 +59,7 @@ pub struct Reader {
     tip: gtk::Revealer,
     // study panel
     /// the panel's sections (Commentary, Notes, Cross-references, Map), any number on
-    panel_stack: Rc<panel::Sections>,
+    panel_stack: Rc<crate::sections::Sections>,
     xref_list: gtk::ListBox,
     xref_more: gtk::Button,
     xref_none: gtk::Label,
@@ -324,15 +324,7 @@ impl Reader {
     }
 
     fn commentary(&self) -> Option<Arc<Module>> {
-        let name = self.ctx.config.borrow().commentary.clone();
-        let lib = self.ctx.lib();
-        lib.get(&name)
-            .filter(|m| m.kind == Kind::Commentary && m.is_readable())
-            .or_else(|| {
-                lib.of_kind(Kind::Commentary)
-                    .into_iter()
-                    .find(|m| m.is_readable())
-            })
+        commentary_module(&self.ctx)
     }
 
     /// The first time the library is read, the side panel opens only if
@@ -1892,25 +1884,9 @@ impl Reader {
             self.com_text.set_markup("<i>The book’s introduction is shown in the main view. Open a chapter to see the commentary for each verse.</i>");
             return;
         }
-        let v = sel.max(1);
-        match c.commentary_for(&book, chapter, v) {
-            Some((at, spans)) => {
-                // name the verses the entry covers, not just where it starts
-                let last = bible_core::v11n::kjv().book(&book).map(|b| b.verse_count(chapter)).unwrap_or(v);
-                let end = entry_end(at, v, last, |x| c.commentary_for(&book, chapter, x).map(|(a, _)| a));
-                self.com_ref.set_text(&format!("{} · {}", c.abbreviation(), verse_range(&book, chapter, at, end)));
-                self.com_text.set_markup(&long_markup(&spans, self.dark()));
-            }
-            None => {
-                self.com_ref.set_text(&format!(
-                    "{} · {}",
-                    c.abbreviation(),
-                    Ref::new(&book, chapter, v)
-                ));
-                self.com_text
-                    .set_markup("<i>Nothing on this verse in this commentary.</i>");
-            }
-        }
+        let (head, text) = commentary_entry(&c, &book, chapter, sel.max(1), self.dark());
+        self.com_ref.set_text(&head);
+        self.com_text.set_markup(&text);
     }
 
     fn schedule_note_save(self: &Rc<Self>) {
@@ -2092,21 +2068,9 @@ impl Reader {
     }
 }
 
-/// The last verse an entry starting at `at` covers: it runs on while the
-/// commentary keeps answering with the same entry (at least to `v`).
-fn entry_end(at: u16, v: u16, last: u16, entry_at: impl Fn(u16) -> Option<u16>) -> u16 {
-    let mut end = v.max(at);
-    while end < last && entry_at(end + 1) == Some(at) {
-        end += 1;
-    }
-    end
-}
-
-/// "John 3:1" or "John 3:1–8".
-fn verse_range(book: &str, chapter: u16, from: u16, to: u16) -> String {
-    let r = Ref::new(book, chapter, from).to_string();
-    if to > from { format!("{r}–{to}") } else { r }
-}
+use crate::sections::{commentary_entry, commentary_module};
+#[cfg(test)]
+use crate::sections::{entry_end, verse_range};
 
 /// Roman numerals for printed chapter headings.
 fn roman(mut n: u16) -> String {

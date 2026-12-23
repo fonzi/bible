@@ -488,7 +488,7 @@ pub(super) struct StudyPanel {
     pub away: gtk::Revealer,
     pub away_text: gtk::Label,
     pub away_jump: gtk::Button,
-    pub panel_stack: Rc<super::panel::Sections>,
+    pub panel_stack: Rc<crate::sections::Sections>,
     pub com_dd: gtk::DropDown,
     pub com_ref: gtk::Label,
     pub com_text: gtk::Label,
@@ -739,8 +739,8 @@ pub(super) fn study_panel(ctx: &Rc<Ctx>, parts: PanelParts) -> StudyPanel {
     xref_body.append(&xref_more);
     let xref_scroll = gtk::ScrolledWindow::builder().child(&xref_body).hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).build();
 
-    let spec = |name, title, icon, what, body: &gtk::Widget, extra: Option<gtk::Widget>| super::panel::Spec { name, title, icon, what, body: body.clone(), extra };
-    let sections = super::panel::Sections::new(vec![
+    let spec = |name, title, icon, what, body: &gtk::Widget, extra: Option<gtk::Widget>| crate::sections::Spec { name, title, icon, what, body: body.clone(), extra };
+    let sections = crate::sections::Sections::new(vec![
         spec("commentary", "Commentary", "bibleapp-book-symbolic", "What an installed commentary says on this verse", com_stack.upcast_ref(), None),
         spec("notes", "Notes", "document-edit-symbolic", "Your own notes on this verse", notes_body.upcast_ref(), None),
         spec("xrefs", "Cross-references", "emblem-shared-symbolic", "Other verses that speak of the same thing", xref_scroll.upcast_ref(), Some(arcs_b.clone().upcast())),

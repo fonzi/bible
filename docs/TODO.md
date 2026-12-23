@@ -17,8 +17,6 @@ the right-click verse menu; the Reader settings in Preferences.
 
 Moved from 0.18 to keep the release small; decided and ready to build.
 
-- **The side panel on the cross-reference page**, the same as the
-  reader's, in place of the links drawer.
 - **Cognitive accessibility review** (W3C COGA, all eight objectives,
   ADHD in mind): findings first, then fixes.
 - **Narrow window (640 px):** the previous and next chapter arrows hide,
