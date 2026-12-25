@@ -17,13 +17,48 @@ const LINES: usize = 400;
 
 static ON: AtomicBool = AtomicBool::new(true);
 
+/// Gives the person's own words that can be on a button.
+type OwnWords = Box<dyn Fn() -> Vec<String>>;
+
 thread_local! {
+    static OWN: RefCell<Option<OwnWords>> = const { RefCell::new(None) };
     static LAST: RefCell<String> = const { RefCell::new(String::new()) };
 }
 
 /// Keep the record or not (Preferences).
 pub fn set_on(on: bool) {
     ON.store(on, Ordering::Relaxed);
+}
+
+/// Where to find the words the person wrote that the app shows on buttons
+/// (their tags, studies, colour names), so they're left out of the record.
+pub fn set_own_words(f: impl Fn() -> Vec<String> + 'static) {
+    OWN.with(|o| *o.borrow_mut() = Some(Box::new(f)));
+}
+
+/// A button's words without the person's: anything in “quotes”, and their
+/// tags, studies and colour names, become "…".
+fn without(text: &str, own: &[String]) -> String {
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some((before, after)) = rest.split_once('“') {
+        out.push_str(before);
+        out.push_str("“…”");
+        rest = after.split_once('”').map(|(_, r)| r).unwrap_or("");
+    }
+    out.push_str(rest);
+    let mut own: Vec<&str> = own.iter().map(|w| w.trim()).filter(|w| !w.is_empty()).collect();
+    own.sort_by_key(|w| std::cmp::Reverse(w.len()));
+    for w in own {
+        // cut to 40 characters on the button, perhaps
+        let cut: String = w.chars().take(30).collect();
+        if out.contains(w) {
+            out = out.replace(w, "…");
+        } else if out.contains(&cut) {
+            out = out.split(&cut).next().unwrap_or("").to_string() + "…";
+        }
+    }
+    out
 }
 
 /// One thing done, in the log. The same thing again at once is written once.
@@ -43,7 +78,9 @@ pub fn key_name(key: gdk::Key, mods: gdk::ModifierType) -> Option<String> {
     let types = key.to_unicode().is_some_and(|c| !c.is_control());
     let name = key.name()?.to_string();
     let modifier = ["Control", "Shift", "Alt", "Super", "Meta", "Caps", "ISO_Level", "Num_Lock", "Hyper"].iter().any(|m| name.starts_with(m));
-    if modifier || (types && !ctrl && !alt) || matches!(key, gdk::Key::BackSpace | gdk::Key::Delete) || name.starts_with("dead_") || name.starts_with("KP_") {
+    // AltGr can arrive as Ctrl+Alt, and a Mac's Option key as Alt: both type
+    let typed = types && (!ctrl && !alt || ctrl && alt || alt && !key.to_unicode().is_some_and(|c| c.is_ascii()));
+    if modifier || typed || matches!(key, gdk::Key::BackSpace | gdk::Key::Delete) || name.starts_with("dead_") || name.starts_with("KP_") {
         return None;
     }
     Some(format!("key {}{}{name}", if ctrl { "Ctrl+" } else { "" }, if alt { "Alt+" } else { "" }))
@@ -58,13 +95,22 @@ pub fn describe(w: &gtk::Widget) -> String {
         if x.is::<gtk::TextView>() || x.is::<gtk::Editable>() {
             return "a box to type in".into();
         }
+        // a menu button is a plain one inside: the outer one has the name
+        if x.is::<gtk::Button>() && x.parent().is_some_and(|p| p.is::<gtk::MenuButton>()) {
+            at = x.parent();
+            continue;
+        }
         if x.is::<gtk::Button>() || x.is::<gtk::MenuButton>() || x.is::<gtk::Switch>() || x.is::<gtk::DropDown>() || x.is::<gtk::CheckButton>() {
             let kind = x.type_().name().trim_start_matches("Gtk").to_lowercase();
             let id = Some(x.widget_name().to_string()).filter(|n| !n.starts_with("Gtk") && !n.is_empty());
             // the app's own name for it, then its tooltip; a label only when
             // there's neither
             let label = x.downcast_ref::<gtk::Button>().and_then(|b| b.label()).map(|l| l.chars().take(40).collect::<String>());
-            return format!("{kind} “{}”", id.or(tip).or(label).unwrap_or_default());
+            let said = id.or_else(|| {
+                let own = OWN.with(|o| o.borrow().as_ref().map(|f| f()).unwrap_or_default());
+                tip.or(label).map(|t| without(&t, &own))
+            });
+            return format!("{kind} “{}”", said.unwrap_or_default());
         }
         if let Some(row) = x.downcast_ref::<gtk::ListBoxRow>() {
             if row.widget_name().parse::<u16>().is_ok() {
@@ -109,10 +155,15 @@ pub fn watch(win: &gtk::Window) {
     win.add_controller(k);
 }
 
+/// The log's line when the app closes as it should.
+pub const CLOSED: &str = "Bible closed\n";
+
 /// The log ends its last run with a crash (a run starts with "… starting").
 pub fn crashed(log: &str) -> bool {
     let last = log.rfind(" starting\n").map(|i| &log[i..]).unwrap_or(log);
-    last.contains(" CRASH ") || last.contains(" PANIC ")
+    // a background job can stop on its own while the app goes on to close
+    // as usual: only a stop without that is worth asking about
+    last.contains(" CRASH ") || (last.contains(" PANIC ") && !last.contains(CLOSED))
 }
 
 /// A text without the person's name: their home folder is "~".
@@ -120,7 +171,7 @@ pub fn scrub(text: &str, home: &str) -> String {
     let user = home.rsplit('/').next().unwrap_or("");
     let t = if home.len() > 1 { text.replace(home, "~") } else { text.to_string() };
     // the name on its own, in a mounted drive's path
-    if user.len() > 3 && user != "root" {
+    if !user.is_empty() && user != "root" {
         t.replace(&format!("/{user}/"), "/…/")
     } else {
         t
@@ -248,6 +299,8 @@ pub fn catch_crashes() {
                 let what: &[u8] = match sig {
                     libc::SIGSEGV => b"now                 CRASH   memory error (SIGSEGV), at:\n",
                     libc::SIGBUS => b"now                 CRASH   memory error (SIGBUS), at:\n",
+                    libc::SIGTRAP => b"now                 CRASH   fatal GTK error (SIGTRAP), at:\n",
+                    libc::SIGILL => b"now                 CRASH   illegal instruction (SIGILL), at:\n",
                     libc::SIGFPE => b"now                 CRASH   arithmetic error (SIGFPE), at:\n",
                     _ => b"now                 CRASH   aborted (SIGABRT), at:\n",
                 };
@@ -269,7 +322,7 @@ pub fn catch_crashes() {
         a.sa_sigaction = handler as extern "C" fn(libc::c_int) as libc::sighandler_t;
         a.sa_flags = libc::SA_ONSTACK;
         libc::sigemptyset(&mut a.sa_mask);
-        for s in [libc::SIGSEGV, libc::SIGBUS, libc::SIGFPE, libc::SIGABRT] {
+        for s in [libc::SIGSEGV, libc::SIGBUS, libc::SIGFPE, libc::SIGABRT, libc::SIGTRAP, libc::SIGILL] {
             libc::sigaction(s, &a, std::ptr::null_mut());
         }
     }
@@ -290,6 +343,9 @@ mod tests {
         }
         assert_eq!(key_name(gdk::Key::Escape, none).as_deref(), Some("key Escape"));
         assert_eq!(key_name(gdk::Key::f, gdk::ModifierType::CONTROL_MASK).as_deref(), Some("key Ctrl+f"));
+        // letters typed with Option (a Mac) or AltGr
+        assert_eq!(key_name(gdk::Key::eacute, gdk::ModifierType::ALT_MASK), None);
+        assert_eq!(key_name(gdk::Key::at, gdk::ModifierType::ALT_MASK | gdk::ModifierType::CONTROL_MASK), None);
         assert_eq!(key_name(gdk::Key::Left, gdk::ModifierType::ALT_MASK).as_deref(), Some("key Alt+Left"));
     }
 
@@ -300,12 +356,16 @@ mod tests {
         assert!(crashed(&format!("{start}now                 CRASH   memory error (SIGSEGV), at:\n/lib/libgtk-4.so.1(+0x494e34)\n")));
         assert!(!crashed(&format!("{start}now                 CRASH   x\n{start}")), "an older run's was offered already");
         assert!(!crashed(""));
+        let panic = format!("{start}2026-12-25 08:01:00 PANIC   in a download\n");
+        assert!(crashed(&panic));
+        assert!(!crashed(&format!("{panic}2026-12-25 08:09:00 INFO    {CLOSED}")), "the app went on, and closed as it should");
     }
 
     #[test]
     fn a_report_doesn_t_carry_your_name() {
         let t = scrub("saved /home/fonzibear/Documents/x and /run/media/fonzibear/Windows", "/home/fonzibear");
         assert_eq!(t, "saved ~/Documents/x and /run/media/…/Windows");
+        assert_eq!(scrub("/run/media/ana/USB/x", "/home/ana"), "/run/media/…/USB/x", "short names too");
         assert_eq!(scrub("a root cause", "/root"), "a root cause");
         assert_eq!(scrub("x", ""), "x");
     }
@@ -316,6 +376,14 @@ mod tests {
             let b = gtk::Button::from_icon_name("go-next-symbolic");
             b.set_tooltip_text(Some("Next chapter"));
             assert_eq!(describe(&b.first_child().unwrap()), "button “Next chapter”");
+            // words of the person's own on a button, and a menu button's name
+            set_own_words(|| vec!["for Anna’s funeral".into(), "Mum’s verses".into()]);
+            for (said, want) in [("#for Anna’s funeral", "button “#…”"), ("Mum’s verses", "button “…”"), ("Word study: “grace”", "button “Word study: “…””"), ("Copy", "button “Copy”")] {
+                assert_eq!(describe(gtk::Button::with_label(said).upcast_ref()), want);
+            }
+            OWN.with(|o| o.borrow_mut().take());
+            let m = gtk::MenuButton::builder().icon_name("open-menu-symbolic").tooltip_text("Main menu").build();
+            assert_eq!(describe(&m.first_child().unwrap()), "menubutton “Main menu”");
             let e = gtk::Entry::builder().text("my secret").build();
             assert_eq!(describe(e.upcast_ref()), "a box to type in");
             let list = gtk::ListBox::new();

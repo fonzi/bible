@@ -5,6 +5,11 @@
 //! Text may be a whole document (`{\rtf1 …}`) or a bare fragment
 //! (`In the beginning {\b God}`); both work.
 
+use encoding_rs::*;
+use regex::Regex;
+use std::collections::HashMap;
+use std::sync::LazyLock;
+
 /// Groups whose text is never shown (font and colour tables, pictures,
 /// document info and anything marked `\*`).
 const HIDDEN: &[&str] = &[
@@ -21,25 +26,95 @@ struct State {
     hidden: bool,
     /// characters to skip after \uN (set by \ucN)
     uc: usize,
+    /// the font's number (\fN), whose character set the \'hh bytes are in
+    font: Option<u32>,
 }
 
 /// Is this text RTF at all (a document or a fragment with control words)?
+/// A Windows path ("C:\bible\images") isn't: its words aren't RTF's.
 pub fn looks_like_rtf(s: &str) -> bool {
-    let t = s.trim_start();
-    t.starts_with("{\\rtf") || (t.contains('\\') && (t.contains("\\par") || t.contains("\\b") || t.contains("\\i") || t.contains("\\cf") || t.contains("\\'")))
+    static WORD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?:^|[^:\\])\\(?:(?:pard?|b|i|cf|fs|f|ul|line|plain|u)(?:-?\d+)?(?:[^A-Za-z0-9]|$)|'[0-9A-Fa-f]{2})").unwrap());
+    s.trim_start().starts_with("{\\rtf") || WORD.is_match(s)
 }
 
-/// Windows-1252 for `\'hh` (the code page RTF from e-Sword and theWord uses).
-fn cp1252(b: u8) -> char {
-    const HIGH: [char; 32] = [
-        '€', '\u{81}', '‚', 'ƒ', '„', '…', '†', '‡', 'ˆ', '‰', 'Š', '‹', 'Œ', '\u{8d}', 'Ž', '\u{8f}',
-        '\u{90}', '‘', '’', '“', '”', '•', '–', '—', '˜', '™', 'š', '›', 'œ', '\u{9d}', 'ž', 'Ÿ',
-    ];
-    if (0x80..0xa0).contains(&b) {
-        HIGH[(b - 0x80) as usize]
-    } else {
-        b as char
+/// The encoding of a Windows code page, by its number.
+fn code_page(n: u32) -> &'static Encoding {
+    match n {
+        874 => WINDOWS_874,
+        932 => SHIFT_JIS,
+        936 => GBK,
+        949 => EUC_KR,
+        950 => BIG5,
+        1250 => WINDOWS_1250,
+        1251 => WINDOWS_1251,
+        1253 => WINDOWS_1253,
+        1254 => WINDOWS_1254,
+        1255 => WINDOWS_1255,
+        1256 => WINDOWS_1256,
+        1257 => WINDOWS_1257,
+        1258 => WINDOWS_1258,
+        65001 => UTF_8,
+        _ => WINDOWS_1252,
     }
+}
+
+/// The code page of a font's \fcharset, or None when it says "the document's".
+fn charset(n: u32) -> Option<u32> {
+    Some(match n {
+        0 => 1252,
+        128 => 932,
+        129 => 949,
+        134 => 936,
+        136 => 950,
+        161 => 1253,
+        162 => 1254,
+        163 => 1258,
+        177 => 1255,
+        178 => 1256,
+        186 => 1257,
+        204 => 1251,
+        222 => 874,
+        238 => 1250,
+        _ => return None,
+    })
+}
+
+/// What the \'hh bytes mean: by the font in use, or the document's page.
+struct Pages {
+    page: u32,
+    first: Option<u32>,
+    fonts: HashMap<u32, u32>,
+}
+
+impl Pages {
+    fn of(src: &str) -> Pages {
+        static PAGE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\\ansicpg(\d+)").unwrap());
+        static FIRST: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\\deff(\d+)").unwrap());
+        static FONT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\\f(\d+)(?:\\[a-z]+-?\d*)*?\\fcharset(\d+)").unwrap());
+        let num = |re: &Regex| re.captures(src).and_then(|c| c[1].parse().ok());
+        let fonts = FONT.captures_iter(src).filter_map(|c| Some((c[1].parse().ok()?, charset(c[2].parse().ok()?)?))).collect();
+        Pages { page: num(&PAGE).unwrap_or(1252), first: num(&FIRST), fonts }
+    }
+
+    fn encoding(&self, font: Option<u32>) -> &'static Encoding {
+        code_page(font.or(self.first).and_then(|f| self.fonts.get(&f)).copied().unwrap_or(self.page))
+    }
+}
+
+/// Whether bytes in a two-byte page end in half a letter.
+fn half(bytes: &[u8], e: &'static Encoding) -> bool {
+    if e.is_single_byte() || e == UTF_8 {
+        return false;
+    }
+    let mut i = 0;
+    while i < bytes.len() {
+        let lead = match bytes[i] {
+            0xa1..=0xdf if e == SHIFT_JIS => false, // single-byte katakana
+            b => b >= 0x81,
+        };
+        i += if lead { 2 } else { 1 };
+    }
+    i > bytes.len()
 }
 
 /// RTF to Markdown.
@@ -50,9 +125,25 @@ pub fn to_markdown(src: &str) -> String {
     let mut st = State { uc: 1, ..State::default() };
     // \uN fallback characters still to skip
     let mut skip = 0usize;
+    let pages = Pages::of(src);
+    // \'hh bytes so far: a letter can take two, or four in UTF-8
+    let mut bytes: Vec<u8> = vec![];
+    // the first half of a \u pair (emoji are two)
+    let mut high: Option<u32> = None;
     let mut i = 0;
     while i < chars.len() {
         let c = chars[i];
+        if !bytes.is_empty() && !(c == '\\' && chars.get(i + 1) == Some(&'\'')) {
+            let e = pages.encoding(st.font);
+            if c.is_ascii_graphic() && !matches!(c, '\\' | '{' | '}') && half(&bytes, e) {
+                // the second half can be written as a plain letter
+                bytes.push(c as u8);
+                i += 1;
+                continue;
+            }
+            out.text(&e.decode_without_bom_handling(&bytes).0, &st);
+            bytes.clear();
+        }
         match c {
             '{' => {
                 stack.push(st);
@@ -115,11 +206,19 @@ pub fn to_markdown(src: &str) -> String {
                             st.bold = false;
                             st.italic = false;
                         }
+                        "f" => st.font = num.and_then(|n| u32::try_from(n).ok()),
                         "uc" => st.uc = num.unwrap_or(1).max(0) as usize,
                         "u" => {
                             if let Some(n) = num {
                                 let code = if n < 0 { (n + 65536) as u32 } else { n as u32 };
-                                out.text(&char::from_u32(code).unwrap_or('\u{fffd}').to_string(), &st);
+                                match (high.take(), code) {
+                                    (_, 0xd800..=0xdbff) => high = Some(code),
+                                    (Some(h), 0xdc00..=0xdfff) => {
+                                        let c = 0x10000 + ((h - 0xd800) << 10) + (code - 0xdc00);
+                                        out.text(&char::from_u32(c).unwrap_or('\u{fffd}').to_string(), &st)
+                                    }
+                                    _ => out.text(&char::from_u32(code).unwrap_or('\u{fffd}').to_string(), &st),
+                                }
                                 skip = st.uc;
                             }
                         }
@@ -142,7 +241,7 @@ pub fn to_markdown(src: &str) -> String {
                                 skip -= 1;
                             } else if !st.hidden {
                                 if let Ok(b) = u8::from_str_radix(&hex, 16) {
-                                    out.text(&cp1252(b).to_string(), &st);
+                                    bytes.push(b);
                                 }
                             }
                         }
@@ -167,6 +266,9 @@ pub fn to_markdown(src: &str) -> String {
                 i += 1;
             }
         }
+    }
+    if !bytes.is_empty() {
+        out.text(&pages.encoding(st.font).decode_without_bom_handling(&bytes).0, &st);
     }
     out.style(false, false, st.bold, st.italic);
     out.finish()

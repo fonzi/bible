@@ -22,6 +22,8 @@ mod panel;
 mod study;
 mod tabs;
 mod studies;
+#[cfg(test)]
+mod keeps;
 
 struct State {
     book: String,
@@ -134,6 +136,16 @@ pub struct Reader {
     tabs: RefCell<crate::tabs::Tabs>,
     loading_note: Cell<bool>,
     save_gen: Cell<u64>,
+    /// the menu open on the page, and whether the page waits for it to
+    /// close to be drawn again
+    menu: glib::WeakRef<gtk::Popover>,
+    redraw: Cell<bool>,
+    /// you've scrolled since a verse was last picked or opened
+    read_on: Cell<bool>,
+    /// the verse whose note is in the editor, and the one whose note waits
+    /// to be saved: (book, chapter, verse)
+    note_at: RefCell<Option<(String, u16, u16)>>,
+    note_waits: RefCell<Option<(String, u16, u16)>>,
     filling: Cell<bool>,
 }
 
@@ -143,16 +155,38 @@ fn locate(plain: &str, r: &bible_core::notes::RangeHighlight) -> Option<(usize, 
     let chars: Vec<char> = plain.chars().collect();
     if r.to <= chars.len() {
         let here: String = chars[r.from..r.to].iter().collect();
-        if r.text.is_empty() || here == r.text {
+        if r.text.is_empty() || here == r.text || here.replace('"', "'") == r.text {
             return Some((r.from, r.to));
         }
     }
     if r.text.is_empty() {
         return None;
     }
-    let byte = plain.find(&r.text)?;
+    // 0.19 wrote double quotes as single ones
+    let byte = plain.find(&r.text).or_else(|| plain.replace('"', "'").find(&r.text))?;
     let from = plain[..byte].chars().count();
     Some((from, from + r.text.chars().count()))
+}
+
+/// Where a character of a verse's label is in the verse's plain text.
+/// `prefix` is what the label has before the verse (its number; negative
+/// when the first letter is drawn as a separate initial). Footnote marks,
+/// between thin spaces, are in the label only.
+fn plain_offset(shown: &str, prefix: isize, at: usize, plain: &str) -> usize {
+    let skip = prefix.max(0) as usize;
+    let mut mark = false;
+    let marks = shown
+        .chars()
+        .take(at)
+        .skip(skip)
+        .filter(|c| {
+            let thin = *c == '\u{2009}';
+            let was = mark;
+            mark ^= thin;
+            thin || was
+        })
+        .count();
+    (at as isize - prefix - marks as isize).clamp(0, plain.chars().count() as isize) as usize
 }
 
 /// Close a popover and detach it from its parent before that parent can be destroyed.
@@ -292,10 +326,16 @@ impl Reader {
             }),
             loading_note: Cell::new(false),
             save_gen: Cell::new(0),
+            menu: glib::WeakRef::new(),
+            redraw: Cell::new(false),
+            read_on: Cell::new(false),
+            note_at: RefCell::new(None),
+            note_waits: RefCell::new(None),
             filling: Cell::new(false),
         });
 
         r.wire_study();
+        r.restore_front();
         r.wire_tabs();
         r.wire_studies();
         // the panel shows while any section is on; closing it (or a narrow
@@ -353,7 +393,8 @@ impl Reader {
     /// open and close.
     fn start_panel(&self, have_commentary: bool) {
         if !self.panel_decided.replace(true) {
-            self.panel_toggle.set_active(have_commentary);
+            // two Bibles side by side need its room
+            self.panel_toggle.set_active(have_commentary && !self.par_toggle.is_active());
         }
     }
 
@@ -529,6 +570,17 @@ impl Reader {
         if r.chapter > 0 {
             self.ctx.push_trail(r);
         }
+        self.open_quietly(r);
+    }
+
+    /// Open a passage without adding it to the trail (a tab coming back to
+    /// the front was there already).
+    fn open_quietly(&self, r: &Ref) {
+        // a note still waiting, while its verse is known
+        self.flush_note();
+        *self.ctx.here.borrow_mut() = Some(r.clone());
+        self.read_on.set(false);
+        self.away.set_reveal_child(false);
         {
             let mut st = self.state.borrow_mut();
             st.book = r.book.clone();
@@ -598,6 +650,8 @@ impl Reader {
 
     /// Rebuild the verse list for the current chapter.
     pub fn render(&self) {
+        self.redraw.set(false);
+        self.drop_menu();
         while let Some(c) = self.list.first_child() {
             self.list.remove(&c);
         }
@@ -626,6 +680,7 @@ impl Reader {
             self.render_intro(&m, &book);
             return;
         }
+        self.flush_note();
         let notes = self.ctx.notes().load(&book, chapter);
         let cfg = self.ctx.config.borrow().clone();
         let par = self.parallel();
@@ -1028,15 +1083,7 @@ impl Reader {
             body.append(&row);
         }
         pop.set_child(Some(&body));
-        pop.connect_closed(|p| {
-            let p = p.clone();
-            glib::idle_add_local_once(move || {
-                if p.parent().is_some() {
-                    p.unparent();
-                }
-            });
-        });
-        pop.popup();
+        self.hang(&pop);
         // don't open with the note text already selected
         pop.set_focus_child(None::<&gtk::Widget>);
     }
@@ -1113,6 +1160,8 @@ impl Reader {
 
     /// Select and scroll to a verse in the open chapter.
     fn go_to_verse(&self, v: u16) {
+        self.read_on.set(false);
+        self.away.set_reveal_child(false);
         self.state.borrow_mut().sel = v;
         self.mark_selected();
         self.scroll_to_verse(v);
@@ -1232,11 +1281,9 @@ impl Reader {
                 }
                 match label.selection_bounds() {
                     Some((a, b)) if a != b => {
-                        let n = plain.chars().count();
-                        // prefix: label characters before the verse text (negative when the
-                        // first letter is drawn as a separate initial)
-                        let from = (a.min(b) as isize - prefix).clamp(0, n as isize) as usize;
-                        let to = (a.max(b) as isize - prefix).clamp(0, n as isize) as usize;
+                        let shown = label.text().to_string();
+                        let from = plain_offset(&shown, prefix, a.min(b) as usize, &plain);
+                        let to = plain_offset(&shown, prefix, a.max(b) as usize, &plain);
                         // trim spaces at the edges of the selection
                         let chars: Vec<char> = plain.chars().collect();
                         let mut f = from;
@@ -1411,31 +1458,61 @@ impl Reader {
         body.append(&colours);
         body.append(&actions);
         pop.set_child(Some(&body));
-        pop.connect_closed(|p| {
-            let p = p.clone();
+        self.hang(&pop);
+    }
+
+    /// Shows a menu on the page, one at a time. It's taken off its verse once
+    /// it has closed, and before the page is drawn again (its verse goes
+    /// then, and must never go with a menu still on it).
+    fn hang(&self, pop: &gtk::Popover) {
+        self.drop_menu();
+        self.menu.set(Some(pop));
+        let w = self.me.borrow().clone();
+        pop.connect_closed(move |p| {
+            let (p, w) = (p.clone(), w.clone());
             glib::idle_add_local_once(move || {
                 if p.parent().is_some() {
                     p.unparent();
+                }
+                if let Some(r) = w.upgrade() {
+                    if r.menu.upgrade().as_ref() == Some(&p) {
+                        r.menu.set(None);
+                    }
+                    if r.redraw.get() && r.menu.upgrade().is_none() {
+                        r.render_in_place();
+                    }
                 }
             });
         });
         pop.popup();
     }
 
-    /// Change part-verse highlights, save the chapter file and redraw in place.
-    fn edit_ranges(&self, f: impl FnOnce(&mut ChapterNotes)) {
-        let (book, chapter, notes) = {
-            let mut st = self.state.borrow_mut();
-            f(&mut st.notes);
-            (st.book.clone(), st.chapter, st.notes.clone())
-        };
-        if let Err(e) = self.ctx.notes().save(&book, chapter, &notes) {
-            self.ctx.toast(&format!("Couldn’t save highlight: {e}"));
+    fn drop_menu(&self) {
+        if let Some(p) = self.menu.upgrade() {
+            self.menu.set(None);
+            close_popover(&p);
         }
+    }
+
+    /// Draw the chapter again without moving the page.
+    fn render_in_place(&self) {
         let adj = self.scroller.vadjustment().value();
         self.render();
         let s = self.scroller.clone();
         glib::idle_add_local_once(move || s.vadjustment().set_value(adj));
+    }
+
+    /// Change part-verse highlights, save the chapter file and redraw in place.
+    fn edit_ranges(&self, f: impl FnOnce(&mut ChapterNotes)) {
+        self.flush_note();
+        let (book, chapter) = {
+            let st = self.state.borrow();
+            (st.book.clone(), st.chapter)
+        };
+        if let Err(e) = self.ctx.notes().update(&book, chapter, f) {
+            self.ctx.toast(&format!("Couldn’t save highlight: {e}"));
+        }
+        self.render_in_place();
     }
 
     /// A star that bookmarks the verse (and closes the menu).
@@ -1473,6 +1550,8 @@ impl Reader {
             return;
         };
         self.state.borrow_mut().sel = v;
+        self.read_on.set(false);
+        self.away.set_reveal_child(false);
         self.mark_selected();
         self.update_panel();
         self.show_verse_popover(row, v);
@@ -1591,15 +1670,7 @@ impl Reader {
         body.append(&colours);
         body.append(&actions);
         pop.set_child(Some(&body));
-        pop.connect_closed(|p| {
-            let p = p.clone();
-            glib::idle_add_local_once(move || {
-                if p.parent().is_some() {
-                    p.unparent();
-                }
-            });
-        });
-        pop.popup();
+        self.hang(&pop);
     }
 
     /// The verse menu (a right click): copy, highlight, note, bookmark, the
@@ -1717,15 +1788,7 @@ impl Reader {
             });
         }
         pop.set_child(Some(&body));
-        pop.connect_closed(|p| {
-            let p = p.clone();
-            glib::idle_add_local_once(move || {
-                if p.parent().is_some() {
-                    p.unparent();
-                }
-            });
-        });
-        pop.popup();
+        self.hang(&pop);
         pop
     }
 
@@ -1754,24 +1817,14 @@ impl Reader {
     }
 
     fn set_highlight(&self, v: u16, id: &str) {
-        let (book, chapter) = {
-            let mut st = self.state.borrow_mut();
+        self.edit_ranges(|n| {
             if id.is_empty() {
-                st.notes.highlights.remove(&v);
-                st.notes.ranges.retain(|r| r.verse != v);
+                n.highlights.remove(&v);
+                n.ranges.retain(|r| r.verse != v);
             } else {
-                st.notes.highlights.insert(v, id.to_string());
+                n.highlights.insert(v, id.to_string());
             }
-            (st.book.clone(), st.chapter)
-        };
-        let notes = self.state.borrow().notes.clone();
-        if let Err(e) = self.ctx.notes().save(&book, chapter, &notes) {
-            self.ctx.toast(&format!("Couldn’t save highlight: {e}"));
-        }
-        let adj = self.scroller.vadjustment().value();
-        self.render();
-        let s = self.scroller.clone();
-        glib::idle_add_local_once(move || s.vadjustment().set_value(adj));
+        });
     }
 
     /// Select a verse and open its note in the side panel, ready to type.
@@ -1860,6 +1913,8 @@ impl Reader {
     }
 
     fn update_panel(&self) {
+        // a note still waiting to be saved, before its text is replaced
+        self.flush_note();
         {
             let st = self.state.borrow();
             crate::report::did(&format!("passage {} {}:{} in {}", st.book, st.chapter, st.sel, self.ctx.config.borrow().bible));
@@ -1891,18 +1946,29 @@ impl Reader {
         if sel > 0 {
             self.note_ref
                 .set_text(&Ref::new(&book, chapter, sel).to_string());
-            self.note_view.set_sensitive(true);
+            let readable = self.ctx.notes().try_load(&book, chapter);
+            self.note_view.set_sensitive(readable.is_ok());
             self.note_bar.set_marks(self.ctx.config.borrow().note_marks);
-            self.note_view.buffer().set_text(&note);
+            // the note being written isn't put in again: that would move the
+            // cursor, and take the space just typed at its end
+            let at = Some((book.clone(), chapter, sel));
+            let same = *self.note_at.borrow() == at && crate::note_format::all_text(&self.note_view.buffer()).trim() == note.trim();
+            if !same {
+                self.note_view.buffer().set_text(&note);
+            }
+            *self.note_at.borrow_mut() = at;
             let path = self.ctx.notes().chapter_path(&book, chapter);
             let shown = path
                 .strip_prefix(dirs::home_dir().unwrap_or_default())
                 .map(|p| format!("~/{}", p.display()))
                 .unwrap_or_else(|_| path.display().to_string());
-            self.note_status
-                .set_text(&format!("Saved as Markdown in {shown}"));
+            self.note_status.set_text(&match readable {
+                Ok(_) => format!("Saved as Markdown in {shown}"),
+                Err(e) => format!("This chapter’s notes can’t be opened, so they’re left as they are: {e}. The file is {shown}"),
+            });
             self.note_files.set_visible(true);
         } else {
+            *self.note_at.borrow_mut() = None;
             self.note_ref.set_text("Select a verse to write a note");
             self.note_view.buffer().set_text("");
             self.note_view.set_sensitive(false);
@@ -1946,48 +2012,60 @@ impl Reader {
         if self.loading_note.get() {
             return;
         }
+        *self.note_waits.borrow_mut() = {
+            let st = self.state.borrow();
+            (st.sel > 0).then(|| (st.book.clone(), st.chapter, st.sel))
+        };
         let gen = self.save_gen.get() + 1;
         self.save_gen.set(gen);
         self.note_status.set_text("Editing…");
         let w = Rc::downgrade(self);
         glib::timeout_add_local_once(std::time::Duration::from_millis(700), move || {
             let Some(r) = w.upgrade() else { return };
-            if r.save_gen.get() != gen {
+            if r.save_gen.get() != gen || !r.flush_note() {
                 return;
             }
-            let buf = r.note_view.buffer();
-            let text = buf
-                .text(&buf.start_iter(), &buf.end_iter(), false)
-                .to_string();
-            let (book, chapter, notes) = {
-                let mut st = r.state.borrow_mut();
-                let sel = st.sel;
-                if sel == 0 {
-                    return;
+            // the note's mark beside the verse; not under an open menu, which
+            // would go with the page: that waits until it closes
+            if r.menu.upgrade().is_some() {
+                r.redraw.set(true);
+            } else {
+                let focus = r.note_view.has_focus();
+                r.render_in_place();
+                if focus {
+                    r.note_view.grab_focus();
                 }
-                if text.trim().is_empty() {
-                    st.notes.notes.remove(&sel);
-                } else {
-                    st.notes.notes.insert(sel, text);
-                }
-                (st.book.clone(), st.chapter, st.notes.clone())
-            };
-            match r.ctx.notes().save(&book, chapter, &notes) {
-                Ok(_) => r.note_status.set_text("Saved"),
-                Err(e) => r.note_status.set_text(&format!("Couldn’t save: {e}")),
             }
-            // refresh the note marker without losing the scroll position
-            let adj = r.scroller.vadjustment().value();
-            let focus = r.note_view.has_focus();
-            r.loading_note.set(true);
-            r.render();
-            r.loading_note.set(false);
-            if focus {
-                r.note_view.grab_focus();
-            }
-            let s = r.scroller.clone();
-            glib::idle_add_local_once(move || s.vadjustment().set_value(adj));
+            r.note_status.set_text("Saved");
         });
+    }
+
+    /// Save the note being written, if it still waits to be, on the verse it
+    /// was written for. False if nothing waited or it couldn't be saved.
+    fn flush_note(&self) -> bool {
+        let Some((book, chapter, verse)) = self.note_waits.borrow_mut().take() else { return false };
+        let text = crate::note_format::all_text(&self.note_view.buffer());
+        let saved = self.ctx.notes().update(&book, chapter, |n| {
+            if text.trim().is_empty() {
+                n.notes.remove(&verse);
+            } else {
+                n.notes.insert(verse, text.trim().to_string());
+            }
+        });
+        match saved {
+            Ok(n) => {
+                let mut st = self.state.borrow_mut();
+                if st.book == book && st.chapter == chapter {
+                    st.notes = n;
+                }
+                true
+            }
+            Err(e) => {
+                self.note_status.set_text(&format!("Couldn’t save: {e}"));
+                self.ctx.toast(&format!("Couldn’t save your note: {e}"));
+                false
+            }
+        }
     }
 }
 
@@ -2020,9 +2098,13 @@ impl Section for Reader {
     fn widget(&self) -> gtk::Widget {
         self.root.clone().upcast()
     }
+    fn keep(&self) {
+        self.flush_note();
+    }
     fn refresh(&self) {
         self.fill_versions();
         self.fill_books();
+        self.fill_tabs();
         self.render();
     }
     /// The reading Bible may have been changed elsewhere (the cross-reference
@@ -2042,6 +2124,15 @@ impl Section for Reader {
         let showing = self.versions.borrow().get(self.version_dd.selected() as usize).cloned();
         if showing.as_deref() != Some(want.as_str()) {
             self.refresh();
+            return;
+        }
+        // notes and highlights changed on the Notes page or outside the app
+        let (book, chapter, had) = {
+            let st = self.state.borrow();
+            (st.book.clone(), st.chapter, st.notes.clone())
+        };
+        if chapter > 0 && self.ctx.notes().load(&book, chapter) != had {
+            self.render_in_place();
         }
     }
 }

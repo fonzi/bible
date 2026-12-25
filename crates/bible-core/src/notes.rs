@@ -40,6 +40,8 @@ pub struct ChapterNotes {
     pub notes: BTreeMap<u16, String>,
     /// Text before the first "## c:v" heading that isn't ours: kept verbatim.
     pub preamble: String,
+    /// Front matter that isn't ours (tags, aliases…), line by line: kept verbatim.
+    pub front: Vec<String>,
 }
 
 impl ChapterNotes {
@@ -48,6 +50,7 @@ impl ChapterNotes {
             && self.ranges.is_empty()
             && self.notes.is_empty()
             && self.preamble.trim().is_empty()
+            && self.front.is_empty()
     }
 
     pub fn ranges_for(&self, verse: u16) -> impl Iterator<Item = &RangeHighlight> {
@@ -105,24 +108,36 @@ impl NotesStore {
     }
 
     pub fn load(&self, book: &str, chapter: u16) -> ChapterNotes {
-        match fs::read_to_string(self.chapter_path(book, chapter)) {
-            Ok(s) => parse(&s, chapter),
-            Err(_) => ChapterNotes::default(),
-        }
+        self.try_load(book, chapter).unwrap_or_default()
     }
 
+    /// A chapter's notes; none if there's no file yet, an error if there is
+    /// one that can't be read (its text isn't UTF-8, no permission).
+    pub fn try_load(&self, book: &str, chapter: u16) -> io::Result<ChapterNotes> {
+        Ok(read_text(&self.chapter_path(book, chapter))?.map(|s| parse(&s, chapter)).unwrap_or_default())
+    }
+
+    /// Change a chapter's notes as they are on disk now, so what was written
+    /// elsewhere meanwhile (Obsidian, the Notes page) stays.
+    pub fn update(&self, book: &str, chapter: u16, f: impl FnOnce(&mut ChapterNotes)) -> io::Result<ChapterNotes> {
+        let was = self.try_load(book, chapter)?;
+        let mut n = was.clone();
+        f(&mut n);
+        if n != was {
+            self.save(book, chapter, &n)?;
+        }
+        Ok(n)
+    }
+
+    /// Writes a chapter's file. A file there that can't be read is left alone.
     pub fn save(&self, book: &str, chapter: u16, n: &ChapterNotes) -> io::Result<PathBuf> {
         let path = self.chapter_path(book, chapter);
+        read_text(&path)?;
         if n.is_empty() {
             let _ = fs::remove_file(&path);
             return Ok(path);
         }
-        if let Some(dir) = path.parent() {
-            fs::create_dir_all(dir)?;
-        }
-        let tmp = path.with_extension("md.tmp");
-        fs::write(&tmp, render(book, chapter, n, self.obsidian_links))?;
-        fs::rename(&tmp, &path)?;
+        write_text(&path, &render(book, chapter, n, self.obsidian_links))?;
         Ok(path)
     }
 
@@ -133,6 +148,28 @@ impl NotesStore {
         out.sort_by_key(|p| std::cmp::Reverse(fs::metadata(p).and_then(|m| m.modified()).ok()));
         out
     }
+}
+
+/// A text file's words, or None if there's no such file.
+pub fn read_text(path: &Path) -> io::Result<Option<String>> {
+    match fs::read_to_string(path) {
+        Ok(s) => Ok(Some(s)),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(e) if e.kind() == io::ErrorKind::InvalidData => Err(io::Error::new(e.kind(), "the file isn’t plain UTF-8 text")),
+        Err(e) => Err(e),
+    }
+}
+
+/// Write a file whole or not at all: beside it first, then in its place.
+pub fn write_text(path: &Path, text: &str) -> io::Result<()> {
+    if let Some(dir) = path.parent() {
+        fs::create_dir_all(dir)?;
+    }
+    let tmp = path.with_extension("md.tmp");
+    fs::write(&tmp, text)?;
+    fs::rename(&tmp, path).inspect_err(|_| {
+        let _ = fs::remove_file(&tmp);
+    })
 }
 
 fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
@@ -178,8 +215,21 @@ pub fn linkify(text: &str) -> String {
 
 /// Show stored notes without the link syntax: "[Eph 2:8](bible://Eph.2.8)" -> "Eph 2:8".
 pub fn unlink(text: &str) -> String {
-    let re = regex::Regex::new(r"\[([^\]]+)\]\(bible://[^)]+\)").unwrap();
-    re.replace_all(text, "$1").into_owned()
+    link_re().replace_all(text, "$1").into_owned()
+}
+
+fn link_re() -> &'static regex::Regex {
+    static RE: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+    // no "[" in the label: "[see [Rom 5:8](bible://…)]" links the inside only
+    RE.get_or_init(|| regex::Regex::new(r"\[([^\[\]]+)\]\(bible://[^)]+\)").unwrap())
+}
+
+/// Undo [`linkify`]: only links it would make itself, so one the person
+/// wrote with words of their own ("[God's love](bible://…)") stays.
+fn unlinkify(text: &str) -> String {
+    link_re()
+        .replace_all(text, |c: &regex::Captures| if linkify(&c[1]) == c[0] { c[1].to_string() } else { c[0].to_string() })
+        .into_owned()
 }
 
 fn render(book: &str, chapter: u16, n: &ChapterNotes, links: bool) -> String {
@@ -191,12 +241,16 @@ fn render(book: &str, chapter: u16, n: &ChapterNotes, links: bool) -> String {
             s.push_str(&format!("  - {{verse: {v}, color: {c}}}\n"));
         }
         for r in &n.ranges {
-            let t = r.text.replace('"', "'");
+            let t = r.text.replace('\\', "\\\\").replace('"', "\\\"").replace('\n', " ");
             s.push_str(&format!(
                 "  - {{verse: {}, color: {}, from: {}, to: {}, text: \"{}\"}}\n",
                 r.verse, r.color, r.from, r.to, t
             ));
         }
+    }
+    for l in &n.front {
+        s.push_str(l);
+        s.push('\n');
     }
     s.push_str("---\n");
     if !n.preamble.trim().is_empty() {
@@ -218,55 +272,146 @@ fn render(book: &str, chapter: u16, n: &ChapterNotes, links: bool) -> String {
     s
 }
 
-fn parse(src: &str, chapter: u16) -> ChapterNotes {
-    let mut n = ChapterNotes::default();
-    let mut body = src;
-    if let Some(rest) = src.strip_prefix("---\n") {
-        if let Some(end) = rest.find("\n---") {
-            let fm = &rest[..end];
-            body = rest[end + 4..].trim_start_matches('\n');
-            for line in fm.lines() {
-                let l = line.trim();
-                if let Some(inner) = l.strip_prefix("- {").and_then(|x| x.strip_suffix('}')) {
-                    // text: "..." may contain commas, so take it out first
-                    let (fields, text) = match inner.find("text: \"") {
-                        Some(i) => (
-                            &inner[..i],
-                            inner[i + 7..].trim_end_matches('"').to_string(),
-                        ),
-                        None => (inner, String::new()),
-                    };
-                    let mut verse = None;
-                    let mut color = None;
-                    let mut from = None;
-                    let mut to = None;
-                    for part in fields.split(',') {
-                        let (k, v) = part.split_once(':').unwrap_or(("", ""));
-                        match k.trim() {
-                            "verse" => verse = v.trim().parse::<u16>().ok(),
-                            "color" => color = Some(v.trim().to_string()),
-                            "from" => from = v.trim().parse::<usize>().ok(),
-                            "to" => to = v.trim().parse::<usize>().ok(),
-                            _ => {}
-                        }
-                    }
-                    match (verse, color, from, to) {
-                        (Some(v), Some(c), Some(f), Some(t)) if t > f => {
-                            n.ranges.push(RangeHighlight {
-                                verse: v,
-                                from: f,
-                                to: t,
-                                color: c,
-                                text,
-                            })
-                        }
-                        (Some(v), Some(c), _, _) => {
-                            n.highlights.insert(v, c);
-                        }
-                        _ => {}
-                    }
+/// One highlight's fields, from "verse: 16, color: promises" or from the
+/// lines of a list item ("verse: 16", "color: promises"), as other programs
+/// write the same thing.
+#[derive(Default)]
+struct Item {
+    verse: Option<u16>,
+    color: Option<String>,
+    from: Option<usize>,
+    to: Option<usize>,
+    text: String,
+}
+
+impl Item {
+    fn set(&mut self, field: &str) {
+        let Some((k, v)) = field.split_once(':') else { return };
+        let v = unquote(v.trim());
+        match k.trim() {
+            "verse" => self.verse = v.parse().ok(),
+            "color" => self.color = Some(v),
+            "from" => self.from = v.parse().ok(),
+            "to" => self.to = v.parse().ok(),
+            "text" => self.text = v,
+            _ => {}
+        }
+    }
+
+    fn add_to(self, n: &mut ChapterNotes) {
+        match (self.verse, self.color, self.from, self.to) {
+            (Some(verse), Some(color), Some(from), Some(to)) if to > from => {
+                n.ranges.push(RangeHighlight { verse, from, to, color, text: self.text })
+            }
+            (Some(v), Some(c), _, _) => {
+                n.highlights.insert(v, c);
+            }
+            _ => {}
+        }
+    }
+}
+
+/// A YAML value without its quotes.
+fn unquote(v: &str) -> String {
+    if let Some(x) = v.strip_prefix('"').and_then(|x| x.strip_suffix('"')) {
+        let mut out = String::new();
+        let mut it = x.chars();
+        while let Some(c) = it.next() {
+            out.push(if c == '\\' { it.next().unwrap_or(c) } else { c });
+        }
+        return out;
+    }
+    match v.strip_prefix('\'').and_then(|x| x.strip_suffix('\'')) {
+        Some(x) => x.replace("''", "'"),
+        None => v.to_string(),
+    }
+}
+
+/// The parts of "a: 1, b: \"x, y\"" between its commas, not those in quotes.
+fn fields(s: &str) -> Vec<&str> {
+    let (mut out, mut start, mut quote, mut skip) = (vec![], 0, None, false);
+    for (i, c) in s.char_indices() {
+        if std::mem::take(&mut skip) {
+            continue;
+        }
+        match (quote, c) {
+            (Some('"'), '\\') => skip = true,
+            (Some(q), c) if q == c => quote = None,
+            (Some(_), _) => {}
+            // a quote opens only at the start of a value: not in "Lord's"
+            (None, '"' | '\'') if s[..i].trim_end().ends_with([':', ',']) => quote = Some(c),
+            (None, ',') => {
+                out.push(&s[start..i]);
+                start = i + 1;
+            }
+            _ => {}
+        }
+    }
+    out.push(&s[start..]);
+    out
+}
+
+/// The front matter's lines: our fields read, everything else kept.
+fn parse_front(front: &str, n: &mut ChapterNotes) {
+    let mut ours = false;
+    let mut item: Option<Item> = None;
+    for line in front.lines() {
+        let l = line.trim();
+        let inside = line.starts_with([' ', '\t', '-']) || l.is_empty();
+        if !inside {
+            let (key, value) = line.split_once(':').unwrap_or((line, ""));
+            ours = matches!(key.trim(), "book" | "chapter" | "highlights");
+            if key.trim() == "highlights" {
+                // all on one line: [{verse: 16, color: promises}, …]
+                for x in value.split('{').skip(1) {
+                    let mut it = Item::default();
+                    fields(x.rsplit_once('}').map_or(x, |y| y.0)).into_iter().for_each(|f| it.set(f));
+                    it.add_to(n);
                 }
             }
+        }
+        if !ours {
+            n.front.push(line.to_string());
+            continue;
+        }
+        if !inside {
+            continue;
+        }
+        if let Some(rest) = l.strip_prefix('-') {
+            if let Some(i) = item.take() {
+                i.add_to(n);
+            }
+            let rest = rest.trim();
+            let mut it = Item::default();
+            match rest.strip_prefix('{').and_then(|x| x.strip_suffix('}')) {
+                Some(inner) => fields(inner).into_iter().for_each(|f| it.set(f)),
+                None => it.set(rest),
+            }
+            item = Some(it);
+        } else if let Some(i) = item.as_mut() {
+            i.set(l);
+        }
+    }
+    if let Some(i) = item {
+        i.add_to(n);
+    }
+}
+
+fn parse(src: &str, chapter: u16) -> ChapterNotes {
+    let mut n = ChapterNotes::default();
+    // Windows line ends and a byte-order mark, from other editors
+    let src = src.trim_start_matches('\u{feff}').replace("\r\n", "\n");
+    let mut body = src.as_str();
+    if let Some(rest) = src.strip_prefix("---\n") {
+        let mut at = 0;
+        let end = rest.split_inclusive('\n').find_map(|l| {
+            let here = at;
+            at += l.len();
+            (l.trim_end() == "---").then_some(here)
+        });
+        if let Some(end) = end {
+            parse_front(&rest[..end], &mut n);
+            body = rest[at..].trim_start_matches('\n');
         }
     }
     let mut cur: Option<u16> = None;
@@ -274,7 +419,13 @@ fn parse(src: &str, chapter: u16) -> ChapterNotes {
     let flush = |cur: Option<u16>, buf: &mut String, n: &mut ChapterNotes| {
         match cur {
             Some(v) => {
-                n.notes.insert(v, unlink(buf.trim()));
+                // a verse headed twice: both its notes
+                let t = unlinkify(buf.trim());
+                let note = n.notes.entry(v).or_default();
+                if !note.is_empty() && !t.is_empty() {
+                    note.push_str("\n\n");
+                }
+                note.push_str(&t);
             }
             None => n.preamble = buf.trim().to_string(),
         }
@@ -332,5 +483,90 @@ mod tests {
             "Psalms 023.md"
         );
         fs::remove_dir_all(dir).unwrap();
+    }
+
+    fn store(name: &str) -> NotesStore {
+        let dir = std::env::temp_dir().join(format!("bible-notes-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        NotesStore::new(dir)
+    }
+
+    /// Read a chapter file, save it again, read that.
+    fn again(src: &str) -> (ChapterNotes, String) {
+        let n = parse(src, 3);
+        let out = render("John", 3, &n, true);
+        assert_eq!(parse(&out, 3), n, "saving loses nothing: {out}");
+        (n, out)
+    }
+
+    #[test]
+    fn what_obsidian_adds_or_rewrites_stays() {
+        let (n, out) = again("---\nbook: John\nchapter: 3\ntags: [sermon]\naliases:\n  - Nicodemus\n  - by night\nhighlights:\n  - verse: 16\n    color: promises\n  - verse: 3\n    color: \"christ\"\n    from: 2\n    to: 9\n    text: Verily, verily\ncssclass: wide\n---\n\n## 3:1\nmine\n");
+        assert_eq!(n.highlights[&16], "promises");
+        assert_eq!((n.ranges[0].verse, n.ranges[0].color.as_str(), n.ranges[0].text.as_str()), (3, "christ", "Verily, verily"));
+        for l in ["tags: [sermon]", "aliases:\n  - Nicodemus\n  - by night", "cssclass: wide"] {
+            assert!(out.contains(l), "{l} in {out}");
+        }
+        let (n, _) = again("---\r\nbook: John\r\nchapter: 3\r\nhighlights:\r\n  - {verse: 16, color: promises}\r\n---\r\n\r\n## 3:16\r\nGrace\r\n");
+        assert_eq!((n.highlights[&16].as_str(), n.notes[&16].as_str(), n.preamble.as_str()), ("promises", "Grace", ""));
+        let (n, _) = again("---\nhighlights: [{verse: 16, color: promises}, {verse: 17, color: christ}]\n---\n");
+        assert_eq!(n.highlights.len(), 2);
+        // a note whose first line is a rule, not front matter
+        assert_eq!(again("---\nmy prayer\n").0.preamble, "---\nmy prayer");
+    }
+
+    #[test]
+    fn a_verse_headed_twice_keeps_both_notes() {
+        let (n, _) = again("## 3:16\nfirst thought\n\n## 3:16\nsecond thought\n");
+        assert_eq!(n.notes[&16], "first thought\n\nsecond thought");
+    }
+
+    #[test]
+    fn highlighted_words_with_quotes_come_back_the_same() {
+        let mut n = ChapterNotes::default();
+        n.add_range(RangeHighlight { verse: 1, from: 8, to: 20, color: "x".into(), text: "\"Come\", he said \\ to: 4".into() });
+        assert_eq!(parse(&render("John", 3, &n, true), 3), n);
+    }
+
+    #[test]
+    fn a_file_that_cant_be_read_is_never_replaced() {
+        let st = store("unreadable");
+        let p = st.chapter_path("John", 3);
+        fs::create_dir_all(p.parent().unwrap()).unwrap();
+        let words = b"## 3:5\ncaf\xe9, my long note\n";
+        fs::write(&p, words).unwrap();
+        assert!(st.try_load("John", 3).is_err());
+        let mut n = ChapterNotes::default();
+        assert!(st.save("John", 3, &n).is_err(), "not removed either");
+        n.highlights.insert(16, "promises".into());
+        assert!(st.save("John", 3, &n).is_err());
+        assert!(st.update("John", 3, |n| n.preamble = "x".into()).is_err());
+        assert_eq!(fs::read(&p).unwrap(), words);
+        fs::remove_dir_all(&st.root).unwrap();
+    }
+
+    #[test]
+    fn a_change_is_made_to_the_file_as_it_is_now() {
+        let st = store("update");
+        let mut n = ChapterNotes::default();
+        n.notes.insert(3, "written in Obsidian".into());
+        st.save("John", 3, &n).unwrap();
+        st.update("John", 3, |n| {
+            n.highlights.insert(16, "promises".into());
+        })
+        .unwrap();
+        let n = st.load("John", 3);
+        assert_eq!((n.notes[&3].as_str(), n.highlights[&16].as_str()), ("written in Obsidian", "promises"));
+        fs::remove_dir_all(&st.root).unwrap();
+    }
+
+    #[test]
+    fn links_people_wrote_themselves_stay() {
+        for t in ["Given [see Rom 5:8] freely.", "[God’s love](bible://Rom.5.8) here", "compare Rom 5:8."] {
+            let mut n = ChapterNotes::default();
+            n.notes.insert(1, t.into());
+            assert_eq!(parse(&render("John", 3, &n, true), 3).notes[&1], t);
+        }
+        assert_eq!(unlink("[God’s love](bible://Rom.5.8) here"), "God’s love here");
     }
 }

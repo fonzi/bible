@@ -37,6 +37,9 @@ one who loves the app, one who hates it, one undecided) ran into it.
 - [x] Stray underscores in Greek dictionary entries ("__I.").
 - [x] "Downloaded the greek new testament": keep the capitals.
 - [x] The book list doesn't filter while you type "psalm 23" (tried once).
+- [x] What the bug hunt found in December 2026, first round: 20 in the
+  import, 20 in notes, search and reports, 14 in the reader and studies.
+  Each is fixed with a test.
 - [ ] "Next" in Guide Me needed two clicks (seen once).
 
 **Confusing**

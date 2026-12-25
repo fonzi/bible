@@ -1,5 +1,5 @@
 //! A small log file, so problems can be reported: panics with backtraces,
-//! GTK/GStreamer warnings, and the app's own notes (downloads, playback).
+//! GTK/GStreamer warnings (without the words they quote), and the app's own notes (downloads, playback).
 //! Kept at ~/.local/state/bible-app/bible-app.log and trimmed at startup.
 
 use std::io::Write;
@@ -60,17 +60,55 @@ pub fn init() {
         write("PANIC", &format!("{p}\n{bt}"));
         default(p);
     }));
-    gtk::glib::log_set_default_handler(|domain, level, msg| {
-        use gtk::glib::LogLevel;
-        let lv = match level {
-            LogLevel::Error => "ERROR",
-            LogLevel::Critical => "CRIT",
-            LogLevel::Warning => "WARN",
-            LogLevel::Message => "MSG",
-            _ => return,
-        };
-        write(lv, &format!("[{}] {msg}", domain.unwrap_or("")));
+    // GTK's own messages come through GLib's writer (once per process)
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        gtk::glib::log_set_writer_func(|level, fields| {
+            use gtk::glib::LogLevel;
+            let lv = match level {
+                LogLevel::Error => "ERROR",
+                LogLevel::Critical => "CRIT",
+                LogLevel::Warning => "WARN",
+                LogLevel::Message => "MSG",
+                _ => return gtk::glib::log_writer_default(level, fields),
+            };
+            let get = |k: &str| fields.iter().find(|f| f.key() == k).and_then(|f| f.value_str()).unwrap_or("");
+            write(lv, &format!("[{}] {}", get("GLIB_DOMAIN"), without_words(get("MESSAGE"))));
+            gtk::glib::LogWriterOutput::Handled
+        });
     });
+}
+
+/// GTK quotes what it was showing in some messages ("Failed to set text
+/// '…'"), which can be the person's own words: only its own names stay.
+fn without_words(msg: &str) -> String {
+    if let Some(i) = msg.find(" from markup due to error") {
+        return format!("Failed to set text …{}", &msg[i..].split(':').next().unwrap_or(""));
+    }
+    let mut out = String::new();
+    let mut rest = msg;
+    while let Some(i) = rest.find(['\'', '"', '“']) {
+        let open = rest[i..].chars().next().unwrap();
+        let close = if open == '“' { '”' } else { open };
+        let from = i + open.len_utf8();
+        // an apostrophe ("can't") opens nothing
+        let inside_word = rest[..i].ends_with(char::is_alphanumeric);
+        match rest[from..].find(close).filter(|_| !inside_word) {
+            Some(n) => {
+                let said = &rest[from..from + n];
+                let name = said.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | ':' | '.')) && ["Gtk", "Gdk", "Gsk", "Adw", "Pango", "G", "gtk", "gdk", "g_"].iter().any(|p| said.starts_with(p));
+                out.push_str(&rest[..from]);
+                out.push_str(if name { said } else { "…" });
+                out.push(close);
+                rest = &rest[from + n + close.len_utf8()..];
+            }
+            None => {
+                out.push_str(&rest[..from]);
+                rest = &rest[from..];
+            }
+        }
+    }
+    out + rest
 }
 
 #[cfg(test)]
@@ -108,6 +146,16 @@ mod tests {
         assert!(text.contains(&format!("WARN    [bible-test] {tag} a warning")));
         assert!(text.contains(&format!("CRIT    [bible-test] {tag} a critical")));
         assert!(!text.contains(&format!("{tag} a debug line")), "debug lines aren't kept");
+        // the way GTK writes its own
+        gtk::glib::log_structured!("Gtk", gtk::glib::LogLevel::Warning, { "MESSAGE" => format!("{tag} from GTK"); });
+        assert!(std::fs::read_to_string(path()).unwrap().contains(&format!("WARN    [Gtk] {tag} from GTK")));
+    }
+
+    #[test]
+    fn gtk_s_messages_are_kept_without_the_person_s_words() {
+        assert_eq!(without_words("Failed to set text 'Mum & Dad's note' from markup due to error parsing markup: near 'Mum'"), "Failed to set text … from markup due to error parsing markup");
+        assert_eq!(without_words("Finalizing GtkSearchEntry 'GtkText', can't find \"my prayer\""), "Finalizing GtkSearchEntry 'GtkText', can't find \"…\"");
+        assert_eq!(without_words("plain"), "plain");
     }
 
     fn temp(name: &str) -> std::path::PathBuf {

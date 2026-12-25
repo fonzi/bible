@@ -49,6 +49,7 @@ impl Reader {
         if !self.user_scrolled.replace(false) {
             return;
         }
+        self.read_on.set(true);
         let Some(v) = self.reading_verse() else { return };
         let (sel, chapter, book) = {
             let st = self.state.borrow();
@@ -88,6 +89,10 @@ impl Reader {
         if self.ctx.config.borrow().follow_verse != on {
             self.ctx.config.borrow_mut().follow_verse = on;
             self.ctx.save_config();
+        }
+        // only if you've read on from the verse you opened or picked
+        if on && self.read_on.get() {
+            self.user_scrolled.set(true);
         }
         self.follow_reading();
     }

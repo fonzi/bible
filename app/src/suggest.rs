@@ -151,6 +151,13 @@ impl Suggest {
         let pop = gtk::Popover::new();
         pop.set_child(Some(&body));
         pop.set_parent(entry);
+        // taken off before its box goes, or GTK would lose it while showing
+        let p = pop.downgrade();
+        entry.connect_destroy(move |_| {
+            if let Some(p) = p.upgrade().filter(|p| p.parent().is_some()) {
+                p.unparent();
+            }
+        });
         pop.set_position(gtk::PositionType::Bottom);
         pop.set_has_arrow(false);
         // typing goes on in the box: the list never takes the focus

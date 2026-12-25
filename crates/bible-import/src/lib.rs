@@ -22,6 +22,8 @@ pub mod sample;
 pub mod tags;
 pub mod write;
 pub mod xiphos;
+#[cfg(test)]
+mod odd;
 
 use rusqlite::{Connection, OpenFlags};
 use std::path::{Path, PathBuf};
@@ -209,13 +211,57 @@ pub fn by_name(path: &Path) -> Option<(Program, Kind, bool)> {
         _ if ends(".dct.mybible") => (MySword, Dictionary, false),
         _ if ends(".jor.mybible") => (MySword, Journal, false),
         _ if ends(".bok.mybible") || ends(".devot.mybible") => (MySword, Other, false),
+        // a plain ".mybible", with no kind before it, is the person's own notes
+        _ if ends(".mybible") => (MySword, StudyNotes, false),
         _ => return xiphos::by_name(path).map(|(k, locked)| (Xiphos, k, locked)),
     })
 }
 
 /// Open read-only, without writing a journal beside the file, so it works
 /// on a read-only Windows partition and leaves no trace.
+///
+/// What the program last wrote can still be in a "-wal" (or "-journal") file
+/// beside the database, which an immutable open doesn't see. Then a copy of
+/// the two in a scratch folder is put together and read instead.
 pub(crate) fn open(path: &Path) -> Result<Connection> {
+    let pending = beside(path);
+    if pending.is_empty() {
+        return open_as_is(path);
+    }
+    let dir = std::env::temp_dir().join(format!("bible-import-{}-{:x}", std::process::id(), write::hash(&path.to_string_lossy())));
+    std::fs::create_dir_all(&dir)?;
+    let whole = || -> Result<Connection> {
+        let to = dir.join("notes.db");
+        std::fs::copy(path, &to)?;
+        for (p, end) in &pending {
+            std::fs::copy(p, dir.join(format!("notes.db{end}")))?;
+        }
+        Connection::open(&to)?.query_row("PRAGMA journal_mode=DELETE", [], |r| r.get::<_, String>(0))?;
+        // read into memory, so nothing is left on the disk
+        let mut mem = Connection::open_in_memory()?;
+        rusqlite::backup::Backup::new(&open_as_is(&to)?, &mut mem)?.run_to_completion(1000, std::time::Duration::ZERO, None)?;
+        Ok(mem)
+    };
+    let c = whole();
+    let _ = std::fs::remove_dir_all(&dir);
+    c.or_else(|_| open_as_is(path))
+}
+
+/// The files beside a database that hold changes not in it yet, and the
+/// ending of each.
+pub(crate) fn beside(path: &Path) -> Vec<(PathBuf, &'static str)> {
+    ["-wal", "-journal"]
+        .into_iter()
+        .map(|end| {
+            let mut p = path.as_os_str().to_owned();
+            p.push(end);
+            (PathBuf::from(p), end)
+        })
+        .filter(|(p, _)| std::fs::metadata(p).is_ok_and(|m| m.len() > 0))
+        .collect()
+}
+
+fn open_as_is(path: &Path) -> Result<Connection> {
     let uri = format!("file:{}?mode=ro&immutable=1", url_path(path));
     let c = Connection::open_with_flags(uri, OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_URI | OpenFlags::SQLITE_OPEN_NO_MUTEX)?;
     // a database encrypted as a whole doesn't even have a readable schema
@@ -231,8 +277,9 @@ fn url_path(p: &Path) -> String {
     let mut out = String::new();
     for b in s.bytes() {
         match b {
-            b'%' | b'?' | b'#' => out.push_str(&format!("%{b:02X}")),
-            _ => out.push(b as char),
+            // letters beyond ASCII are several bytes, each written as %XX
+            b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'/' | b'-' | b'_' | b'.' | b'~' | b':' | b'\\' => out.push(b as char),
+            _ => out.push_str(&format!("%{b:02X}")),
         }
     }
     out
@@ -268,12 +315,21 @@ fn pick(c: &Connection, table: &str, choices: &[&str]) -> Option<String> {
 fn text_of(v: rusqlite::types::ValueRef) -> Option<String> {
     use rusqlite::types::ValueRef::*;
     match v {
-        // not UTF-8: read it as Latin-1, and let `readable` judge it
-        Text(t) => String::from_utf8(t.to_vec()).ok().or_else(|| Some(t.iter().map(|&b| b as char).collect())),
-        Blob(b) => String::from_utf8(b.to_vec()).ok(),
+        // not UTF-8: read it as Windows wrote it, and let `readable` judge it
+        Text(t) => Some(windows_text(t)),
+        // a BLOB that isn't words either way isn't text at all
+        Blob(b) => Some(windows_text(b)).filter(|s| readable(s)),
         Integer(i) => Some(i.to_string()),
         Real(f) => Some(f.to_string()),
         Null => Some(String::new()),
+    }
+}
+
+/// UTF-8, or else Windows-1252.
+fn windows_text(b: &[u8]) -> String {
+    match std::str::from_utf8(b) {
+        Ok(s) => s.to_string(),
+        Err(_) => encoding_rs::WINDOWS_1252.decode_without_bom_handling(b).0.into_owned(),
     }
 }
 
@@ -289,12 +345,16 @@ pub(crate) fn readable(s: &str) -> bool {
 
 /// Turn a stored note into Markdown, whatever the program stored it as.
 pub fn note_markdown(s: &str) -> String {
-    if rtf::looks_like_rtf(s) {
+    // a whole RTF document says so; otherwise HTML is told by its tags
+    // before anything with a backslash is taken for RTF
+    if s.trim_start().starts_with("{\\rtf") {
         rtf::to_markdown(s)
     } else if html::looks_like_html(s) {
         html::to_markdown(s)
+    } else if rtf::looks_like_rtf(s) {
+        rtf::to_markdown(s)
     } else {
-        rtf::tidy(s)
+        rtf::tidy(&html::decode_entities(s))
     }
 }
 
@@ -356,12 +416,18 @@ pub fn identify(path: &Path) -> Option<Found> {
         Kind::PrayerList => prayers_of(&c).map(|n| n.len()),
         Kind::MemoryVerses => memory_of(&c).map(|n| n.len()),
         Kind::VerseList => verse_list_of(&c).map(|n| n.len()),
+        // theWord's own books can be the person's: see `TheWord` in the app
+        Kind::Other if program == Program::TheWord => topic_notes_of(&c).map(|n| n.len()),
         Kind::Other => Ok(0),
     };
     match counted {
         Ok(n) => f.count = n,
         Err(Error::Locked) => f.locked = true,
         Err(_) => {}
+    }
+    // any ".mybible" may turn up here: only one with notes on verses counts
+    if program == Program::MySword && kind == Kind::StudyNotes && f.count == 0 && !f.locked {
+        return None;
     }
     Some(f)
 }
@@ -455,7 +521,7 @@ fn verse_notes_of(c: &Connection, program: Program) -> Result<Vec<VerseNote>> {
                 continue;
             }
             // a run into the next chapter is kept on its first verse, and says so
-            let to_verse = if chapter_end > chapter { verse } else { to.max(verse) };
+            let (to_verse, md) = if chapter_end > chapter && to > 0 { (verse, format!("*{chapter}:{verse}–{chapter_end}:{to}:* {md}")) } else { (to.max(verse), md) };
             out.push(VerseNote { book: osis.to_string(), chapter, verse, to_verse, text: md });
         }
     }
@@ -529,7 +595,8 @@ fn topic_notes_of(c: &Connection) -> Result<Vec<TopicNote>> {
         // MySword journals and e-Sword journals may date their entries
         let date = pick(c, &t, &["date", "created"]).filter(|d| *d != title);
         let sql = match date {
-            Some(d) => format!("SELECT \"{title}\" || COALESCE(' (' || \"{d}\" || ')', ''), \"{text}\" FROM \"{t}\""),
+            // an entry with no title goes by its date
+            Some(d) => format!("SELECT CASE WHEN COALESCE(TRIM(\"{title}\"), '') = '' THEN \"{d}\" ELSE \"{title}\" || COALESCE(' (' || \"{d}\" || ')', '') END, \"{text}\" FROM \"{t}\""),
             None => format!("SELECT \"{title}\", \"{text}\" FROM \"{t}\""),
         };
         return collect_topics(c, &sql);
@@ -599,7 +666,7 @@ pub fn read_lists(path: &Path) -> Result<Vec<TopicNote>> {
         return Err(Error::Locked);
     }
     let c = open(path)?;
-    let stem = path.file_name().and_then(|n| n.to_str()).and_then(|n| n.split('.').next()).unwrap_or("Verses").to_string();
+    let stem = copy::own_stem(path);
     match kind {
         Kind::PrayerList => prayers_of(&c),
         Kind::MemoryVerses => {

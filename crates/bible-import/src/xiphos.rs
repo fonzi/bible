@@ -147,8 +147,9 @@ fn plain(html: &str) -> String {
 fn commentary(m: &bible_sword::Module) -> Vec<VerseNote> {
     let mut out = vec![];
     for b in &m.versification().books {
-        for c in 1..=b.chapters() {
-            for v in 1..=b.verse_count(c) {
+        // chapter 0 is the book's own note, and verse 0 the chapter's
+        for c in 0..=b.chapters() {
+            for v in 0..=(if c == 0 { 0 } else { b.verse_count(c) }) {
                 if let Some(raw) = m.raw_entry(&b.osis, c, v) {
                     let text = crate::note_markdown(&raw);
                     if !text.trim().is_empty() {
@@ -234,7 +235,7 @@ pub fn read_verse_notes(path: &Path) -> Result<Vec<VerseNote>> {
 /// sections as headings).
 pub fn read_topic_notes(path: &Path) -> Result<Vec<TopicNote>> {
     if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("pad")) {
-        let title = path.file_stem().and_then(|s| s.to_str()).unwrap_or("StudyPad").to_string();
+        let title = crate::copy::own_stem(path);
         let text = crate::note_markdown(&std::fs::read_to_string(path)?);
         return Ok(vec![TopicNote { title, text }]);
     }
@@ -303,10 +304,17 @@ pub fn copy_module(conf_path: &Path, dest: &Path) -> std::io::Result<PathBuf> {
     let (conf, root) = module(conf_path).ok_or_else(bad)?;
     let from = data_folder(conf_path).ok_or_else(bad)?;
     let rel = from.strip_prefix(&root).map_err(|_| bad())?.to_path_buf();
-    let mut base = dest.join(&conf.name);
+    // a name from the file: never one that leads out of the folder
+    let name = crate::write::file_name(&conf.name);
+    let mut base = dest.join(&name);
     let mut n = 2;
     while base.exists() {
-        base = dest.join(format!("{} ({n})", conf.name));
+        // the same module copied before: that copy will do
+        let had = base.join("mods.d").join(conf_path.file_name().ok_or_else(bad)?);
+        if module_print(&had).is_some_and(|p| Some(p) == module_print(conf_path)) {
+            return Ok(had);
+        }
+        base = dest.join(format!("{name} ({n})"));
         n += 1;
     }
     let to_conf = base.join("mods.d").join(conf_path.file_name().ok_or_else(bad)?);
@@ -334,6 +342,25 @@ fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
         }
     }
     Ok(())
+}
+
+/// What tells one module from another: its settings and its data, since two
+/// backups of a personal commentary have the same ".conf".
+pub fn module_print(conf_path: &Path) -> Option<String> {
+    fn walk(d: &Path, out: &mut Vec<String>) {
+        for e in std::fs::read_dir(d).into_iter().flatten().flatten() {
+            let p = e.path();
+            if e.file_type().is_ok_and(|t| t.is_dir()) {
+                walk(&p, out);
+            } else {
+                out.push(format!("{:?} {}", p.file_name(), crate::places::fingerprint(&p).unwrap_or_default()));
+            }
+        }
+    }
+    let mut all = vec![crate::places::fingerprint(conf_path)?];
+    walk(&data_folder(conf_path)?, &mut all);
+    all[1..].sort();
+    Some(format!("{:x}", crate::write::hash(&all.join("\n"))))
 }
 
 /// How much a module's data takes.
@@ -417,9 +444,14 @@ mod tests {
             let again = identify(&copy).unwrap();
             assert_eq!((again.kind, again.count, &again.title), (f.kind, f.count, &f.title));
         }
-        // a second copy of the same goes beside it
+        // the same again: its copy is there already; once it has more in it,
+        // the new copy goes beside the old
         let p = find(&home).into_iter().find(|f| f.title == "Personal Commentary").unwrap();
-        let second = copy_module(&p.path, &d.join("import/Xiphos")).unwrap();
+        let to = d.join("import/Xiphos");
+        let same = copy_module(&p.path, &to).unwrap();
+        assert!(same.starts_with(to.join("Personal")), "{}", same.display());
+        std::fs::write(data_folder(&p.path).unwrap().join("9999999"), "more").unwrap();
+        let second = copy_module(&p.path, &to).unwrap();
         assert!(second.to_string_lossy().contains("Personal (2)"), "{}", second.display());
     }
 

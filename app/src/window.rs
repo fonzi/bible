@@ -316,8 +316,33 @@ pub fn build(app: &adw::Application, present: bool) -> Rc<Ctx> {
     window.add_breakpoint(narrow);
 
     crate::report::set_on(ctx.config.borrow().record_actions);
+    {
+        let c = ctx.clone();
+        crate::report::set_own_words(move || {
+            let cfg = c.config.borrow();
+            let usual = crate::config::default_palette();
+            let mut own: Vec<String> = cfg.palette.iter().map(|p| p.name.clone()).filter(|n| !usual.iter().any(|u| u.name == *n)).collect();
+            own.extend(cfg.bookmarks.iter().flat_map(|b| b.tags.clone()));
+            for s in crate::studies::list(&cfg.notes_dir) {
+                own.push(s.name);
+            }
+            own.push(cfg.current_study.clone());
+            own.extend(crate::versemap_data::load_themes().into_iter().flat_map(|t| [t.name, t.source]));
+            own
+        });
+    }
     crate::report::watch(window.upcast_ref());
     add_actions(app, &window, &ctx);
+
+    // a note typed just now is saved however the app closes: its window
+    // closed, Ctrl+Q, or the restart after an update
+    let secs = sections.clone();
+    window.connect_close_request(move |_| {
+        secs.iter().for_each(|s| s.keep());
+        gtk::glib::Propagation::Proceed
+    });
+    let secs = sections.clone();
+    app.connect_shutdown(move |_| secs.iter().for_each(|s| s.keep()));
 
     // keyboard shortcuts (the app's actions carry the rest)
     let c = ctx.clone();

@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- Notes are safer. What you've just typed is saved when you switch verse,
+  chapter, tab or file, or close the app. A highlight no longer replaces a
+  note written meanwhile on the Notes page or in Obsidian. With the
+  Markdown marks hidden, saving keeps them in the file. Obsidian's own
+  additions (tags, highlights written its way) stay. A file Bible can't
+  read is left alone, and it says so; one changed in two places at once is
+  kept both ways.
+- Writing a note no longer moves the cursor or drops the space you just
+  typed, and Bold and Italic work over several lines.
+- Studies: a very long new name no longer loses the study, two with nearly
+  the same name keep a file each, and a new name shows at once.
+- Side by side comes back when you open Bible again; switching tabs adds
+  nothing to the trail; Back from a book's introduction goes to the
+  passage before it; and words you pick after a footnote mark are the
+  ones highlighted.
+- One damaged setting no longer resets the others or your bookmarks.
 - Opening a passage keeps the verse you asked for. "Follow my reading"
   could move it a few verses on, so the side panel, and a note you wrote
   there, belonged to another verse.
@@ -31,6 +47,13 @@
   bookmarks from either (a verse list per folder) and StudyPad documents. It works on
   a copy, like the rest. Personal commentaries also show as commentaries in
   the reader, since Bible and Xiphos share ~/.sword.
+- Bringing your study over finds more and loses less: folders with accents
+  in their names, OneDrive, MySword's own notes, notes on whole chapters,
+  and Greek, Hebrew, Russian, Korean or emoji in older notes. Doing it
+  again adds nothing twice, even after you've changed a note here. Books
+  you wrote in theWord can be ticked as your own. Empty or damaged files
+  are named, and if something didn't come over it says so, and not to
+  erase Windows yet.
 - The website has an Import page: how bringing your study over from
   e-Sword, theWord, MySword, Xiphos or BibleTime works, step by step with
   pictures, what comes over from each, and where e-Sword's habits are in

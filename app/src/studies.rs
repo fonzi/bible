@@ -66,21 +66,34 @@ pub fn dir(notes_dir: &Path) -> PathBuf {
     notes_dir.join("Studies")
 }
 
+/// The study a file holds, if it's one.
+fn read(p: &Path) -> Option<Study> {
+    serde_json::from_str::<Study>(&std::fs::read_to_string(p).ok()?).ok().filter(|s| !s.name.trim().is_empty())
+}
+
+/// Every study with its file.
+fn files(notes_dir: &Path) -> Vec<(PathBuf, Study)> {
+    let mut out: Vec<(PathBuf, Study)> = std::fs::read_dir(dir(notes_dir))
+        .map(|rd| rd.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "json")).filter_map(|p| read(&p).map(|s| (p, s))).collect())
+        .unwrap_or_default();
+    out.sort_by(|a, b| a.0.cmp(&b.0));
+    out
+}
+
+/// The file a study is in, or a free one for a new study: two names can
+/// come out the same as file names ("John 3:16" and "John 3-16").
 fn path(notes_dir: &Path, name: &str) -> PathBuf {
-    dir(notes_dir).join(format!("{}.json", bible_import::write::file_name(name)))
+    if let Some((p, _)) = files(notes_dir).into_iter().find(|(_, s)| s.name == name) {
+        return p;
+    }
+    let base = bible_import::write::file_name(name);
+    let free = |n: String| Some(dir(notes_dir).join(format!("{n}.json"))).filter(|p| !p.exists());
+    free(base.clone()).or_else(|| (2..).find_map(|i| free(format!("{base} ({i})")))).expect("a free name")
 }
 
 /// Every study, the most recently opened first.
 pub fn list(notes_dir: &Path) -> Vec<Study> {
-    let mut out: Vec<Study> = std::fs::read_dir(dir(notes_dir))
-        .map(|rd| {
-            rd.flatten()
-                .filter(|e| e.path().extension().is_some_and(|x| x == "json"))
-                .filter_map(|e| serde_json::from_str::<Study>(&std::fs::read_to_string(e.path()).ok()?).ok())
-                .filter(|s| !s.name.trim().is_empty())
-                .collect()
-        })
-        .unwrap_or_default();
+    let mut out: Vec<Study> = files(notes_dir).into_iter().map(|f| f.1).collect();
     out.sort_by(|a, b| b.opened.cmp(&a.opened).then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase())));
     out
 }
@@ -93,10 +106,14 @@ pub fn load(notes_dir: &Path, name: &str) -> Option<Study> {
 pub fn save(notes_dir: &Path, s: &Study) -> std::io::Result<PathBuf> {
     std::fs::create_dir_all(dir(notes_dir))?;
     let p = path(notes_dir, &s.name);
+    write(&p, s)?;
+    Ok(p)
+}
+
+fn write(p: &Path, s: &Study) -> std::io::Result<()> {
     let tmp = p.with_extension("json.tmp");
     std::fs::write(&tmp, serde_json::to_string_pretty(s).map_err(std::io::Error::other)?)?;
-    std::fs::rename(&tmp, &p)?;
-    Ok(p)
+    std::fs::rename(&tmp, p)
 }
 
 /// Whether another study already has this name.
@@ -112,15 +129,21 @@ pub fn rename(notes_dir: &Path, old: &str, new: &str) -> std::io::Result<bool> {
         return Ok(false);
     }
     let Some(mut s) = load(notes_dir, old) else { return Ok(false) };
+    if new == old {
+        return Ok(true);
+    }
+    let was = path(notes_dir, old);
     s.name = new.to_string();
-    let _ = std::fs::remove_file(path(notes_dir, old));
+    // under its new name first: if that fails, the old one is still there
     save(notes_dir, &s)?;
+    std::fs::remove_file(was)?;
     Ok(true)
 }
 
 /// Removes a study's file. Its tabs' notes are the notes folder's, and stay.
 pub fn remove(notes_dir: &Path, name: &str) -> std::io::Result<()> {
-    match std::fs::remove_file(path(notes_dir, name)) {
+    let Some((p, _)) = files(notes_dir).into_iter().find(|(_, s)| s.name == name) else { return Ok(()) };
+    match std::fs::remove_file(p) {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
         _ => Ok(()),
     }
@@ -259,6 +282,28 @@ mod tests {
         remove(&d, "Advent").unwrap();
         remove(&d, "Advent").unwrap();
         assert_eq!(list(&d).len(), 1);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn long_and_alike_names_never_cost_a_study() {
+        let d = scratch("alike");
+        save(&d, &Study { name: "Advent".into(), ..Default::default() }).unwrap();
+        // 288 bytes in Korean: longer than a file's name can be
+        let long = "경건생활".repeat(24);
+        assert!(rename(&d, "Advent", &long).unwrap());
+        assert_eq!(list(&d)[0].name, long, "kept whole, under a shorter file name");
+        // the same file name, two studies
+        for (name, colour) in [("John 3:16", "a"), ("John 3-16", "b")] {
+            save(&d, &Study { name: name.into(), colour: colour.into(), ..Default::default() }).unwrap();
+        }
+        assert_eq!(load(&d, "John 3:16").unwrap().colour, "a");
+        save(&d, &Study { name: "John 3-16".into(), colour: "c".into(), ..Default::default() }).unwrap();
+        assert_eq!((load(&d, "John 3-16").unwrap().colour.as_str(), list(&d).len()), ("c", 3));
+        // renamed to the other's file name, and to other capitals
+        assert!(rename(&d, "John 3-16", "john 3-16").unwrap());
+        remove(&d, "john 3-16").unwrap();
+        assert_eq!(load(&d, "John 3:16").unwrap().colour, "a", "the other stays");
         let _ = std::fs::remove_dir_all(&d);
     }
 

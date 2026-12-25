@@ -29,6 +29,10 @@ pub struct NotesView {
     chapter: gtk::Box,
     text_btn: gtk::ToggleButton,
     current: RefCell<Option<PathBuf>>,
+    /// the open file's text as last read or saved, to see what changed since
+    disk: RefCell<String>,
+    /// something typed waits to be saved
+    waits: Cell<bool>,
     loading: Cell<bool>,
     gen: Cell<u64>,
 }
@@ -139,6 +143,8 @@ impl NotesView {
             chapter,
             text_btn,
             current: RefCell::new(None),
+            disk: RefCell::new(String::new()),
+            waits: Cell::new(false),
             loading: Cell::new(false),
             gen: Cell::new(0),
         });
@@ -201,20 +207,37 @@ impl NotesView {
         n
     }
 
-    /// Work out which chapter a file under Bible/ belongs to from its name ("John 03.md").
     fn current_ref(&self) -> Option<bible_core::Ref> {
         let p = self.current.borrow().clone()?;
+        self.chapter_of(&p)
+    }
+
+    /// The chapter a file holds the notes of: "Bible/43 John/John 03.md", and
+    /// not a file of your own called "Romans 8.md" somewhere else.
+    fn chapter_of(&self, p: &std::path::Path) -> Option<bible_core::Ref> {
         let stem = p.file_stem()?.to_string_lossy().to_string();
         let (name, ch) = stem.rsplit_once(' ')?;
         let ch: u16 = ch.parse().ok()?;
         let osis = bible_core::refs::canonical_book(name)?;
         v11n::system("KJVA").book(&osis)?;
-        Some(bible_core::Ref::new(&osis, ch, 0))
+        (self.ctx.notes().chapter_path(&osis, ch) == *p).then(|| bible_core::Ref::new(&osis, ch, 0))
     }
 
     fn open_file(&self, p: &PathBuf) {
+        self.save_now();
+        let read = bible_core::notes::read_text(p);
+        let text = match &read {
+            Ok(t) => t.clone().unwrap_or_default(),
+            Err(_) => String::new(),
+        };
+        let again = self.current.borrow().as_ref() == Some(p);
+        let editing = again && self.text_btn.is_active();
+        // open already, and nothing new in it: leave the cursor where it is
+        if again && read.is_ok() && *self.disk.borrow() == text && (editing || self.current_ref().is_none()) {
+            return;
+        }
         self.loading.set(true);
-        let text = std::fs::read_to_string(p).unwrap_or_default();
+        *self.disk.borrow_mut() = text.clone();
         // the marks as last chosen, here or in the reader
         self.bar.set_marks(self.ctx.config.borrow().note_marks);
         self.view.buffer().set_text(&text);
@@ -233,13 +256,27 @@ impl NotesView {
         let chapter = self.current_ref();
         self.open_btn.set_visible(chapter.is_some());
         // a chapter's notes are shown to read; other notes are text already
-        self.text_btn.set_visible(chapter.is_some());
-        self.text_btn.set_active(false);
-        match chapter {
-            Some(_) => self.show_chapter(),
-            None => self.stack.set_visible_child_name("file"),
+        self.text_btn.set_visible(chapter.is_some() && read.is_ok());
+        self.text_btn.set_active(editing);
+        match (chapter, read) {
+            (_, Err(e)) => self.show_unreadable(&e.to_string()),
+            (Some(_), _) if !editing => self.show_chapter(),
+            _ => self.stack.set_visible_child_name("file"),
         }
         self.loading.set(false);
+    }
+
+    /// A file that can't be opened says so, and is never written to.
+    fn show_unreadable(&self, why: &str) {
+        while let Some(c) = self.chapter.first_child() {
+            self.chapter.remove(&c);
+        }
+        let l = gtk::Label::new(Some(&format!("{} {why}. {}", crate::i18n::t("This file can’t be opened here:"), crate::i18n::t("It’s left as it is. Open it in the program that made it, and save it as UTF-8 text."))));
+        l.set_wrap(true);
+        l.set_xalign(0.0);
+        l.set_widget_name("notes-unreadable");
+        self.chapter.append(&l);
+        self.stack.set_visible_child_name("chapter");
     }
 
     /// The chapter's highlights and notes, verse by verse, instead of the
@@ -326,14 +363,39 @@ impl NotesView {
         v
     }
 
+    /// Save what was typed, if anything was. If the file has changed on disk
+    /// since (in Obsidian, say), that version is kept beside it.
     fn save_now(&self) {
-        let cur = self.current.borrow().clone();
         // nothing waits to be saved any more
         self.gen.set(self.gen.get() + 1);
-        if let Some(p) = cur {
-            let b = self.view.buffer();
-            let t = b.text(&b.start_iter(), &b.end_iter(), false);
-            if let Err(e) = std::fs::write(&p, t.as_str()) {
+        if !self.waits.replace(false) {
+            return;
+        }
+        let Some(p) = self.current.borrow().clone() else { return };
+        let text = crate::note_format::all_text(&self.view.buffer());
+        let was = self.disk.borrow().clone();
+        if text == was {
+            return;
+        }
+        let done = bible_core::notes::read_text(&p).and_then(|now| {
+            let other = now.filter(|n| *n != was && *n != text).map(|n| {
+                let to = beside(&p);
+                bible_core::notes::write_text(&to, &n).map(|_| to)
+            });
+            let other = other.transpose()?;
+            bible_core::notes::write_text(&p, &text)?;
+            Ok(other)
+        });
+        match done {
+            Ok(other) => {
+                *self.disk.borrow_mut() = text;
+                if let Some(o) = other {
+                    let name = o.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+                    self.ctx.toast(&format!("{} “{name}”", crate::i18n::t("This file was changed somewhere else too. That version is kept as")));
+                }
+            }
+            Err(e) => {
+                self.waits.set(true);
                 self.ctx.toast(&format!("Couldn’t save: {e}"));
             }
         }
@@ -343,6 +405,7 @@ impl NotesView {
         if self.loading.get() {
             return;
         }
+        self.waits.set(true);
         let gen = self.gen.get() + 1;
         self.gen.set(gen);
         let w = Rc::downgrade(self);
@@ -354,6 +417,15 @@ impl NotesView {
             n.save_now();
         });
     }
+}
+
+/// A free name beside a file: "John 03 (other version).md".
+fn beside(p: &std::path::Path) -> PathBuf {
+    let stem = p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+    (1..)
+        .map(|i| p.with_file_name(if i == 1 { format!("{stem} (other version).md") } else { format!("{stem} (other version {i}).md") }))
+        .find(|x| !x.exists())
+        .expect("a free name")
 }
 
 impl Section for NotesView {
@@ -372,7 +444,11 @@ impl Section for NotesView {
     fn shown(&self) {
         self.refresh();
     }
+    fn keep(&self) {
+        self.save_now();
+    }
     fn refresh(&self) {
+        self.save_now();
         let files = self.ctx.notes().all_files();
         while let Some(c) = self.list.first_child() {
             self.list.remove(&c);
@@ -384,8 +460,7 @@ impl Section for NotesView {
                 .map(|s| s.to_string_lossy().to_string())
                 .unwrap_or_default();
             // "Psalms 23" for a chapter, not the file's "Psalms 023"
-            let chapter = name.rsplit_once(' ').and_then(|(b, c)| Some((bible_core::refs::canonical_book(b)?, c.parse::<u16>().ok()?)));
-            let name = chapter.map(|(b, c)| bible_core::Ref::new(&b, c, 0).to_string()).unwrap_or(name);
+            let name = self.chapter_of(f).map(|r| r.to_string()).unwrap_or(name);
             let folder = f
                 .parent()
                 .and_then(|p| p.strip_prefix(&root).ok())
@@ -462,6 +537,7 @@ mod tests {
             assert!(!n.main_sb.is_visible(), "one sidebar button, in the list's header");
             // the file opens with the formatting bar over it, shown as prose
             n.open_file(&dir.join("Bible/John 03.md"));
+            assert_eq!(n.stack.visible_child_name().as_deref(), Some("file"), "a file of your own, not a chapter's");
             assert!(crate::ctx::find_named(n.root.upcast_ref(), "note-format-bar").is_some());
             assert!(!n.view.is_monospace(), "notes read as prose, not code");
             assert!(n.files_btn.is_visible(), "Show in Files in the header");
@@ -517,6 +593,100 @@ mod tests {
             n.text_btn.set_active(false);
             assert_eq!(n.stack.visible_child_name().as_deref(), Some("chapter"));
             assert!(ctx.notes().load("Ps", 23).notes[&1].contains("guides"));
+            ctx.config.borrow_mut().notes_dir = was;
+            let _ = std::fs::remove_dir_all(&dir);
+        });
+    }
+
+    /// A Notes page on a folder of its own, and the folder.
+    fn page(name: &str, files: &[(&str, &[u8])]) -> (Rc<Ctx>, Rc<NotesView>, PathBuf, PathBuf) {
+        let ctx = crate::testutil::ctx();
+        let dir = std::env::temp_dir().join(format!("bible-notes-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        for (f, text) in files {
+            let p = dir.join(f);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, text).unwrap();
+        }
+        let was = std::mem::replace(&mut ctx.config.borrow_mut().notes_dir, dir.clone());
+        let n = NotesView::new(&ctx);
+        n.refresh();
+        (ctx, n, dir, was)
+    }
+
+    #[test]
+    fn hiding_the_marks_never_takes_them_out_of_the_file() {
+        crate::testutil::gtk_test(|| {
+            let text = "---\nbook: Ps\nchapter: 23\nhighlights:\n  - {verse: 4, color: promises}\n---\n\n## 23:1\n**He** leads\n";
+            let f = "Bible/19 Psalms/Psalms 023.md";
+            let (ctx, n, dir, was) = page("marks", &[(f, text.as_bytes())]);
+            let marks = std::mem::replace(&mut ctx.config.borrow_mut().note_marks, false);
+            n.open_file(&dir.join(f));
+            n.bar.set_marks(false);
+            n.text_btn.set_active(true);
+            n.text_btn.set_active(false);
+            assert_eq!(std::fs::read_to_string(dir.join(f)).unwrap(), text, "nothing typed, nothing changed");
+            n.text_btn.set_active(true);
+            let b = n.view.buffer();
+            b.insert(&mut b.end_iter(), "home");
+            n.keep();
+            assert_eq!(std::fs::read_to_string(dir.join(f)).unwrap(), format!("{text}home"));
+            let mut c = ctx.config.borrow_mut();
+            (c.notes_dir, c.note_marks) = (was, marks);
+            let _ = std::fs::remove_dir_all(&dir);
+        });
+    }
+
+    #[test]
+    fn what_was_typed_is_saved_before_another_file_opens_or_the_page_refreshes() {
+        crate::testutil::gtk_test(|| {
+            let (ctx, n, dir, was) = page("switch", &[("a.md", b"alpha\n"), ("b.md", b"beta\n"), ("Sermons/Romans 8.md", b"my sermon\n")]);
+            let read = |f: &str| std::fs::read_to_string(dir.join(f)).unwrap();
+            let type_in = |t: &str| n.view.buffer().insert(&mut n.view.buffer().end_iter(), t);
+            n.open_file(&dir.join("a.md"));
+            type_in("typed just now\n");
+            n.open_file(&dir.join("b.md"));
+            assert_eq!((read("a.md").as_str(), read("b.md").as_str()), ("alpha\ntyped just now\n", "beta\n"));
+            type_in("more");
+            let at = n.view.buffer().cursor_position();
+            n.refresh();
+            assert_eq!(read("b.md"), "beta\nmore");
+            assert_eq!(n.current.borrow().as_ref(), Some(&dir.join("b.md")), "the same file stays open");
+            assert_eq!(n.view.buffer().cursor_position(), at, "and the cursor where it was");
+            // a file of your own called like a chapter is its own text
+            n.open_file(&dir.join("Sermons/Romans 8.md"));
+            assert_eq!(n.stack.visible_child_name().as_deref(), Some("file"));
+            assert_eq!(crate::note_format::all_text(&n.view.buffer()), "my sermon\n");
+            ctx.config.borrow_mut().notes_dir = was;
+            let _ = std::fs::remove_dir_all(&dir);
+        });
+    }
+
+    #[test]
+    fn a_file_changed_elsewhere_or_unreadable_is_never_written_over() {
+        crate::testutil::gtk_test(|| {
+            let f = "Bible/43 John/John 03.md";
+            let bad = "Bible/43 John/John 04.md";
+            let (ctx, n, dir, was) = page("elsewhere", &[(f, b"## 3:1\nborn again\n"), (bad, b"## 4:1\ncaf\xe9\n")]);
+            n.open_file(&dir.join(f));
+            // changed in Obsidian while open; looked at here, nothing typed
+            std::fs::write(dir.join(f), "## 3:1\nborn again\n\n## 3:5\nwritten in Obsidian\n").unwrap();
+            n.text_btn.set_active(true);
+            n.text_btn.set_active(false);
+            assert!(std::fs::read_to_string(dir.join(f)).unwrap().contains("Obsidian"));
+            assert!(ctx.notes().load("John", 3).notes.contains_key(&5));
+            // typed here too: both are kept
+            n.text_btn.set_active(true);
+            n.view.buffer().set_text("## 3:1\nborn from above\n");
+            n.keep();
+            assert!(std::fs::read_to_string(dir.join(f)).unwrap().contains("from above"));
+            assert!(std::fs::read_to_string(dir.join("Bible/43 John/John 03 (other version).md")).unwrap().contains("Obsidian"));
+            // not UTF-8: said so, nothing to type in, left alone
+            n.open_file(&dir.join(bad));
+            assert!(crate::testutil::find_named(n.root.upcast_ref(), "notes-unreadable").is_some());
+            assert!(!n.text_btn.is_visible());
+            n.keep();
+            assert_eq!(std::fs::read(dir.join(bad)).unwrap(), b"## 4:1\ncaf\xe9\n");
             ctx.config.borrow_mut().notes_dir = was;
             let _ = std::fs::remove_dir_all(&dir);
         });

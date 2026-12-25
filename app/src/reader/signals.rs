@@ -152,6 +152,13 @@ fn navigation(r: &Rc<Reader>, c: &Controls) {
                 .set_maximum_size(if t.is_active() { 1200 } else { 760 });
             r.render();
             r.fit_soon();
+            // kept at once, for the next start; a tab being brought in
+            // front has its own choice already
+            if !r.filling.get() {
+                r.ctx.config.borrow_mut().side_by_side = t.is_active();
+                r.sync_tab();
+                r.ctx.save_config();
+            }
         }
     });
     let w = Rc::downgrade(r);

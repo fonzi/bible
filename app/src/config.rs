@@ -98,6 +98,8 @@ pub struct Config {
     pub colour_set: String,
     pub bible: String,
     pub parallel: String,
+    /// a second Bible shown beside it (each tab keeps its own)
+    pub side_by_side: bool,
     pub commentary: String,
     pub book: String,
     pub chapter: u16,
@@ -199,6 +201,7 @@ impl Default for Config {
             colour_set: crate::colours::SAFE.into(),
             bible: String::new(),
             parallel: String::new(),
+            side_by_side: false,
             commentary: String::new(),
             book: "John".into(),
             chapter: 1,
@@ -259,13 +262,42 @@ impl Config {
     }
 
     pub fn load() -> Config {
-        Config::from_text(std::fs::read_to_string(path()).ok())
+        let p = path();
+        let text = std::fs::read(&p).ok().map(|b| String::from_utf8_lossy(&b).into_owned());
+        // before anything is saved over it, keep a file we can't read whole
+        if text.as_deref().is_some_and(|t| serde_json::from_str::<Config>(t).is_err()) {
+            let _ = std::fs::copy(&p, p.with_extension("json.bad"));
+        }
+        Config::from_text(text)
+    }
+
+    /// What can be read of a damaged settings file: each setting (and each
+    /// bookmark, tab or source) that makes sense, without the ones that don't.
+    fn salvage(text: &str) -> Option<Config> {
+        use serde_json::{Map, Value};
+        let Value::Object(all) = serde_json::from_str(text).ok()? else { return None };
+        let fits = |k: &str, v: &Value| {
+            let one: Map<String, Value> = [(k.to_string(), v.clone())].into_iter().collect();
+            serde_json::from_value::<Config>(Value::Object(one)).is_ok()
+        };
+        let good = all
+            .into_iter()
+            .filter_map(|(k, v)| {
+                if fits(&k, &v) {
+                    return Some((k, v));
+                }
+                let Value::Array(items) = v else { return None };
+                let items = items.into_iter().filter(|i| fits(&k, &Value::Array(vec![i.clone()]))).collect();
+                Some((k, Value::Array(items))).filter(|(k, v)| fits(k, v))
+            })
+            .collect();
+        serde_json::from_value(Value::Object(good)).ok()
     }
 
     /// The settings in a config file's text, or a new install's with none.
     fn from_text(text: Option<String>) -> Config {
         let existed = text.is_some();
-        let mut c: Config = text.and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+        let mut c: Config = text.and_then(|s| serde_json::from_str(&s).ok().or_else(|| Config::salvage(&s))).unwrap_or_default();
         if existed && c.defaults_version < 3 {
             // the welcome is for new installs, not for people already using it
             c.welcomed = true;
@@ -314,6 +346,16 @@ impl Config {
 #[cfg(test)]
 mod tests {
     use crate::testutil::{least_apart, rgb_of};
+
+    #[test]
+    fn one_bad_setting_costs_only_itself() {
+        let c = Config::from_text(Some(r#"{"chapter": -1, "text_size": 21.0, "notes_dir": "/data/My Notes", "bookmarks": [{"osis": "John.3.16", "tags": ["hope"]}, {"osis": 7}], "defaults_version": 3, "welcomed": true}"#.into()));
+        assert_eq!((c.chapter, c.text_size, c.notes_dir), (1, 21.0, PathBuf::from("/data/My Notes")));
+        assert_eq!(c.bookmarks.iter().map(|b| b.osis.as_str()).collect::<Vec<_>>(), ["John.3.16"]);
+        assert!(c.welcomed && c.reading_begun, "not taken for a new install");
+        let cut = Config::from_text(Some(r#"{"chapter": 3, "text_si"#.into()));
+        assert_eq!(cut.chapter, Config::default().chapter, "nothing to read: the defaults");
+    }
 
     #[test]
     fn the_highlight_colours_stay_apart_for_every_kind_of_colour_blindness() {

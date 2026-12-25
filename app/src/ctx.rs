@@ -22,6 +22,8 @@ pub trait Section {
     fn shown(&self) {}
     /// Called after modules were installed or removed, or settings changed.
     fn refresh(&self) {}
+    /// The window is closing, or the app is: save what waits to be saved.
+    fn keep(&self) {}
     /// Whether the section is listed in the sidebar's main group.
     fn in_sidebar(&self) -> bool {
         true
@@ -65,6 +67,8 @@ pub struct Ctx {
     heavy_banners: RefCell<Vec<adw::Banner>>,
     /// passages opened this session (never saved)
     pub trail: RefCell<crate::trail::Trail>,
+    /// the passage open in the reader; an introduction has chapter 0
+    pub here: RefCell<Option<Ref>>,
     trail_cbs: RefCell<Vec<Box<dyn Fn()>>>,
     colour_cbs: RefCell<Vec<Box<dyn Fn()>>>,
     open_search_cb: RefCell<Option<Box<dyn Fn(&str)>>>,
@@ -72,6 +76,14 @@ pub struct Ctx {
     play_audio_cb: RefCell<Option<Box<dyn Fn(&str, u16)>>>,
     word_study_cb: RefCell<Option<Box<dyn Fn(&str)>>>,
     zoom_listeners: RefCell<Vec<Box<dyn Fn(f64)>>>,
+}
+
+/// A toast's words as they are: a study called "Faith & Works" isn't markup.
+pub fn plain_toast(msg: &str) -> adw::Toast {
+    let t = adw::Toast::new("");
+    t.set_use_markup(false);
+    t.set_title(msg);
+    t
 }
 
 impl Ctx {
@@ -99,6 +111,7 @@ impl Ctx {
             on_versemap: Cell::new(true),
             heavy_banners: RefCell::new(vec![]),
             trail: RefCell::new(Default::default()),
+            here: RefCell::new(None),
             trail_cbs: RefCell::new(vec![]),
             colour_cbs: RefCell::new(vec![]),
             open_search_cb: RefCell::new(None),
@@ -152,14 +165,14 @@ impl Ctx {
 
     pub fn toast(&self, msg: &str) {
         if let Some(t) = self.toasts.get() {
-            t.add_toast(adw::Toast::new(msg));
+            t.add_toast(plain_toast(msg));
         }
     }
 
     /// A toast with a button, e.g. "Exported" [Open].
     pub fn toast_action(&self, msg: &str, button: &str, f: impl Fn() + 'static) {
         if let Some(t) = self.toasts.get() {
-            let toast = adw::Toast::new(msg);
+            let toast = plain_toast(msg);
             toast.set_button_label(Some(button));
             toast.connect_button_clicked(move |_| f());
             t.add_toast(toast);
@@ -266,7 +279,11 @@ impl Ctx {
     /// Back one step in the trail (Alt+←): where you are drops off, and
     /// the passage before it opens. None when there's nowhere to go back to.
     pub fn trail_back(&self) -> Option<bible_core::refs::Ref> {
-        let prev = {
+        // an introduction isn't in the trail: back is the passage before it
+        let intro = self.here.borrow().as_ref().is_some_and(|r| r.chapter == 0);
+        let prev = if intro {
+            self.trail.borrow().items().last().cloned()
+        } else {
             let mut t = self.trail.borrow_mut();
             if t.items().len() < 2 {
                 return None;
@@ -883,5 +900,14 @@ mod tests {
         assert!(download_error("https://x/y: status code 404").contains("isn’t there"));
         assert!(download_error("No space left on device").contains("No space left"), "a reason people can use stays");
         assert_eq!(download_error("Work offline is on"), "Work offline is on");
+    }
+
+    #[test]
+    fn a_toast_says_names_as_they_are() {
+        crate::testutil::gtk_test(|| {
+            let t = plain_toast("Kept as “Faith & <Works>”");
+            assert!(!t.uses_markup());
+            assert_eq!(t.title().unwrap_or_default().as_str(), "Kept as “Faith & <Works>”");
+        });
     }
 }

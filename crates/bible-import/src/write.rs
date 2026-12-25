@@ -21,6 +21,62 @@ pub struct Written {
     /// already there, so not added again
     pub already: usize,
     pub files: Vec<PathBuf>,
+    /// what couldn't be written, and why
+    pub failed: Vec<String>,
+}
+
+/// A stable 64-bit hash (FNV-1a): the same on every computer and version.
+pub fn hash(s: &str) -> u64 {
+    s.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| (h ^ b as u64).wrapping_mul(0x100_0000_01b3))
+}
+
+/// What was brought over before, so a note changed here since isn't added a
+/// second time as it was: a line for each, in the notes folder.
+struct Before {
+    path: PathBuf,
+    had: std::collections::HashSet<String>,
+    new: Vec<String>,
+}
+
+impl Before {
+    fn load(notes_dir: &Path) -> Before {
+        let path = notes_dir.join(".brought-over");
+        let had = std::fs::read_to_string(&path).unwrap_or_default().lines().map(str::to_string).collect();
+        Before { path, had, new: vec![] }
+    }
+
+    fn key(place: &str, text: &str) -> String {
+        format!("{:016x}", hash(&format!("{place}\n{}", text.trim())))
+    }
+
+    fn has(&self, key: &str) -> bool {
+        self.had.contains(key)
+    }
+
+    fn add(&mut self, key: String) {
+        if self.had.insert(key.clone()) {
+            self.new.push(key);
+        }
+    }
+
+    fn save(&self) {
+        use std::io::Write;
+        if self.new.is_empty() {
+            return;
+        }
+        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&self.path) {
+            let _ = writeln!(f, "{}", self.new.join("\n"));
+        }
+    }
+}
+
+/// Whether `text` holds `block` as whole paragraphs, not as part of one.
+fn has_block(text: &str, block: &str) -> bool {
+    let (text, block) = (text.trim(), block.trim());
+    text.match_indices(block).any(|(i, _)| {
+        let end = i + block.len();
+        (i == 0 || text[..i].ends_with("\n\n")) && (end == text.len() || text[end..].starts_with("\n\n"))
+    })
 }
 
 /// A line starting "## " would read as a verse heading: escape it.
@@ -31,14 +87,24 @@ fn safe(text: &str) -> String {
 /// Add verse notes to the chapter files under `store`.
 pub fn verse_notes(store: &NotesStore, notes: &[VerseNote]) -> io::Result<Written> {
     let mut w = Written::default();
+    let mut before = Before::load(&store.root);
     let mut by_chapter: BTreeMap<(String, u16), Vec<&VerseNote>> = BTreeMap::new();
     for n in notes {
         // a note on the whole book goes at the top of its first chapter
         by_chapter.entry((n.book.clone(), n.chapter.max(1))).or_default().push(n);
     }
     for ((book, chapter), list) in by_chapter {
-        let mut cn = store.load(&book, chapter);
-        let mut changed = false;
+        let what = format!("{} {chapter}", bible_core::v11n::kjv().book(&book).map(|b| b.name.as_str()).unwrap_or(&book));
+        // a file that's there but can't be read is left alone, and said
+        let mut cn = match store.try_load(&book, chapter) {
+            Ok(n) => n,
+            Err(e) => {
+                w.failed.push(format!("{what}: {e}"));
+                continue;
+            }
+        };
+        let mut keys = vec![];
+        let (mut on_verses, mut on_chapters) = (0, 0);
         for n in list {
             let mut body = safe(n.text.trim());
             if n.to_verse > n.verse && n.verse > 0 {
@@ -50,25 +116,37 @@ pub fn verse_notes(store: &NotesStore, notes: &[VerseNote]) -> io::Result<Writte
             let slot = if n.verse == 0 { &mut cn.preamble } else { cn.notes.entry(n.verse).or_default() };
             // compare without links, as the store keeps notes
             let plain = bible_core::notes::unlink(&body);
-            if slot.contains(plain.trim()) {
+            let key = Before::key(&format!("{book}.{chapter}.{}", n.verse), &plain);
+            if has_block(slot, &plain) || (before.has(&key) && !slot.trim().is_empty()) {
                 w.already += 1;
+                keys.push(key);
                 continue;
             }
             if !slot.trim().is_empty() {
                 slot.push_str("\n\n");
             }
             slot.push_str(&plain);
-            changed = true;
+            keys.push(key);
             if n.verse == 0 {
-                w.chapter_notes += 1;
+                on_chapters += 1;
             } else {
-                w.verse_notes += 1;
+                on_verses += 1;
             }
         }
-        if changed {
-            w.files.push(store.save(&book, chapter, &cn)?);
+        if on_verses + on_chapters > 0 {
+            match store.save(&book, chapter, &cn) {
+                Ok(p) => w.files.push(p),
+                Err(e) => {
+                    w.failed.push(format!("{what}: {e}"));
+                    continue;
+                }
+            }
         }
+        w.verse_notes += on_verses;
+        w.chapter_notes += on_chapters;
+        keys.into_iter().for_each(|k| before.add(k));
     }
+    before.save();
     Ok(w)
 }
 
@@ -77,11 +155,17 @@ pub fn verse_notes(store: &NotesStore, notes: &[VerseNote]) -> io::Result<Writte
 pub fn file_name(title: &str) -> String {
     let t: String = title.chars().map(|c| if matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|') || c.is_control() { '-' } else { c }).collect();
     let t = t.trim().trim_matches('.').trim();
-    let t: String = t.chars().take(100).collect();
+    // a name can be 255 bytes, and " (2).json.tmp" may follow: a letter is
+    // up to four bytes outside English
+    let mut t: String = t.chars().take(100).collect();
+    while t.len() > 200 {
+        t.pop();
+    }
+    let t = t.trim_end();
     if t.is_empty() {
         "Untitled".into()
     } else {
-        t
+        t.into()
     }
 }
 
@@ -90,27 +174,44 @@ pub fn file_name(title: &str) -> String {
 pub fn topic_notes(dir: &Path, notes: &[TopicNote]) -> io::Result<Written> {
     let mut w = Written::default();
     std::fs::create_dir_all(dir)?;
+    let place = dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let mut before = Before::load(dir.parent().unwrap_or(dir));
     for n in notes {
         let content = format!("# {}\n\n{}\n", n.title.trim(), linkify(&safe(n.text.trim())));
         let base = file_name(&n.title);
+        let key = Before::key(&place, &content);
+        // brought over before, and still there, changed or not
+        if before.has(&key) && dir.join(format!("{base}.md")).exists() {
+            w.already += 1;
+            continue;
+        }
         let mut i = 1;
         loop {
             let p = dir.join(if i == 1 { format!("{base}.md") } else { format!("{base} ({i}).md") });
-            match std::fs::read_to_string(&p) {
-                Ok(existing) if existing == content => {
+            match bible_core::notes::read_text(&p) {
+                Ok(Some(existing)) if existing == content => {
                     w.already += 1;
+                    before.add(key);
                     break;
                 }
-                Ok(_) => i += 1,
-                Err(_) => {
-                    std::fs::write(&p, &content)?;
-                    w.files.push(p);
-                    w.topic_notes += 1;
+                // another's name, or a file that can't be read: the next
+                Ok(Some(_)) => i += 1,
+                Err(_) if p.exists() => i += 1,
+                _ => {
+                    match std::fs::write(&p, &content) {
+                        Ok(()) => {
+                            w.files.push(p);
+                            w.topic_notes += 1;
+                            before.add(key);
+                        }
+                        Err(e) => w.failed.push(format!("{}: {e}", n.title.trim())),
+                    }
                     break;
                 }
             }
         }
     }
+    before.save();
     Ok(w)
 }
 

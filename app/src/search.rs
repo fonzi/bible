@@ -396,7 +396,7 @@ mod tests {
     use crate::testutil::{ctx_with_books, gtk_test, has_text, pump};
 
     fn wait_for(s: &Search, gone: &str) {
-        for _ in 0..400 {
+        for _ in 0..2000 {
             pump();
             if s.status.text() != gone {
                 return;

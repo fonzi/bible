@@ -197,6 +197,7 @@ pub fn bring(files: &[Found], notes_dir: &Path, store: &bible_core::notes::Notes
                 b.verse_notes += w.verse_notes + w.chapter_notes;
                 b.notes += w.topic_notes;
                 b.already += w.already;
+                b.failed.extend(w.failed);
             }
             Err(e) => b.failed.push(format!("{}: {e}", f.title)),
         }
@@ -213,6 +214,10 @@ struct Flow {
     dest: RefCell<PathBuf>,
     /// the copies, identified again
     copied: RefCell<Vec<Found>>,
+    /// files whose copy couldn't be read, by name
+    lost: RefCell<Vec<String>>,
+    /// which search is the latest, so a slow older one says nothing
+    search: std::cell::Cell<u32>,
 }
 
 /// Shows the welcome over the window, on a new install's first open.
@@ -246,6 +251,8 @@ fn flow(ctx: &Rc<Ctx>) -> Rc<Flow> {
         groups: RefCell::new(vec![]),
         dest: RefCell::new(docs.join("Bible import")),
         copied: RefCell::new(vec![]),
+        lost: RefCell::new(vec![]),
+        search: std::cell::Cell::new(0),
     });
     // seen once, whichever way it's left
     let c = ctx.clone();
@@ -512,7 +519,7 @@ fn find_page(f: &Rc<Flow>) -> adw::NavigationPage {
     let more = adw::PreferencesGroup::builder().title("Not on the list?").build();
     let other = adw::ActionRow::builder()
         .title("It's on a USB stick or in another folder")
-        .subtitle("Pick the folder, or just the notes file")
+        .subtitle("Pick the folder the files are in")
         .build();
     let choose = gtk::Button::with_label("Choose…");
     choose.set_valign(gtk::Align::Center);
@@ -552,6 +559,8 @@ fn find_page(f: &Rc<Flow>) -> adw::NavigationPage {
         let (f, found_list, none, looking, next, more) = (f.clone(), found_list.clone(), none.clone(), looking.clone(), next.clone(), more.clone());
         Rc::new(move |extra: Option<PathBuf>| {
             looking.set_visible(true);
+            let turn = f.search.get() + 1;
+            f.search.set(turn);
             let home = dirs::home_dir().unwrap_or_default();
             let sample = crate::fresh::sample_windows();
             let (f, found_list, none, looking, next, more) = (f.clone(), found_list.clone(), none.clone(), looking.clone(), next.clone(), more.clone());
@@ -569,8 +578,17 @@ fn find_page(f: &Rc<Flow>) -> adw::NavigationPage {
                     (groups(&found, &pl), parts)
                 })
                 .await;
+                // a later search has started: its answer is the one to show
+                if f.search.get() != turn {
+                    return;
+                }
                 looking.set_visible(false);
-                let Ok((gs, parts)) = res else { return };
+                let Ok((gs, parts)) = res else {
+                    none.set_title("The search stopped");
+                    none.set_description(Some("One of the files couldn't be read. Choose the folder with your notes below, or send a problem report from Preferences."));
+                    none.set_visible(true);
+                    return;
+                };
                 list_found(&f, &found_list, &none, &next, gs);
                 closed_partitions(&f, &more, &parts);
             });
@@ -602,6 +620,7 @@ fn list_found(f: &Rc<Flow>, list: &gtk::ListBox, none: &adw::StatusPage, next: &
     for g in gs {
         let row = adw::ActionRow::builder()
             .title(g.program.name())
+            .use_markup(false) // folders have "&" in their names
             .subtitle(format!("{} · {}", g.place, summary(&g.files)))
             .activatable(true)
             .build();
@@ -626,7 +645,13 @@ fn list_found(f: &Rc<Flow>, list: &gtk::ListBox, none: &adw::StatusPage, next: &
 /// Windows partitions that aren't open yet, with a way to look there.
 fn closed_partitions(f: &Rc<Flow>, more: &adw::PreferencesGroup, parts: &[bible_import::places::Partition]) {
     for p in parts.iter().filter(|p| p.mount.is_none()) {
+        // listed once, however often you look
+        if crate::ctx::find_named(more.upcast_ref(), &p.device).is_some() {
+            continue;
+        }
         let row = adw::ActionRow::builder()
+            .name(&p.device)
+            .use_markup(false)
             .title(format!("Another Windows partition, {}", partition_name(p)))
             .subtitle("It isn't open yet. We'll open it read-only and look only where e-Sword, theWord and MySword keep their files.")
             .build();
@@ -683,7 +708,7 @@ fn copy_page(f: &Rc<Flow>) -> adw::NavigationPage {
     let files: Vec<PathBuf> = f.ticked_files().iter().map(|x| x.path.clone()).collect();
     let body = gtk::Box::new(gtk::Orientation::Vertical, 18);
     let where_ = adw::PreferencesGroup::new();
-    let dest_row = adw::ActionRow::new();
+    let dest_row = adw::ActionRow::builder().use_markup(false).build();
     let size = bible_import::copy::total_bytes(&files);
     let set_dest = {
         let dest_row = dest_row.clone();
@@ -737,12 +762,25 @@ fn copy_page(f: &Rc<Flow>) -> adw::NavigationPage {
         let dest = ff.dest.borrow().clone();
         glib::spawn_future_local(async move {
             let res = gio::spawn_blocking(move || {
-                bible_import::copy::make_copy(&files, &dest).map(|pairs| pairs.iter().filter_map(|(_, c)| bible_import::identify(c)).collect::<Vec<_>>())
+                bible_import::copy::make_copy(&files, &dest).map(|pairs| {
+                    let (mut read, mut lost) = (vec![], vec![]);
+                    for (from, c) in &pairs {
+                        match bible_import::identify(c) {
+                            Some(f) => read.push(f),
+                            None => lost.push(from.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()),
+                        }
+                    }
+                    (read, lost)
+                })
             })
             .await;
             match res {
-                Ok(Ok(copied)) => {
+                Ok(Ok((copied, lost))) => {
                     *ff.copied.borrow_mut() = copied;
+                    *ff.lost.borrow_mut() = lost;
+                    // ready again, for coming back to this page
+                    b.set_sensitive(true);
+                    b.set_label("Make the Copy");
                     ff.nav.push(&review_page(&ff));
                 }
                 Ok(Err(e)) => {
@@ -753,6 +791,7 @@ fn copy_page(f: &Rc<Flow>) -> adw::NavigationPage {
                 Err(_) => {
                     b.set_sensitive(true);
                     b.set_label("Make the Copy");
+                    ff.ctx.toast("Couldn't make the copy: one of the files can't be read");
                 }
             }
         });
@@ -760,9 +799,28 @@ fn copy_page(f: &Rc<Flow>) -> adw::NavigationPage {
     p
 }
 
+/// theWord keeps the books you write as modules, like the ones you download,
+/// and doesn't say which are which: these could be the person's own.
+fn maybe_own(f: &Found) -> bool {
+    f.program == Program::TheWord && matches!(f.kind, Kind::Commentary | Kind::Other) && !f.locked && f.count > 0
+}
+
+/// One of theWord's books, ticked as the person's own: a commentary's notes
+/// go to their verses, any other book's to topic notes.
+fn as_own(f: &Found) -> Found {
+    Found { kind: if f.kind == Kind::Commentary { Kind::StudyNotes } else { Kind::TopicNotes }, ..f.clone() }
+}
+
 fn review_page(f: &Rc<Flow>) -> adw::NavigationPage {
     let copied = f.copied.borrow().clone();
-    let own: Vec<Found> = copied.iter().filter(|x| x.kind.is_own_work() && !x.locked).cloned().collect();
+    let own: Vec<Found> = copied.iter().filter(|x| x.kind.is_own_work() && !x.locked && x.count > 0).cloned().collect();
+    // e-Sword makes some files before anything is written in them
+    let empty: Vec<String> = copied
+        .iter()
+        .filter(|x| x.kind.is_own_work() && !x.locked && x.count == 0)
+        .map(|x| x.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default())
+        .chain(f.lost.borrow().iter().cloned())
+        .collect();
     let books: Vec<&Found> = copied.iter().filter(|x| !x.kind.is_own_work() && !x.locked).collect();
     let locked = copied.iter().filter(|x| x.locked).count();
     let body = gtk::Box::new(gtk::Orientation::Vertical, 18);
@@ -774,7 +832,7 @@ fn review_page(f: &Rc<Flow>) -> adw::NavigationPage {
             continue;
         }
         let title = summary(&these);
-        let title = format!("{}{}", title[..1].to_uppercase(), &title[1..]);
+        let title = title.chars().take(1).flat_map(char::to_uppercase).chain(title.chars().skip(1)).collect::<String>();
         let sub = match k {
             Kind::StudyNotes => "Beside each verse, in your chapter notes".to_string(),
             _ => format!("As Markdown files, in the “{}” folder of your notes", k.folder()),
@@ -792,7 +850,39 @@ fn review_page(f: &Rc<Flow>) -> adw::NavigationPage {
         let row = adw::ActionRow::builder().title("No notes of your own in these files").build();
         mine.add(&row);
     }
+    if !empty.is_empty() {
+        let row = adw::ActionRow::builder()
+            .title(format!("Nothing to read in {}", count(empty.len(), "file", "files")))
+            .subtitle(format!("Empty, or damaged: {}. If you wrote in one of them, keep its original.", empty.join(", ")))
+            .use_markup(false)
+            .name("review-empty")
+            .build();
+        row.set_subtitle_lines(0);
+        mine.add(&row);
+    }
     body.append(&mine);
+    // theWord's books that could be the person's
+    let mut asked: Vec<(Found, gtk::CheckButton)> = vec![];
+    if copied.iter().any(maybe_own) {
+        let g = adw::PreferencesGroup::builder()
+            .title("Did you write any of these?")
+            .description("theWord doesn't say which of its books are your own. Tick the ones you wrote, and their notes come over too.")
+            .build();
+        for b in copied.iter().filter(|x| maybe_own(x)) {
+            let row = adw::ActionRow::builder()
+                .title(b.title.as_str())
+                .subtitle(b.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default())
+                .use_markup(false)
+                .activatable(true)
+                .build();
+            let tick = gtk::CheckButton::builder().valign(gtk::Align::Center).build();
+            row.add_prefix(&tick);
+            row.set_activatable_widget(Some(&tick));
+            g.add(&row);
+            asked.push((b.clone(), tick));
+        }
+        body.append(&g);
+    }
     if !books.is_empty() || locked > 0 {
         let others = adw::PreferencesGroup::builder().title("Bibles, commentaries and dictionaries").build();
         if !books.is_empty() {
@@ -825,7 +915,12 @@ fn review_page(f: &Rc<Flow>) -> adw::NavigationPage {
     body.append(&note(COPYRIGHT));
     let go = gtk::Button::with_label("Bring It Over");
     go.set_widget_name("review-go");
-    go.set_sensitive(!ticks.is_empty());
+    let all: Vec<gtk::CheckButton> = ticks.iter().map(|t| t.1.clone()).chain(asked.iter().map(|t| t.1.clone())).collect();
+    go.set_sensitive(all.iter().any(|t| t.is_active()));
+    for t in &all {
+        let (g, ts) = (go.clone(), all.clone());
+        t.connect_toggled(move |_| g.set_sensitive(ts.iter().any(|t| t.is_active())));
+    }
     let p = page(
         "Bring your Bible study over",
         "Here's what comes over",
@@ -839,12 +934,16 @@ fn review_page(f: &Rc<Flow>) -> adw::NavigationPage {
         b.set_sensitive(false);
         b.set_label("Bringing it over…");
         let kinds: Vec<Kind> = ticks.iter().filter(|(_, t)| t.is_active()).map(|(k, _)| *k).collect();
-        let files: Vec<Found> = own.iter().filter(|x| kinds.contains(&x.kind)).cloned().collect();
+        let mut files: Vec<Found> = own.iter().filter(|x| kinds.contains(&x.kind)).cloned().collect();
+        files.extend(asked.iter().filter(|(_, t)| t.is_active()).map(|(b, _)| as_own(b)));
         let (dir, store) = (ff.ctx.config.borrow().notes_dir.clone(), ff.ctx.notes());
         let ff = ff.clone();
         glib::spawn_future_local(async move {
             let d = dir.clone();
-            let brought = gio::spawn_blocking(move || bring(&files, &d, &store)).await.unwrap_or_default();
+            let brought = gio::spawn_blocking(move || bring(&files, &d, &store)).await.unwrap_or_else(|_| Brought {
+                failed: vec!["It stopped partway, at a file that can't be read. What came over before it is in your notes.".into()],
+                ..Default::default()
+            });
             ff.ctx.refresh_one("notes");
             ff.ctx.refresh_one("bible");
             ff.nav.push(&done_page(&ff, &brought, &dir));
@@ -871,16 +970,21 @@ fn done_page(f: &Rc<Flow>, b: &Brought, notes_dir: &Path) -> adw::NavigationPage
     if !b.failed.is_empty() {
         let bad = adw::PreferencesGroup::builder().title("Couldn't bring these over").build();
         for e in &b.failed {
-            let r = adw::ActionRow::builder().title(e.as_str()).build();
+            let r = adw::ActionRow::builder().title(e.as_str()).use_markup(false).build();
             r.set_title_lines(0);
             bad.add(&r);
         }
         body.append(&bad);
     }
-    body.append(&note("Keep your backup until you've looked through your notes here."));
+    body.append(&note(if b.failed.is_empty() {
+        "Keep your backup until you've looked through your notes here."
+    } else {
+        "Keep the originals, and don't erase Windows yet: what's listed above is only there."
+    }));
     let read = gtk::Button::with_label("Open My Notes");
     read.set_widget_name("done-notes");
-    let p = page("Bring your Bible study over", "Everything's here", &b.said(), body.upcast_ref(), Some(&with_guide(bottom_bar("", &read), f)), "done");
+    let heading = if b.failed.is_empty() { "Everything's here" } else { "Some of it didn't come over" };
+    let p = page("Bring your Bible study over", heading, &b.said(), body.upcast_ref(), Some(&with_guide(bottom_bar("", &read), f)), "done");
     // it's done: going back would only offer the same again
     p.set_can_pop(false);
     let (c, d) = (f.ctx.clone(), f.dialog.clone());
@@ -1029,5 +1133,101 @@ mod tests {
         assert_eq!(Brought::default().said(), "Nothing new to bring over");
         let b = Brought { verse_notes: 1, notes: 2, already: 5, failed: vec![] };
         assert_eq!(b.said(), "Notes on 1 verse and 2 other notes. 5 already here, so not added twice");
+    }
+
+    #[test]
+    fn an_empty_journal_beside_the_notes() {
+        gtk_test(|| {
+            let ctx = crate::testutil::ctx();
+            let f = flow(&ctx);
+            *f.copied.borrow_mut() = vec![found(Kind::StudyNotes, 3, false, "/a.notx"), found(Kind::Journal, 0, false, "/j.jnlx")];
+            let p = review_page(&f);
+            assert!(crate::ctx::find_named(p.upcast_ref(), "review-empty").is_some_and(|w| crate::testutil::has_text(&w, "j.jnlx")), "the empty one is named");
+        });
+    }
+
+    #[test]
+    fn choosing_again_lists_a_closed_partition_once() {
+        gtk_test(|| {
+            let ctx = crate::testutil::ctx();
+            let f = flow(&ctx);
+            let more = adw::PreferencesGroup::new();
+            let p = bible_import::places::Partition { device: "/dev/sda3".into(), label: Some("Windows".into()), bytes: 1, fstype: "ntfs".into(), mount: None };
+            closed_partitions(&f, &more, std::slice::from_ref(&p));
+            closed_partitions(&f, &more, &[p]);
+            let n = descendants(more.upcast_ref()).into_iter().filter(|w| w.is::<adw::ActionRow>()).count();
+            assert_eq!(n, 1);
+        });
+    }
+
+    #[test]
+    fn a_failure_isnt_everything_s_here() {
+        gtk_test(|| {
+            let ctx = crate::testutil::ctx();
+            let f = flow(&ctx);
+            let b = Brought { failed: vec!["Study: database disk image is malformed".into()], ..Default::default() };
+            let p = done_page(&f, &b, Path::new("/tmp/n"));
+            let all: Vec<String> = descendants(p.upcast_ref()).into_iter().filter_map(|w| w.downcast::<gtk::Label>().ok()).map(|l| l.label().to_string()).collect();
+            assert!(!all.iter().any(|t| t == "Everything's here"), "{all:?}");
+        });
+    }
+
+    #[test]
+    fn back_from_the_review_the_copy_button_works() {
+        gtk_test(|| {
+            let ctx = crate::testutil::ctx();
+            let f = flow(&ctx);
+            let d = std::env::temp_dir().join(format!("bible-hunt-a4-{}", std::process::id()));
+            std::fs::create_dir_all(&d).unwrap();
+            let p = bible_import::sample::esword_study_notes(&d);
+            *f.dest.borrow_mut() = d.join("copy");
+            f.groups.borrow_mut().push((Group { program: Program::ESword, place: "x".into(), files: vec![bible_import::identify(&p).unwrap()] }, gtk::CheckButton::builder().active(true).build()));
+            let c = copy_page(&f);
+            f.nav.add(&c);
+            let go = crate::ctx::find_named(c.upcast_ref(), "copy-go").and_downcast::<gtk::Button>().unwrap();
+            go.emit_clicked();
+            for _ in 0..100 { pump(); std::thread::sleep(std::time::Duration::from_millis(10)); if f.copied.borrow().len() == 1 { break; } }
+            pump();
+            assert_eq!(f.copied.borrow().len(), 1);
+            f.nav.pop();
+            pump();
+            assert!(go.is_sensitive(), "still {:?}", go.label());
+        });
+    }
+
+    #[test]
+    fn folders_with_an_ampersand() {
+        gtk_test(|| {
+            let ctx = crate::testutil::ctx();
+            let f = flow(&ctx);
+            let g = Group { program: Program::ESword, place: "In /media/pat/Notes & sermons".into(), files: vec![found(Kind::StudyNotes, 3, false, "/a.notx")] };
+            let list = gtk::ListBox::new();
+            list_found(&f, &list, &adw::StatusPage::new(), &gtk::Button::new(), vec![g]);
+            let all: Vec<String> = descendants(list.upcast_ref()).into_iter().filter_map(|w| w.downcast::<gtk::Label>().ok()).map(|l| l.text().to_string()).collect();
+            assert!(all.iter().any(|t| t.contains("Notes & sermons")), "{all:?}");
+        });
+    }
+
+    #[test]
+    fn a_book_written_in_theword_can_be_ticked_as_your_own() {
+        gtk_test(|| {
+            let ctx = crate::testutil::ctx();
+            let f = flow(&ctx);
+            let mut mine = found(Kind::Commentary, 3, false, "/my notes.cmt.twm");
+            (mine.program, mine.title) = (Program::TheWord, "Notes & thoughts".into());
+            let mut locked = mine.clone();
+            locked.locked = true;
+            assert!(maybe_own(&mine) && !maybe_own(&locked), "a locked book is never opened");
+            assert_eq!(as_own(&mine).kind, Kind::StudyNotes);
+            assert_eq!(as_own(&Found { kind: Kind::Other, ..mine.clone() }).kind, Kind::TopicNotes);
+            *f.copied.borrow_mut() = vec![mine];
+            let p = review_page(&f);
+            assert!(crate::testutil::has_text(p.upcast_ref(), "Notes & thoughts"));
+            let go = crate::ctx::find_named(p.upcast_ref(), "review-go").unwrap();
+            assert!(!go.is_sensitive(), "nothing ticked");
+            let tick = descendants(p.upcast_ref()).into_iter().find_map(|w| w.downcast::<gtk::CheckButton>().ok()).unwrap();
+            tick.set_active(true);
+            assert!(go.is_sensitive());
+        });
     }
 }

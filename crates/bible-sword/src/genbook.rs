@@ -64,14 +64,11 @@ impl GenBook {
                 .get(dpos..dpos + 2)
                 .map(|b| u16::from_le_bytes([b[0], b[1]]) as usize)
                 .unwrap_or(0);
-            let (offset, size) = if dsize >= 8 {
-                let d = &dat[dpos + 2..dpos + 2 + 8];
-                (
-                    u32::from_le_bytes(d[0..4].try_into().unwrap()),
-                    u32::from_le_bytes(d[4..8].try_into().unwrap()),
-                )
-            } else {
-                (0, 0)
+            // (a file cut short has a section without its text)
+            let at = |i: usize| i32le(&dat, i).map(|n| n as u32);
+            let (offset, size) = match (at(dpos + 2), at(dpos + 6)) {
+                (Some(o), Some(n)) if dsize >= 8 => (o, n),
+                _ => (0, 0),
             };
             raw.insert(
                 (i * 4) as i32,

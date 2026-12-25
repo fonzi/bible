@@ -36,8 +36,32 @@ pub fn toggle_wrap(text: &str, start: usize, end: usize, open: &str, close: &str
     let (start, end) = (start.min(end).min(t.len()), end.max(start).min(t.len()));
     let (o, c) = (chars(open), chars(close));
     let sel = &t[start..end];
+    // Markdown's marks work within a line, so each line gets its own
+    if sel.contains(&'\n') {
+        let words = |l: &str| {
+            let mark = ["#### ", "### ", "- ", "> "].iter().find(|m| l.starts_with(**m)).map_or(0, |m| m.len());
+            l.split_at(mark).0.len()
+        };
+        let sel = string(sel);
+        let lines: Vec<&str> = sel.split('\n').collect();
+        let on = |l: &str| whole(&chars(&l[words(l)..]), open, close);
+        let all = lines.iter().filter(|l| !l[words(l)..].trim().is_empty()).all(|l| on(l));
+        let new: Vec<String> = lines
+            .iter()
+            .map(|l| {
+                let (mark, rest) = l.split_at(words(l));
+                if rest.trim().is_empty() || on(l) != all {
+                    return l.to_string();
+                }
+                format!("{mark}{}", toggle_wrap(rest, 0, rest.chars().count(), open, close).0)
+            })
+            .collect();
+        let new = new.join("\n");
+        let n = new.chars().count();
+        return (format!("{}{new}{}", string(&t[..start]), string(&t[end..])), start, start + n);
+    }
     // "**so**" selected whole
-    if sel.len() >= o.len() + c.len() && sel.starts_with(&o) && sel.ends_with(&c) && !(open == "*" && sel.starts_with(&['*', '*'][..]) && !sel.starts_with(&['*', '*', '*'][..])) {
+    if whole(sel, open, close) {
         let inner = &sel[o.len()..sel.len() - c.len()];
         let mut out = t[..start].to_vec();
         out.extend_from_slice(inner);
@@ -56,12 +80,55 @@ pub fn toggle_wrap(text: &str, start: usize, end: usize, open: &str, close: &str
         let s = start - o.len();
         return (string(&out), s, s + sel.len());
     }
+    // parts of it have the marks already ("*a* and *b*"): one pair for it all
+    let sel = without_marks(sel, open, close);
     let mut out = t[..start].to_vec();
     out.extend_from_slice(&o);
-    out.extend_from_slice(sel);
+    out.extend_from_slice(&sel);
     out.extend_from_slice(&c);
     out.extend_from_slice(&t[end..]);
-    (string(&out), start + o.len(), end + o.len())
+    (string(&out), start + o.len(), start + o.len() + sel.len())
+}
+
+/// The style a pair of marks gives.
+fn style_of(open: &str) -> Style {
+    match open {
+        "**" => Style::Bold,
+        "*" => Style::Italic,
+        _ => Style::Underline,
+    }
+}
+
+/// Whether the text is one pair of marks around the rest, not two pairs.
+fn whole(sel: &[char], open: &str, close: &str) -> bool {
+    let (o, c) = (chars(open), chars(close));
+    if sel.len() < o.len() + c.len() || !sel.starts_with(&o) || !sel.ends_with(&c) {
+        return false;
+    }
+    // a single * that is part of ** is bold's
+    if open == "*" && sel.starts_with(&['*', '*']) && !sel.starts_with(&['*', '*', '*']) {
+        return false;
+    }
+    let inner = &sel[o.len()..sel.len() - c.len()];
+    if open == "*" {
+        // the stars left inside are bold's, in twos
+        return inner.split(|c| *c != '*').all(|run| run.is_empty() || run.len() == 2);
+    }
+    let inner = string(inner);
+    !inner.contains(open) && !inner.contains(close)
+}
+
+/// The text without this pair of marks, where they are marks.
+fn without_marks(sel: &[char], open: &str, close: &str) -> Vec<char> {
+    let (o, c) = (open.chars().count(), close.chars().count());
+    let mut drop = vec![false; sel.len()];
+    for (s, a, b) in spans(&string(sel)) {
+        if s == style_of(open) {
+            drop[a - o..a].fill(true);
+            drop[b..b + c].fill(true);
+        }
+    }
+    sel.iter().zip(drop).filter(|(_, d)| !d).map(|(ch, _)| *ch).collect()
 }
 
 /// The lines (as char ranges of their starts) that the selection touches.
@@ -132,7 +199,8 @@ fn set_prefix(text: &str, start: usize, end: usize, f: impl Fn(&[char]) -> (usiz
     out.extend_from_slice(&t[last..]);
     let len = out.len() as isize;
     let first = starts[0] as isize;
-    (string(&out), ns.clamp(first.min(len), len) as usize, ne.clamp(0, len).max(ns.clamp(0, len)) as usize)
+    let ns = ns.clamp(first.min(len), len);
+    (string(&out), ns as usize, ne.clamp(ns, len) as usize)
 }
 
 /// The size of the line the cursor is on, by its name in [`SIZES`].
@@ -170,7 +238,8 @@ pub fn spans(text: &str) -> Vec<(Style, usize, usize)> {
         let e = t[i..].iter().position(|&c| c == '\n').map(|p| i + p).unwrap_or(t.len());
         let line = &t[i..e];
         let s = string(line);
-        if line_no == 0 && s == "---" {
+        // front matter only if it ends: a note can start with a rule
+        if line_no == 0 && s == "---" && text.split('\n').skip(1).any(|l| l == "---") {
             in_front = true;
         }
         if in_front {
@@ -279,6 +348,13 @@ fn ensure_tags(buf: &gtk::TextBuffer) {
     }
 }
 
+/// Everything in an editor, the hidden marks too: what to save or measure.
+/// (`text()` without hidden characters leaves the hidden marks out.)
+pub fn all_text(buf: &gtk::TextBuffer) -> String {
+    let (s, e) = buf.bounds();
+    buf.text(&s, &e, true).to_string()
+}
+
 /// Style the editor's text from its Markdown. With `marks` false, the marks
 /// are hidden except on the line the cursor is on, so they can still be edited.
 pub fn restyle(view: &gtk::TextView, marks: bool) {
@@ -288,7 +364,7 @@ pub fn restyle(view: &gtk::TextView, marks: bool) {
     for n in ["nf-bold", "nf-italic", "nf-underline", "nf-mark", "nf-hidden", "nf-larger", "nf-large", "nf-verse", "nf-quote"] {
         buf.remove_tag_by_name(n, &s, &e);
     }
-    let text = buf.text(&s, &e, false).to_string();
+    let text = all_text(&buf);
     let cursor = buf.iter_at_mark(&buf.get_insert());
     let (cl0, cl1) = {
         let mut a = cursor;
@@ -328,8 +404,7 @@ fn edit(view: &gtk::TextView, f: impl Fn(&str, usize, usize) -> (String, usize, 
         let i = buf.iter_at_mark(&buf.get_insert());
         (i, i)
     });
-    let (s, e) = buf.bounds();
-    let text = buf.text(&s, &e, false).to_string();
+    let text = all_text(&buf);
     let (new, ns, ne) = f(&text, a.offset() as usize, b.offset() as usize);
     if new == text {
         return;
@@ -498,9 +573,8 @@ impl Bar {
     fn refresh(&self) {
         restyle(&self.view, self.marks.get());
         let buf = self.view.buffer();
-        let (s, e) = buf.bounds();
         let at = buf.iter_at_mark(&buf.get_insert()).offset() as usize;
-        self.size.set_label(&crate::i18n::t(size_at(&buf.text(&s, &e, false), at)));
+        self.size.set_label(&crate::i18n::t(size_at(&all_text(&buf), at)));
     }
 }
 
@@ -636,6 +710,43 @@ mod tests {
             let (s, e) = buf.bounds();
             assert_eq!(buf.text(&s, &e, false), "### Heading");
             assert_eq!(bar.size.label().as_deref(), Some("Larger"));
+        });
+    }
+
+    #[test]
+    fn marks_over_several_parts_and_lines() {
+        let all = |t: &str, m: (&str, &str)| toggle_wrap(t, 0, t.chars().count(), m.0, m.1);
+        assert_eq!(all("*a* and *b*", ITALIC).0, "*a and b*");
+        assert_eq!(all("**a** and **b**", BOLD).0, "**a and b**");
+        assert_eq!(all("<u>a</u> <u>b</u>", UNDERLINE).0, "<u>a b</u>");
+        // two lines: each its own marks, and off again
+        let (t, s, e) = all("one\n\n- two", BOLD);
+        assert_eq!((t.as_str(), s, e), ("**one**\n\n- **two**", 0, 18));
+        assert_eq!(toggle_wrap(&t, s, e, "**", "**").0, "one\n\n- two");
+        assert_eq!(all("**one**\ntwo", BOLD).0, "**one**\n**two**", "the rest joins in");
+        assert_eq!(spans(&t).iter().filter(|s| s.0 == Style::Bold).count(), 2);
+    }
+
+    #[test]
+    fn a_quote_taken_off_leaves_the_cursor_on_its_line() {
+        assert_eq!(toggle_lines("é\n> λ", 2, 2, "> "), ("é\nλ".into(), 2, 2));
+    }
+
+    #[test]
+    fn a_note_that_starts_with_a_rule_isn_t_front_matter() {
+        assert!(!spans("---\nmy prayer").iter().any(|s| s.0 == Style::Mark && s.2 > 3));
+    }
+
+    #[test]
+    fn hidden_marks_are_still_in_the_text() {
+        crate::testutil::gtk_test(|| {
+            let view = gtk::TextView::new();
+            let _bar = Bar::new(&view, false);
+            let buf = view.buffer();
+            buf.set_text("**first** line\nGod so loved");
+            buf.select_range(&buf.iter_at_offset(19), &buf.iter_at_offset(27));
+            wrap(&view, BOLD);
+            assert_eq!(all_text(&buf), "**first** line\nGod **so loved**");
         });
     }
 }

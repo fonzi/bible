@@ -34,19 +34,46 @@ pub fn make_copy(files: &[PathBuf], dest: &Path) -> io::Result<Vec<(PathBuf, Pat
         let name = f.file_name().ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "no file name"))?;
         let mut to = dir.join(name);
         let mut n = 2;
+        let print = crate::places::fingerprint(f);
         while to.exists() {
+            // the same file copied before: that copy will do
+            if print.is_some() && crate::places::fingerprint(&to) == print && crate::beside(f).is_empty() && crate::beside(&to).is_empty() {
+                break;
+            }
             let s = name.to_string_lossy();
             let (stem, ext) = s.split_once('.').unwrap_or((&s, ""));
             to = dir.join(if ext.is_empty() { format!("{stem} ({n})") } else { format!("{stem} ({n}).{ext}") });
             n += 1;
         }
+        if to.exists() {
+            out.push((f.clone(), to));
+            continue;
+        }
         let copied = std::fs::copy(f, &to)?;
         if copied != std::fs::metadata(f)?.len() {
             return Err(io::Error::other(format!("{} was not copied whole", f.display())));
         }
+        // what the program hadn't put in the file yet, beside it
+        for (p, end) in crate::beside(f) {
+            let mut t = to.as_os_str().to_owned();
+            t.push(end);
+            std::fs::copy(p, t)?;
+        }
         out.push((f.clone(), to));
     }
     Ok(out)
+}
+
+/// A file's name without its endings, and without the " (2)" a second copy
+/// got here: the notes in it go by the name the person gave them.
+pub(crate) fn own_stem(p: &Path) -> String {
+    let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("Notes");
+    let (stem, ext) = name.split_once('.').unwrap_or((name, ""));
+    let first = stem.strip_suffix(')').and_then(|s| s.rsplit_once(" (")).filter(|(_, n)| n.parse::<u32>().is_ok()).map(|(s, _)| s);
+    match first {
+        Some(s) if p.with_file_name(format!("{s}.{ext}")).exists() => s.to_string(),
+        _ => stem.to_string(),
+    }
 }
 
 #[cfg(test)]
@@ -61,7 +88,13 @@ mod tests {
         let notes = crate::sample::esword_study_notes(&src);
         let before = std::fs::read(&notes).unwrap();
         let mtime = std::fs::metadata(&notes).unwrap().modified().unwrap();
-        let pairs = make_copy(&[notes.clone(), notes.clone()], &d.join("import")).unwrap();
+        // another of the same name, with other notes in it
+        let other = d.join("usb/study.notx");
+        std::fs::create_dir_all(other.parent().unwrap()).unwrap();
+        std::fs::copy(&notes, &other).unwrap();
+        rusqlite::Connection::open(&other).unwrap().execute_batch("CREATE TABLE More (x INT)").unwrap();
+        let pairs = make_copy(&[notes.clone(), other, notes.clone()], &d.join("import")).unwrap();
+        assert_eq!(pairs[2].1, pairs[0].1, "the same file again: its copy is there already");
         assert_eq!(pairs[0].1, d.join("import/e-Sword/study.notx"));
         assert_eq!(pairs[1].1, d.join("import/e-Sword/study (2).notx"), "a second of the same name");
         assert_eq!(std::fs::read(&pairs[0].1).unwrap(), before);

@@ -107,12 +107,31 @@ pub fn program_folders(windows: &Path) -> Vec<PathBuf> {
             for sub in ["Documents", "My Documents", "AppData/Roaming", "AppData/Local", "Application Data"] {
                 parents.push(u.join(sub));
             }
+            // OneDrive may keep Documents (under its name in any language)
+            for one in children(&u).into_iter().filter(|p| p.file_name().is_some_and(|n| n.to_string_lossy().starts_with("OneDrive"))) {
+                parents.extend(children(&one));
+                parents.push(one);
+            }
         }
     }
     let mut out: Vec<PathBuf> = parents.iter().flat_map(|p| children(p)).filter(|p| program_folder(p)).collect();
     out.sort();
     out.dedup();
     out
+}
+
+/// The person's Documents, Downloads and Desktop by the names they have in
+/// their language ("Dokumente"), from ~/.config/user-dirs.dirs.
+fn user_dirs(home: &Path) -> Vec<PathBuf> {
+    let text = std::fs::read_to_string(home.join(".config/user-dirs.dirs")).unwrap_or_default();
+    text.lines()
+        .filter_map(|l| l.trim().split_once('='))
+        .filter(|(k, _)| ["XDG_DOCUMENTS_DIR", "XDG_DOWNLOAD_DIR", "XDG_DESKTOP_DIR"].contains(k))
+        .map(|(_, v)| {
+            let v = v.trim_matches('"');
+            v.strip_prefix("$HOME").map(|r| home.join(r.trim_start_matches('/'))).unwrap_or_else(|| PathBuf::from(v))
+        })
+        .collect()
 }
 
 /// Every folder worth looking in, given the open Windows partitions.
@@ -122,9 +141,8 @@ pub fn search_roots(home: &Path, partitions: &[PathBuf]) -> Vec<PathBuf> {
         out.extend(program_folders(&w));
     }
     // files copied to the home folder or a USB stick, by hand
-    for d in ["Documents", "Downloads", "Desktop"] {
-        let p = home.join(d);
-        if p.is_dir() {
+    for p in ["Documents", "Downloads", "Desktop"].map(|d| home.join(d)).into_iter().chain(user_dirs(home)) {
+        if p.is_dir() && p != home && !out.contains(&p) {
             out.push(p);
         }
     }
@@ -137,7 +155,7 @@ pub fn search_roots(home: &Path, partitions: &[PathBuf]) -> Vec<PathBuf> {
 
 /// A file's size and a hash of its contents (its first megabyte: enough to
 /// tell copies of a module or notes file apart from different ones).
-fn fingerprint(p: &Path) -> Option<String> {
+pub(crate) fn fingerprint(p: &Path) -> Option<String> {
     use std::hash::{Hash, Hasher};
     use std::io::Read;
     let len = std::fs::metadata(p).ok()?.len();
@@ -188,7 +206,8 @@ fn walk(dir: &Path, depth: usize, found: &mut Vec<Found>, seen: &mut std::collec
             }
         } else if ft.is_file() && crate::by_name(&p).is_some() {
             // the same file twice (a backup copy in another folder) counts once
-            let key = fingerprint(&p).unwrap_or_else(|| p.to_string_lossy().into_owned());
+            let module = p.extension().is_some_and(|e| e == "conf");
+            let key = if module { crate::xiphos::module_print(&p) } else { fingerprint(&p) }.unwrap_or_else(|| p.to_string_lossy().into_owned());
             if seen.insert(key) {
                 if let Some(f) = identify(&p) {
                     found.push(f);

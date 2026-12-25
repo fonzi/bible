@@ -63,6 +63,8 @@ pub fn to_markdown(src: &str) -> String {
     let mut out = String::new();
     let mut rest = src;
     let mut hidden = 0usize;
+    // where an open ** or * starts, to take back an empty pair
+    let (mut bold, mut italic) = (None, None);
     while let Some(lt) = rest.find('<') {
         if hidden == 0 {
             out.push_str(&decode_entities(&collapse(&rest[..lt])));
@@ -85,8 +87,10 @@ pub fn to_markdown(src: &str) -> String {
                 }
             }
             _ if hidden > 0 => {}
-            "b" | "strong" => out.push_str("**"),
-            "i" | "em" => out.push('*'),
+            "b" | "strong" => mark(&mut out, "**", closing, &mut bold),
+            "i" | "em" => mark(&mut out, "*", closing, &mut italic),
+            // a table's cells, apart
+            "td" | "th" if !closing && !out.is_empty() && !out.ends_with('\n') => out.push_str(" | "),
             "br" => out.push('\n'),
             // headings become a bold line, never "## " (our notes use those for verses)
             "h1" | "h2" | "h3" | "h4" | "h5" | "h6" if closing => out.push_str("**\n\n"),
@@ -111,6 +115,21 @@ pub fn to_markdown(src: &str) -> String {
         out.push_str(&decode_entities(&collapse(rest)));
     }
     crate::rtf::tidy(&out.replace("****", "").replace("**\u{a0}**", " "))
+}
+
+fn mark(out: &mut String, m: &str, closing: bool, at: &mut Option<usize>) {
+    match (closing, at.take()) {
+        (true, Some(p)) if p == out.len() => out.truncate(p - m.len()),
+        (true, None) => {} // closed, but never opened
+        (true, _) => out.push_str(m),
+        (false, was) => {
+            // open already: once is enough
+            if was.is_none() {
+                out.push_str(m);
+            }
+            *at = Some(was.unwrap_or(out.len()));
+        }
+    }
 }
 
 /// Runs of white space become one space, as a browser shows them.

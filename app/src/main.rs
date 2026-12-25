@@ -172,7 +172,9 @@ fn main() -> gtk::glib::ExitCode {
     let args: Vec<String> = std::env::args().collect();
     if fresh::wanted(&args) {
         if let Err(e) = fresh::begin() {
-            eprintln!("Couldn't make a fresh profile, so starting as usual: {e}");
+            // never on the person's own settings and notes instead
+            eprintln!("Test mode couldn't start: {e}. Bible isn't opening, to leave your own settings and notes alone. To turn test mode off, remove {}", fresh::real_settings().join("start-fresh").display());
+            return gtk::glib::ExitCode::FAILURE;
         }
     }
     let crashed = std::fs::read_to_string(log::path()).is_ok_and(|t| report::crashed(&t));
@@ -266,5 +268,7 @@ fn main() -> gtk::glib::ExitCode {
             }
         }
     });
-    app.run()
+    let code = app.run();
+    log::info(report::CLOSED.trim_end());
+    code
 }

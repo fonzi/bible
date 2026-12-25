@@ -150,6 +150,7 @@ impl Reader {
         let picked = Rc::new(Cell::new(0usize));
         let draw: Rc<dyn Fn()> = {
             let (cards, shown, picked, find, open) = (cards.clone(), shown.clone(), picked.clone(), find.clone(), open.clone());
+            let label = move |open: &gtk::Button, s: &Study| open.set_label(&format!("{} {}", crate::i18n::t("Open"), s.name));
             let (all, current, w) = (all.clone(), current.clone(), self.me.borrow().clone());
             Rc::new(move || {
                 while let Some(c) = cards.first_child() {
@@ -166,8 +167,10 @@ impl Reader {
                     }
                     let p = picked.clone();
                     let cs = cards.clone();
+                    let (o, st) = (open.clone(), s.clone());
                     card.connect_clicked(move |b| {
                         p.set(i);
+                        label(&o, &st);
                         let mut c = cs.first_child();
                         while let Some(w) = c {
                             if let Some(card) = w.downcast_ref::<adw::Clamp>().and_then(|cl| cl.child()) {
@@ -184,7 +187,7 @@ impl Reader {
                 }
                 open.set_sensitive(!list.is_empty());
                 if let Some(s) = list.get(picked.get()) {
-                    open.set_label(&format!("{} {}", crate::i18n::t("Open"), s.name));
+                    label(&open, s);
                 }
                 *shown.borrow_mut() = list;
             })
@@ -234,6 +237,7 @@ impl Reader {
         let esc = move || {
             d.close();
         };
+        let (cs, rt) = (cards.clone(), self.root.clone());
         keys.connect_key_pressed(move |_, key, _, state| {
             use gtk::gdk::{Key, ModifierType};
             let ctrl_shift = state.contains(ModifierType::CONTROL_MASK | ModifierType::SHIFT_MASK);
@@ -241,7 +245,16 @@ impl Reader {
                 Key::Right | Key::Down => step(1),
                 Key::Left | Key::Up => step(-1),
                 Key::S | Key::s if ctrl_shift => step(1),
-                Key::Return | Key::KP_Enter => go(),
+                Key::Return | Key::KP_Enter => {
+                    // a card under the keyboard opens; another button does what it says
+                    if let Some(b) = rt.root().and_then(|r| r.focus()).and_downcast::<gtk::Button>() {
+                        if !b.is_ancestor(&cs) {
+                            return gtk::glib::Propagation::Proceed;
+                        }
+                        b.emit_clicked();
+                    }
+                    go()
+                }
                 // even from the search box, Esc stays here
                 Key::Escape => esc(),
                 _ => return gtk::glib::Propagation::Proceed,

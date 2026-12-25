@@ -61,10 +61,35 @@ pub fn set(on: bool) -> std::io::Result<()> {
     }
 }
 
-/// Where the scratch profile goes: a folder of its own for this user.
+/// Where the scratch profile goes: a folder of its own for this user and
+/// this launch, so a second test window doesn't empty the first one's.
 pub fn scratch() -> PathBuf {
-    let who = std::env::var("USER").unwrap_or_else(|_| "user".into());
-    std::env::temp_dir().join(format!("bible-fresh-{who}"))
+    ROOT.get().cloned().unwrap_or_else(|| place(std::process::id()))
+}
+
+static ROOT: OnceLock<PathBuf> = OnceLock::new();
+
+fn place(pid: u32) -> PathBuf {
+    std::env::temp_dir().join(format!("{}-{pid}", ours()))
+}
+
+fn ours() -> String {
+    format!("bible-fresh-{}", std::env::var("USER").unwrap_or_else(|_| "user".into()))
+}
+
+/// Removes the profiles of launches that are over.
+fn tidy(dir: &Path) {
+    let me = ours();
+    for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let name = e.file_name().to_string_lossy().into_owned();
+        let Some(rest) = name.strip_prefix(&me) else { continue };
+        let pid = rest.strip_prefix('-').and_then(|p| p.parse::<u32>().ok());
+        // (0.19 had one folder, with no number)
+        let over = rest.is_empty() || pid.is_some_and(|p| Path::new("/proc").is_dir() && !Path::new("/proc").join(p.to_string()).exists());
+        if over && e.path().join(".bible-fresh").exists() {
+            let _ = std::fs::remove_dir_all(e.path());
+        }
+    }
 }
 
 /// The made-up Windows drive in the scratch profile, in test mode.
@@ -87,11 +112,13 @@ pub fn make(root: &Path) -> std::io::Result<()> {
     if root.exists() {
         std::fs::remove_dir_all(root)?;
     }
+    // marked as ours first: a launch stopped halfway leaves one that can go
+    std::fs::create_dir(root)?;
+    std::fs::write(root.join(".bible-fresh"), "A test profile for Bible, made new at each launch.\n")?;
     let h = home(root);
     for d in [".config", ".local/share", ".cache", "Documents"] {
         std::fs::create_dir_all(h.join(d))?;
     }
-    std::fs::write(root.join(".bible-fresh"), "A test profile for Bible, made new at each launch.\n")?;
     bible_import::sample::windows_partition(&root.join("Windows drive"), SAMPLE_USER);
     // and a made-up Xiphos in the home folder
     bible_import::sample::xiphos(&h);
@@ -102,8 +129,10 @@ pub fn make(root: &Path) -> std::io::Result<()> {
 /// before any thread starts or any folder is looked up.
 pub fn begin() -> std::io::Result<PathBuf> {
     let _ = real_settings(); // remember it before HOME moves
-    let root = scratch();
+    tidy(&std::env::temp_dir());
+    let root = place(std::process::id());
     make(&root)?;
+    let _ = ROOT.set(root.clone());
     let h = home(&root);
     std::env::set_var("HOME", &h);
     std::env::set_var("XDG_CONFIG_HOME", h.join(".config"));
@@ -145,6 +174,27 @@ mod tests {
         assert!(other.join("keep").exists());
         let _ = std::fs::remove_dir_all(&root);
         let _ = std::fs::remove_dir_all(&other);
+    }
+
+    #[test]
+    fn profiles_of_launches_that_are_over_go_and_others_stay() {
+        crate::testutil::isolate();
+        let d = std::env::temp_dir().join(format!("bible-fresh-tidy-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let old = d.join(format!("{}-4000000000", ours()));
+        let here = d.join(format!("{}-{}", ours(), std::process::id()));
+        let not_ours = d.join(format!("{}-4000000001", ours()));
+        for p in [&old, &here, &not_ours] {
+            std::fs::create_dir_all(p).unwrap();
+        }
+        for p in [&old, &here] {
+            std::fs::write(p.join(".bible-fresh"), "").unwrap();
+        }
+        tidy(&d);
+        assert!(!cfg!(target_os = "linux") || !old.exists());
+        assert!(here.exists(), "this one is running");
+        assert!(not_ours.exists(), "no mark: not ours to remove");
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

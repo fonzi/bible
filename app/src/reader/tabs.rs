@@ -60,6 +60,7 @@ impl Reader {
 
     /// Brings a tab's passage, Bibles and trail into the reader.
     pub(super) fn apply(&self, tab: &Tab) {
+        self.flush_note();
         {
             let mut c = self.ctx.config.borrow_mut();
             if !tab.bible.is_empty() {
@@ -74,9 +75,36 @@ impl Reader {
         self.ctx.set_trail(crate::trail::Trail::from_refs(trail));
         self.fill_versions();
         if self.par_toggle.is_active() != tab.side_by_side {
+            self.filling.set(true);
             self.par_toggle.set_active(tab.side_by_side);
+            self.filling.set(false);
         }
-        self.open(&Ref::new(&tab.book, tab.chapter, tab.verse));
+        // the books this tab's Bible has
+        self.fill_books();
+        let at = Ref::new(&tab.book, tab.chapter, tab.verse);
+        if tab.trail.is_empty() {
+            self.open(&at);
+        } else {
+            self.open_quietly(&at);
+        }
+    }
+
+    /// As the app starts: side by side as it was left, and the front tab's
+    /// trail, before anything is written back to the tab.
+    pub(super) fn restore_front(&self) {
+        let tab = {
+            let t = self.tabs.borrow();
+            t.items.get(t.active).cloned()
+        };
+        let side = match &tab {
+            Some(t) => t.side_by_side,
+            None => self.ctx.config.borrow().side_by_side,
+        };
+        self.par_toggle.set_active(side);
+        self.clamp.set_maximum_size(if side { 1200 } else { 760 });
+        if let Some(t) = tab {
+            self.ctx.set_trail(crate::trail::Trail::from_refs(t.trail.iter().filter_map(|s| bible_core::refs::parse_osis(s)).collect()));
+        }
     }
 
     /// A new tab beside this one, at the same passage, with a trail of its own.
