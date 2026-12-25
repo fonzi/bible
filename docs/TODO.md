@@ -72,6 +72,14 @@ tested or offered.
 - **Test mode's sample study:** in test mode, the import finds a Windows
   partition made from bible-import's samples, so the whole move can be
   tried with nothing real on the computer.
+- **Formatting notes without knowing Markdown** (mockups on the design
+  canvas "Formatting notes"): a bar above both note editors with Bold,
+  Italic, Underline (`<u>`, which Obsidian reads), a size (Normal, Large
+  `####`, Larger `###`; never `##`, which marks a verse), a list, a quote
+  and Link a verse; the editor shows the formatting as you type, with the
+  marks faded, or hidden by a switch; Ctrl+B, Ctrl+I, Ctrl+U. A "Show in
+  Files" button beside "Saved as Markdown in…" opens the file manager at
+  the chapter's file.
 - **The mockups' look, for Preferences and these pages:** sections with a
   bold small heading, rows with a title and a plain line under it, one
   control on the right; the owner prefers it to the current thin menu.

@@ -200,7 +200,7 @@ mod tests {
         // own work first: study notes, topic notes
         assert!(found[0].kind.is_own_work() && found[1].kind.is_own_work(), "{found:?}");
         let es: Vec<_> = found.iter().filter(|f| f.program == Program::ESword).collect();
-        assert_eq!(es.len(), 5);
+        assert_eq!(es.len(), 8, "notes, topics, prayers, memory verses, a verse list, a commentary and two Bibles");
         assert_eq!(es.iter().filter(|f| f.locked).count(), 1, "the locked Bible is found, and marked");
         assert!(found.iter().any(|f| f.program == Program::TheWord && f.kind == Kind::Bible && f.count == 7957));
     }

@@ -14,6 +14,7 @@
 //! differently in different versions.
 
 pub mod copy;
+pub mod docs;
 pub mod html;
 pub mod places;
 pub mod rtf;
@@ -51,6 +52,12 @@ pub enum Kind {
     TopicNotes,
     /// dated or titled journal entries, written by the person
     Journal,
+    /// e-Sword's prayer requests
+    PrayerList,
+    /// e-Sword's memory verses
+    MemoryVerses,
+    /// a list of verses the person made
+    VerseList,
     Bible,
     Commentary,
     Dictionary,
@@ -61,7 +68,18 @@ pub enum Kind {
 impl Kind {
     /// The person's own writing, as opposed to a module.
     pub fn is_own_work(self) -> bool {
-        matches!(self, Kind::StudyNotes | Kind::TopicNotes | Kind::Journal)
+        matches!(self, Kind::StudyNotes | Kind::TopicNotes | Kind::Journal | Kind::PrayerList | Kind::MemoryVerses | Kind::VerseList)
+    }
+
+    /// The folder under the notes folder where this kind's notes go
+    /// (verse notes go into the Bible's chapter files instead).
+    pub fn folder(self) -> &'static str {
+        match self {
+            Kind::Journal => "Journal",
+            Kind::PrayerList => "Prayer list",
+            Kind::VerseList => "Verse lists",
+            _ => "Topics",
+        }
     }
 }
 
@@ -99,6 +117,13 @@ pub struct TopicNote {
     pub title: String,
     /// Markdown
     pub text: String,
+}
+
+/// A reference as people write it: "John 3:16".
+fn reference(book: i64, chapter: i64, verse: i64) -> Option<String> {
+    let kjv = bible_core::v11n::kjv();
+    let b = kjv.books.get(usize::try_from(book).ok()?.checked_sub(1)?)?;
+    Some(if verse > 0 { format!("{} {chapter}:{verse}", b.name) } else { format!("{} {chapter}", b.name) })
 }
 
 /// A verse of a Bible.
@@ -157,7 +182,12 @@ pub fn by_name(path: &Path) -> Option<(Program, Kind, bool)> {
         _ if ends(".notx") || ends(".noti") => (ESword, StudyNotes, false),
         _ if ends(".topx") || ends(".topi") => (ESword, TopicNotes, false),
         _ if ends(".jnlx") || ends(".jnli") => (ESword, Journal, false),
-        _ if ends(".devx") || ends(".devi") || ends(".refx") || ends(".refi") => (ESword, Other, false),
+        _ if ends(".prlx") || ends(".prli") => (ESword, PrayerList, false),
+        _ if ends(".memx") || ends(".memi") => (ESword, MemoryVerses, false),
+        _ if ends(".lstx") || ends(".lsti") => (ESword, VerseList, false),
+        // devotionals, reference books, reading plans, harmonies, maps and
+        // highlights (whose codes aren't known): listed, not brought over
+        _ if [".devx", ".devi", ".refx", ".refi", ".brpx", ".brpi", ".harx", ".hari", ".mapx", ".mapi", ".ovlx", ".ovli"].iter().any(|e| ends(e)) => (ESword, Other, false),
         _ if ends(".ont") || ends(".ot") || ends(".nt") => (TheWord, Bible, false),
         // theWord's encrypted Bibles
         _ if ends(".ontx") || ends(".otx") || ends(".ntx") => (TheWord, Bible, true),
@@ -307,6 +337,9 @@ pub fn identify(path: &Path) -> Option<Found> {
         Kind::Bible => bible_of(&c, program).map(|v| v.len()),
         Kind::Commentary => verse_notes_of(&c, program).map(|n| n.len()),
         Kind::Dictionary => topic_notes_of(&c).map(|n| n.len()),
+        Kind::PrayerList => prayers_of(&c).map(|n| n.len()),
+        Kind::MemoryVerses => memory_of(&c).map(|n| n.len()),
+        Kind::VerseList => verse_list_of(&c).map(|n| n.len()),
         Kind::Other => Ok(0),
     };
     match counted {
@@ -372,11 +405,15 @@ fn verse_notes_of(c: &Connection, program: Program) -> Result<Vec<VerseNote>> {
             ("book", "chapter", Some("verse"), None, None)
         } else if has("book") && has("chapter") {
             ("book", "chapter", None, None, None)
+        } else if has("book") {
+            // a note on the whole book: chapter 0
+            ("book", "0", None, None, None)
         } else {
             continue;
         };
+        let ch = if ch == "0" { "0".to_string() } else { format!("\"{ch}\"") };
         let sql = format!(
-            "SELECT \"{book}\", \"{ch}\", {}, {}, {}, \"{text}\" FROM \"{t}\"",
+            "SELECT \"{book}\", {ch}, {}, {}, {}, \"{text}\" FROM \"{t}\"",
             v.map(|v| format!("\"{v}\"")).unwrap_or("0".into()),
             v2.map(|v| format!("\"{v}\"")).unwrap_or("0".into()),
             ch2.map(|v| format!("\"{v}\"")).unwrap_or("0".into()),
@@ -397,7 +434,8 @@ fn verse_notes_of(c: &Connection, program: Program) -> Result<Vec<VerseNote>> {
                 sample.push(readable(&raw));
             }
             let md = note_markdown(&raw);
-            if md.trim().is_empty() || chapter == 0 {
+            // chapter 0 is a note on the whole book, and only those tables give it
+            if md.trim().is_empty() || (chapter == 0 && ch != "0") {
                 continue;
             }
             // a run into the next chapter is kept on its first verse, and says so
@@ -507,6 +545,56 @@ fn collect_topics(c: &Connection, sql: &str) -> Result<Vec<TopicNote>> {
         return Err(Error::Locked);
     }
     Ok(out)
+}
+
+/// e-Sword's prayer requests: one note each.
+fn prayers_of(c: &Connection) -> Result<Vec<TopicNote>> {
+    let t = find_table(c, &["title", "request"]).ok_or(Error::Unknown)?;
+    collect_topics(c, &format!("SELECT Title, Request FROM \"{t}\""))
+}
+
+/// e-Sword's memory verses: one note, by category.
+fn memory_of(c: &Connection) -> Result<Vec<(String, String, String)>> {
+    let t = find_table(c, &["reference"]).ok_or(Error::Unknown)?;
+    let cat = pick(c, &t, &["category"]).map(|x| format!("\"{x}\"")).unwrap_or("''".into());
+    let hint = pick(c, &t, &["hint"]).map(|x| format!("\"{x}\"")).unwrap_or("''".into());
+    let mut st = c.prepare(&format!("SELECT Reference, {cat}, {hint} FROM \"{t}\""))?;
+    let rows = st.query_map([], |r| Ok((r.get::<_, Option<String>>(0)?.unwrap_or_default(), r.get::<_, Option<String>>(1)?.unwrap_or_default(), r.get::<_, Option<String>>(2)?.unwrap_or_default())))?;
+    Ok(rows.flatten().filter(|(r, _, _)| !r.trim().is_empty()).collect())
+}
+
+/// An e-Sword verse list: its references, in the person's order.
+fn verse_list_of(c: &Connection) -> Result<Vec<String>> {
+    let t = find_table(c, &["book", "chapter", "verse"]).ok_or(Error::Unknown)?;
+    let order = pick(c, &t, &["position", "order", "id"]).map(|o| format!(" ORDER BY \"{o}\"")).unwrap_or_default();
+    let mut st = c.prepare(&format!("SELECT Book, Chapter, Verse FROM \"{t}\"{order}"))?;
+    let rows = st.query_map([], |r| Ok(reference(r.get(0)?, r.get(1)?, r.get(2)?)))?;
+    Ok(rows.flatten().flatten().collect())
+}
+
+/// Prayer requests, memory verses and verse lists, as topic notes: what
+/// comes over from them.
+pub fn read_lists(path: &Path) -> Result<Vec<TopicNote>> {
+    let (_, kind, locked) = by_name(path).ok_or(Error::Unknown)?;
+    if locked {
+        return Err(Error::Locked);
+    }
+    let c = open(path)?;
+    let stem = path.file_name().and_then(|n| n.to_str()).and_then(|n| n.split('.').next()).unwrap_or("Verses").to_string();
+    match kind {
+        Kind::PrayerList => prayers_of(&c),
+        Kind::MemoryVerses => {
+            let mut by_cat: std::collections::BTreeMap<String, Vec<String>> = Default::default();
+            for (r, cat, hint) in memory_of(&c)? {
+                let line = if hint.trim().is_empty() { format!("- {}", r.trim()) } else { format!("- {}: {}", r.trim(), hint.trim()) };
+                by_cat.entry(cat.trim().to_string()).or_default().push(line);
+            }
+            let text = by_cat.into_iter().map(|(cat, lines)| if cat.is_empty() { lines.join("\n") } else { format!("**{cat}**\n{}", lines.join("\n")) }).collect::<Vec<_>>().join("\n\n");
+            Ok(vec![TopicNote { title: "Memory verses".into(), text }])
+        }
+        Kind::VerseList => Ok(vec![TopicNote { title: stem, text: verse_list_of(&c)?.iter().map(|r| format!("- {r}")).collect::<Vec<_>>().join("\n") }]),
+        _ => Err(Error::Unknown),
+    }
 }
 
 /// A Bible in an open e-Sword or MySword file.
@@ -749,6 +837,25 @@ mod tests {
         let _ = read_verse_notes(&p);
         assert_eq!(std::fs::read(&p).unwrap(), before);
         assert_eq!(listing(), files, "no journal or lock file left beside it");
+    }
+
+    #[test]
+    fn book_notes_prayers_memory_verses_and_verse_lists() {
+        let d = Scratch::new("lists");
+        let notes = read_verse_notes(&esword_commentary_v9(&d.0)).unwrap();
+        assert!(notes.iter().any(|n| n.book == "John" && n.chapter == 0 && n.text == "The Gospel of belief."), "a note on the whole book: {notes:?}");
+        let pr = read_lists(&esword_prayers(&d.0)).unwrap();
+        assert_eq!((pr[0].title.as_str(), pr[0].text.as_str()), ("Mum's surgery", "For **peace** and a steady hand."));
+        let f = identify(&esword_prayers(&d.0)).unwrap();
+        assert_eq!((f.kind, f.count, f.kind.folder()), (Kind::PrayerList, 2, "Prayer list"));
+        let mem = read_lists(&esword_memory(&d.0)).unwrap();
+        assert_eq!(mem[0].title, "Memory verses");
+        assert_eq!(mem[0].text, "**Assurance**\n- John 10:28\n- 1 John 5:13: that ye may know\n\n**Grace**\n- Eph 2:8-9", "by category, each in the person's order");
+        let vl = read_lists(&esword_verse_list(&d.0)).unwrap();
+        assert_eq!(vl[0].title, "Romans Road");
+        assert_eq!(vl[0].text, "- Romans 3:23\n- Romans 6:23\n- Romans 10:9", "in the person's order");
+        assert_eq!(Kind::VerseList.folder(), "Verse lists");
+        assert_eq!(by_name(Path::new("x.ovlx")).map(|t| t.1), Some(Kind::Other), "highlights are listed, not brought over");
     }
 
     #[test]

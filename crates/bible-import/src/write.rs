@@ -31,7 +31,8 @@ pub fn verse_notes(store: &NotesStore, notes: &[VerseNote]) -> io::Result<Writte
     let mut w = Written::default();
     let mut by_chapter: BTreeMap<(String, u16), Vec<&VerseNote>> = BTreeMap::new();
     for n in notes {
-        by_chapter.entry((n.book.clone(), n.chapter)).or_default().push(n);
+        // a note on the whole book goes at the top of its first chapter
+        by_chapter.entry((n.book.clone(), n.chapter.max(1))).or_default().push(n);
     }
     for ((book, chapter), list) in by_chapter {
         let mut cn = store.load(&book, chapter);
@@ -40,6 +41,9 @@ pub fn verse_notes(store: &NotesStore, notes: &[VerseNote]) -> io::Result<Writte
             let mut body = safe(n.text.trim());
             if n.to_verse > n.verse && n.verse > 0 {
                 body = format!("*{}:{}–{}:* {body}", n.chapter, n.verse, n.to_verse);
+            }
+            if n.chapter == 0 {
+                body = format!("*About the whole book:* {body}");
             }
             let slot = if n.verse == 0 { &mut cn.preamble } else { cn.notes.entry(n.verse).or_default() };
             // compare without links, as the store keeps notes
@@ -124,18 +128,19 @@ mod tests {
         let mut cmt = crate::read_verse_notes(&crate::sample::esword_commentary_v9(&d)).unwrap();
         cmt.extend(notes.clone());
         let w = verse_notes(&store, &cmt).unwrap();
-        assert_eq!((w.verse_notes, w.chapter_notes, w.already), (4, 1, 0));
+        assert_eq!((w.verse_notes, w.chapter_notes, w.already), (4, 2, 0), "a chapter note and a book note");
         let j = store.load("John", 3);
         assert!(j.notes[&16].starts_with("Mine, written here.\n\nPreached 3 March"), "{}", j.notes[&16]);
         assert_eq!(j.notes[&14], "*3:14–15:* The serpent in the wilderness.");
         assert_eq!(j.preamble, "Nicodemus comes by night.");
+        assert_eq!(store.load("John", 1).preamble, "*About the whole book:* The Gospel of belief.");
         assert!(store.load("Gen", 1).notes[&1].contains("compare John 1:1"));
         // the file has links for Obsidian and the app
         let text = std::fs::read_to_string(store.chapter_path("Gen", 1)).unwrap();
         assert!(text.contains("](bible://John.1.1)"), "{text}");
         // twice: nothing new
         let again = verse_notes(&store, &cmt).unwrap();
-        assert_eq!((again.verse_notes, again.already), (0, 5));
+        assert_eq!((again.verse_notes, again.already), (0, 6));
         assert!(again.files.is_empty());
     }
 

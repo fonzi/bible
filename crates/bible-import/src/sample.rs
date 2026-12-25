@@ -60,6 +60,7 @@ pub fn esword_commentary_v9(dir: &Path) -> PathBuf {
          CREATE TABLE Verses (Book INT, ChapterBegin INT, ChapterEnd INT, VerseBegin INT, VerseEnd INT, Comments TEXT);",
     );
     c.execute("INSERT INTO Details VALUES ('My commentary on John', 'MyJohn', '', 2)", []).unwrap();
+    c.execute("INSERT INTO Books VALUES (43, 'The Gospel of belief.')", []).unwrap();
     c.execute("INSERT INTO Chapters VALUES (43, 3, ?1)", [r"{\rtf1 Nicodemus comes by night.\par}"]).unwrap();
     c.execute("INSERT INTO Verses VALUES (43, 3, 3, 14, 15, ?1)", [r"{\rtf1 The serpent in the wilderness.\par}"]).unwrap();
     p
@@ -172,6 +173,32 @@ pub fn theword_nt(dir: &Path) -> PathBuf {
     p
 }
 
+/// e-Sword prayer requests (".prlx").
+pub fn esword_prayers(dir: &Path) -> PathBuf {
+    let (p, c) = db(dir, "Prayer.prlx", "CREATE TABLE Requests (ID INT, Title NVARCHAR(50), Type INT, Frequency INT, Start INT, Request TEXT);");
+    c.execute("INSERT INTO Requests VALUES (1, 'Mum''s surgery', 0, 1, 0, ?1)", [r"{\rtf1 For {\b peace} and a steady hand.\par}"]).unwrap();
+    c.execute("INSERT INTO Requests VALUES (2, 'The church plant', 0, 7, 0, 'For a place to meet.')", []).unwrap();
+    p
+}
+
+/// e-Sword memory verses (".memx").
+pub fn esword_memory(dir: &Path) -> PathBuf {
+    let (p, c) = db(dir, "Memory.memx", "CREATE TABLE Memory (Reference TEXT, Bible TEXT, Category TEXT, Hint TEXT, Start TEXT, Frequency INT);");
+    for (r, cat, hint) in [("John 10:28", "Assurance", ""), ("Eph 2:8-9", "Grace", ""), ("1 John 5:13", "Assurance", "that ye may know")] {
+        c.execute("INSERT INTO Memory VALUES (?1, 'KJV', ?2, ?3, '', 1)", params![r, cat, hint]).unwrap();
+    }
+    p
+}
+
+/// An e-Sword verse list (".lstx"), named for its file.
+pub fn esword_verse_list(dir: &Path) -> PathBuf {
+    let (p, c) = db(dir, "Romans Road.lstx", "CREATE TABLE Verses (Book INT, Chapter INT, Verse INT, Position INT);");
+    for (ch, v, pos) in [(10, 9, 3), (3, 23, 1), (6, 23, 2)] {
+        c.execute("INSERT INTO Verses VALUES (45, ?1, ?2, ?3)", params![ch, v, pos]).unwrap();
+    }
+    p
+}
+
 /// What a Windows partition with e-Sword and theWord on it looks like, for
 /// test mode: `Users/<name>/Documents/e-Sword` with notes, a commentary, a
 /// Bible and a locked one; `Program Files (x86)/The Word` with a Bible and a
@@ -187,6 +214,9 @@ pub fn windows_partition(root: &Path, user: &str) -> PathBuf {
     esword_commentary_v9(&es);
     esword_bible(&es);
     esword_bible_scrambled(&es);
+    esword_prayers(&es);
+    esword_memory(&es);
+    esword_verse_list(&es);
     theword_nt(&tw);
     theword_commentary_file(&tw);
     root.to_path_buf()
