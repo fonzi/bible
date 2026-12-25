@@ -70,6 +70,9 @@ pub struct Config {
     pub feast_greeting: bool,
     /// the day the feast greeting last showed (YYYY-MM-DD)
     pub feast_seen: String,
+    /// the reader's tabs, and which one is in front (none: just the one)
+    pub tabs: Vec<crate::tabs::Tab>,
+    pub active_tab: usize,
     /// the welcome has been seen (it shows on a new install's first open)
     pub welcomed: bool,
     /// look for a new version once a day
@@ -152,6 +155,8 @@ impl Default for Config {
             tradition: "Western".into(),
             legal_notice: true,
             welcomed: false,
+            tabs: vec![],
+            active_tab: 0,
             feast_greeting: true,
             feast_seen: String::new(),
             read_aloud: true,

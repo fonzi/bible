@@ -24,6 +24,7 @@ mod log;
 mod map;
 mod mpris;
 mod fresh;
+mod tabs;
 mod speech;
 mod welcome;
 mod note_format;

@@ -78,7 +78,11 @@ impl NotesView {
         stack.add_named(&editor, Some("file"));
         stack.add_named(&empty, Some("empty"));
         let title = adw::WindowTitle::new("Notes", "");
-        let open_btn = gtk::Button::with_label("Open in Bible");
+        // its word gives way before the page would need more than half a
+        // screen (fonts differ a little from one computer to the next)
+        let open_btn = gtk::Button::new();
+        open_btn.set_child(Some(&adw::ButtonContent::builder().icon_name("bibleapp-book-symbolic").label("Open in Bible").can_shrink(true).build()));
+        open_btn.set_tooltip_text(Some("Open in Bible"));
         let main_header = adw::HeaderBar::new();
         let main_sb = sidebar_button(ctx);
         main_sb.set_visible(false);
@@ -325,7 +329,8 @@ mod tests {
             assert!(n.files_btn.is_visible(), "Show in Files in the header");
             // with the list and the bar, the page still fits a 640 px window
             let (min, _, _, _) = n.root.measure(gtk::Orientation::Horizontal, -1);
-            assert!(min <= 630, "the Notes page needs {min} px");
+            // with room to spare: CI's fonts come out about 15 px wider than ours
+            assert!(min <= 605, "the Notes page needs {min} px");
             ctx.config.borrow_mut().notes_dir = was;
             let _ = std::fs::remove_dir_all(&dir);
         });

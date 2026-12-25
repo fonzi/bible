@@ -33,6 +33,15 @@ impl Trail {
         &self.items
     }
 
+    /// A trail from these passages, oldest first.
+    pub fn from_refs(items: Vec<Ref>) -> Trail {
+        let mut t = Trail::default();
+        for r in &items {
+            t.push(r);
+        }
+        t
+    }
+
     /// Takes off the last passage.
     pub fn pop(&mut self) -> Option<Ref> {
         self.items.pop()

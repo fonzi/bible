@@ -20,6 +20,7 @@ mod place;
 mod signals;
 mod panel;
 mod study;
+mod tabs;
 
 struct State {
     book: String,
@@ -125,6 +126,9 @@ pub struct Reader {
     w_query: RefCell<String>,
     me: RefCell<Weak<Reader>>,
     state: RefCell<State>,
+    /// the rows under the header: tabs, then the trail
+    under: build::UnderHeader,
+    tabs: RefCell<crate::tabs::Tabs>,
     loading_note: Cell<bool>,
     save_gen: Cell<u64>,
     filling: Cell<bool>,
@@ -186,7 +190,7 @@ impl Reader {
         main_area.append(&content_stack);
         main_area.append(&il_revealer);
 
-        let build::StudyPanel { panel_stack, xref_list, xref_more, xref_none, panel_ref, away, away_text, away_jump, com_dd, com_ref, com_text, com_get, com_stack, note_ref, hl_box, note_view, note_bar, note_files, note_status, w_lemma, w_sub, w_form, w_gloss, w_def, w_dicts, w_search, w_stack, map, split } = build::study_panel(ctx, build::PanelParts { header: header.clone(), il_box: il_box.clone(), il_stack: il_stack.clone(), il_toggle: il_toggle.clone(), panel_toggle: panel_toggle.clone(), study_btn: study_btn.clone(), panel_slot, arcs_b: arcs_b.clone(), main_area: main_area.clone(), player: player.clone() });
+        let build::StudyPanel { panel_stack, xref_list, xref_more, xref_none, panel_ref, away, away_text, away_jump, com_dd, com_ref, com_text, com_get, com_stack, note_ref, hl_box, note_view, note_bar, note_files, note_status, w_lemma, w_sub, w_form, w_gloss, w_def, w_dicts, w_search, w_stack, map, split, under } = build::study_panel(ctx, build::PanelParts { header: header.clone(), il_box: il_box.clone(), il_stack: il_stack.clone(), il_toggle: il_toggle.clone(), panel_toggle: panel_toggle.clone(), study_btn: study_btn.clone(), panel_slot, arcs_b: arcs_b.clone(), main_area: main_area.clone(), player: player.clone() });
         let root = split.clone();
 
         let cfg = ctx.config.borrow();
@@ -277,12 +281,18 @@ impl Reader {
             w_query: RefCell::new(String::new()),
             me: RefCell::new(Weak::new()),
             state: RefCell::new(state),
+            under,
+            tabs: RefCell::new({
+                let c = ctx.config.borrow();
+                crate::tabs::Tabs::new(c.tabs.clone(), c.active_tab)
+            }),
             loading_note: Cell::new(false),
             save_gen: Cell::new(0),
             filling: Cell::new(false),
         });
 
         r.wire_study();
+        r.wire_tabs();
         // the panel shows while any section is on; closing it (or a narrow
         // window's overlay) switches them off, opening brings the last back
         {
@@ -525,6 +535,7 @@ impl Reader {
             c.book = r.book.clone();
             c.chapter = r.chapter.max(1);
         }
+        self.sync_tab();
         self.ctx.save_config();
         self.render();
         if r.verse > 0 {

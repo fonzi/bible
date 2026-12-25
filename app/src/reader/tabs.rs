@@ -1,0 +1,417 @@
+//! The reader's tabs: each keeps its own passage, its Bibles and its trail.
+//! The row of tabs shows once there are two; a lone tab is the reader as
+//! it always was.
+
+use super::*;
+use crate::tabs::{Tab, Tabs, SHOWN, SHOWN_PLAYING};
+
+fn osis(r: &Ref) -> String {
+    r.uri().trim_start_matches("bible://").to_string()
+}
+
+impl Reader {
+    /// What the reader shows now, as a tab.
+    fn snapshot(&self) -> Tab {
+        let st = self.state.borrow();
+        let c = self.ctx.config.borrow();
+        Tab {
+            book: st.book.clone(),
+            chapter: st.chapter,
+            verse: st.sel,
+            bible: c.bible.clone(),
+            parallel: c.parallel.clone(),
+            side_by_side: self.par_toggle.is_active(),
+            commentary: c.commentary.clone(),
+            trail: self.ctx.trail.borrow().items().iter().map(osis).collect(),
+        }
+    }
+
+    fn save_tabs(&self) {
+        {
+            let t = self.tabs.borrow();
+            let mut c = self.ctx.config.borrow_mut();
+            c.tabs = t.items.clone();
+            c.active_tab = t.active;
+        }
+        self.ctx.save_config();
+    }
+
+    /// Keeps the tab in front up to date as you read.
+    pub(super) fn sync_tab(&self) {
+        let snap = self.snapshot();
+        {
+            let mut t = self.tabs.borrow_mut();
+            if t.is_empty() {
+                return;
+            }
+            let a = t.active;
+            if t.items[a] == snap {
+                return;
+            }
+            t.items[a] = snap;
+        }
+        self.save_tabs();
+        self.fill_tabs();
+    }
+
+    /// Brings a tab's passage, Bibles and trail into the reader.
+    fn apply(&self, tab: &Tab) {
+        {
+            let mut c = self.ctx.config.borrow_mut();
+            if !tab.bible.is_empty() {
+                c.bible = tab.bible.clone();
+            }
+            c.parallel = tab.parallel.clone();
+            if !tab.commentary.is_empty() {
+                c.commentary = tab.commentary.clone();
+            }
+        }
+        let trail: Vec<Ref> = tab.trail.iter().filter_map(|s| bible_core::refs::parse_osis(s)).collect();
+        self.ctx.set_trail(crate::trail::Trail::from_refs(trail));
+        self.fill_versions();
+        if self.par_toggle.is_active() != tab.side_by_side {
+            self.par_toggle.set_active(tab.side_by_side);
+        }
+        self.open(&Ref::new(&tab.book, tab.chapter, tab.verse));
+    }
+
+    /// A new tab beside this one, at the same passage, with a trail of its own.
+    pub fn new_tab(&self) {
+        let snap = self.snapshot();
+        let mut fresh = snap.clone();
+        fresh.trail = vec![osis(&Ref::new(&snap.book, snap.chapter.max(1), 0))];
+        {
+            let mut t = self.tabs.borrow_mut();
+            if t.is_empty() {
+                t.items.push(snap);
+                t.active = 0;
+            } else {
+                let a = t.active;
+                t.items[a] = snap;
+            }
+            t.open(fresh.clone());
+        }
+        self.apply(&fresh);
+        self.save_tabs();
+        self.fill_tabs();
+    }
+
+    /// Brings tab `i` to the front.
+    pub fn select_tab(&self, i: usize) {
+        self.sync_tab();
+        let tab = {
+            let mut t = self.tabs.borrow_mut();
+            if i == t.active || !t.select(i) {
+                return;
+            }
+            t.items[i].clone()
+        };
+        self.apply(&tab);
+        self.save_tabs();
+        self.fill_tabs();
+    }
+
+    /// Closes tab `i`; back to one, the row of tabs goes away.
+    pub fn close_tab(&self, i: usize) {
+        self.sync_tab();
+        let front = {
+            let mut t = self.tabs.borrow_mut();
+            let was = t.active;
+            if !t.close(i) {
+                return;
+            }
+            let front = (i == was).then(|| t.items[t.active].clone());
+            if t.len() == 1 {
+                // one tab is the reader as it always was
+                *t = Tabs::default();
+            }
+            front
+        };
+        if let Some(tab) = front {
+            self.apply(&tab);
+        }
+        self.save_tabs();
+        self.fill_tabs();
+    }
+
+    /// The next tab (or the one before), round the end.
+    pub fn step_tab(&self, d: i32) {
+        if self.tabs.borrow().len() < 2 {
+            return;
+        }
+        let next = self.tabs.borrow().clone().step(d);
+        self.select_tab(next);
+    }
+
+    /// Draws the row of tabs.
+    pub(super) fn fill_tabs(&self) {
+        let row = &self.under.tabs_box;
+        while let Some(c) = row.first_child() {
+            row.remove(&c);
+        }
+        let t = self.tabs.borrow().clone();
+        self.under.tabs_row.set_visible(t.shows());
+        if !t.shows() {
+            return;
+        }
+        let room = if self.player.is_shown() { SHOWN_PLAYING } else { SHOWN };
+        let (shown, folded) = t.shown(room);
+        for i in shown {
+            row.append(&self.tab_widget(&t, i));
+        }
+        if !folded.is_empty() {
+            let list = gtk::Box::new(gtk::Orientation::Vertical, 2);
+            for i in &folded {
+                let b = gtk::Button::with_label(&t.items[*i].label());
+                b.add_css_class("flat");
+                b.set_halign(gtk::Align::Fill);
+                let (w, i) = (self.me.borrow().clone(), *i);
+                b.connect_clicked(move |b| {
+                    if let Some(p) = b.ancestor(gtk::Popover::static_type()).and_downcast::<gtk::Popover>() {
+                        p.popdown();
+                    }
+                    if let Some(r) = w.upgrade() {
+                        r.select_tab(i);
+                    }
+                });
+                list.append(&b);
+            }
+            let more = gtk::MenuButton::builder()
+                .label(format!("{} more", folded.len()))
+                .tooltip_text(crate::i18n::t("The other tabs").as_str())
+                .popover(&gtk::Popover::builder().child(&list).build())
+                .css_classes(["flat"])
+                .build();
+            more.set_widget_name("tabs-more");
+            row.append(&more);
+        }
+        let add = gtk::Button::from_icon_name("list-add-symbolic");
+        add.add_css_class("flat");
+        add.set_tooltip_text(Some(&crate::i18n::t("New Tab (Ctrl+T)")));
+        add.update_property(&[gtk::accessible::Property::Label(&crate::i18n::t("New Tab"))]);
+        add.set_widget_name("tab-new");
+        let w = self.me.borrow().clone();
+        add.connect_clicked(move |_| {
+            if let Some(r) = w.upgrade() {
+                r.new_tab();
+            }
+        });
+        row.append(&add);
+    }
+
+    /// One tab: its passage (a click brings it forward, a middle click
+    /// closes it) and × to close.
+    fn tab_widget(&self, t: &Tabs, i: usize) -> gtk::Box {
+        let front = i == t.active;
+        let b = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        b.add_css_class("reader-tab");
+        if front {
+            b.add_css_class("front");
+        }
+        b.set_widget_name(&format!("tab-{i}"));
+        let label = t.items[i].label();
+        let go = gtk::Button::with_label(&label);
+        go.add_css_class("flat");
+        if let Some(l) = go.child().and_downcast::<gtk::Label>() {
+            l.set_ellipsize(gtk::pango::EllipsizeMode::End);
+            l.set_max_width_chars(16);
+        }
+        go.set_tooltip_text(Some(&label));
+        go.update_property(&[gtk::accessible::Property::Label(&label)]);
+        go.update_state(&[gtk::accessible::State::Selected(Some(front))]);
+        let w = self.me.borrow().clone();
+        go.connect_clicked(move |_| {
+            if let Some(r) = w.upgrade() {
+                r.select_tab(i);
+            }
+        });
+        let close = gtk::Button::from_icon_name("window-close-symbolic");
+        close.add_css_class("flat");
+        close.add_css_class("circular");
+        close.add_css_class("tab-close");
+        close.set_valign(gtk::Align::Center);
+        close.set_tooltip_text(Some(&crate::i18n::t("Close Tab (Ctrl+W)")));
+        close.update_property(&[gtk::accessible::Property::Label(&format!("{} {label}", crate::i18n::t("Close")))]);
+        let w = self.me.borrow().clone();
+        close.connect_clicked(move |_| {
+            if let Some(r) = w.upgrade() {
+                r.close_tab(i);
+            }
+        });
+        let middle = gtk::GestureClick::new();
+        middle.set_button(2);
+        let w = self.me.borrow().clone();
+        middle.connect_released(move |_, _, _, _| {
+            if let Some(r) = w.upgrade() {
+                r.close_tab(i);
+            }
+        });
+        b.add_controller(middle);
+        b.append(&go);
+        b.append(&close);
+        b
+    }
+
+    /// The box inside the header's ⋮ menu.
+    fn more_box(&self) -> Option<gtk::Box> {
+        fn find(w: &gtk::Widget) -> Option<gtk::MenuButton> {
+            if let Some(m) = w.downcast_ref::<gtk::MenuButton>() {
+                if m.icon_name().as_deref() == Some("view-more-symbolic") {
+                    return Some(m.clone());
+                }
+            }
+            let mut c = w.first_child();
+            while let Some(ch) = c {
+                if let Some(m) = find(&ch) {
+                    return Some(m);
+                }
+                c = ch.next_sibling();
+            }
+            None
+        }
+        find(self.root.upcast_ref())?.popover()?.child().and_downcast::<gtk::Box>()
+    }
+
+    /// The tabs row, its keys, and the player's room in it.
+    pub(super) fn wire_tabs(self: &Rc<Self>) {
+        self.fill_tabs();
+        let keys = gtk::ShortcutController::new();
+        keys.set_scope(gtk::ShortcutScope::Managed);
+        let add = |accel: &str, f: Box<dyn Fn(&Reader)>| {
+            let w = Rc::downgrade(self);
+            keys.add_shortcut(gtk::Shortcut::new(
+                gtk::ShortcutTrigger::parse_string(accel),
+                Some(gtk::CallbackAction::new(move |_, _| {
+                    if let Some(r) = w.upgrade() {
+                        f(&r);
+                    }
+                    gtk::glib::Propagation::Stop
+                })),
+            ));
+        };
+        add("<Control>t", Box::new(|r| r.new_tab()));
+        add("<Control>w", Box::new(|r| {
+            let a = r.tabs.borrow().active;
+            if r.tabs.borrow().len() > 1 {
+                r.close_tab(a);
+            }
+        }));
+        add("<Control>Tab|<Control>Page_Down", Box::new(|r| r.step_tab(1)));
+        add("<Control><Shift>Tab|<Control><Shift>ISO_Left_Tab|<Control>Page_Up", Box::new(|r| r.step_tab(-1)));
+        self.root.add_controller(keys);
+        // and for the mouse: New Tab at the top of the ⋮ menu
+        if let Some(menu) = self.more_box() {
+            let b = gtk::Button::new();
+            let row = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+            row.append(&gtk::Image::from_icon_name("tab-new-symbolic"));
+            let l = gtk::Label::new(Some(&crate::i18n::t("New Tab")));
+            l.set_xalign(0.0);
+            l.set_hexpand(true);
+            row.append(&l);
+            let k = gtk::ShortcutLabel::new("<Control>t");
+            k.add_css_class("dim-label");
+            row.append(&k);
+            b.set_child(Some(&row));
+            b.add_css_class("flat");
+            b.set_widget_name("menu-new-tab");
+            let w = Rc::downgrade(self);
+            b.connect_clicked(move |b| {
+                if let Some(p) = b.ancestor(gtk::Popover::static_type()).and_downcast::<gtk::Popover>() {
+                    p.popdown();
+                }
+                if let Some(r) = w.upgrade() {
+                    r.new_tab();
+                }
+            });
+            menu.prepend(&b);
+        }
+        // fewer tabs show while something plays: the player shares the row
+        let w = Rc::downgrade(self);
+        self.player.root.connect_reveal_child_notify(move |_| {
+            if let Some(r) = w.upgrade() {
+                r.fill_tabs();
+            }
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testutil::{ctx, find_named, gtk_test, pump};
+
+    #[test]
+    fn a_new_tab_shows_the_row_and_each_tab_keeps_its_passage() {
+        gtk_test(|| {
+            let c = ctx();
+            // tabs another test kept don't count here
+            c.config.borrow_mut().tabs.clear();
+            let r = Reader::new(&c);
+            r.open(&Ref::new("John", 3, 0));
+            assert!(!r.under.tabs_row.is_visible(), "one tab: no row");
+            find_named(r.root.upcast_ref(), "menu-new-tab").and_downcast::<gtk::Button>().expect("New Tab in the ⋮ menu").emit_clicked();
+            assert!(r.under.tabs_row.is_visible(), "two tabs: the row");
+            r.open(&Ref::new("Num", 21, 0));
+            assert_eq!(r.tabs.borrow().items.iter().map(Tab::label).collect::<Vec<_>>(), ["John 3", "Numbers 21"]);
+            // each tab its own trail
+            assert_eq!(c.trail.borrow().items().len(), 2, "John 3 › Numbers 21 in the new tab");
+            r.select_tab(0);
+            assert_eq!(r.state.borrow().book, "John");
+            assert_eq!(c.trail.borrow().items().len(), 1, "the first tab's own trail");
+            r.step_tab(1);
+            assert_eq!(r.state.borrow().book, "Num");
+            // kept in the settings, for next time
+            assert_eq!(c.config.borrow().tabs.len(), 2);
+            assert_eq!(c.config.borrow().active_tab, 1);
+            // closing back to one: the row goes, the reader is as it was
+            r.close_tab(1);
+            assert!(!r.under.tabs_row.is_visible());
+            assert_eq!(r.state.borrow().book, "John");
+            assert!(c.config.borrow().tabs.is_empty());
+        });
+    }
+
+    #[test]
+    fn coming_back_to_a_tab_brings_back_its_trail_row() {
+        gtk_test(|| {
+            let c = ctx();
+            c.config.borrow_mut().tabs.clear();
+            let r = Reader::new(&c);
+            for (b, ch) in [("Num", 21), ("John", 3), ("Isa", 53)] {
+                r.open(&Ref::new(b, ch, 0));
+            }
+            assert!(r.under.trail_row.is_visible(), "three passages: the trail");
+            r.new_tab();
+            assert!(!r.under.trail_row.is_visible(), "a new tab: no trail yet");
+            r.select_tab(0);
+            assert_eq!(c.trail.borrow().items().len(), 3);
+            assert!(r.under.trail_row.is_visible(), "back in the first tab: its trail again");
+            c.config.borrow_mut().tabs.clear();
+            c.save_config();
+        });
+    }
+
+    #[test]
+    fn many_tabs_fold_and_the_row_fits_half_a_screen() {
+        gtk_test(|| {
+            let c = ctx();
+            // tabs another test kept don't count here
+            c.config.borrow_mut().tabs.clear();
+            let r = Reader::new(&c);
+            r.open(&Ref::new("Rom", 1, 0));
+            for ch in 2..=8 {
+                r.new_tab();
+                r.open(&Ref::new("Rom", ch, 0));
+            }
+            pump();
+            let more = find_named(r.under.tabs_box.upcast_ref(), "tabs-more").and_downcast::<gtk::MenuButton>().expect("the fold");
+            assert_eq!(more.label().as_deref(), Some("3 more"));
+            assert!(find_named(r.under.tabs_box.upcast_ref(), "tab-7").is_some(), "the one in front shows");
+            let (min, _, _, _) = r.under.root.measure(gtk::Orientation::Horizontal, -1);
+            assert!(min <= 420, "the rows under the header need {min} px");
+            // leave no tabs behind for the other tests
+            c.config.borrow_mut().tabs.clear();
+            c.save_config();
+        });
+    }
+}

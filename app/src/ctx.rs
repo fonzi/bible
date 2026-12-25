@@ -264,6 +264,12 @@ impl Ctx {
         Some(prev)
     }
 
+    /// Puts another trail in place (a tab's own, when it comes to the front).
+    pub fn set_trail(&self, t: crate::trail::Trail) {
+        *self.trail.borrow_mut() = t;
+        self.trail_changed();
+    }
+
     pub fn clear_trail(&self) {
         self.trail.borrow_mut().clear();
         self.trail_changed();

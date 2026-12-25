@@ -95,7 +95,14 @@ fn program_folder(p: &Path) -> bool {
 /// drive_c): under each user's Documents and AppData, and under Program Files.
 pub fn program_folders(windows: &Path) -> Vec<PathBuf> {
     let mut parents = vec![windows.join("Program Files"), windows.join("Program Files (x86)")];
+    // "users" is Wine's spelling; where the disk ignores case (macOS,
+    // Windows) asking for it finds "Users" again, so go by the names that
+    // are really there
+    let names: Vec<String> = std::fs::read_dir(windows).map(|rd| rd.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect()).unwrap_or_default();
     for users in ["Users", "users", "Documents and Settings"] {
+        if !names.iter().any(|n| n == users) {
+            continue;
+        }
         for u in children(&windows.join(users)) {
             for sub in ["Documents", "My Documents", "AppData/Roaming", "AppData/Local", "Application Data"] {
                 parents.push(u.join(sub));

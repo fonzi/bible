@@ -484,6 +484,7 @@ pub(super) fn dropdown_labels(short: bool) -> gtk::SignalListItemFactory {
 }
 
 pub(super) struct StudyPanel {
+    pub under: UnderHeader,
     pub xref_list: gtk::ListBox,
     pub xref_more: gtk::Button,
     pub xref_none: gtk::Label,
@@ -830,7 +831,8 @@ pub(super) fn study_panel(ctx: &Rc<Ctx>, parts: PanelParts) -> StudyPanel {
 
     let content_tv = adw::ToolbarView::new();
     content_tv.add_top_bar(&header);
-    content_tv.add_top_bar(&under_header(ctx, &player));
+    let under = under_header(ctx, &player);
+    content_tv.add_top_bar(&under.root);
     content_tv.set_content(Some(&main_area));
     let split = adw::OverlaySplitView::builder()
         .content(&content_tv)
@@ -870,50 +872,118 @@ pub(super) fn study_panel(ctx: &Rc<Ctx>, parts: PanelParts) -> StudyPanel {
         place(split.shows_sidebar());
         split.connect_show_sidebar_notify(move |s| place(s.shows_sidebar()));
     }
-    StudyPanel { panel_stack: sections, xref_list, xref_more, xref_none, panel_ref, away, away_text, away_jump, com_dd, com_ref, com_text, com_get, com_stack, note_ref, hl_box, note_view, note_bar, note_files, note_status, w_lemma, w_sub, w_form, w_gloss, w_def, w_dicts, w_search, w_stack, map, split }
+    StudyPanel { panel_stack: sections, xref_list, xref_more, xref_none, panel_ref, away, away_text, away_jump, com_dd, com_ref, com_text, com_get, com_stack, note_ref, hl_box, note_view, note_bar, note_files, note_status, w_lemma, w_sub, w_form, w_gloss, w_def, w_dicts, w_search, w_stack, map, split, under }
 }
 
 
-/// The row under the header: the trail of chips on the left, what's
-/// playing at the right. It shows when either has something to show.
-fn under_header(ctx: &Rc<Ctx>, player: &crate::audio::Player) -> gtk::Box {
-    let row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-    row.set_widget_name("under-header");
-    row.add_css_class("under-header");
+/// The rows under the header: the tabs (with what's playing at their
+/// right), then this tab's trail of chips (with what's playing there when
+/// there are no tabs). Each shows only when it has something.
+#[derive(Clone)]
+pub(super) struct UnderHeader {
+    pub root: gtk::Box,
+    pub tabs_row: gtk::Box,
+    /// the tabs themselves, filled by the reader
+    pub tabs_box: gtk::Box,
+    tabs_slot: gtk::Box,
+    pub trail_row: gtk::Box,
+    trail_slot: gtk::Box,
+    pub trail: gtk::Box,
+    pill: gtk::Revealer,
+}
+
+impl UnderHeader {
+    /// Puts what's playing with the tabs if they show, else with the trail,
+    /// and shows each row only when it has something.
+    pub fn arrange(&self) {
+        // the widgets' own "visible", not is_visible(): that one is false
+        // too while a row around them is hidden, and would keep it hidden
+        let shown = |w: &gtk::Box| w.property::<bool>("visible");
+        let in_tabs = shown(&self.tabs_row);
+        let want = if in_tabs { &self.tabs_slot } else { &self.trail_slot };
+        if self.pill.parent().as_ref() != Some(want.upcast_ref()) {
+            if let Some(p) = self.pill.parent().and_downcast::<gtk::Box>() {
+                p.remove(&self.pill);
+            }
+            want.append(&self.pill);
+        }
+        let playing = self.pill.reveals_child();
+        let trail = shown(&self.trail);
+        self.trail_row.set_visible(trail || (playing && !in_tabs));
+        // no trail: the pill still sits at the right
+        if let Some(gap) = self.trail.next_sibling() {
+            gap.set_visible(!trail);
+        }
+        // the pill takes the room of the trail's own buttons when it's there
+        let compact = playing && !in_tabs;
+        if compact != self.trail.has_css_class("compact") {
+            if compact {
+                self.trail.add_css_class("compact");
+            } else {
+                self.trail.remove_css_class("compact");
+            }
+        }
+    }
+}
+
+pub(super) fn under_header(ctx: &Rc<Ctx>, player: &crate::audio::Player) -> UnderHeader {
+    let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    root.set_widget_name("under-header");
+    root.add_css_class("under-header");
+    // the tabs
+    let tabs_row = gtk::Box::new(gtk::Orientation::Horizontal, 4);
+    tabs_row.add_css_class("tabs-row");
+    tabs_row.set_widget_name("tabs-row");
+    tabs_row.set_visible(false);
+    let tabs_box = gtk::Box::new(gtk::Orientation::Horizontal, 3);
+    let tabs_scroll = gtk::ScrolledWindow::builder()
+        .child(&tabs_box)
+        .hscrollbar_policy(gtk::PolicyType::External)
+        .vscrollbar_policy(gtk::PolicyType::Never)
+        .propagate_natural_height(true)
+        .propagate_natural_width(true)
+        .build();
+    tabs_scroll.set_hexpand(true);
+    tabs_scroll.set_halign(gtk::Align::Start);
+    tabs_row.append(&tabs_scroll);
+    let tabs_slot = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    tabs_slot.set_valign(gtk::Align::Center);
+    tabs_row.append(&tabs_slot);
+    // the trail
+    let trail_row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    trail_row.set_widget_name("trail-row");
     let trail = crate::trail::bar(ctx);
     trail.set_hexpand(true);
-    row.append(&trail);
-    // no trail: the pill still sits at the right
+    trail_row.append(&trail);
     let gap = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     gap.set_hexpand(true);
-    row.append(&gap);
-    trail.bind_property("visible", &gap, "visible").invert_boolean().sync_create().build();
+    trail_row.append(&gap);
+    let trail_slot = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    trail_slot.set_valign(gtk::Align::Center);
+    trail_row.append(&trail_slot);
     player.root.set_halign(gtk::Align::End);
     player.root.set_valign(gtk::Align::Center);
-    row.append(&player.root);
-    let update = {
-        let (row, trail, pill) = (row.downgrade(), trail.downgrade(), player.root.downgrade());
-        move || {
-            let (Some(row), Some(trail), Some(pill)) = (row.upgrade(), trail.upgrade(), pill.upgrade()) else { return };
-            row.set_visible(trail.is_visible() || pill.reveals_child());
+    trail_slot.append(&player.root);
+    root.append(&tabs_row);
+    root.append(&trail_row);
+    let u = UnderHeader { root, tabs_row, tabs_box, tabs_slot, trail_row, trail_slot, trail: trail.clone(), pill: player.root.clone() };
+    u.arrange();
+    // after the trail has drawn itself
+    let a = u.clone();
+    ctx.on_trail(move || a.arrange());
+    let a = u.clone();
+    u.tabs_row.connect_visible_notify(move |_| a.arrange());
+    let (a, c) = (u.clone(), Rc::downgrade(ctx));
+    player.root.connect_reveal_child_notify(move |_| {
+        let was = a.trail.has_css_class("compact");
+        a.arrange();
+        if was != a.trail.has_css_class("compact") {
+            if let Some(c) = c.upgrade() {
+                c.refresh_trail();
+            }
         }
-    };
-    update();
-    let u = update.clone();
-    trail.connect_visible_notify(move |_| u());
-    let (t, c) = (trail.downgrade(), Rc::downgrade(ctx));
-    player.root.connect_reveal_child_notify(move |pill| {
-        update();
-        // the pill takes the room of the trail's own buttons
-        let (Some(t), Some(c)) = (t.upgrade(), c.upgrade()) else { return };
-        if pill.reveals_child() {
-            t.add_css_class("compact");
-        } else {
-            t.remove_css_class("compact");
-        }
-        c.refresh_trail();
     });
-    row
+    u
 }
 
 #[cfg(test)]

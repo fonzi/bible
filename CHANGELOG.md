@@ -11,10 +11,23 @@
 - "Show in Files" beside where a note is saved opens the file manager at
   its chapter's file.
 - The Notes page shows notes as prose, not code.
+- Fixed: the reading trail under the header didn't show unless
+  something was playing.
+- Fixed: on macOS and Windows, the move from e-Sword looked in a Windows
+  drive's Users folder twice.
+- The Notes page fits half a screen again on computers whose fonts come
+  out a little wider: Open in Bible gives way to its icon.
 - Search shows every verse it finds, 500 to a page, with Previous and
   Next above and below the results, and says which ones you're looking at
   ("1,234 verses in the KJV · showing 501–1,000"). Before, it stopped at
   the first 500.
+- Tabs in the reader: Ctrl+T, or New Tab in ⋮, opens the passage in a
+  new tab beside this one. Each tab keeps its own passage, Bibles and
+  reading trail, and the tabs come back when Bible opens. The row of tabs
+  shows once there are two; past five (three while something plays) the
+  rest fold into "N more". Ctrl+W closes a tab (a middle click too),
+  Ctrl+Tab and Ctrl+Page Down go to the next, Ctrl+Shift+Tab and
+  Ctrl+Page Up to the one before.
 - A greeting at Christmas: on Christmas Eve and Christmas Day in your
   church calendar (the Nativity of Christ in the Orthodox one), Bible
   opens once with the star over Bethlehem and Luke 2:11, splash screen or
