@@ -252,7 +252,9 @@ pub fn describe(code: &str) -> String {
     // Hebrew ("HVqp3ms") and Aramaic ("AVqp3ms") codes share one scheme
     let second_upper = code.chars().nth(1).is_some_and(|c| c.is_ascii_uppercase());
     let semitic =
-        (code.starts_with('H') && code.len() > 1) || (code.starts_with('A') && code.len() > 2);
+        (code.starts_with('H') && code.len() > 1)
+            // "AVqp3ms", not Greek's "ADV"
+            || (code.starts_with('A') && code.chars().nth(2).is_some_and(|c| c.is_ascii_lowercase()));
     if semitic && second_upper && !code.contains('-') {
         hebrew(code)
     } else {
@@ -404,6 +406,7 @@ mod tests {
     #[test]
     fn aramaic_is_marked() {
         assert!(describe("AVqp3ms").ends_with("(Aramaic)"));
+        assert_eq!(describe("ADV"), "adverb", "Greek's");
     }
 }
 

@@ -575,8 +575,8 @@ fn roots_of(text: &str) -> Vec<String> {
     text.split(|c: char| !(c.is_alphanumeric() || c == '\'' || c == '’')).filter(|w| !w.is_empty()).map(word_root).collect()
 }
 
-/// The words of a search worth looking for, by their roots; none when
-/// there's only one, or it's a number.
+/// The words of a search worth looking for, by their roots; none when a
+/// phrase has only one.
 pub fn query_roots(query: &str) -> Vec<String> {
     let mut out: Vec<String> = vec![];
     for w in query.split(|c: char| !(c.is_alphanumeric() || c == '\'' || c == '’')).filter(|w| !w.is_empty()) {
@@ -587,6 +587,10 @@ pub fn query_roots(query: &str) -> Vec<String> {
         if !out.contains(&r) {
             out.push(r);
         }
+    }
+    // "remain in me" is more than "remain": too little to go by
+    if out.len() == 1 && query.split_whitespace().count() > 1 {
+        out.clear();
     }
     out
 }
@@ -866,6 +870,8 @@ mod tests {
             assert_ne!(word_root(a), word_root(b), "{a}, {b}");
         }
         assert_eq!(query_roots("the of and"), Vec::<String>::new());
+        assert_eq!(query_roots("remain in me"), Vec::<String>::new(), "one word of a phrase says too little");
+        assert_eq!(query_roots("loveth").len(), 1);
     }
 
     #[test]

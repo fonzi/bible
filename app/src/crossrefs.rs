@@ -865,6 +865,20 @@ impl CrossRefs {
             let d = x.modes.clone();
             // after the click that asked for it is handled
             glib::idle_add_local_once(move || d.set_selected(v));
+            // asked for one passage's links: that verse, once the chapters are read
+            if let Some(at) = x.ctx.xref_at.take() {
+                let (w, tries) = (Rc::downgrade(&x), Cell::new(0));
+                glib::timeout_add_local(std::time::Duration::from_millis(60), move || {
+                    let Some(x) = w.upgrade() else { return glib::ControlFlow::Break };
+                    tries.set(tries.get() + 1);
+                    if x.chs.borrow().is_empty() && tries.get() < 100 {
+                        return glib::ControlFlow::Continue;
+                    }
+                    x.find.set_text(&at.to_string());
+                    x.go_to(&at.to_string());
+                    glib::ControlFlow::Break
+                });
+            }
         });
         let w = Rc::downgrade(&x);
         orders.connect_selected_notify(move |d| {

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Import: bring your Bible study to Bible</title>
-<meta name="description" content="Bring your notes, topic notes, journals, prayer lists, memory verses, verse lists and bookmarks from e-Sword, theWord, MySword, Xiphos or BibleTime into Bible, a free offline Bible app for Linux. Your originals are never changed.">
+<meta name="description" content="Bring your notes from e-Sword, theWord, MySword, Xiphos or BibleTime into Bible, a free offline Bible app for Linux. Your originals are never changed.">
 <link rel="icon" href="icon.svg">
 <style>
 :root{
@@ -92,6 +92,16 @@ td small{display:block;color:var(--muted);font-size:14px}
 .table{padding:72px 0;border-bottom:1px solid var(--rule)}
 .table h2{font:400 36px/1.15 var(--serif);margin:0 0 10px}
 .table > p{color:var(--muted);margin:0 0 24px;max-width:40em}
+.program{margin:0 0 44px}
+.program h3{font:400 26px/1.2 var(--serif);margin:0 0 6px}
+.program > p{margin:0 0 12px;color:var(--muted)}
+.wide{padding:72px 0;border-bottom:1px solid var(--rule)}
+.wide h2{font:400 36px/1.15 var(--serif);margin:0 0 10px}
+.wide > p{color:var(--muted);margin:0 0 28px;max-width:40em}
+.choose{display:grid;grid-template-columns:1fr 1fr;gap:56px;padding:0 0 72px}
+.choose h2{font:400 32px/1.2 var(--serif);margin:28px 0 8px}
+.choose p{color:var(--muted);margin:0 0 20px}
+@media (max-width:860px){.choose{grid-template-columns:minmax(0,1fr)}}
 nav .links a[aria-current]{color:var(--gold)}
 @media (max-width:860px){.step{grid-template-columns:1fr;gap:24px}}
 /* Import's two pages open under it: by pointing, by Tab, or on touch */
@@ -109,98 +119,34 @@ nav .menu li small{display:block;color:var(--muted);font-weight:400;font-size:14
 <body>
 <div class="wrap">
 <nav><a href="index.html" style="display:flex;align-items:center;gap:10px;color:inherit;text-decoration:none"><img src="icon.svg" alt="">Bible</a>
-<span class="links"><a href="index.html#features">Features</a><span class="menu"><a href="import.html" aria-current="page">Import</a><ul><li><a href="import.html" aria-current="page">How it works<small>The four steps, with pictures</small></a></li><li><a href="coming-from.html">What comes over<small>From e-Sword, theWord, MySword, Xiphos or BibleTime</small></a></li></ul></span><a href="index.html#install">Install</a><a href="docs.html">For developers</a><a href="https://github.com/fonzi/bible">GitHub</a></span>
+<span class="links"><a href="index.html#features">Features</a><span class="menu"><a href="import.html" aria-current="page">Import</a><ul><li><a href="e-sword.html">From e-Sword<small>Also theWord and MySword</small></a></li><li><a href="xiphos.html">From Xiphos<small>Also BibleTime</small></a></li></ul></span><a href="index.html#install">Install</a><a href="docs.html">For developers</a><a href="https://github.com/fonzi/bible">GitHub</a></span>
 </nav>
 
-<section class="hero split">
+<section class="hero">
 <div class="intro">
-<h1>Bring your <em>Bible study</em> over.</h1>
-<p class="lede">From e-Sword, theWord and MySword on Windows, or Xiphos and BibleTime here on Linux. Bible finds what you wrote, works on a copy, and turns it into plain files you own. Your originals are never changed.</p>
-<div class="actions">
-<a class="btn" href="https://github.com/fonzi/bible/releases/latest">Download for Linux</a>
-<a class="quiet" href="index.html#install">How to install</a>
+<h1>Bring your Bible study over.</h1>
+<p class="lede">Bible finds what you wrote, works on a copy, and turns it into plain files you own. Your originals are never changed. Which program are you coming from?</p>
 </div>
-<p class="note">On first open, choose “Bring my Bible study over”. Later, it's in Preferences › Import.</p>
-</div>
-<picture>
-<source srcset="screenshots/move-welcome-dark.png" media="(prefers-color-scheme: dark)">
-<img class="dialog" src="screenshots/move-welcome-light.png" width="640" height="700" alt="The welcome on first open: bring my Bible study over, start with one Bible, or choose Bibles myself, with Guide Me and Skip below">
-</picture>
 </section>
-
-<div class="backup">
-<h2>Keep a backup of your own</h2>
-<p>Before you erase Windows, reuse its partition or remove a program, copy its folder to a USB stick or another computer. Keep the copy until you've opened your notes in Bible and checked they're all there. <a href="coming-from.html">Which folder is it?</a></p>
-</div>
-</div>
-
-<div class="wrap">
-<section class="steps">
-<div class="step">
+<section class="choose">
 <div>
-<div class="n">1</div>
-<h3>It finds your study</h3>
-<p>Bible looks on this computer's Windows partition, in Wine, in your home folder (where Xiphos and BibleTime keep theirs) and on USB sticks. It opens a Windows partition read-only, so nothing there can change.</p>
-<p>If your files are somewhere else, choose the folder they're in. Files that are empty or damaged are named, so nothing goes missing quietly.</p>
+<a href="e-sword.html"><picture>
+<source srcset="screenshots/import-esword-1-dark.png" media="(prefers-color-scheme: dark)">
+<img class="dialog" src="screenshots/import-esword-1-light.png" width="640" height="700" alt="Finding your Bible study: e-Sword and theWord on a USB stick" loading="lazy">
+</picture></a>
+<h2>e-Sword</h2>
+<p>Also theWord and MySword. From the drive Windows is on, or a USB stick.</p>
+<a class="btn" href="e-sword.html">Coming from e-Sword</a>
 </div>
-<picture>
-<source srcset="screenshots/move-find-dark.png" media="(prefers-color-scheme: dark)">
-<img class="dialog" src="screenshots/move-find-light.png" width="640" height="700" alt="Finding your Bible study: e-Sword and theWord on a Windows partition, Xiphos and BibleTime in the home folder, each with what's in it, and a Choose button for a USB stick or another folder">
-</picture>
-</div>
-<div class="step">
 <div>
-<div class="n">2</div>
-<h3>It works on a copy</h3>
-<p>The files are copied to a folder in your Documents first, and Bible reads only the copy. The originals stay exactly as they were.</p>
+<a href="xiphos.html"><picture>
+<source srcset="screenshots/import-xiphos-1-dark.png" media="(prefers-color-scheme: dark)">
+<img class="dialog" src="screenshots/import-xiphos-1-light.png" width="640" height="700" alt="Finding your Bible study: Xiphos and BibleTime in the home folder" loading="lazy">
+</picture></a>
+<h2>Xiphos</h2>
+<p>Also BibleTime. You're on Linux already, so your library is here before you start.</p>
+<a class="btn" href="xiphos.html">Coming from Xiphos</a>
 </div>
-<picture>
-<source srcset="screenshots/move-copy-dark.png" media="(prefers-color-scheme: dark)">
-<img class="dialog" src="screenshots/move-copy-light.png" width="640" height="700" alt="First, a safe copy: where the copy goes, with a Change button, and a reminder to keep a backup">
-</picture>
-</div>
-<div class="step">
-<div>
-<div class="n">3</div>
-<h3>You see what comes over</h3>
-<p>Before anything is written, you see each kind of note, how many there are, and where each goes. Untick what you'd rather leave. <a href="coming-from.html">What comes over from your program?</a></p>
-<p>Notes you already have in Bible stay, and nothing comes over twice, so you can run it again later.</p>
-</div>
-<picture>
-<source srcset="screenshots/move-review-dark.png" media="(prefers-color-scheme: dark)">
-<img class="dialog" src="screenshots/move-review-light.png" width="640" height="700" alt="Here's what comes over: notes on verses, topic notes, prayer requests, memory verses and a verse list, each ticked, with Bibles and commentaries listed below">
-</picture>
-</div>
-<div class="step">
-<div>
-<div class="n">4</div>
-<h3>Your notes are yours</h3>
-<p>They're plain Markdown files in a folder you choose. They open in any text editor and in Obsidian, and they don't need Bible to be read.</p>
-<p>Guide Me then takes you around the app in five short steps.</p>
-</div>
-<picture>
-<source srcset="screenshots/move-done-dark.png" media="(prefers-color-scheme: dark)">
-<img class="dialog" src="screenshots/move-done-light.png" width="640" height="700" alt="Everything's here: your notes are plain files you own, with Open Folder, Guide Me and Open My Notes">
-</picture>
-</div>
-<p class="note">These pictures use the sample files that come with Bible's test mode.</p>
-</section>
-
-<section class="table">
-<h2>Where things are</h2>
-<p>Coming from e-Sword: the same habits, in a GNOME app.</p>
-<table>
-<tr><th>In e-Sword</th><th>In Bible</th></tr>
-<tr><td>Parallel Bibles</td><td>Side by side, in the reader's header.</td></tr>
-<tr><td>The commentary pane</td><td>Commentary, in the side panel beside the text. Notes, cross-references and maps can open there too, together.</td></tr>
-<tr><td>Strong's numbers and the lexicon</td><td>The interlinear Greek and Hebrew from STEP Bible, and a word study that follows a word through the whole Bible.</td></tr>
-<tr><td>Cross-references</td><td>Links, in the side panel, and the Verse map of the whole Bible.</td></tr>
-<tr><td>The study notes editor</td><td>Notes, in the side panel, with Bold, Italic, Underline, lists and quotes on a bar above it.</td></tr>
-<tr><td>Topic notes and the journal</td><td>The Notes and highlights page.</td></tr>
-<tr><td>Search</td><td>Search, with every result in pages of 500.</td></tr>
-<tr><td>Reading plans</td><td>Reading plans: a year through the Bible, chronological, the New Testament in 90 days and more.</td></tr>
-<tr><td>Keyboard shortcuts</td><td>Ctrl+L goes to a passage, Alt+Page Down turns the chapter, F6 moves between the sidebar and the text. Ctrl+? lists them all.</td></tr>
-</table>
 </section>
 </div>
 

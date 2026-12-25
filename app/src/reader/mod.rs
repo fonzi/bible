@@ -82,6 +82,8 @@ pub struct Reader {
     coms: RefCell<Vec<String>>,
     com_ref: gtk::Label,
     com_text: gtk::Label,
+    /// counts the commentary's moves to a verse: only the last one counts
+    com_turn: Cell<u32>,
     com_stack: gtk::Stack,
     note_ref: gtk::Label,
     note_view: gtk::TextView,
@@ -295,6 +297,7 @@ impl Reader {
             coms: RefCell::new(vec![]),
             com_ref,
             com_text,
+            com_turn: Cell::new(0),
             com_stack,
             note_ref,
             note_view,
@@ -376,9 +379,14 @@ impl Reader {
             r.panel_stack.set_open(r.panel_toggle.is_active());
             // Cross-references switched on beside another section: the links
             // of the verse the panel is on already, not "pick a verse"
-            let (w, on) = (Rc::downgrade(&r), Cell::new(r.panel_stack.is_on("xrefs")));
+            let (w, on, com) = (Rc::downgrade(&r), Cell::new(r.panel_stack.is_on("xrefs")), Cell::new(r.panel_stack.is_on("commentary")));
             r.panel_stack.connect_changed(move || {
                 if let Some(r) = w.upgrade() {
+                    // and the commentary, laid out only now, at your verse
+                    if !com.replace(r.panel_stack.is_on("commentary")) && r.panel_stack.is_on("commentary") {
+                        let v = r.state.borrow().sel;
+                        r.com_to_verse(v.max(1));
+                    }
                     if !on.replace(r.panel_stack.is_on("xrefs")) && r.panel_stack.is_on("xrefs") {
                         r.fill_xrefs();
                     }
@@ -811,6 +819,8 @@ impl Reader {
             }
             let r = gtk::ListBoxRow::new();
             r.set_activatable(false);
+            // only verses take the focus: here, it would scroll to the top
+            r.set_focusable(false);
             r.set_child(Some(&names));
             self.list.append(&r);
         }
@@ -861,6 +871,7 @@ impl Reader {
                 tl.set_wrap(true);
                 let tr = gtk::ListBoxRow::new();
                 tr.set_activatable(false);
+                tr.set_focusable(false);
                 tr.set_child(Some(&tl));
                 self.list.append(&tr);
             }
@@ -956,6 +967,17 @@ impl Reader {
             row.add_css_class("verse-row");
             row.set_widget_name(&v.to_string());
             row.set_activatable(false);
+            // for a screen reader: what the pencil and the colour say
+            let mut said = vec![];
+            if has_note {
+                said.push(crate::i18n::t("Has your note"));
+            }
+            if let Some(c) = notes.highlights.get(&v).and_then(|id| cfg.colour(id)) {
+                said.push(format!("{} {}", crate::i18n::t("Highlighted as"), c.name));
+            }
+            if !said.is_empty() {
+                row.update_property(&[gtk::accessible::Property::Description(&said.join(". "))]);
+            }
             self.list.append(&row);
             verses.push(v);
         }
@@ -1230,6 +1252,23 @@ impl Reader {
         self.flick.set(None);
         let list = self.list.clone();
         let scroller = self.scroller.clone();
+        // a link that starts the app comes before the page has a size: then
+        // it waits for one
+        if scroller.vadjustment().upper() <= 1.0 {
+            let (w, tries, sel) = (self.me.borrow().clone(), Cell::new(0), v);
+            glib::timeout_add_local(std::time::Duration::from_millis(60), move || {
+                let Some(r) = w.upgrade() else { return glib::ControlFlow::Break };
+                tries.set(tries.get() + 1);
+                if r.scroller.vadjustment().upper() <= 1.0 && tries.get() < 100 {
+                    return glib::ControlFlow::Continue;
+                }
+                if r.state.borrow().sel == sel && r.scroller.vadjustment().upper() > 1.0 {
+                    r.scroll_to_verse(sel);
+                }
+                glib::ControlFlow::Break
+            });
+            return;
+        }
         glib::idle_add_local_once(move || {
             let mut child = list.first_child();
             while let Some(c) = child {
@@ -1404,7 +1443,8 @@ impl Reader {
             b.add_css_class(&format!("swatch-{}", c.id));
             b.set_size_request(28, 28);
             b.set_valign(gtk::Align::Center);
-            b.set_tooltip_text(Some(&c.name));
+            b.set_tooltip_text(Some(&format!("{} “{}”", crate::i18n::t("Highlight as"), c.name)));
+            b.update_property(&[gtk::accessible::Property::Label(&format!("{} {}", crate::i18n::t("Highlight as"), c.name))]);
             let me = self.clone();
             let p = pop.clone();
             let id = c.id.clone();
@@ -1487,6 +1527,23 @@ impl Reader {
         self.hang(&pop);
     }
 
+    /// The focus is about to move to a verse already on the page: it stays
+    /// where it is. (GTK scrolls to what has the focus, even to put a verse
+    /// taller than the room at the top.)
+    fn hold_still(&self) {
+        let adj = self.scroller.vadjustment();
+        let at = adj.value();
+        let w = self.me.borrow().clone();
+        for ms in [0, 60] {
+            let (adj, w) = (adj.clone(), w.clone());
+            glib::timeout_add_local_once(std::time::Duration::from_millis(ms), move || {
+                if w.upgrade().is_some_and(|r| !r.user_scrolled.get()) && (adj.value() - at).abs() > 0.5 && adj.upper() - adj.page_size() >= at {
+                    adj.set_value(at);
+                }
+            });
+        }
+    }
+
     /// Shows a menu on the page, one at a time. It's taken off its verse once
     /// it has closed, and before the page is drawn again (its verse goes
     /// then, and must never go with a menu still on it).
@@ -1495,6 +1552,9 @@ impl Reader {
         self.menu.set(Some(pop));
         let w = self.me.borrow().clone();
         pop.connect_closed(move |p| {
+            if let Some(r) = w.upgrade() {
+                r.hold_still();
+            }
             let (p, w) = (p.clone(), w.clone());
             glib::idle_add_local_once(move || {
                 if p.parent().is_some() {
@@ -1582,6 +1642,9 @@ impl Reader {
         self.away.set_reveal_child(false);
         self.mark_selected();
         self.update_panel();
+        // the focus comes back here when the menu closes
+        self.hold_still();
+        row.grab_focus();
         self.show_verse_popover(row, v);
     }
 
@@ -1708,10 +1771,18 @@ impl Reader {
     pub(super) fn show_verse_menu(self: &Rc<Self>, at: &gtk::Widget, v: u16, word: Option<String>, point: Option<(f64, f64)>) -> gtk::Popover {
         self.state.borrow_mut().sel = v;
         self.mark_selected();
-        if self.ctx.config.borrow().right_click_panel {
+        let beside = self.ctx.config.borrow().right_click_panel;
+        // the panel opens once the menu closes: opening under it, the text
+        // would move away from the menu, and take it along
+        let later = beside && !self.split.shows_sidebar();
+        if beside && !later {
             self.panel_stack.set_visible_child_name("xrefs");
         }
         self.update_panel();
+        if let Some(row) = self.row_for(v) {
+            self.hold_still();
+            row.grab_focus();
+        }
         let (book, chapter) = {
             let st = self.state.borrow();
             (st.book.clone(), st.chapter)
@@ -1804,9 +1875,25 @@ impl Reader {
                 }
             });
         }
+        let asked = Rc::new(Cell::new(false));
+        if later {
+            let (w, asked) = (self.me.borrow().clone(), asked.clone());
+            pop.connect_closed(move |_| {
+                let (w, asked) = (w.clone(), asked.clone());
+                // once the focus is back on the verse: that settles the
+                // page, and then it can hold its place as the text reflows
+                glib::timeout_add_local_once(std::time::Duration::from_millis(60), move || {
+                    if let Some(r) = w.upgrade().filter(|_| !asked.get()) {
+                        r.panel_stack.set_visible_child_name("xrefs");
+                        r.update_panel();
+                    }
+                });
+            });
+        }
         for (b, section) in [(&note, "notes"), (&xrefs, "xrefs"), (&commentary, "commentary")] {
-            let (me, p) = (self.clone(), pop.clone());
+            let (me, p, asked) = (self.clone(), pop.clone(), asked.clone());
             b.connect_clicked(move |_| {
+                asked.set(true);
                 p.popdown();
                 me.panel_stack.set_visible_child_name(section);
                 me.update_panel();
@@ -1975,8 +2062,9 @@ impl Reader {
         };
         self.loading_note.set(true);
         if sel > 0 {
-            self.note_ref
-                .set_text(&Ref::new(&book, chapter, sel).to_string());
+            let at = Ref::new(&book, chapter, sel).to_string();
+            self.note_ref.set_text(&at);
+            self.note_view.update_property(&[gtk::accessible::Property::Label(&format!("{} {at}", crate::i18n::t("Your note on")))]);
             let readable = self.ctx.notes().try_load(&book, chapter);
             self.note_view.set_sensitive(readable.is_ok());
             self.note_bar.set_marks(self.ctx.config.borrow().note_marks);
@@ -2043,6 +2131,40 @@ impl Reader {
         let (head, text) = commentary_entry(&c, &book, chapter, sel.max(1), self.dark());
         self.com_ref.set_text(&head);
         self.com_text.set_markup(&text);
+        self.com_to_verse(sel.max(1));
+    }
+
+    /// An entry on a whole chapter, in parts ("Verses 9-15"): brings the
+    /// part on this verse to the top.
+    fn com_to_verse(&self, v: u16) {
+        let Some(scroll) = self.com_text.ancestor(gtk::ScrolledWindow::static_type()).and_downcast::<gtk::ScrolledWindow>() else { return };
+        let text = self.com_text.text().to_string();
+        let at = crate::sections::part_on(&text, v);
+        let l = self.com_text.clone();
+        let turn = self.com_turn.get() + 1;
+        self.com_turn.set(turn);
+        let (w, tries) = (self.me.borrow().clone(), Cell::new(0));
+        // once the new text is laid out, and only for the latest verse
+        glib::timeout_add_local(std::time::Duration::from_millis(80), move || {
+            if w.upgrade().is_none_or(|r| r.com_turn.get() != turn) {
+                return glib::ControlFlow::Break;
+            }
+            tries.set(tries.get() + 1);
+            if scroll.vadjustment().upper() <= 1.0 && tries.get() < 40 {
+                return glib::ControlFlow::Continue;
+            }
+            let y = at
+                .and_then(|i| {
+                    let (_, oy) = l.layout_offsets();
+                    let y = oy + l.layout().index_to_pos(i as i32).y() / gtk::pango::SCALE;
+                    let inside = scroll.child().and_then(|v| v.first_child()).unwrap_or_else(|| l.clone().upcast());
+                    l.compute_point(&inside, &gtk::graphene::Point::new(0.0, y as f32)).map(|p| p.y() as f64)
+                })
+                .unwrap_or(0.0);
+            // the part at the very top keeps the commentary's name over it
+            scroll.vadjustment().set_value(if at == Some(0) { 0.0 } else { (y - 6.0).max(0.0) });
+            glib::ControlFlow::Break
+        });
     }
 
     fn schedule_note_save(self: &Rc<Self>) {
@@ -2074,6 +2196,7 @@ impl Reader {
                 }
             }
             r.note_status.set_text("Saved");
+            r.ctx.say(&crate::i18n::t("Saved"));
         });
     }
 

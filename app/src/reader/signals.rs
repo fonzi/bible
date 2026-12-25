@@ -389,9 +389,19 @@ fn menus(r: &Rc<Reader>, ctx: &Rc<Ctx>, c: &Controls) {
     {
         let c = r.ctx.clone();
         let p = more_pop.clone();
+        let w = Rc::downgrade(r);
         arcs_b.connect_clicked(move |_| {
             p.popdown();
-            // the menu names the rainbow: open the drawing, not the verse map
+            // the menu names the rainbow: open the drawing, not the verse
+            // map, on the verse whose links these are
+            if let Some(r) = w.upgrade() {
+                let st = r.state.borrow();
+                if st.chapter > 0 {
+                    let at = Ref::new(&st.book, st.chapter, st.sel);
+                    drop(st);
+                    return c.show_links_of(&at);
+                }
+            }
             c.show_xref_view(None);
         });
         let pl = r.player.clone();

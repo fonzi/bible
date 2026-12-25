@@ -3,6 +3,21 @@
 
 use super::*;
 
+/// Strong's dictionaries spell each Greek word in "beta code" too
+/// ("A)/NWQEN"), for programs without Greek letters: noise beside the word.
+fn without_betacode(spans: Vec<bible_sword::markup::Span>) -> Vec<bible_sword::markup::Span> {
+    let beta = |w: &str| w.len() > 2 && w.contains(['/', '\\', '=', ')', '(']) && w.chars().filter(|c| c.is_ascii_uppercase()).count() > 1 && w.chars().all(|c| c.is_ascii_uppercase() || "/\\=()|+*'".contains(c));
+    spans
+        .into_iter()
+        .map(|mut s| {
+            if s.text.split(' ').any(beta) {
+                s.text = s.text.split(' ').filter(|w| !beta(w)).collect::<Vec<_>>().join(" ");
+            }
+            s
+        })
+        .collect()
+}
+
 impl Reader {
     pub(super) fn il_verse(&self) -> u16 {
         let st = self.state.borrow();
@@ -107,6 +122,11 @@ impl Reader {
     pub(super) fn fill_interlinear(self: &Rc<Self>, words: &[Word], pack: Pack) {
         while let Some(c) = self.il_flow.first_child() {
             self.il_flow.remove(&c);
+        }
+        // a word looked up in another verse isn't "in this verse"
+        let open = self.w_query.borrow().clone();
+        if self.w_stack.is_visible() && !words.iter().any(|w| bible_step::plain_strong(&w.strong) == open) {
+            self.w_stack.set_visible(false);
         }
         self.il_flow.set_direction(if pack == Pack::HebrewOt {
             gtk::TextDirection::Rtl
@@ -215,7 +235,7 @@ impl Reader {
             head.add_css_class("dim-label");
             head.set_xalign(0.0);
             let body = gtk::Label::new(None);
-            body.set_markup(&long_markup(&m.render(&raw), dark));
+            body.set_markup(&long_markup(&without_betacode(m.render(&raw)), dark));
             body.set_wrap(true);
             body.set_xalign(0.0);
             body.set_selectable(true);
@@ -502,6 +522,13 @@ mod tests {
             assert!(!r.w_gloss.is_visible(), "no gloss: hidden");
             assert_eq!(*r.w_query.borrow(), "H430");
         });
+    }
+
+    #[test]
+    fn beta_code_is_left_out_of_a_dictionary_s_entry() {
+        let span = |t: &str| bible_sword::markup::Span { text: t.into(), ..Default::default() };
+        let t: String = without_betacode(vec![span("ἄνωθεν A)/NWQEN ánōthen, an'-o-then"), span("from (G507) and KAI/; NT: LXX")]).into_iter().map(|s| s.text + "|").collect();
+        assert_eq!(t, "ἄνωθεν ánōthen, an'-o-then|from (G507) and KAI/; NT: LXX|");
     }
 
     #[test]

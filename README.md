@@ -30,6 +30,14 @@ Bible, with grammar in plain English.
 |---|---|
 | ![Colossians 1 beside the World English Bible, with a commentary, light](website/screenshots/reader-light.png) | ![Colossians 1 beside the World English Bible, with a commentary, dark](website/screenshots/reader-dark.png) |
 
+Keep your tabs as a study, with a name and a colour, and open them all again
+as you left them.
+
+| Light | Dark |
+|---|---|
+| ![A study open at John 3, with its other passages in tabs, light](website/screenshots/study-light.png) | ![A study open at John 3, with its other passages in tabs, dark](website/screenshots/study-dark.png) |
+| ![The Studies page, light](website/screenshots/studies-light.png) | ![The Studies page, dark](website/screenshots/studies-dark.png) |
+
 Every book has an introduction with its places and events, and there's a
 Reading room for dictionaries, books, devotionals and the 37 volumes of the
 church fathers.

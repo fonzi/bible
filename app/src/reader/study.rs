@@ -295,7 +295,6 @@ mod tests {
             let row = r.row_for(16).expect("John 3:16 on the page");
             let pop = r.show_verse_menu(row.upcast_ref(), 16, Some("loved".into()), None);
             assert_eq!(r.state.borrow().sel, 16, "the verse is picked");
-            assert!(r.panel_stack.is_on("xrefs") && r.split.shows_sidebar(), "its cross-references beside the text");
             let labels: Vec<String> = crate::testutil::descendants(pop.upcast_ref())
                 .into_iter()
                 .filter_map(|w| w.downcast::<gtk::Button>().ok())
@@ -306,6 +305,12 @@ mod tests {
             }
             assert!(!labels.iter().any(|l| ["Cut", "Paste", "Delete"].contains(&l.as_str())), "no text-editing items");
             pop.popdown();
+            // the panel waits for the menu to close, so the text stays under it
+            for _ in 0..60 {
+                crate::testutil::pump();
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            assert!(r.panel_stack.is_on("xrefs") && r.split.shows_sidebar(), "its cross-references beside the text");
             // switched off in Preferences: the menu alone
             ctx.config.borrow_mut().right_click_panel = false;
             r.panel_stack.set_open(false);

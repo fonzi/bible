@@ -603,7 +603,7 @@ impl Section for Today {
             ));
             c.append(&label(&r.to_string(), &["title-3", "serif"]));
             let notes = self.ctx.notes().load(&cfg.book, cfg.chapter.max(1));
-            if let Some((v, n)) = notes.notes.iter().next() {
+            if let Some((v, n)) = notes.notes.iter().next().map(|(v, n)| (v, crate::note_format::plain_words(n))) {
                 let first: String = n.chars().take(90).collect();
                 c.append(&label(
                     &format!(

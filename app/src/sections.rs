@@ -27,6 +27,8 @@ pub struct Sections {
     /// the section last asked for, or last switched on
     last: RefCell<&'static str>,
     changed: RefCell<Vec<Box<dyn Fn()>>>,
+    /// the open sections, the one opened longest ago first
+    order: RefCell<Vec<&'static str>>,
     quiet: Cell<bool>,
 }
 
@@ -40,6 +42,9 @@ pub struct Spec {
     pub body: gtk::Widget,
     pub extra: Option<gtk::Widget>,
 }
+
+/// The height a section needs to be read in.
+const ROOM: i32 = 260;
 
 impl Sections {
     pub fn new(specs: Vec<Spec>) -> Rc<Sections> {
@@ -96,7 +101,7 @@ impl Sections {
             items.push(Item { name: s.name, toggle, section, body, fold, note });
         }
         let first = items.first().map(|i| i.name).unwrap_or("");
-        let me = Rc::new(Sections { root, switches, items, last: RefCell::new(first), changed: RefCell::default(), quiet: Cell::new(false) });
+        let me = Rc::new(Sections { root, switches, items, last: RefCell::new(first), changed: RefCell::default(), order: RefCell::default(), quiet: Cell::new(false) });
         for (i, it) in me.items.iter().enumerate() {
             let w = Rc::downgrade(&me);
             it.toggle.connect_active_notify(move |t| {
@@ -106,6 +111,7 @@ impl Sections {
                 if t.is_active() {
                     *me.last.borrow_mut() = it.name;
                     me.fold(it.name, false);
+                    me.make_room(it.name);
                 }
                 me.emit();
             });
@@ -113,7 +119,11 @@ impl Sections {
             it.fold.connect_clicked(move |_| {
                 if let Some(me) = w.upgrade() {
                     let it = &me.items[i];
-                    me.fold(it.name, it.body.reveals_child());
+                    let folded = it.body.reveals_child();
+                    me.fold(it.name, folded);
+                    if !folded {
+                        me.make_room(it.name);
+                    }
                 }
             });
         }
@@ -132,6 +142,22 @@ impl Sections {
             it.section.set_vexpand(!folded);
             it.fold.set_icon_name(if folded { "pan-end-symbolic" } else { "pan-down-symbolic" });
             it.fold.set_tooltip_text(Some(crate::i18n::t(if folded { "Open" } else { "Fold" }).as_str()));
+        }
+    }
+
+    /// A section just opened gets room to read: when the panel isn't tall
+    /// enough for all that's open, the ones opened longest ago fold to
+    /// their headings.
+    fn make_room(&self, name: &'static str) {
+        let mut order = self.order.borrow_mut();
+        order.retain(|n| *n != name);
+        order.push(name);
+        order.retain(|n| self.item(n).is_some_and(|i| i.toggle.is_active() && i.body.reveals_child()));
+        let fit = (self.root.height() / ROOM).max(2) as usize;
+        let over: Vec<_> = order.iter().copied().take(order.len().saturating_sub(fit)).collect();
+        drop(order);
+        for n in over {
+            self.fold(n, true);
         }
     }
 
@@ -250,6 +276,31 @@ pub fn commentary_entry(c: &Module, book: &str, chapter: u16, v: u16, dark: bool
     }
 }
 
+/// Where in a commentary's entry the part on verse `v` starts, when the
+/// entry is in parts headed "Verses 1-8", "Verse 9": the one that names it,
+/// or else the last that starts before it.
+pub fn part_on(text: &str, v: u16) -> Option<usize> {
+    let mut at = 0;
+    let mut before = None;
+    for line in text.split_inclusive('\n') {
+        let l = line.trim();
+        if let Some(range) = l.strip_prefix("Verses ").or_else(|| l.strip_prefix("Verse ")).or_else(|| l.strip_prefix("Ver. ")) {
+            let mut n = range.split(['-', '–', ',']).map(|n| n.trim().trim_end_matches('.').parse::<u16>().ok());
+            if let Some(Some(from)) = n.next() {
+                let to = n.flatten().last().unwrap_or(from);
+                if (from..=to).contains(&v) {
+                    return Some(at);
+                }
+                if from <= v {
+                    before = Some(at);
+                }
+            }
+        }
+        at += line.len();
+    }
+    before
+}
+
 /// The last verse an entry starting at `at` covers: it runs on while the
 /// commentary keeps answering with the same entry (at least to `v`).
 pub fn entry_end(at: u16, v: u16, last: u16, entry_at: impl Fn(u16) -> Option<u16>) -> u16 {
@@ -267,3 +318,15 @@ pub fn verse_range(book: &str, chapter: u16, from: u16, to: u16) -> String {
 }
 
 use gtk::glib;
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_part_on_a_verse_is_found() {
+        let t = "Chapter 3\n\nVerses 1-8\n\nNicodemus was afraid.\nVerses 9-13\nOur Lord spoke.\nVerse 14\nAs Moses.";
+        let at = |v| super::part_on(t, v).map(|i| t[i..].lines().next().unwrap());
+        assert_eq!((at(1), at(8), at(11), at(14)), (Some("Verses 1-8"), Some("Verses 1-8"), Some("Verses 9-13"), Some("Verse 14")));
+        assert_eq!((at(20), super::part_on("Just words on Verses 1 to 3", 2)), (Some("Verse 14"), None));
+        assert_eq!(super::part_on("Verses 6-11\nChrist died", 2), None, "nothing before it");
+    }
+}

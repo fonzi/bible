@@ -154,7 +154,9 @@ pub fn renderings(occ: &[Occurrence]) -> Vec<(String, usize)> {
 /// STEP marks implied words with brackets and questions with ¿.
 fn clean_gloss(g: &str) -> String {
     let g: String = g.chars().filter(|c| !matches!(c, '[' | ']' | '<' | '>' | '¿' | '?' | '/' | '{' | '}')).collect();
-    g.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase()
+    // "from above," and "from above." are one rendering
+    let g = g.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase();
+    g.trim_matches(|c: char| c.is_ascii_punctuation() && c != '\'' || matches!(c, '“' | '”' | '…' | '—')).trim().to_string()
 }
 
 /// The chief renderings: those used nearly as often as the most used.

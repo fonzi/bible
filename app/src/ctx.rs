@@ -62,6 +62,8 @@ pub struct Ctx {
     focus_text_cb: RefCell<Option<Box<dyn Fn() -> bool>>>,
     keep_study_cb: RefCell<Option<Box<dyn Fn()>>>,
     xref_view_cb: RefCell<Option<Box<dyn Fn(Option<u32>)>>>,
+    /// the passage whose links to draw there
+    pub xref_at: RefCell<Option<Ref>>,
     /// whether the verse map page was the last of the cross-reference views,
     /// so the sidebar's entry goes back to it
     pub on_versemap: Cell<bool>,
@@ -110,6 +112,7 @@ impl Ctx {
             focus_text_cb: RefCell::new(None),
             keep_study_cb: RefCell::new(None),
             xref_view_cb: RefCell::new(None),
+            xref_at: RefCell::new(None),
             // the verse map is the first view the cross-references entry opens
             on_versemap: Cell::new(true),
             heavy_banners: RefCell::new(vec![]),
@@ -166,7 +169,15 @@ impl Ctx {
         self.toast(&download_error(e));
     }
 
+    /// Says something through the screen reader, if there's one.
+    pub fn say(&self, msg: &str) {
+        if let Some(w) = self.window.get() {
+            w.announce(msg, gtk::AccessibleAnnouncementPriority::Medium);
+        }
+    }
+
     pub fn toast(&self, msg: &str) {
+        self.say(msg);
         if let Some(t) = self.toasts.get() {
             t.add_toast(plain_toast(msg));
         }
@@ -385,6 +396,12 @@ impl Ctx {
 
     /// Back to the cross-reference page, in the given view (Rainbow, Circle…),
     /// or the one it was showing.
+    /// Draw one passage's links on that page, next time it shows a drawing.
+    pub fn show_links_of(&self, r: &Ref) {
+        *self.xref_at.borrow_mut() = Some(r.clone());
+        self.show_xref_view(None);
+    }
+
     pub fn show_xref_view(&self, view: Option<u32>) {
         // leaving the verse map for a drawing, on purpose
         self.on_versemap.set(false);

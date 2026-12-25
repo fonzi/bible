@@ -1005,3 +1005,24 @@ msgstr "Para estudiar esta palabra hace falta descargar el hebreo"
 
 msgid "Get It"
 msgstr "Descargar"
+
+msgid "Highlight as"
+msgstr "Resaltar como"
+
+msgid "Has your note"
+msgstr "Tiene tu nota"
+
+msgid "Your note on"
+msgstr "Tu nota sobre"
+
+msgid "Saved"
+msgstr "Guardado"
+
+msgid "Files didn’t open"
+msgstr "Archivos no se abrió"
+
+msgid "The file is in"
+msgstr "El archivo está en"
+
+msgid "OK"
+msgstr "Aceptar"

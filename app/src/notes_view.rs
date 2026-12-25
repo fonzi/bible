@@ -37,6 +37,34 @@ pub struct NotesView {
     gen: Cell<u64>,
 }
 
+/// A line of Markdown's links, bold and italics as Pango markup:
+/// "[John 3](bible://John.3)" becomes a link that says John 3.
+fn links_markup(line: &str) -> String {
+    let esc = |t: &str| gtk::glib::markup_escape_text(t).to_string();
+    let mut out = String::new();
+    let mut rest = line;
+    while let Some(i) = rest.find('[') {
+        let (before, from) = rest.split_at(i);
+        let link = from.find("](").and_then(|m| from[m..].find(')').map(|e| (&from[1..m], &from[m + 2..m + e], &from[m + e + 1..])));
+        match link {
+            Some((name, to, after)) => {
+                out.push_str(&format!("{}<a href=\"{}\">{}</a>", esc(before), esc(to), esc(name)));
+                rest = after;
+            }
+            None => break,
+        }
+    }
+    out.push_str(&esc(rest));
+    // pairs of marks only
+    for (mark, tag) in [("**", "b"), ("*", "i")] {
+        let parts: Vec<&str> = out.split(mark).collect();
+        if parts.len() > 2 && parts.len() % 2 == 1 {
+            out = parts.iter().enumerate().map(|(i, p)| if i % 2 == 1 { format!("<{tag}>{p}</{tag}>") } else { p.to_string() }).collect();
+        }
+    }
+    if crate::render::markup_ok(&out) { out } else { esc(line) }
+}
+
 impl NotesView {
     pub fn new(ctx: &Rc<Ctx>) -> Rc<NotesView> {
         let list = gtk::ListBox::new();
@@ -170,7 +198,7 @@ impl NotesView {
                 // what was typed, saved now, is what's shown
                 // (not while it can't be saved: the text stays open)
                 if n.save_now() {
-                    n.show_chapter();
+                    n.show_read();
                 } else {
                     b.set_active(true);
                 }
@@ -246,7 +274,7 @@ impl NotesView {
         let again = self.current.borrow().as_ref() == Some(p);
         let editing = again && self.text_btn.is_active();
         // open already, and nothing new in it: leave the cursor where it is
-        if again && read.is_ok() && *self.disk.borrow() == text && (editing || self.current_ref().is_none()) {
+        if again && read.is_ok() && *self.disk.borrow() == text && editing {
             return;
         }
         self.loading.set(true);
@@ -268,13 +296,12 @@ impl NotesView {
         self.title.set_subtitle(&rel);
         let chapter = self.current_ref();
         self.open_btn.set_visible(chapter.is_some());
-        // a chapter's notes are shown to read; other notes are text already
-        self.text_btn.set_visible(chapter.is_some() && read.is_ok());
+        self.text_btn.set_visible(read.is_ok());
         self.text_btn.set_active(editing);
-        match (chapter, read) {
-            (_, Err(e)) => self.show_unreadable(&e.to_string()),
-            (Some(_), _) if !editing => self.show_chapter(),
-            _ => self.stack.set_visible_child_name("file"),
+        match read {
+            Err(e) => self.show_unreadable(&e.to_string()),
+            _ if editing => self.stack.set_visible_child_name("file"),
+            _ => self.show_read(),
         }
         self.loading.set(false);
     }
@@ -289,6 +316,62 @@ impl NotesView {
         l.set_xalign(0.0);
         l.set_widget_name("notes-unreadable");
         self.chapter.append(&l);
+        self.stack.set_visible_child_name("chapter");
+    }
+
+    /// The open file to read: a chapter's verses, or a file of its own.
+    fn show_read(&self) {
+        if self.current_ref().is_some() {
+            self.show_chapter();
+        } else {
+            self.show_own();
+        }
+    }
+
+    /// A topic, a verse list, a trail: its heading, its text, and its verses
+    /// as links to open, without the marks they're written with.
+    fn show_own(&self) {
+        while let Some(c) = self.chapter.first_child() {
+            self.chapter.remove(&c);
+        }
+        let text = self.disk.borrow().clone();
+        let mut plain: Vec<&str> = vec![];
+        let flush = |plain: &mut Vec<&str>| {
+            let t = plain.join("\n");
+            if !t.trim().is_empty() {
+                self.chapter.append(&self.note_text(t.trim_matches('\n')));
+            }
+            plain.clear();
+        };
+        for line in text.lines() {
+            let heading = line.trim_start_matches('#');
+            let level = line.len() - heading.len();
+            if !(1..=6).contains(&level) && !line.contains("](") {
+                plain.push(line);
+                continue;
+            }
+            flush(&mut plain);
+            let l = gtk::Label::new(None);
+            l.set_wrap(true);
+            l.set_xalign(0.0);
+            if (1..=6).contains(&level) && heading.starts_with(' ') {
+                l.set_markup(&links_markup(heading.trim()));
+                l.add_css_class(if level == 1 { "title-2" } else { "heading" });
+            } else {
+                let item = line.trim_start().strip_prefix("- ");
+                l.set_markup(&item.map(|i| format!("•  {}", links_markup(i))).unwrap_or_else(|| links_markup(line)));
+            }
+            let c = self.ctx.clone();
+            l.connect_activate_link(move |_, uri| match bible_core::Ref::from_uri(uri) {
+                Some(r) => {
+                    c.open_ref(&r);
+                    gtk::glib::Propagation::Stop
+                }
+                None => gtk::glib::Propagation::Proceed,
+            });
+            self.chapter.append(&l);
+        }
+        flush(&mut plain);
         self.stack.set_visible_child_name("chapter");
     }
 
@@ -558,7 +641,8 @@ mod tests {
             assert!(!n.main_sb.is_visible(), "one sidebar button, in the list's header");
             // the file opens with the formatting bar over it, shown as prose
             n.open_file(&dir.join("Bible/John 03.md"));
-            assert_eq!(n.stack.visible_child_name().as_deref(), Some("file"), "a file of your own, not a chapter's");
+            assert_eq!(n.stack.visible_child_name().as_deref(), Some("chapter"), "a file of your own, to read");
+            n.text_btn.set_active(true);
             assert!(crate::ctx::find_named(n.root.upcast_ref(), "note-format-bar").is_some());
             assert!(!n.view.is_monospace(), "notes read as prose, not code");
             assert!(n.files_btn.is_visible(), "Show in Files in the header");
@@ -676,7 +760,7 @@ mod tests {
             assert_eq!(n.view.buffer().cursor_position(), at, "and the cursor where it was");
             // a file of your own called like a chapter is its own text
             n.open_file(&dir.join("Sermons/Romans 8.md"));
-            assert_eq!(n.stack.visible_child_name().as_deref(), Some("file"));
+            assert!(crate::testutil::label_texts(n.chapter.upcast_ref()).iter().all(|t| !t.starts_with("Romans 8:")), "not the chapter's verses");
             assert_eq!(crate::note_format::all_text(&n.view.buffer()), "my sermon\n");
             ctx.config.borrow_mut().notes_dir = was;
             let _ = std::fs::remove_dir_all(&dir);
@@ -746,6 +830,33 @@ mod tests {
             assert_eq!(std::fs::read_to_string(dir.join("a.md")).unwrap(), "alpha\na long thought");
             assert_eq!(crate::note_format::all_text(&n.view.buffer()), "beta\n");
             ctx.config.borrow_mut().notes_dir = was;
+            let _ = std::fs::remove_dir_all(&dir);
+        });
+    }
+
+    #[test]
+    fn a_kept_trail_reads_as_a_list_of_verses_not_as_code() {
+        let m = links_markup("- [John 3](bible://John.3) & **so** *loved*");
+        assert_eq!(m, "- <a href=\"bible://John.3\">John 3</a> &amp; <b>so</b> <i>loved</i>");
+        assert_eq!(links_markup("a [note and 2 * 3"), "a [note and 2 * 3");
+        crate::testutil::gtk_test(|| {
+            let ctx = crate::testutil::ctx();
+            let dir = std::env::temp_dir().join(format!("bible-own-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(dir.join("Verse lists")).unwrap();
+            ctx.config.borrow_mut().notes_dir = dir.clone();
+            let f = dir.join("Verse lists/The lifted serpent.md");
+            std::fs::write(&f, "# The lifted serpent\n\nA reading trail\n\n- [John 3](bible://John.3)\n- [Numbers 21](bible://Num.21)\n").unwrap();
+            let n = NotesView::new(&ctx);
+            n.open_file(&f);
+            assert_eq!(n.stack.visible_child_name().as_deref(), Some("chapter"), "to read");
+            let said = crate::testutil::label_texts(n.chapter.upcast_ref()).join("|");
+            assert!(said.contains("The lifted serpent") && said.contains("John 3") && !said.contains("bible://") && !said.contains('#'), "{said}");
+            // the pencil still opens the file itself, and what's typed is kept
+            assert!(n.text_btn.is_visible());
+            n.text_btn.set_active(true);
+            assert_eq!(n.stack.visible_child_name().as_deref(), Some("file"));
+            assert!(crate::note_format::all_text(&n.view.buffer()).starts_with("# The lifted"));
             let _ = std::fs::remove_dir_all(&dir);
         });
     }

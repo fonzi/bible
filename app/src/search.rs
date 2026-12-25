@@ -26,6 +26,8 @@ pub struct Search {
     query: RefCell<(String, String)>,
     /// nothing had the phrase: these have its words
     by_words: Cell<bool>,
+    /// the Bible being read when this page was last shown
+    reading: RefCell<String>,
     page: Cell<usize>,
     scroll: gtk::ScrolledWindow,
     /// Previous, "Page 2 of 5", Next: above and below the results
@@ -186,6 +188,7 @@ impl Search {
             hits: RefCell::new(vec![]),
             query: RefCell::new(Default::default()),
             by_words: Cell::new(false),
+            reading: RefCell::default(),
             page: Cell::new(0),
             scroll: scroll.clone(),
             pagers,
@@ -414,6 +417,13 @@ impl Section for Search {
         self.root.clone().upcast()
     }
     fn shown(&self) {
+        // in the Bible you're reading, if you've changed it since
+        let now = self.ctx.config.borrow().bible.clone();
+        if self.reading.replace(now.clone()) != now {
+            if let Some(i) = self.names.borrow().iter().position(|n| *n == now) {
+                self.dd.set_selected(i as u32);
+            }
+        }
         self.entry.grab_focus();
     }
     fn refresh(&self) {

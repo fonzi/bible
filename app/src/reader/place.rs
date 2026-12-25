@@ -54,9 +54,16 @@ impl Reader {
         if adj.value() <= 0.0 || self.state.borrow().chapter == 0 {
             return; // at the top of the chapter, the top it stays
         }
-        let Some(place) = place_at(&self.verse_rows(), adj.value()) else { return };
+        // the verse you're on, if it's in sight, stays where it is on the
+        // page; else the one at the top
+        let rows = self.verse_rows();
+        let sel = self.state.borrow().sel;
+        let on = rows.iter().find(|(v, t, b)| *v == sel && *b > adj.value() && *t < adj.value() + adj.page_size()).map(|(v, t, _)| (*v, t - adj.value()));
+        let Some(place) = place_at(&rows, adj.value()) else { return };
         let w = self.me.borrow().clone();
-        let start = std::time::Instant::now();
+        // from the first frame, not from now: loading what opens (the links,
+        // the first time) can take longer than the whole hold
+        let start: Cell<Option<std::time::Instant>> = Cell::new(None);
         // Where we last left the scroll. A reflow moves the text under the
         // scroll, not the scroll itself; so if the scroll has moved, the
         // reader scrolled, and their scrolling wins.
@@ -76,7 +83,12 @@ impl Reader {
                     done.set(true);
                     return;
                 }
-                let Some(y) = offset_for(&r.verse_rows(), place) else { return };
+                let rows = r.verse_rows();
+                let y = match on {
+                    Some((v, down)) => rows.iter().find(|(x, _, _)| *x == v).map(|(_, t, _)| t - down),
+                    None => offset_for(&rows, place),
+                };
+                let Some(y) = y else { return };
                 let y = y.min(adj.upper() - adj.page_size()).max(0.0);
                 if (adj.value() - y).abs() > 0.5 {
                     adj.set_value(y);
@@ -84,22 +96,25 @@ impl Reader {
                 ours.set(adj.value());
             }
         };
-        let h = hold.clone();
         let w2 = w.clone();
-        // each frame while the panes slide...
+        // each frame while the panes slide, and once more after, in case no
+        // frame was drawn at the end
         self.scroller.add_tick_callback(move |_, _| {
             let Some(r) = w2.upgrade() else { return glib::ControlFlow::Break };
-            h(&r);
-            if done.get() || start.elapsed() > HOLD {
+            if start.get().is_none() {
+                start.set(Some(std::time::Instant::now()));
+                let (hold, w) = (hold.clone(), w.clone());
+                glib::timeout_add_local_once(HOLD + std::time::Duration::from_millis(50), move || {
+                    if let Some(r) = w.upgrade() {
+                        hold(&r);
+                    }
+                });
+            }
+            hold(&r);
+            if done.get() || start.get().is_some_and(|s| s.elapsed() > HOLD) {
                 glib::ControlFlow::Break
             } else {
                 glib::ControlFlow::Continue
-            }
-        });
-        // ...and once more after, in case no frame was drawn at the end
-        glib::timeout_add_local_once(HOLD + std::time::Duration::from_millis(50), move || {
-            if let Some(r) = w.upgrade() {
-                hold(&r);
             }
         });
     }

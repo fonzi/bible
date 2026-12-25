@@ -22,6 +22,7 @@
 - Opening a passage keeps the verse you asked for. "Follow my reading"
   could move it a few verses on, so the side panel, and a note you wrote
   there, belonged to another verse.
+- A passage opened from a link while Bible is starting is scrolled to.
 - Notes and highlights shows each verse with its colour and your note,
   instead of the file's own text. The pencil opens the file to edit.
 - Problem reports: Bible keeps a record on your computer of the buttons you
@@ -66,6 +67,15 @@
 - Word study works with the King James alone, from the Strong's numbers in
   its own text. The Greek and Hebrew downloads add the original words.
 - Cross-references show the verse you're on as soon as you open them.
+- Easier with a screen reader and the keyboard: Tab leaves the note box, the
+  box says which verse it's for, a verse says when it has your note or a
+  highlight, and "Saved" and failed downloads are spoken.
+- With two Bibles side by side, clicking a verse no longer jumps to the top
+  of the chapter.
+- Topic notes, verse lists and kept trails read as pages with links to open,
+  not as Markdown. The pencil still edits the file.
+- A commentary written in parts opens at the part on your verse, and the
+  side panel makes room for the section you open.
 - Fixed crashes: pressing a media key, or play in GNOME's own controls,
   while Bible reads aloud, and opening another chapter while Guide Me
   points at a verse.
@@ -79,12 +89,11 @@
   installed, downloads stay on secure connections, "Work offline" also
   holds when a link opens Bible, and your settings can be read only by
   you.
-- The website has an Import page: how bringing your study over from
-  e-Sword, theWord, MySword, Xiphos or BibleTime works, step by step with
-  pictures, and where e-Sword's habits are in Bible. Pointing at Import
-  opens a second page, What comes over: choose your program, and see what
-  to back up and what it brings. The home page's top is tidier, and every page keeps its links on
-  a phone.
+- The website: pointing at Import offers From e-Sword (with theWord and
+  MySword) and From Xiphos (with BibleTime), each its own page with the
+  steps in pictures, what comes over, what to back up, and where your
+  program's habits are in Bible. Studies have their own section, every
+  picture is new, and every page keeps its links on a phone.
 - Guide Me: five short steps around the app, each pointing at the real
   thing on screen (the pages, going to a passage, a verse's menu, the side
   panel and Downloads). It's offered on the welcome and after bringing

@@ -142,6 +142,24 @@ once its test is in the app's own suite.
 | 103 | Word study stopped at a download the King James doesn't need | users 2 | medium |
 | 104 | Cross-references said "pick a verse" with one picked | users 2 | medium |
 | 105 | Bringing notes over spoke of "partitions" and didn't say where to look | users 2 | medium |
+| 106 | With two Bibles side by side, clicking a verse jumped to the top of the chapter | users 3 | high |
+| 107 | A right click could open the panel and lose its menu | users 3 | medium |
+| 108 | Tab was trapped in the note box, which had no name for a screen reader | users 3 | high |
+| 109 | A verse with a note or a highlight sounded like any other | users 3 | medium |
+| 110 | Failed downloads and "Saved" weren't spoken | users 3 | medium |
+| 111 | The Greek pane kept another verse's word as "in this verse" | users 3 | medium |
+| 112 | Kept trails and imported topics showed as raw Markdown | users 3 | high |
+| 113 | Search looked in the Bible you'd read before, not the one open | users 3 | medium |
+| 114 | Three open panel sections left one a thin strip | users 3 | medium |
+| 115 | The arrow beside Cross-references drew the whole Bible, not your verse | users 3 | medium |
+| 116 | "From above," and "from above." counted as two translations | users 3 | low |
+| 117 | A Greek adverb was called Aramaic | users 3 | low |
+| 118 | A commentary on the whole chapter opened at its top, not at your verse | users 3 | medium |
+| 119 | The import said "Everything's here" with books left behind | users 3 | medium |
+| 120 | "Show in Files" said nothing when nothing opened | users 3 | low |
+| 121 | Strong's entries showed beta code ("A)/NWQEN") | users 3 | low |
+| 122 | Today quoted a note with its raw marks | users 3 | low |
+| 123 | A passage opened from a link at start wasn't scrolled to | pictures | medium |
 
 ## Open
 

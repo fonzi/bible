@@ -628,6 +628,8 @@ pub(super) fn study_panel(ctx: &Rc<Ctx>, parts: PanelParts) -> StudyPanel {
     let note_view = gtk::TextView::new();
     note_view.set_wrap_mode(gtk::WrapMode::WordChar);
     note_view.add_css_class("note-editor");
+    // Tab moves on, as everywhere: typing one here kept the keyboard in
+    note_view.set_accepts_tab(false);
     note_view.set_vexpand(true);
     note_view.set_top_margin(10);
     note_view.set_bottom_margin(10);

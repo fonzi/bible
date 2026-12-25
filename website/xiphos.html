@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Coming from Xiphos or BibleTime to Bible</title>
+<meta name="description" content="Bring your Xiphos or BibleTime notes, prayer lists, journals and bookmarks to Bible, a free offline Bible app for Linux that reads the same SWORD library: each step with pictures, what comes over, and where things are.">
+<link rel="icon" href="icon.svg">
+<style>
+:root{
+  --paper:#f7f3ea;--ink:#211d17;--muted:#6b6458;--rule:#ddd4c3;--gold:#9a6412;--panel:#efe8da;
+  --serif:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,serif;
+  --sans:"Cantarell","Inter",system-ui,-apple-system,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root{--paper:#1b1916;--ink:#ece6da;--muted:#a69e90;--rule:#3a352d;--gold:#e0ab55;--panel:#24211c}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:17px/1.65 var(--sans)}
+a{color:var(--gold)}
+.wrap{max-width:1120px;margin:0 auto;padding:0 28px}
+nav{display:flex;align-items:center;gap:10px;padding:22px 0;font-weight:600}
+nav img{width:30px;height:30px}
+nav .links{margin-left:auto;display:flex;gap:22px;font-weight:500;font-size:15px}
+nav .links a{color:var(--ink);text-decoration:none}
+nav .links a:hover{color:var(--gold)}
+.hero{padding:48px 0 72px}
+.hero .intro{max-width:46rem}
+.hero h1{font:400 clamp(40px,6vw,68px)/1.05 var(--serif);margin:0 0 20px;letter-spacing:-.5px}
+.hero h1 em{color:var(--gold);font-style:italic}
+.hero .lede{font-size:20px;color:var(--muted);margin:0 0 28px;max-width:34em}
+.hero .note{margin:16px 0 0}
+.hero picture{margin-top:52px}
+.actions{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+.btn{display:inline-block;background:var(--ink);color:var(--paper);padding:13px 24px;border-radius:8px;text-decoration:none;font-weight:600}
+.btn:hover{background:var(--gold);color:#fff}
+.quiet{color:var(--ink);font-weight:500}
+.note{font-size:14px;color:var(--muted);margin-top:14px}
+.shot{width:100%;height:auto;display:block;border-radius:10px;border:1px solid var(--rule);box-shadow:0 18px 50px -20px rgba(40,30,10,.45)}
+.verse{border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);padding:44px 0;text-align:center}
+.verse blockquote{margin:0 auto;max-width:40em;font:italic 400 26px/1.45 var(--serif)}
+.verse cite{display:block;margin-top:10px;font:600 13px/1 var(--sans);letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-style:normal}
+.feature{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:56px;align-items:center;padding:72px 0;border-bottom:1px solid var(--rule)}
+.feature.flip{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr)}
+.feature.flip .text{order:2}
+.feature h2{font:400 36px/1.15 var(--serif);margin:0 0 14px}
+.feature p{margin:0 0 12px;color:var(--muted)}
+.kicker{font:600 12px/1 var(--sans);letter-spacing:.14em;text-transform:uppercase;color:var(--gold);margin-bottom:12px}
+.why{padding:72px 0 56px;border-bottom:1px solid var(--rule);max-width:720px}
+.why h2{font:400 36px/1.15 var(--serif);margin:0 0 20px}
+.why p{font-size:18px;line-height:1.6;margin:0 0 14px}
+.modes{padding:72px 0;border-bottom:1px solid var(--rule)}
+.modes h2{font:400 36px/1.15 var(--serif);margin:0 0 28px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+.pair figure{margin:0}
+.pair figcaption{text-align:center;color:var(--muted);font-size:14px;margin-top:10px}
+picture{display:block}
+.more{padding:72px 0;border-bottom:1px solid var(--rule)}
+.more h2{font:400 36px/1.15 var(--serif);margin:0 0 28px}
+.more dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:22px 48px;margin:0}
+.more dt{font-weight:600}
+.more dd{margin:2px 0 0;color:var(--muted);font-size:16px}
+.install{padding:72px 0}
+.install h2{font:400 36px/1.15 var(--serif);margin:0 0 14px}
+pre{background:var(--panel);border:1px solid var(--rule);border-radius:8px;padding:16px 18px;overflow-x:auto;font-size:15px;margin:18px 0}
+footer{border-top:1px solid var(--rule);padding:32px 0 48px;color:var(--muted);font-size:14px}
+@media (max-width:860px){
+  .feature,.feature.flip{grid-template-columns:1fr;gap:28px}
+  .hero{padding:24px 0 48px}
+  .hero picture{margin-top:36px}
+  .feature.flip .text{order:0}
+  nav{flex-wrap:wrap}
+  nav .links{margin-left:0;width:100%;flex-wrap:wrap;gap:6px 18px}
+  .pair{grid-template-columns:1fr}
+}
+.hero.split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,460px);gap:56px;align-items:center}
+.hero.split picture{margin-top:0}
+@media (max-width:860px){.hero.split{grid-template-columns:1fr}}
+.steps{padding:24px 0 8px;border-bottom:1px solid var(--rule)}
+.step{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:56px;align-items:center;padding:48px 0}
+.step + .step{border-top:1px solid var(--rule)}
+.step h3{font:400 30px/1.2 var(--serif);margin:0 0 12px}
+.step p{margin:0 0 12px;color:var(--muted)}
+.step .n{font:400 22px/1 var(--serif);color:var(--gold);margin-bottom:10px}
+.dialog{width:100%;max-width:460px;height:auto;display:block;margin:0 auto;border-radius:12px;border:1px solid var(--rule);box-shadow:0 18px 50px -20px rgba(40,30,10,.45)}
+.backup{background:var(--panel);border:1px solid var(--rule);border-radius:10px;padding:22px 26px;margin:0 0 56px}
+.backup h2{font:400 26px/1.2 var(--serif);margin:0 0 8px}
+.backup p{margin:0;color:var(--ink)}
+table{width:100%;border-collapse:collapse;font-size:16px}
+th,td{text-align:left;vertical-align:top;padding:12px 16px 12px 0;border-bottom:1px solid var(--rule)}
+th{font-weight:600}
+td:first-child{width:38%}
+td small{display:block;color:var(--muted);font-size:14px}
+.table{padding:72px 0;border-bottom:1px solid var(--rule)}
+.table h2{font:400 36px/1.15 var(--serif);margin:0 0 10px}
+.table > p{color:var(--muted);margin:0 0 24px;max-width:40em}
+.program{margin:0 0 44px}
+.program h3{font:400 26px/1.2 var(--serif);margin:0 0 6px}
+.program > p{margin:0 0 12px;color:var(--muted)}
+.wide{padding:72px 0;border-bottom:1px solid var(--rule)}
+.wide h2{font:400 36px/1.15 var(--serif);margin:0 0 10px}
+.wide > p{color:var(--muted);margin:0 0 28px;max-width:40em}
+.choose{display:grid;grid-template-columns:1fr 1fr;gap:56px;padding:0 0 72px}
+.choose h2{font:400 32px/1.2 var(--serif);margin:28px 0 8px}
+.choose p{color:var(--muted);margin:0 0 20px}
+@media (max-width:860px){.choose{grid-template-columns:minmax(0,1fr)}}
+nav .links a[aria-current]{color:var(--gold)}
+@media (max-width:860px){.step{grid-template-columns:1fr;gap:24px}}
+/* Import's two pages open under it: by pointing, by Tab, or on touch */
+nav .menu{position:relative}
+nav .menu ul{position:absolute;top:100%;left:-14px;z-index:5;margin:0;padding:8px;list-style:none;min-width:250px;background:var(--panel);border:1px solid var(--rule);border-radius:10px;box-shadow:0 18px 40px -18px rgba(40,30,10,.5);visibility:hidden;opacity:0;transition:opacity .12s}
+nav .menu:hover ul,nav .menu:focus-within ul{visibility:visible;opacity:1}
+nav .menu.shut ul{visibility:hidden;opacity:0}
+nav .menu li a{display:block;padding:9px 12px;border-radius:6px}
+nav .menu li a:hover{background:var(--paper)}
+nav .menu li small{display:block;color:var(--muted);font-weight:400;font-size:14px}
+@media (prefers-reduced-motion:reduce){nav .menu ul{transition:none}}
+@media (max-width:860px){nav .links{position:relative}nav .menu{position:static}nav .menu ul{left:0;max-width:calc(100vw - 56px)}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<nav><a href="index.html" style="display:flex;align-items:center;gap:10px;color:inherit;text-decoration:none"><img src="icon.svg" alt="">Bible</a>
+<span class="links"><a href="index.html#features">Features</a><span class="menu"><a href="import.html" aria-current="true">Import</a><ul><li><a href="e-sword.html">From e-Sword<small>Also theWord and MySword</small></a></li><li><a href="xiphos.html" aria-current="page">From Xiphos<small>Also BibleTime</small></a></li></ul></span><a href="index.html#install">Install</a><a href="docs.html">For developers</a><a href="https://github.com/fonzi/bible">GitHub</a></span>
+</nav>
+
+<section class="hero split">
+<div class="intro">
+<h1>Coming from Xiphos.</h1>
+<p class="lede">You're on Linux already, so most of it is here before you start: Bible reads the same <code>~/.sword</code> library. Your personal commentary, annotations, prayer lists, journals and bookmarks come over too, and so does your work in BibleTime.</p>
+<div class="actions">
+<a class="btn" href="https://github.com/fonzi/bible/releases/latest">Download for Linux</a>
+<a class="quiet" href="index.html#install">How to install</a>
+</div>
+<p class="note">On first open, choose “Bring my Bible study over”. Later, it's in Preferences › Import.</p>
+</div>
+<picture>
+<source srcset="screenshots/import-xiphos-1-dark.png" media="(prefers-color-scheme: dark)">
+<img class="dialog" src="screenshots/import-xiphos-1-light.png" width="640" height="700" alt="Finding your Bible study: Xiphos and BibleTime in the home folder, with what each holds" loading="lazy">
+</picture>
+</section>
+
+<div class="backup">
+<h2>Keep a backup of your own</h2>
+<p>Bible works on a copy and leaves Xiphos as it is. Before you remove Xiphos or BibleTime, copy <code>~/.sword</code> and <code>~/.config/xiphos</code> (or <code>~/.bibletime</code>) to a USB stick, and keep that copy until you've checked your notes here.</p>
+</div>
+
+<section class="steps">
+<div class="step">
+<div>
+<div class="n">1</div>
+<h3>It finds your study</h3>
+<p>Bible looks in your home folder, where Xiphos and BibleTime keep theirs. There's nothing to export first.</p>
+</div>
+<picture>
+<source srcset="screenshots/import-xiphos-1-dark.png" media="(prefers-color-scheme: dark)">
+<img class="dialog" src="screenshots/import-xiphos-1-light.png" width="640" height="700" alt="Xiphos and BibleTime found in the home folder, each with a tick" loading="lazy">
+</picture>
+</div>
+<div class="step">
+<div>
+<div class="n">2</div>
+<h3>It works on a copy</h3>
+<p>The files are copied to your Documents first, and Bible reads only the copy.</p>
+</div>
+<picture>
+<source srcset="screenshots/import-xiphos-2-dark.png" media="(prefers-color-scheme: dark)">
+<img class="dialog" src="screenshots/import-xiphos-2-light.png" width="640" height="700" alt="First, a safe copy: where the copy goes" loading="lazy">
+</picture>
+</div>
+<div class="step">
+<div>
+<div class="n">3</div>
+<h3>You see what comes over</h3>
+<p>Notes on verses, prayer lists, journals, StudyPad documents, and a verse list for each folder of bookmarks. Untick what you'd rather leave.</p>
+</div>
+<picture>
+<source srcset="screenshots/import-xiphos-3-dark.png" media="(prefers-color-scheme: dark)">
+<img class="dialog" src="screenshots/import-xiphos-3-light.png" width="640" height="700" alt="What comes over: notes on verses, a topic note, a journal entry, prayer requests and verse lists" loading="lazy">
+</picture>
+</div>
+<div class="step">
+<div>
+<div class="n">4</div>
+<h3>Your notes are here</h3>
+<p>Your notes are plain Markdown files you own. Run it again later and nothing comes over twice.</p>
+</div>
+<picture>
+<source srcset="screenshots/import-xiphos-4-dark.png" media="(prefers-color-scheme: dark)">
+<img class="dialog" src="screenshots/import-xiphos-4-light.png" width="640" height="700" alt="Everything is here: your notes are plain files you own" loading="lazy">
+</picture>
+</div>
+</section>
+<p class="note">These pictures use the sample files that come with Bible's test mode.</p>
+
+<section class="wide">
+<h2>Your notes, beside each verse</h2>
+<p>Your personal commentary and annotations are on the same verses here.</p>
+<picture>
+<source srcset="screenshots/import-xiphos-notes-dark.png" media="(prefers-color-scheme: dark)">
+<img class="shot" src="screenshots/import-xiphos-notes-light.png" width="1280" height="820" alt="The Notes and highlights page with the notes that came from Xiphos" loading="lazy">
+</picture>
+</section>
+
+<section class="table" id="what">
+<h2>What comes over</h2>
+<p>Bible brings over what you wrote yourself. The modules in ~/.sword are shared, so there is nothing to move.</p>
+<div class="program" id="xiphos">
+<h3>Xiphos</h3>
+<p>Back up <code>~/.sword</code> and <code>~/.config/xiphos</code>, in your home folder.</p>
+<table>
+<tr><th>In Xiphos</th><th>In Bible</th></tr>
+<tr><td>Personal commentary<small>a module of your own in ~/.sword</small></td><td>Beside each verse, in your notes for that chapter. It also shows as a commentary in the reader.</td></tr>
+<tr><td>Verse annotations</td><td>Beside each verse, like the commentary.</td></tr>
+<tr><td>Prayer lists and journals</td><td>One note each, in the “Prayer list” or “Journal” folder, with their sections as headings.</td></tr>
+<tr><td>Bookmarks<small>with their folders</small></td><td>A verse list for each folder, in the “Verse lists” folder.</td></tr>
+<tr><td>StudyPad documents</td><td>The “Topics” folder.</td></tr>
+<tr><td>Bibles, commentaries and dictionaries</td><td>Nothing to bring: Bible reads the same <code>~/.sword</code>, so they're already here.</td></tr>
+</table>
+</div>
+<div class="program" id="bibletime">
+<h3>BibleTime</h3>
+<p>Back up <code>~/.sword</code> and <code>~/.bibletime</code>, in your home folder.</p>
+<table>
+<tr><th>In BibleTime</th><th>In Bible</th></tr>
+<tr><td>Personal commentary<small>a module of your own in ~/.sword</small></td><td>Beside each verse, in your notes for that chapter. It also shows as a commentary in the reader.</td></tr>
+<tr><td>Bookmarks<small>with their folders</small></td><td>A verse list for each folder, in the “Verse lists” folder.</td></tr>
+<tr><td>Bibles, commentaries and dictionaries</td><td>Nothing to bring: Bible reads the same <code>~/.sword</code>, so they're already here.</td></tr>
+</table>
+</div>
+<p class="note">Many Bibles are still under copyright, and copies passed around online may not be legal to use. Please bring over only what you have the right to.</p>
+</section>
+
+<section class="table">
+<h2>Where things are</h2>
+<p>The same library, laid out another way.</p>
+<table>
+<tr><th>In Xiphos or BibleTime</th><th>In Bible</th></tr>
+<tr><td>The list of modules</td><td>Bibles are in the version menu above the text. Dictionaries, devotionals and other books are in the Reading room.</td></tr>
+<tr><td>The module manager, or the bookshelf manager</td><td>Downloads. What's in <code>~/.sword</code> already is there from the start.</td></tr>
+<tr><td>Parallel view, or two windows side by side</td><td>Side by side, in the reader's header.</td></tr>
+<tr><td>The commentary pane</td><td>Commentary, in the side panel beside the text. Notes, cross-references and maps can open there too, together.</td></tr>
+<tr><td>Strong's numbers and the dictionary pane</td><td>Right-click a word for a word study, or open the interlinear Greek and Hebrew under the text.</td></tr>
+<tr><td>Personal commentary and annotations</td><td>Notes, in the side panel, with Bold, Italic, Underline, lists and quotes on a bar above it.</td></tr>
+<tr><td>Bookmarks</td><td>The Bookmarks page, with tags. Your old folders arrive as verse lists on the Notes and highlights page.</td></tr>
+<tr><td>Tabs</td><td>Ctrl+T opens one. Keep a set of tabs as a study, and it opens again just as you kept it.</td></tr>
+<tr><td>Search</td><td>Search. A phrase no verse has word for word still finds the verses with its words.</td></tr>
+<tr><td>Keyboard shortcuts</td><td>Ctrl+L goes to a passage, Alt+Page Down turns the chapter, F6 moves between the sidebar and the text. Ctrl+? lists them all.</td></tr>
+</table>
+</section>
+<section class="wide">
+<h2>The same modules, side by side</h2>
+<p>Two Bibles and a commentary from your own library, with cross-references a click away.</p>
+<picture>
+<source srcset="screenshots/reader-dark.png" media="(prefers-color-scheme: dark)">
+<img class="shot" src="screenshots/reader-light.png" width="1280" height="820" alt="Colossians 1 in the King James Version beside the World English Bible, with a commentary on the verse" loading="lazy">
+</picture>
+</section>
+</div>
+
+<footer><div class="wrap">
+Free software under the <a href="https://github.com/fonzi/bible/blob/main/LICENSE">GPL-3.0-or-later</a>. e-Sword, theWord, MySword, Xiphos and BibleTime belong to their makers; Bible isn't connected with them. <a href="index.html">Back to Bible</a>.
+</div></footer>
+<script>
+// Escape closes the menu under Import
+document.addEventListener("keydown", function (e) {
+  var m = document.querySelector("nav .menu");
+  if (e.key === "Escape") m.classList.add("shut");
+});
+["mouseleave", "focusout"].forEach(function (t) {
+  document.querySelector("nav .menu").addEventListener(t, function () { this.classList.remove("shut"); });
+});
+</script>
+</body>
+</html>

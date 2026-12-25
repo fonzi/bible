@@ -585,11 +585,29 @@ pub fn link_text(typed: &str) -> Option<String> {
     bible_core::refs::parse(typed).map(|r| r.to_string()).or_else(|| bible_core::refs::find_refs(typed).into_iter().next().map(|f| f.r.to_string()))
 }
 
+/// A note's words on one line, without its links and marks, to quote.
+pub fn plain_words(note: &str) -> String {
+    let t = bible_core::notes::unlink(note).replace("<u>", "").replace("</u>", "");
+    let line = |l: &str| l.trim().trim_start_matches(['#', '>']).trim_start_matches("- ").trim().replace("**", "").replace("==", "");
+    let t = t.lines().map(line).filter(|l| !l.is_empty()).collect::<Vec<_>>().join(" ");
+    // a single * is italics only in pairs
+    if t.matches('*').count() % 2 == 0 { t.replace('*', "") } else { t }
+}
+
 /// "Show in Files": the file manager opens with this file selected.
 pub fn show_in_files(path: &std::path::Path, parent: Option<&gtk::Window>) {
     let f = gtk::gio::File::for_path(path);
     let launcher = gtk::FileLauncher::new(Some(&f));
-    launcher.open_containing_folder(parent, gtk::gio::Cancellable::NONE, |_| {});
+    let (w, folder) = (parent.cloned(), path.parent().map(|p| p.display().to_string()).unwrap_or_default());
+    launcher.open_containing_folder(parent, gtk::gio::Cancellable::NONE, move |r| {
+        // no file manager answered: at least say where it is
+        if r.is_err() {
+            use adw::prelude::*;
+            let d = adw::AlertDialog::new(Some(&crate::i18n::t("Files didn’t open")), Some(&format!("{} {folder}", crate::i18n::t("The file is in"))));
+            d.add_response("ok", &crate::i18n::t("OK"));
+            d.present(w.as_ref());
+        }
+    });
 }
 
 /// "Show in Files" as an icon, for a header bar.
@@ -617,6 +635,12 @@ pub fn show_in_files_button() -> gtk::Button {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_note_is_quoted_without_its_marks() {
+        assert_eq!(plain_words("**Lifted up**: *look* ([Num 21:8](bible://Num.21.8))\n\n- and <u>live</u>"), "Lifted up: look (Num 21:8) and live");
+        assert_eq!(plain_words("2 * 3"), "2 * 3");
+    }
 
     #[test]
     fn bold_italic_and_underline_go_on_and_come_off() {

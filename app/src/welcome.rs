@@ -467,7 +467,9 @@ fn welcome_page(f: &Rc<Flow>) -> adw::NavigationPage {
                     c.go("bible");
                 }
                 Ok(Err(e)) => {
+                    c.say(&crate::ctx::download_error(&e.to_string()));
                     row.set_sensitive(true);
+                    row.grab_focus();
                     row.set_subtitle(&crate::ctx::download_error(&e.to_string()));
                 }
                 Err(_) => {
@@ -976,6 +978,20 @@ fn done_page(f: &Rc<Flow>, b: &Brought, notes_dir: &Path) -> adw::NavigationPage
         }
         body.append(&bad);
     }
+    let left: Vec<Found> = f.copied.borrow().iter().filter(|x| !x.kind.is_own_work() || x.locked).cloned().collect();
+    if !left.is_empty() {
+        let still = adw::PreferencesGroup::new();
+        let row = adw::ActionRow::builder()
+            .title(format!("Not brought over: {}", summary(&left)))
+            .subtitle("They're where they were. Bringing your own Bibles and commentaries over comes in a later version. Many have free copies in Downloads.")
+            .use_markup(false)
+            .build();
+        row.set_title_lines(0);
+        row.set_subtitle_lines(0);
+        row.set_widget_name("done-left");
+        still.add(&row);
+        body.append(&still);
+    }
     body.append(&note(if b.failed.is_empty() {
         "Keep your backup until you've looked through your notes here."
     } else {
@@ -983,7 +999,8 @@ fn done_page(f: &Rc<Flow>, b: &Brought, notes_dir: &Path) -> adw::NavigationPage
     }));
     let read = gtk::Button::with_label("Open My Notes");
     read.set_widget_name("done-notes");
-    let heading = if b.failed.is_empty() { "Everything's here" } else { "Some of it didn't come over" };
+    // his books are still over there: "everything" would be untrue
+    let heading = if b.failed.is_empty() { "Your notes are here" } else { "Some of it didn't come over" };
     let p = page("Bring your Bible study over", heading, &b.said(), body.upcast_ref(), Some(&with_guide(bottom_bar("", &read), f)), "done");
     // it's done: going back would only offer the same again
     p.set_can_pop(false);
@@ -1168,7 +1185,7 @@ mod tests {
             let b = Brought { failed: vec!["Study: database disk image is malformed".into()], ..Default::default() };
             let p = done_page(&f, &b, Path::new("/tmp/n"));
             let all: Vec<String> = descendants(p.upcast_ref()).into_iter().filter_map(|w| w.downcast::<gtk::Label>().ok()).map(|l| l.label().to_string()).collect();
-            assert!(!all.iter().any(|t| t == "Everything's here"), "{all:?}");
+            assert!(!all.iter().any(|t| t == "Your notes are here"), "{all:?}");
         });
     }
 

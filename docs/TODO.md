@@ -282,6 +282,14 @@ tested or offered.
 - **Reader's height.** With every panel on, the page asks for 829 px where
   a 1366x768 laptop has about 810.
 
+- **From the third round of simulated users (after 0.20).** Print or send a
+  page of notes; get notes onto a phone (they're plain files, so say how); a
+  first reading plan for beginners that doesn't open with a list of names;
+  a starting set at the welcome (a Bible, a commentary, a devotional); say in
+  plain words what Markdown, a trail and "WEB" are; bring the person's own
+  Bibles and commentaries over from e-Sword. Users to add: low vision, and
+  unsteady hands.
+
 ## On hold
 
 - **GNOME Circle** (held by the owner, December 2026). Expects the app on

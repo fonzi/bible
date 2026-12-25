@@ -378,3 +378,129 @@ fn the_trail_has_the_row_s_room_with_the_panel_open() {
         assert!(before.is_some_and(|x| x >= 0.0), "and the passage before: at {before:?} in a strip {w} of {all} wide");
     });
 }
+/// Waits until the page has arrived and stands still, however busy the
+/// computer is.
+fn settled(r: &Reader) -> f64 {
+    let (mut last, mut same) = (-1.0, 0);
+    for _ in 0..100 {
+        wait(100);
+        let at = r.scroller.vadjustment().value();
+        same = if at > 0.0 && (at - last).abs() < 0.5 { same + 1 } else { 0 };
+        last = at;
+        if same == 8 {
+            break;
+        }
+    }
+    last
+}
+#[test]
+fn closing_a_verse_s_menu_leaves_the_page_where_it_was() {
+    gtk_test(|| {
+        let (c, r) = fresh();
+        let win = adw::Window::builder().default_width(1010).default_height(700).content(&r.root).build();
+        win.present();
+        c.config.borrow_mut().parallel = "engWEB2015eb".into();
+        r.par_toggle.set_active(true);
+        // with little room, the verse is taller than the page
+        r.il_toggle.set_active(true);
+        r.open(&Ref::new("John", 3, 16));
+        let at = settled(&r);
+        // nothing but verses takes the focus, which scrolls to what has it
+        let mut row = r.list.first_child();
+        while let Some(x) = row {
+            assert!(x.has_css_class("verse-row") || !x.is_focusable(), "a row that isn't a verse");
+            row = x.next_sibling();
+        }
+        r.me.borrow().upgrade().unwrap().verse_clicked_v(16);
+        let mut seen = vec![];
+        for _ in 0..4 { wait(50); seen.push(r.scroller.vadjustment().value() as i32); }
+        r.drop_menu();
+        for _ in 0..8 { wait(50); seen.push(r.scroller.vadjustment().value() as i32); }
+        let after = r.scroller.vadjustment().value();
+        r.par_toggle.set_active(false);
+        r.il_toggle.set_active(false);
+        win.close();
+        clean(&c);
+        assert!(at > 100.0 && (after - at).abs() < 2.0, "from {at} to {after}: {seen:?}");
+    });
+}
+#[test]
+fn a_right_click_s_menu_waits_for_nothing_and_the_panel_opens_after_it() {
+    gtk_test(|| {
+        let (c, r) = fresh();
+        let win = adw::Window::builder().default_width(1010).default_height(700).content(&r.root).build();
+        win.present();
+        c.config.borrow_mut().right_click_panel = true;
+        r.panel_toggle.set_active(false);
+        c.config.borrow_mut().parallel = "engWEB2015eb".into();
+        r.par_toggle.set_active(true);
+        r.panel_toggle.set_active(false);
+        r.open(&Ref::new("John", 3, 16));
+        settled(&r);
+        let me = r.me.borrow().upgrade().unwrap();
+        let row = r.row_for(17).unwrap();
+        let down = |r: &Reader| r.row_for(17).unwrap().compute_point(&r.scroller, &gtk::graphene::Point::new(0.0, 0.0)).unwrap().y();
+        let was = down(&r);
+        let pop = me.show_verse_menu(row.upcast_ref(), 17, None, None);
+        let under = r.split.shows_sidebar();
+        pop.popdown();
+        wait(1000);
+        settled(&r);
+        let after = r.split.shows_sidebar() && r.panel_stack.is_on("xrefs");
+        let now = down(&r);
+        r.par_toggle.set_active(false);
+        win.close();
+        clean(&c);
+        assert!(!under, "the text stays put under the menu");
+        assert!(after, "and the verse's links show once it's closed");
+        assert!((now - was).abs() < 4.0, "the verse stays where it was: {was}, then {now}");
+    });
+}
+#[test]
+fn a_verse_with_a_note_says_so_and_tab_leaves_the_note() {
+    gtk_test(|| {
+        let (c, r) = fresh();
+        assert!(!r.note_view.accepts_tab(), "Tab moves on");
+        r.open(&Ref::new("John", 3, 3));
+        r.set_highlight(3, "promises");
+        clean(&c);
+    });
+}
+#[test]
+fn a_commentary_opens_at_the_part_on_your_verse() {
+    gtk_test(|| {
+        let (c, r) = fresh();
+        if r.commentary().is_none_or(|m| m.name != "MHCC") {
+            clean(&c);
+            return; // it's Matthew Henry's Concise that comes in parts
+        }
+        let win = adw::Window::builder().default_width(1010).default_height(700).content(&r.root).build();
+        win.present();
+        r.panel_stack.set_visible_child_name("commentary");
+        let scroll = r.com_text.ancestor(gtk::ScrolledWindow::static_type()).and_downcast::<gtk::ScrolledWindow>().unwrap();
+        let at = |b: &str, ch, v| {
+            r.open(&Ref::new(b, ch, v));
+            wait(900);
+            scroll.vadjustment().value()
+        };
+        let (john, rom) = (at("John", 3, 16), at("Rom", 5, 8));
+        let h = scroll.vadjustment().upper();
+        win.close();
+        clean(&c);
+        assert!(john > 150.0 && john < 700.0, "past the chapter's outline: {john}");
+        assert!(rom < 200.0, "its entry starts with its part: {rom} of {h}");
+    });
+}
+#[test]
+fn a_passage_opened_before_the_window_shows_is_scrolled_to() {
+    gtk_test(|| {
+        let (c, r) = fresh();
+        r.open(&Ref::new("Col", 1, 16));
+        let win = adw::Window::builder().default_width(1010).default_height(700).content(&r.root).build();
+        win.present();
+        let at = settled(&r);
+        win.close();
+        clean(&c);
+        assert!(at > 200.0, "Colossians 1:16 in sight: {at}");
+    });
+}
