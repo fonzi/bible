@@ -88,6 +88,14 @@ tested or offered.
   - Already alike: tabs that come back, a module manager with CrossWire's
     and Xiphos's sources, Strong's search, read aloud, the interlinear
     with morphology, journals and prayer lists (as notes).
+- **What BibleTime has that we don't yet** (bibletime.info and its
+  handbook, December 2026). Its personal commentary and bookmarks come
+  over now. Missing: a search analysis (a chart of the hits in each
+  book), copying, saving or printing a search's results at once,
+  dragging a reference onto a Bible or a window to open it there,
+  dragging references into bookmark folders, writing in the personal
+  commentary as a column beside the text, and scrolling the text on its
+  own at a chosen speed (for reading aloud to a group).
 - **Workspaces** (mockups on the design canvas "Workspaces"). Two steps:
   tabs in the reader first (Ctrl+T; each tab its own passage, Bibles side
   by side, commentary and notes; tabs come back when the app opens), then
