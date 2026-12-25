@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Coming from e-Sword: bring your Bible study to Bible on Linux</title>
+<meta name="description" content="Bring your notes, topic notes, journal, prayer requests, memory verses and verse lists from e-Sword, theWord or MySword into Bible, a free offline Bible app for Linux. Your originals are never changed.">
+<link rel="icon" href="icon.svg">
+<style>
+:root{
+  --paper:#f7f3ea;--ink:#211d17;--muted:#6b6458;--rule:#ddd4c3;--gold:#9a6412;--panel:#efe8da;
+  --serif:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,serif;
+  --sans:"Cantarell","Inter",system-ui,-apple-system,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root{--paper:#1b1916;--ink:#ece6da;--muted:#a69e90;--rule:#3a352d;--gold:#e0ab55;--panel:#24211c}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:17px/1.65 var(--sans)}
+a{color:var(--gold)}
+.wrap{max-width:1120px;margin:0 auto;padding:0 28px}
+nav{display:flex;align-items:center;gap:10px;padding:22px 0;font-weight:600}
+nav img{width:30px;height:30px}
+nav .links{margin-left:auto;display:flex;gap:22px;font-weight:500;font-size:15px}
+nav .links a{color:var(--ink);text-decoration:none}
+nav .links a:hover{color:var(--gold)}
+.hero{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:48px;align-items:center;padding:40px 0 72px}
+.hero h1{font:400 60px/1.05 var(--serif);margin:0 0 20px;letter-spacing:-.5px}
+.hero h1 em{color:var(--gold);font-style:italic}
+.hero p{font-size:19px;color:var(--muted);margin:0 0 28px;max-width:30em}
+.actions{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+.btn{display:inline-block;background:var(--ink);color:var(--paper);padding:13px 24px;border-radius:8px;text-decoration:none;font-weight:600}
+.btn:hover{background:var(--gold);color:#fff}
+.quiet{color:var(--ink);font-weight:500}
+.note{font-size:14px;color:var(--muted);margin-top:14px}
+.shot{width:100%;height:auto;display:block;border-radius:10px;border:1px solid var(--rule);box-shadow:0 18px 50px -20px rgba(40,30,10,.45)}
+.verse{border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);padding:44px 0;text-align:center}
+.verse blockquote{margin:0 auto;max-width:40em;font:italic 400 26px/1.45 var(--serif)}
+.verse cite{display:block;margin-top:10px;font:600 13px/1 var(--sans);letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-style:normal}
+.feature{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:56px;align-items:center;padding:72px 0;border-bottom:1px solid var(--rule)}
+.feature.flip{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr)}
+.feature.flip .text{order:2}
+.feature h2{font:400 36px/1.15 var(--serif);margin:0 0 14px}
+.feature p{margin:0 0 12px;color:var(--muted)}
+.kicker{font:600 12px/1 var(--sans);letter-spacing:.14em;text-transform:uppercase;color:var(--gold);margin-bottom:12px}
+.why{padding:72px 0 56px;border-bottom:1px solid var(--rule);max-width:720px}
+.why h2{font:400 36px/1.15 var(--serif);margin:0 0 20px}
+.why p{font-size:18px;line-height:1.6;margin:0 0 14px}
+.modes{padding:72px 0;border-bottom:1px solid var(--rule)}
+.modes h2{font:400 36px/1.15 var(--serif);margin:0 0 28px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+.pair figure{margin:0}
+.pair figcaption{text-align:center;color:var(--muted);font-size:14px;margin-top:10px}
+picture{display:block}
+.more{padding:72px 0;border-bottom:1px solid var(--rule)}
+.more h2{font:400 36px/1.15 var(--serif);margin:0 0 28px}
+.more dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:22px 48px;margin:0}
+.more dt{font-weight:600}
+.more dd{margin:2px 0 0;color:var(--muted);font-size:16px}
+.install{padding:72px 0}
+.install h2{font:400 36px/1.15 var(--serif);margin:0 0 14px}
+pre{background:var(--panel);border:1px solid var(--rule);border-radius:8px;padding:16px 18px;overflow-x:auto;font-size:15px;margin:18px 0}
+footer{border-top:1px solid var(--rule);padding:32px 0 48px;color:var(--muted);font-size:14px}
+@media (max-width:860px){
+  .hero,.feature,.feature.flip{grid-template-columns:1fr;gap:28px}
+  .feature.flip .text{order:0}
+  .hero h1{font-size:44px}
+  nav .links{display:none}
+  .pair{grid-template-columns:1fr}
+}
+.steps{padding:24px 0 8px;border-bottom:1px solid var(--rule)}
+.step{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:56px;align-items:center;padding:48px 0}
+.step + .step{border-top:1px solid var(--rule)}
+.step h3{font:400 30px/1.2 var(--serif);margin:0 0 12px}
+.step p{margin:0 0 12px;color:var(--muted)}
+.step .n{font:400 22px/1 var(--serif);color:var(--gold);margin-bottom:10px}
+.dialog{width:100%;max-width:460px;height:auto;display:block;margin:0 auto;border-radius:12px;border:1px solid var(--rule);box-shadow:0 18px 50px -20px rgba(40,30,10,.45)}
+.backup{background:var(--panel);border:1px solid var(--rule);border-radius:10px;padding:22px 26px;margin:0 0 56px}
+.backup h2{font:400 26px/1.2 var(--serif);margin:0 0 8px}
+.backup p{margin:0;color:var(--ink)}
+table{width:100%;border-collapse:collapse;font-size:16px}
+th,td{text-align:left;vertical-align:top;padding:12px 16px 12px 0;border-bottom:1px solid var(--rule)}
+th{font-weight:600}
+td:first-child{width:38%}
+td small{display:block;color:var(--muted);font-size:14px}
+.table{padding:72px 0;border-bottom:1px solid var(--rule)}
+.table h2{font:400 36px/1.15 var(--serif);margin:0 0 10px}
+.table > p{color:var(--muted);margin:0 0 24px;max-width:40em}
+nav .links a[aria-current]{color:var(--gold)}
+@media (max-width:860px){.step{grid-template-columns:1fr;gap:24px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<nav><a href="index.html" style="display:flex;align-items:center;gap:10px;color:inherit;text-decoration:none"><img src="icon.svg" alt="">Bible</a>
+<span class="links"><a href="index.html#features">Features</a><a href="e-sword.html" aria-current="page">Coming from e-Sword</a><a href="index.html#install">Install</a><a href="https://github.com/fonzi/bible">GitHub</a></span>
+</nav>
+
+<section class="hero">
+<div>
+<h1>Coming from <em style="white-space:nowrap">e-Sword</em>?</h1>
+<p>Bring what you wrote with you. Bible finds your notes from e-Sword, theWord or MySword, works on a copy, and turns them into plain files you own. Your originals are never changed.</p>
+<div class="actions">
+<a class="btn" href="https://github.com/fonzi/bible/releases/latest">Download for Linux</a>
+<a class="quiet" href="index.html#install">How to install</a>
+</div>
+<p class="note">On first open, choose “Bring my Bible study from Windows”. Later, it's in Preferences › Import.</p>
+</div>
+<picture>
+<source srcset="screenshots/move-welcome-dark.png" media="(prefers-color-scheme: dark)">
+<img class="dialog" src="screenshots/move-welcome-light.png" width="640" height="700" alt="The welcome on first open: bring my Bible study from Windows, start with one Bible, or choose Bibles myself, with Guide Me and Skip below">
+</picture>
+</section>
+
+<div class="backup">
+<h2>Keep a backup of your own</h2>
+<p>Before you erase Windows or reuse its partition, copy your e-Sword, theWord or MySword folder to a USB stick or another computer, and keep it until you've opened your notes in Bible and checked they're all there. If you're still on Windows, copy the folder to a USB stick before you switch.</p>
+</div>
+</div>
+
+<div class="wrap">
+<section class="steps">
+<div class="step">
+<div>
+<div class="n">1</div>
+<h3>It finds your study</h3>
+<p>Bible looks on this computer's Windows partition, in Wine, in your home folder and on USB sticks. It opens a Windows partition read-only, so nothing there can change.</p>
+<p>If your files are somewhere else, choose the folder, or just the one file.</p>
+</div>
+<picture>
+<source srcset="screenshots/move-find-dark.png" media="(prefers-color-scheme: dark)">
+<img class="dialog" src="screenshots/move-find-light.png" width="640" height="700" alt="Finding your Bible study: e-Sword and theWord found, each with what's in it, and a Choose button for a USB stick or another folder">
+</picture>
+</div>
+<div class="step">
+<div>
+<div class="n">2</div>
+<h3>It works on a copy</h3>
+<p>The files are copied to a folder in your Documents first, and Bible reads only the copy. Your e-Sword files stay exactly as they were.</p>
+</div>
+<picture>
+<source srcset="screenshots/move-copy-dark.png" media="(prefers-color-scheme: dark)">
+<img class="dialog" src="screenshots/move-copy-light.png" width="640" height="700" alt="First, a safe copy: where the copy goes, with a Change button, and a reminder to keep a backup">
+</picture>
+</div>
+<div class="step">
+<div>
+<div class="n">3</div>
+<h3>You see what comes over</h3>
+<p>Before anything is written, you see each kind of note, how many there are, and where each goes. Untick what you'd rather leave.</p>
+<p>Notes you already have in Bible stay, and nothing comes over twice, so you can run it again later.</p>
+</div>
+<picture>
+<source srcset="screenshots/move-review-dark.png" media="(prefers-color-scheme: dark)">
+<img class="dialog" src="screenshots/move-review-light.png" width="640" height="700" alt="Here's what comes over: notes on verses, topic notes, prayer requests, memory verses and a verse list, each ticked, with Bibles and commentaries listed below">
+</picture>
+</div>
+<div class="step">
+<div>
+<div class="n">4</div>
+<h3>Your notes are yours</h3>
+<p>They're plain Markdown files in a folder you choose. They open in any text editor and in Obsidian, and they don't need Bible to be read.</p>
+<p>Guide Me then takes you around the app in five short steps.</p>
+</div>
+<picture>
+<source srcset="screenshots/move-done-dark.png" media="(prefers-color-scheme: dark)">
+<img class="dialog" src="screenshots/move-done-light.png" width="640" height="700" alt="Everything's here: your notes are plain files you own, with Open Folder, Guide Me and Open My Notes">
+</picture>
+</div>
+<p class="note">These pictures use the sample files that come with Bible's test mode.</p>
+</section>
+
+<section class="table">
+<h2>What comes over</h2>
+<p>Bible brings over what you wrote yourself. It never unlocks books you bought.</p>
+<table>
+<tr><th>In e-Sword</th><th>In Bible</th></tr>
+<tr><td>Study notes<small>.notx, .noti</small></td><td>Beside each verse, in your notes for that chapter. Notes on a whole book or chapter come too.</td></tr>
+<tr><td>Topic notes<small>.topx, .topi</small></td><td>One Markdown file each, in the “Topics” folder.</td></tr>
+<tr><td>Journal<small>.jnlx, .jnli</small></td><td>The “Journal” folder.</td></tr>
+<tr><td>Prayer requests<small>.prlx, .prli</small></td><td>The “Prayer list” folder.</td></tr>
+<tr><td>Memory verses<small>.memx, .memi</small></td><td>The “Memory verses” folder.</td></tr>
+<tr><td>Verse lists<small>.lstx, .lsti</small></td><td>The “Verse lists” folder.</td></tr>
+<tr><td>MySword journal<small>.jor.mybible</small></td><td>The “Journal” folder.</td></tr>
+<tr><td>Bibles, commentaries and dictionaries</td><td>Listed, and left where they are for now: bringing them over comes in a later version. Many have free copies in Downloads.</td></tr>
+<tr><td>Devotionals, reference books, reading plans, harmonies, maps and highlights</td><td>Listed, not brought over.</td></tr>
+<tr><td>Books locked by their publisher</td><td>Never unlocked. They stay yours in e-Sword.</td></tr>
+</table>
+<p class="note">Many Bibles are still under copyright, and copies passed around online may not be legal to use. Please bring over only what you have the right to.</p>
+</section>
+
+<section class="table">
+<h2>Where things are</h2>
+<p>The same habits, in a GNOME app.</p>
+<table>
+<tr><th>In e-Sword</th><th>In Bible</th></tr>
+<tr><td>Parallel Bibles</td><td>Side by side, in the reader's header.</td></tr>
+<tr><td>The commentary pane</td><td>Commentary, in the side panel beside the text. Notes, cross-references and maps can open there too, together.</td></tr>
+<tr><td>Strong's numbers and the lexicon</td><td>The interlinear Greek and Hebrew from STEP Bible, and a word study that follows a word through the whole Bible.</td></tr>
+<tr><td>Cross-references</td><td>Links, in the side panel, and the Verse map of the whole Bible.</td></tr>
+<tr><td>The study notes editor</td><td>Notes, in the side panel, with Bold, Italic, Underline, lists and quotes on a bar above it.</td></tr>
+<tr><td>Topic notes and the journal</td><td>The Notes and highlights page.</td></tr>
+<tr><td>Search</td><td>Search, with every result in pages of 500.</td></tr>
+<tr><td>Reading plans</td><td>Reading plans: a year through the Bible, chronological, the New Testament in 90 days and more.</td></tr>
+<tr><td>Keyboard shortcuts</td><td>Ctrl+L goes to a passage, Alt+Page Down turns the chapter, F6 moves between the sidebar and the text. Ctrl+? lists them all.</td></tr>
+</table>
+</section>
+</div>
+
+<footer><div class="wrap">
+Free software under the <a href="https://github.com/fonzi/bible/blob/main/LICENSE">GPL-3.0-or-later</a>. e-Sword, theWord and MySword belong to their makers; Bible isn't connected with them. <a href="index.html">Back to Bible</a>.
+</div></footer>
+</body>
+</html>

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The website has a "Coming from e-Sword" page: how bringing your study
+  over works, step by step with pictures, what comes over and where
+  e-Sword's habits are in Bible.
 - Guide Me: five short steps around the app, each pointing at the real
   thing on screen (the pages, going to a passage, a verse's menu, the side
   panel and Downloads). It's offered on the welcome and after bringing
