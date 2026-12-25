@@ -287,6 +287,7 @@ pub(super) fn header(ctx: &Rc<Ctx>) -> Header {
     let next = icon_button("go-next-symbolic", "Next chapter");
 
     let passage_btn = gtk::MenuButton::new();
+    passage_btn.set_widget_name("passage-btn");
     passage_btn.set_always_show_arrow(true);
     let passage_popover = gtk::Popover::new();
     passage_btn.set_popover(Some(&passage_popover));
@@ -352,6 +353,7 @@ pub(super) fn header(ctx: &Rc<Ctx>) -> Header {
     // take its place, at the header's right end; this one stays, unseen, as
     // "the panel is open", which the rest of the reader asks about
     let panel_slot = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    panel_slot.set_widget_name("view-switches");
     // icons only, each naming itself and what it does on hover
     let tip = |b: &gtk::Widget, name: &str, what: &str| {
         let (name, what) = (crate::i18n::t(name), crate::i18n::t(what));

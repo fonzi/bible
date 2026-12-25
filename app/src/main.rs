@@ -26,6 +26,7 @@ mod mpris;
 mod fresh;
 mod studies;
 mod studies_view;
+mod tour;
 mod tabs;
 mod speech;
 mod welcome;

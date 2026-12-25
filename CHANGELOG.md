@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Guide Me: five short steps around the app, each pointing at the real
+  thing on screen (the pages, going to a passage, a verse's menu, the side
+  panel and Downloads). It's offered on the welcome and after bringing
+  your study over, and is in the main menu. Skip Tour or Escape ends it.
 - The app can be used from the keyboard alone: Alt+1 to Alt+9 go to the
   pages in the sidebar, F6 moves between the sidebar and the page,
   Ctrl+L goes to a passage by typing it, Alt+Page Down and Alt+Page Up

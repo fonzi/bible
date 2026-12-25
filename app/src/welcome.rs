@@ -298,6 +298,24 @@ fn page(title: &str, heading: &str, line: &str, body: &gtk::Widget, bottom: Opti
 }
 
 /// A bar at the bottom: a quiet line on the left, the main button on the right.
+/// "Guide Me": closes the welcome and starts the tour.
+fn guide_button(f: &Rc<Flow>) -> gtk::Button {
+    let g = gtk::Button::with_label("Guide Me");
+    g.set_widget_name("welcome-guide");
+    g.set_tooltip_text(Some("Five short steps around the app"));
+    g.set_valign(gtk::Align::Center);
+    let (c, d) = (f.ctx.clone(), f.dialog.clone());
+    g.connect_clicked(move |_| {
+        seen(&c);
+        d.close();
+        // the tour is the app's: Guide Me in the main menu
+        if let Some(w) = c.window.get() {
+            let _ = WidgetExt::activate_action(w, "app.guide", None);
+        }
+    });
+    g
+}
+
 fn bottom_bar(note: &str, button: &gtk::Button) -> gtk::Widget {
     let b = gtk::Box::new(gtk::Orientation::Horizontal, 12);
     b.set_margin_top(12);
@@ -316,6 +334,14 @@ fn bottom_bar(note: &str, button: &gtk::Button) -> gtk::Widget {
     button.set_valign(gtk::Align::Center);
     b.append(button);
     b.upcast()
+}
+
+/// The bottom bar with Guide Me before its button.
+fn with_guide(bar: gtk::Widget, f: &Rc<Flow>) -> gtk::Widget {
+    if let (Some(b), Some(last)) = (bar.downcast_ref::<gtk::Box>(), bar.last_child()) {
+        b.insert_child_after(&guide_button(f), last.prev_sibling().as_ref());
+    }
+    bar
 }
 
 fn note(text: &str) -> gtk::Label {
@@ -377,7 +403,7 @@ fn welcome_page(f: &Rc<Flow>) -> adw::NavigationPage {
         "Welcome to Bible",
         "Everything works offline. How would you like to start?",
         body.upcast_ref(),
-        Some(&bottom_bar("Skip opens the app as it is. You can bring things over later, from Preferences › Import.", &skip)),
+        Some(&with_guide(bottom_bar("Skip opens the app as it is. You can bring things over later, from Preferences › Import.", &skip), f)),
         "welcome",
     );
     skip.remove_css_class("suggested-action");
@@ -840,7 +866,7 @@ fn done_page(f: &Rc<Flow>, b: &Brought, notes_dir: &Path) -> adw::NavigationPage
     body.append(&note("Keep your backup until you've looked through your notes here."));
     let read = gtk::Button::with_label("Open My Notes");
     read.set_widget_name("done-notes");
-    let p = page("Bring your Bible study over", "Everything's here", &b.said(), body.upcast_ref(), Some(&bottom_bar("", &read)), "done");
+    let p = page("Bring your Bible study over", "Everything's here", &b.said(), body.upcast_ref(), Some(&with_guide(bottom_bar("", &read), f)), "done");
     // it's done: going back would only offer the same again
     p.set_can_pop(false);
     let (c, d) = (f.ctx.clone(), f.dialog.clone());
@@ -931,7 +957,7 @@ mod tests {
             let f = flow(&ctx);
             let p = welcome_page(&f);
             f.nav.add(&p);
-            for name in ["welcome-bring", "welcome-one", "welcome-choose", "welcome-skip"] {
+            for name in ["welcome-bring", "welcome-one", "welcome-choose", "welcome-skip", "welcome-guide"] {
                 assert!(crate::ctx::find_named(p.upcast_ref(), name).is_some(), "{name}");
             }
             let all: String = descendants(p.upcast_ref())

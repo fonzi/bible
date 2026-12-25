@@ -18,6 +18,7 @@ fn sidebar_row(s: &dyn Section) -> gtk::ListBoxRow {
     b.append(&l);
     let row = gtk::ListBoxRow::new();
     row.set_child(Some(&b));
+    row.set_widget_name(&format!("side-{}", s.id()));
     row
 }
 
@@ -30,6 +31,7 @@ pub(crate) fn main_menu() -> gtk::gio::Menu {
     let s = gtk::gio::Menu::new();
     s.append(Some(&crate::i18n::t("Preferences")), Some("app.preferences"));
     s.append(Some(&crate::i18n::t("Keyboard Shortcuts")), Some("app.shortcuts"));
+    s.append(Some(&crate::i18n::t("Guide Me")), Some("app.guide"));
     s.append(Some(&crate::i18n::t("About Bible")), Some("app.about"));
     menu.append_section(None, &s);
     menu
@@ -147,6 +149,8 @@ fn add_actions(app: &adw::Application, window: &adw::ApplicationWindow, ctx: &Rc
     act("search", "<Control>f", Box::new(move || c.go("search")));
     let w = window.clone();
     act("shortcuts", "<Control>question", Box::new(move || shortcuts_window(&w).present()));
+    let c = ctx.clone();
+    act("guide", "", Box::new(move || crate::tour::guide_me(&c)));
     let a = app.clone();
     act("quit", "<Control>q", Box::new(move || a.quit()));
 }
@@ -205,6 +209,7 @@ pub fn build(app: &adw::Application, present: bool) -> Rc<Ctx> {
     // sidebar
     let list = gtk::ListBox::new();
     list.add_css_class("navigation-sidebar");
+    list.set_widget_name("sidebar");
     let listed: Vec<Rc<dyn Section>> = sections
         .iter()
         .filter(|s| s.in_sidebar())
@@ -441,13 +446,13 @@ mod tests {
     }
 
     #[test]
-    fn the_main_menu_offers_preferences_shortcuts_and_about() {
+    fn the_main_menu_offers_preferences_shortcuts_the_guide_and_about() {
         let m = main_menu();
         let s = m.item_link(0, "section").and_downcast::<gtk::gio::MenuModel>().expect("one section");
         let actions: Vec<String> = (0..s.n_items())
             .filter_map(|i| s.item_attribute_value(i, "action", None).and_then(|v| v.get::<String>()))
             .collect();
-        assert_eq!(actions, ["app.preferences", "app.shortcuts", "app.about"]);
+        assert_eq!(actions, ["app.preferences", "app.shortcuts", "app.guide", "app.about"]);
     }
 
     #[test]

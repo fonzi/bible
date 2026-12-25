@@ -59,6 +59,7 @@ flowchart TB
       prefs["prefs (Preferences)"]
       about["about (About)"]
       welcome["welcome (first open, and the move from e-Sword)"]
+      tour["tour (Guide Me: five steps around the app)"]
     end
   end
   Views --> Helpers
