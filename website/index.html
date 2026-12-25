@@ -22,10 +22,13 @@ nav img{width:30px;height:30px}
 nav .links{margin-left:auto;display:flex;gap:22px;font-weight:500;font-size:15px}
 nav .links a{color:var(--ink);text-decoration:none}
 nav .links a:hover{color:var(--gold)}
-.hero{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:48px;align-items:center;padding:40px 0 72px}
-.hero h1{font:400 60px/1.05 var(--serif);margin:0 0 20px;letter-spacing:-.5px}
+.hero{padding:48px 0 72px}
+.hero .intro{max-width:62rem}
+.hero h1{font:400 clamp(40px,6vw,68px)/1.05 var(--serif);margin:0 0 20px;letter-spacing:-.5px}
 .hero h1 em{color:var(--gold);font-style:italic}
-.hero p{font-size:19px;color:var(--muted);margin:0 0 28px;max-width:30em}
+.hero .lede{font-size:20px;color:var(--muted);margin:0 0 28px;max-width:34em}
+.hero .note{margin:16px 0 0}
+.hero picture{margin-top:52px}
 .actions{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
 .btn{display:inline-block;background:var(--ink);color:var(--paper);padding:13px 24px;border-radius:8px;text-decoration:none;font-weight:600}
 .btn:hover{background:var(--gold);color:#fff}
@@ -60,10 +63,12 @@ picture{display:block}
 pre{background:var(--panel);border:1px solid var(--rule);border-radius:8px;padding:16px 18px;overflow-x:auto;font-size:15px;margin:18px 0}
 footer{border-top:1px solid var(--rule);padding:32px 0 48px;color:var(--muted);font-size:14px}
 @media (max-width:860px){
-  .hero,.feature,.feature.flip{grid-template-columns:1fr;gap:28px}
+  .feature,.feature.flip{grid-template-columns:1fr;gap:28px}
+  .hero{padding:24px 0 48px}
+  .hero picture{margin-top:36px}
   .feature.flip .text{order:0}
-  .hero h1{font-size:44px}
-  nav .links{display:none}
+  nav{flex-wrap:wrap}
+  nav .links{margin-left:0;width:100%;flex-wrap:wrap;gap:6px 18px}
   .pair{grid-template-columns:1fr}
 }
 </style>
@@ -71,18 +76,18 @@ footer{border-top:1px solid var(--rule);padding:32px 0 48px;color:var(--muted);f
 <body>
 <div class="wrap">
 <nav><img src="icon.svg" alt="">Bible
-<span class="links"><a href="#features">Features</a><a href="e-sword.html">Coming from e-Sword</a><a href="#install">Install</a><a href="docs.html">For developers</a><a href="https://github.com/fonzi/bible">GitHub</a></span>
+<span class="links"><a href="#features">Features</a><a href="import.html">Import</a><a href="#install">Install</a><a href="docs.html">For developers</a><a href="https://github.com/fonzi/bible">GitHub</a></span>
 </nav>
 
 <section class="hero">
-<div>
+<div class="intro">
 <h1>Take up and read, <em>anywhere</em>.</h1>
-<p>A free Bible app made for GNOME first. It works offline first, then opens the original languages, cross-references, maps, history and the church year, as far as you want to go.</p>
+<p class="lede">A free Bible app made for GNOME first. It works offline first, then opens the original languages, cross-references, maps, history and the church year, as far as you want to go.</p>
 <div class="actions">
 <a class="btn" href="https://github.com/fonzi/bible/releases/latest">Download for Linux</a>
 <a class="quiet" href="https://github.com/fonzi/bible">View the source →</a>
 </div>
-<p class="note">Free software, GPL-3.0. No account, no tracking. Coming from e-Sword? <a href="e-sword.html">Bring your notes with you</a>.</p>
+<p class="note">Free software, GPL-3.0. No account, no tracking. Coming from e-Sword, theWord, MySword, Xiphos or BibleTime? <a href="import.html">Bring your notes with you</a>.</p>
 </div>
 <picture>
 <source srcset="screenshots/today-dark.png" media="(prefers-color-scheme: dark)">

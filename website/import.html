@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Coming from e-Sword: bring your Bible study to Bible on Linux</title>
-<meta name="description" content="Bring your notes, topic notes, journal, prayer requests, memory verses and verse lists from e-Sword, theWord or MySword into Bible, a free offline Bible app for Linux. Your originals are never changed.">
+<title>Import: bring your Bible study to Bible</title>
+<meta name="description" content="Bring your notes, topic notes, journals, prayer lists, memory verses, verse lists and bookmarks from e-Sword, theWord, MySword, Xiphos or BibleTime into Bible, a free offline Bible app for Linux. Your originals are never changed.">
 <link rel="icon" href="icon.svg">
 <style>
 :root{
@@ -22,10 +22,13 @@ nav img{width:30px;height:30px}
 nav .links{margin-left:auto;display:flex;gap:22px;font-weight:500;font-size:15px}
 nav .links a{color:var(--ink);text-decoration:none}
 nav .links a:hover{color:var(--gold)}
-.hero{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:48px;align-items:center;padding:40px 0 72px}
-.hero h1{font:400 60px/1.05 var(--serif);margin:0 0 20px;letter-spacing:-.5px}
+.hero{padding:48px 0 72px}
+.hero .intro{max-width:46rem}
+.hero h1{font:400 clamp(40px,6vw,68px)/1.05 var(--serif);margin:0 0 20px;letter-spacing:-.5px}
 .hero h1 em{color:var(--gold);font-style:italic}
-.hero p{font-size:19px;color:var(--muted);margin:0 0 28px;max-width:30em}
+.hero .lede{font-size:20px;color:var(--muted);margin:0 0 28px;max-width:34em}
+.hero .note{margin:16px 0 0}
+.hero picture{margin-top:52px}
 .actions{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
 .btn{display:inline-block;background:var(--ink);color:var(--paper);padding:13px 24px;border-radius:8px;text-decoration:none;font-weight:600}
 .btn:hover{background:var(--gold);color:#fff}
@@ -60,12 +63,17 @@ picture{display:block}
 pre{background:var(--panel);border:1px solid var(--rule);border-radius:8px;padding:16px 18px;overflow-x:auto;font-size:15px;margin:18px 0}
 footer{border-top:1px solid var(--rule);padding:32px 0 48px;color:var(--muted);font-size:14px}
 @media (max-width:860px){
-  .hero,.feature,.feature.flip{grid-template-columns:1fr;gap:28px}
+  .feature,.feature.flip{grid-template-columns:1fr;gap:28px}
+  .hero{padding:24px 0 48px}
+  .hero picture{margin-top:36px}
   .feature.flip .text{order:0}
-  .hero h1{font-size:44px}
-  nav .links{display:none}
+  nav{flex-wrap:wrap}
+  nav .links{margin-left:0;width:100%;flex-wrap:wrap;gap:6px 18px}
   .pair{grid-template-columns:1fr}
 }
+.hero.split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,460px);gap:56px;align-items:center}
+.hero.split picture{margin-top:0}
+@media (max-width:860px){.hero.split{grid-template-columns:1fr}}
 .steps{padding:24px 0 8px;border-bottom:1px solid var(--rule)}
 .step{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:56px;align-items:center;padding:48px 0}
 .step + .step{border-top:1px solid var(--rule)}
@@ -91,13 +99,13 @@ nav .links a[aria-current]{color:var(--gold)}
 <body>
 <div class="wrap">
 <nav><a href="index.html" style="display:flex;align-items:center;gap:10px;color:inherit;text-decoration:none"><img src="icon.svg" alt="">Bible</a>
-<span class="links"><a href="index.html#features">Features</a><a href="e-sword.html" aria-current="page">Coming from e-Sword</a><a href="index.html#install">Install</a><a href="docs.html">For developers</a><a href="https://github.com/fonzi/bible">GitHub</a></span>
+<span class="links"><a href="index.html#features">Features</a><a href="import.html" aria-current="page">Import</a><a href="index.html#install">Install</a><a href="docs.html">For developers</a><a href="https://github.com/fonzi/bible">GitHub</a></span>
 </nav>
 
-<section class="hero">
-<div>
-<h1>Coming from <em style="white-space:nowrap">e-Sword</em>?</h1>
-<p>Bring what you wrote with you. Bible finds your notes from e-Sword, theWord or MySword, works on a copy, and turns them into plain files you own. Your originals are never changed.</p>
+<section class="hero split">
+<div class="intro">
+<h1>Bring your <em>Bible study</em> over.</h1>
+<p class="lede">From e-Sword, theWord and MySword on Windows, or Xiphos and BibleTime here on Linux. Bible finds what you wrote, works on a copy, and turns it into plain files you own. Your originals are never changed.</p>
 <div class="actions">
 <a class="btn" href="https://github.com/fonzi/bible/releases/latest">Download for Linux</a>
 <a class="quiet" href="index.html#install">How to install</a>
@@ -106,13 +114,13 @@ nav .links a[aria-current]{color:var(--gold)}
 </div>
 <picture>
 <source srcset="screenshots/move-welcome-dark.png" media="(prefers-color-scheme: dark)">
-<img class="dialog" src="screenshots/move-welcome-light.png" width="640" height="700" alt="The welcome on first open: bring my Bible study from Windows, start with one Bible, or choose Bibles myself, with Guide Me and Skip below">
+<img class="dialog" src="screenshots/move-welcome-light.png" width="640" height="700" alt="The welcome on first open: bring my Bible study over, start with one Bible, or choose Bibles myself, with Guide Me and Skip below">
 </picture>
 </section>
 
 <div class="backup">
 <h2>Keep a backup of your own</h2>
-<p>Before you erase Windows or reuse its partition, copy your e-Sword, theWord or MySword folder to a USB stick or another computer, and keep it until you've opened your notes in Bible and checked they're all there. If you're still on Windows, copy the folder to a USB stick before you switch.</p>
+<p>Before you erase Windows or reuse its partition, copy your e-Sword, theWord or MySword folder to a USB stick or another computer, and keep it until you've opened your notes in Bible and checked they're all there. If you're still on Windows, copy the folder to a USB stick before you switch. Moving from Xiphos or BibleTime? Back up <code>~/.sword</code> and <code>~/.config/xiphos</code> (or <code>~/.bibletime</code>) the same way.</p>
 </div>
 </div>
 
@@ -122,19 +130,19 @@ nav .links a[aria-current]{color:var(--gold)}
 <div>
 <div class="n">1</div>
 <h3>It finds your study</h3>
-<p>Bible looks on this computer's Windows partition, in Wine, in your home folder and on USB sticks. It opens a Windows partition read-only, so nothing there can change.</p>
+<p>Bible looks on this computer's Windows partition, in Wine, in your home folder (where Xiphos and BibleTime keep theirs) and on USB sticks. It opens a Windows partition read-only, so nothing there can change.</p>
 <p>If your files are somewhere else, choose the folder, or just the one file.</p>
 </div>
 <picture>
 <source srcset="screenshots/move-find-dark.png" media="(prefers-color-scheme: dark)">
-<img class="dialog" src="screenshots/move-find-light.png" width="640" height="700" alt="Finding your Bible study: e-Sword and theWord found, each with what's in it, and a Choose button for a USB stick or another folder">
+<img class="dialog" src="screenshots/move-find-light.png" width="640" height="700" alt="Finding your Bible study: e-Sword and theWord on a Windows partition, Xiphos and BibleTime in the home folder, each with what's in it, and a Choose button for a USB stick or another folder">
 </picture>
 </div>
 <div class="step">
 <div>
 <div class="n">2</div>
 <h3>It works on a copy</h3>
-<p>The files are copied to a folder in your Documents first, and Bible reads only the copy. Your e-Sword files stay exactly as they were.</p>
+<p>The files are copied to a folder in your Documents first, and Bible reads only the copy. The originals stay exactly as they were.</p>
 </div>
 <picture>
 <source srcset="screenshots/move-copy-dark.png" media="(prefers-color-scheme: dark)">
@@ -172,7 +180,7 @@ nav .links a[aria-current]{color:var(--gold)}
 <h2>What comes over</h2>
 <p>Bible brings over what you wrote yourself. It never unlocks books you bought.</p>
 <table>
-<tr><th>In e-Sword</th><th>In Bible</th></tr>
+<tr><th>From e-Sword, theWord or MySword</th><th>In Bible</th></tr>
 <tr><td>Study notes<small>.notx, .noti</small></td><td>Beside each verse, in your notes for that chapter. Notes on a whole book or chapter come too.</td></tr>
 <tr><td>Topic notes<small>.topx, .topi</small></td><td>One Markdown file each, in the “Topics” folder.</td></tr>
 <tr><td>Journal<small>.jnlx, .jnli</small></td><td>The “Journal” folder.</td></tr>
@@ -184,13 +192,21 @@ nav .links a[aria-current]{color:var(--gold)}
 <tr><td>Devotionals, reference books, reading plans, harmonies, maps and highlights</td><td>Listed, not brought over.</td></tr>
 <tr><td>Books locked by their publisher</td><td>Never unlocked. They stay yours in e-Sword.</td></tr>
 </table>
-<p class="note">Coming from Xiphos or BibleTime? The same move finds your personal commentary, verse annotations, prayer lists, journals, bookmarks and StudyPad documents in your home folder.</p>
+<table style="margin-top:32px">
+<tr><th>From Xiphos or BibleTime</th><th>In Bible</th></tr>
+<tr><td>Personal commentary<small>a module of your own in ~/.sword</small></td><td>Beside each verse, in your notes for that chapter. It also shows as a commentary in the reader, since the apps share ~/.sword.</td></tr>
+<tr><td>Verse annotations (Xiphos)</td><td>Beside each verse, like the commentary.</td></tr>
+<tr><td>Prayer lists and journals (Xiphos)</td><td>One note each, in the “Prayer list” or “Journal” folder, with their sections as headings.</td></tr>
+<tr><td>Bookmarks<small>with their folders</small></td><td>A verse list for each folder, in the “Verse lists” folder.</td></tr>
+<tr><td>StudyPad documents (Xiphos)</td><td>The “Topics” folder.</td></tr>
+<tr><td>Bibles, commentaries and dictionaries</td><td>Nothing to bring: Bible reads the same ~/.sword, so they're already here.</td></tr>
+</table>
 <p class="note">Many Bibles are still under copyright, and copies passed around online may not be legal to use. Please bring over only what you have the right to.</p>
 </section>
 
 <section class="table">
 <h2>Where things are</h2>
-<p>The same habits, in a GNOME app.</p>
+<p>Coming from e-Sword: the same habits, in a GNOME app.</p>
 <table>
 <tr><th>In e-Sword</th><th>In Bible</th></tr>
 <tr><td>Parallel Bibles</td><td>Side by side, in the reader's header.</td></tr>
@@ -207,7 +223,7 @@ nav .links a[aria-current]{color:var(--gold)}
 </div>
 
 <footer><div class="wrap">
-Free software under the <a href="https://github.com/fonzi/bible/blob/main/LICENSE">GPL-3.0-or-later</a>. e-Sword, theWord and MySword belong to their makers; Bible isn't connected with them. <a href="index.html">Back to Bible</a>.
+Free software under the <a href="https://github.com/fonzi/bible/blob/main/LICENSE">GPL-3.0-or-later</a>. e-Sword, theWord, MySword, Xiphos and BibleTime belong to their makers; Bible isn't connected with them. <a href="index.html">Back to Bible</a>.
 </div></footer>
 </body>
 </html>
