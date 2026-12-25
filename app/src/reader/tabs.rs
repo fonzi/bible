@@ -397,8 +397,9 @@ mod tests {
     fn a_new_tab_shows_the_row_and_each_tab_keeps_its_passage() {
         gtk_test(|| {
             let c = ctx();
-            // tabs another test kept don't count here
+            // tabs or a study another test kept don't count here
             c.config.borrow_mut().tabs.clear();
+            c.config.borrow_mut().current_study.clear();
             let r = Reader::new(&c);
             r.open(&Ref::new("John", 3, 0));
             assert!(!r.under.tabs_row.is_visible(), "one tab: no row");

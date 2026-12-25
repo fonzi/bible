@@ -277,4 +277,29 @@ mod tests {
         assert_eq!(d, vec!["Gen 1", "John 1", "John 3"]);
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    #[test]
+    fn chapters_are_found_and_removed_where_the_app_keeps_them() {
+        let dir = std::env::temp_dir().join(format!("audio-root-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::env::set_var("XDG_DATA_HOME", &dir);
+        assert_eq!(root(), dir.join("bible-app/audio"));
+        let s = for_version("BSB").or_else(|| source("bsb-souer")).unwrap();
+        for c in [1, 2] {
+            let p = path(s, "Ruth", c);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(&p, vec![0u8; 1200]).unwrap();
+        }
+        assert!(is_downloaded(s, "Ruth", 1));
+        assert!(!is_downloaded(s, "Ruth", 3));
+        assert_eq!(downloaded(s).iter().map(|d| (d.chapter, d.bytes)).collect::<Vec<_>>(), [(1, 1200), (2, 1200)]);
+        remove(s, "Ruth", Some(1)).unwrap();
+        assert!(!is_downloaded(s, "Ruth", 1));
+        remove(s, "Ruth", None).unwrap();
+        assert!(downloaded(s).is_empty(), "the whole book");
+        assert_eq!(size(4_200_000), "4.2 MB");
+        assert_eq!(size(2_500_000_000), "2.5 GB");
+        assert!(source("nobody").is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

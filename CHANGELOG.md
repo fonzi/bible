@@ -12,9 +12,11 @@
   bookmarks from either (a verse list per folder) and StudyPad documents. It works on
   a copy, like the rest. Personal commentaries also show as commentaries in
   the reader, since Bible and Xiphos share ~/.sword.
-- The website has a "Coming from e-Sword" page: how bringing your study
-  over works, step by step with pictures, what comes over and where
-  e-Sword's habits are in Bible.
+- The website has an Import page: how bringing your study over from
+  e-Sword, theWord, MySword, Xiphos or BibleTime works, step by step with
+  pictures, what comes over from each, and where e-Sword's habits are in
+  Bible. The home page's top is tidier, and every page keeps its links on
+  a phone.
 - Guide Me: five short steps around the app, each pointing at the real
   thing on screen (the pages, going to a passage, a verse's menu, the side
   panel and Downloads). It's offered on the welcome and after bringing

@@ -501,4 +501,115 @@ mod tests {
             let _ = std::fs::remove_dir_all(&dir);
         });
     }
+
+    /// The dialog named `name`, wherever it was presented.
+    fn dialog(name: &str) -> Option<gtk::Widget> {
+        for _ in 0..10 {
+            crate::testutil::pump();
+        }
+        gtk::Window::list_toplevels().into_iter().find_map(|w| crate::testutil::find_named(&w, name))
+    }
+
+    /// Until `done`, or two seconds (the search box waits a moment before it searches).
+    fn settle(done: impl Fn() -> bool) {
+        for _ in 0..200 {
+            if done() {
+                return;
+            }
+            crate::testutil::pump();
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+    }
+
+    fn click(root: &gtk::Widget, name: &str) {
+        find_named(root, name).and_downcast::<gtk::Button>().unwrap_or_else(|| panic!("{name}")).emit_clicked();
+        for _ in 0..10 {
+            crate::testutil::pump();
+        }
+    }
+
+    #[test]
+    fn the_keep_dialog_names_a_study_and_won_t_take_a_name_twice() {
+        gtk_test(|| {
+            let c = ctx();
+            let dir = scratch(&c);
+            let r = Reader::new(&c);
+            let win = crate::testutil::in_window(&r.root);
+            r.open(&Ref::new("John", 3, 0));
+            r.open_keep_dialog(true);
+            let d = dialog("study-keep").expect("the keep dialog");
+            assert!(crate::testutil::has_text(&d, "John 3"), "it says what's open");
+            let name = find_named(&d, "study-name").and_downcast::<gtk::Entry>().unwrap();
+            assert!(!name.text().is_empty(), "a name to begin with");
+            // no name: nothing is kept
+            name.set_text("  ");
+            click(&d, "study-keep-go");
+            assert!(studies::list(&dir).is_empty());
+            name.set_text("Nicodemus");
+            click(&d, "study-keep-go");
+            assert_eq!(studies::list(&dir).iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), ["Nicodemus"]);
+            // the same name again is refused
+            r.open_keep_dialog(false);
+            let d = dialog("study-keep").unwrap();
+            let name = find_named(&d, "study-name").and_downcast::<gtk::Entry>().unwrap();
+            name.set_text("Nicodemus");
+            name.emit_activate();
+            for _ in 0..10 {
+                crate::testutil::pump();
+            }
+            assert_eq!(studies::list(&dir).len(), 1);
+            c.config.borrow_mut().tabs.clear();
+            c.config.borrow_mut().current_study.clear();
+            win.close();
+            let _ = std::fs::remove_dir_all(&dir);
+        });
+    }
+
+    #[test]
+    fn the_switcher_opens_the_study_after_this_one_or_the_one_found() {
+        gtk_test(|| {
+            let c = ctx();
+            let dir = scratch(&c);
+            let r = Reader::new(&c);
+            let win = crate::testutil::in_window(&r.root);
+            r.open(&Ref::new("Isa", 9, 0));
+            r.keep_study("Advent", "#CC79A7").unwrap();
+            c.config.borrow_mut().current_study.clear();
+            *r.tabs.borrow_mut() = Tabs::default();
+            r.open(&Ref::new("Rom", 8, 0));
+            r.keep_study("Romans", "#009E73").unwrap();
+            // in Romans now: the switcher starts on the other one
+            r.open_switcher();
+            let d = dialog("study-switcher").expect("the switcher");
+            let open = find_named(&d, "study-open").and_downcast::<gtk::Button>().unwrap();
+            assert_eq!(open.label().as_deref(), Some("Open Advent"));
+            click(&d, "study-open");
+            assert_eq!(c.config.borrow().current_study, "Advent");
+            assert_eq!(r.tabs.borrow().items[0].book, "Isa");
+            // typing finds one, Return opens it
+            r.open_switcher();
+            let d = dialog("study-switcher").unwrap();
+            let find = find_named(&d, "study-find").and_downcast::<gtk::SearchEntry>().unwrap();
+            find.set_text("rom");
+            settle(|| find_named(&d, "study-open").and_downcast::<gtk::Button>().and_then(|b| b.label()).is_some_and(|l| l == "Open Romans"));
+            find.emit_activate();
+            for _ in 0..10 {
+                crate::testutil::pump();
+            }
+            assert_eq!(c.config.borrow().current_study, "Romans");
+            // nothing found: nothing to open
+            r.open_switcher();
+            let d = dialog("study-switcher").unwrap();
+            let find = find_named(&d, "study-find").and_downcast::<gtk::SearchEntry>().unwrap();
+            find.set_text("zzz");
+            settle(|| !find_named(&d, "study-open").unwrap().is_sensitive());
+            assert!(!find_named(&d, "study-open").unwrap().is_sensitive());
+            d.downcast_ref::<adw::Dialog>().map(|d| d.close());
+            c.config.borrow_mut().tabs.clear();
+            c.config.borrow_mut().current_study.clear();
+            c.save_config();
+            win.close();
+            let _ = std::fs::remove_dir_all(&dir);
+        });
+    }
 }

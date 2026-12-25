@@ -331,6 +331,34 @@ mod tests {
     }
 
     #[test]
+    fn an_update_that_fails_says_so_and_can_be_tried_again() {
+        crate::testutil::gtk_test(|| {
+            let b = adw::Banner::new("");
+            show_offer(&b, release(Some("http://127.0.0.1:9/bible-app_9.9.9_amd64.deb")), true);
+            b.emit_by_name::<()>("button-clicked", &[]);
+            assert_eq!(b.title(), "Updating to 9.9.9…");
+            assert!(b.button_label().is_none_or(|l| l.is_empty()), "nothing to press while it updates");
+            b.emit_by_name::<()>("button-clicked", &[]);
+            for _ in 0..300 {
+                if b.title().starts_with("Couldn’t") {
+                    break;
+                }
+                crate::testutil::pump();
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            assert!(b.title().starts_with("Couldn’t update: download failed"), "{}", b.title());
+            assert_eq!(b.button_label().as_deref(), Some("Try again"));
+            // the offer, from what was found: no package, so the page
+            let ctx = crate::testutil::ctx();
+            let b = adw::Banner::new("");
+            offer(&ctx, &b, release(None));
+            if !std::path::Path::new("/.flatpak-info").exists() {
+                assert_eq!(b.button_label().as_deref(), Some("Download"));
+            }
+        });
+    }
+
+    #[test]
     fn a_package_that_wont_download_is_an_error() {
         let e = install("http://127.0.0.1:9/bible-app_9.9.9_amd64.deb").unwrap_err();
         assert!(e.starts_with("download failed"), "{e}");

@@ -355,6 +355,8 @@ mod tests {
         let d = crate::tests_scratch("xiphos-find");
         let home = d.join("home");
         crate::sample::xiphos(&home);
+        // an installed Bible isn't the person's own
+        std::fs::write(home.join(".sword/mods.d/kjv.conf"), "[KJV]\nDataPath=./modules/texts/ztext/kjv/\nModDrv=zText\nDescription=King James Version\n").unwrap();
         let found = find(&home);
         let got: Vec<(Kind, &str, usize)> = found.iter().map(|f| (f.kind, f.title.as_str(), f.count)).collect();
         assert!(got.contains(&(Kind::StudyNotes, "Personal Commentary", 3)), "{got:?}");

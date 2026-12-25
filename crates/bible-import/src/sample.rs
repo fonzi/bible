@@ -224,8 +224,8 @@ pub fn windows_partition(root: &Path, user: &str) -> PathBuf {
 
 /// A made-up Xiphos (and BibleTime's bookmarks) in a home folder: a personal commentary, a prayer list
 /// and a journal (SWORD modules of the person's own in ~/.sword), verse
-/// annotations, bookmarks in folders, a StudyPad document, and things that
-/// aren't the person's (an installed Bible's settings, StudyPad's template).
+/// annotations, bookmarks in folders, a StudyPad document, and StudyPad's
+/// template (not the person's own).
 pub fn xiphos(home: &Path) {
     let cfg = home.join(".config/xiphos");
     std::fs::create_dir_all(cfg.join("bookmarks")).unwrap();
@@ -278,6 +278,4 @@ pub fn xiphos(home: &Path) {
         "<!DOCTYPE DOC>\n<SwordBookmarks syntaxVersion=\"1\">\n <Folder caption=\"Sermon on the mount\">\n  <Bookmark modulename=\"KJV\" key=\"Matthew 5:3\" moduledescription=\"King James\" description=\"\" title=\"Poor in spirit\"/>\n  <Bookmark modulename=\"KJV\" key=\"Matthew 6:9\" moduledescription=\"King James\" description=\"\"/>\n </Folder>\n</SwordBookmarks>\n",
     )
     .unwrap();
-    // an installed Bible isn't the person's own
-    std::fs::write(sword.join("mods.d/kjv.conf"), "[KJV]\nDataPath=./modules/texts/ztext/kjv/\nModDrv=zText\nDescription=King James Version\n").unwrap();
 }
