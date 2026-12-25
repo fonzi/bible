@@ -48,6 +48,8 @@ pub struct Ctx {
     pub sections: RefCell<Vec<Rc<dyn Section>>>,
     pub toasts: OnceCell<adw::ToastOverlay>,
     pub update_banner: OnceCell<adw::Banner>,
+    /// the next passage opened moves the tab in front (see move_to)
+    pub moves_here: Cell<bool>,
     open_ref_cb: RefCell<Option<Box<dyn Fn(&Ref)>>>,
     /// the side panel section the next opened passage should show (the
     /// cross-reference page asks for its links to come along)
@@ -99,6 +101,7 @@ impl Ctx {
             toasts: OnceCell::new(),
             update_banner: OnceCell::new(),
             open_ref_cb: RefCell::new(None),
+            moves_here: Cell::new(false),
             open_with: std::cell::Cell::new(None),
             downloads_at: std::cell::Cell::new(None),
             open_book_cb: RefCell::new(None),
@@ -258,6 +261,14 @@ impl Ctx {
         *self.open_ref_cb.borrow_mut() = Some(Box::new(f));
     }
 
+    /// Goes to a passage in the tab in front, whatever it is: the passage
+    /// menu, and Back.
+    pub fn move_to(&self, r: &Ref) {
+        self.moves_here.set(true);
+        self.open_ref(r);
+        self.moves_here.set(false);
+    }
+
     /// Open a passage in the Bible reader.
     pub fn open_ref(&self, r: &Ref) {
         self.keep_all();
@@ -300,7 +311,7 @@ impl Ctx {
             t.items().last().cloned()
         }?;
         self.trail_changed();
-        self.open_ref(&prev);
+        self.move_to(&prev);
         Some(prev)
     }
 

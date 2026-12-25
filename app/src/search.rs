@@ -24,10 +24,43 @@ pub struct Search {
     /// every verse found, shown a page at a time
     hits: RefCell<Vec<(Ref, String)>>,
     query: RefCell<(String, String)>,
+    /// nothing had the phrase: these have its words
+    by_words: Cell<bool>,
     page: Cell<usize>,
     scroll: gtk::ScrolledWindow,
     /// Previous, "Page 2 of 5", Next: above and below the results
     pagers: [(gtk::Box, gtk::Button, gtk::Label, gtk::Button); 2],
+}
+
+/// The most verses listed for a phrase's words, closest first.
+const NEAR: usize = 100;
+
+/// Marks the words of `text` that are a form of one searched for.
+fn mark_words(text: &str, want: &[String]) -> String {
+    let mut out = String::new();
+    let mut word = String::new();
+    let end = |word: &mut String, out: &mut String| {
+        if word.is_empty() {
+            return;
+        }
+        let safe = glib::markup_escape_text(word);
+        if want.contains(&bible_sword::module::word_root(word)) {
+            out.push_str(&format!("<span background=\"{}\" bgalpha=\"45%\">{safe}</span>", crate::colours::FOUND));
+        } else {
+            out.push_str(&safe);
+        }
+        word.clear();
+    };
+    for c in text.chars() {
+        if c.is_alphanumeric() || c == '\'' || c == '’' {
+            word.push(c);
+        } else {
+            end(&mut word, &mut out);
+            out.push_str(&glib::markup_escape_text(&c.to_string()));
+        }
+    }
+    end(&mut word, &mut out);
+    out
 }
 
 /// Verses on one page of results.
@@ -152,6 +185,7 @@ impl Search {
             gen: Cell::new(0),
             hits: RefCell::new(vec![]),
             query: RefCell::new(Default::default()),
+            by_words: Cell::new(false),
             page: Cell::new(0),
             scroll: scroll.clone(),
             pagers,
@@ -255,10 +289,16 @@ impl Search {
         let abbr = m.abbreviation();
         glib::spawn_future_local(async move {
             let qq = q.clone();
-            let hits = gio::spawn_blocking(move || {
-                m.search(&qq, usize::MAX, |f| {
+            let (hits, by_words) = gio::spawn_blocking(move || {
+                let exact = m.search(&qq, usize::MAX, |f| {
                     let _ = tx.send(f);
-                })
+                });
+                if exact.is_empty() {
+                    // remembered by its sense: the same words, said another way
+                    (m.search_words(&qq, NEAR), true)
+                } else {
+                    (exact, false)
+                }
             })
             .await
             .unwrap_or_default();
@@ -268,6 +308,7 @@ impl Search {
                 return;
             }
             s.bar.set_visible(false);
+            s.by_words.set(by_words && !hits.is_empty());
             s.show(&q, &abbr, hits);
         });
     }
@@ -313,7 +354,11 @@ impl Search {
         let n = hits.len();
         let page = page.min(pages(n) - 1);
         self.page.set(page);
-        self.status.set_text(&status_text(n, page, &q, &abbr));
+        let near = self.by_words.get().then(|| bible_sword::module::query_roots(&q));
+        self.status.set_text(&match &near {
+            Some(_) => format!("No verse in the {abbr} says “{q}” word for word. {} its words, closest first.", if n == 1 { "This one has".into() } else { format!("These {n} have") }),
+            None => status_text(n, page, &q, &abbr),
+        });
         for (row, prev, label, next) in &self.pagers {
             row.set_visible(n > PER_PAGE);
             prev.set_sensitive(page > 0);
@@ -324,6 +369,7 @@ impl Search {
         for (r, text) in hits.iter().skip(page * PER_PAGE).take(PER_PAGE) {
             let lower = text.to_lowercase();
             let marked = match lower.find(&ql) {
+                _ if near.is_some() => mark_words(text, near.as_deref().unwrap_or_default()),
                 Some(i) if text.is_char_boundary(i) && text.is_char_boundary(i + ql.len()) => {
                     format!(
                         "{}<span background=\"{}\" bgalpha=\"45%\">{}</span>{}",
@@ -423,6 +469,32 @@ mod tests {
             assert!(s.status.text().contains("verse"), "{}", s.status.text());
             assert!(s.results.first_child().is_some(), "results listed");
         });
+    }
+
+    #[test]
+    fn the_sense_of_a_verse_finds_it() {
+        gtk_test(|| {
+            let ctx = ctx_with_books();
+            if ctx.bible().is_none() {
+                return;
+            }
+            let s = Search::new(&ctx);
+            s.refresh();
+            s.entry.set_text("God loves the world");
+            s.run();
+            wait_for(&s, "Searching…");
+            assert_eq!(s.results.first_child().map(|r| r.widget_name().to_string()).as_deref(), Some("John.3.16"));
+            assert!(s.status.text().contains("word for word"), "{}", s.status.text());
+            assert!(!s.others.is_visible(), "something was found here");
+            // an exact phrase says nothing of the kind
+            s.entry.set_text("loved the world");
+            s.run();
+            wait_for(&s, "Searching…");
+            assert!(!s.status.text().contains("word for word"), "{}", s.status.text());
+        });
+        let m = mark_words("For God so loved <us>", &bible_sword::module::query_roots("God loves"));
+        assert_eq!(m.matches("<span").count(), 2);
+        assert!(m.contains("&lt;us&gt;") && m.contains(">loved</span>"), "{m}");
     }
 
     #[test]

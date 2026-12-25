@@ -374,6 +374,16 @@ impl Reader {
                 }
             });
             r.panel_stack.set_open(r.panel_toggle.is_active());
+            // Cross-references switched on beside another section: the links
+            // of the verse the panel is on already, not "pick a verse"
+            let (w, on) = (Rc::downgrade(&r), Cell::new(r.panel_stack.is_on("xrefs")));
+            r.panel_stack.connect_changed(move || {
+                if let Some(r) = w.upgrade() {
+                    if !on.replace(r.panel_stack.is_on("xrefs")) && r.panel_stack.is_on("xrefs") {
+                        r.fill_xrefs();
+                    }
+                }
+            });
             let w = Rc::downgrade(&r);
             r.xref_more.connect_clicked(move |_| {
                 if let Some(r) = w.upgrade() {
@@ -563,7 +573,7 @@ impl Reader {
             let ctx = self.ctx.clone();
             intro.connect_clicked(move |_| {
                 pop.popdown();
-                ctx.open_ref(&Ref::new(&osis, 0, 0));
+                ctx.move_to(&Ref::new(&osis, 0, 0));
             });
         }
         self.chapter_box.insert(&intro, -1);
@@ -575,7 +585,7 @@ impl Reader {
             let ctx = self.ctx.clone();
             btn.connect_clicked(move |_| {
                 pop.popdown();
-                ctx.open_ref(&Ref::new(&osis, c, 0));
+                ctx.move_to(&Ref::new(&osis, c, 0));
             });
             self.chapter_box.insert(&btn, -1);
         }
@@ -1137,7 +1147,7 @@ impl Reader {
                 {
                     pop.popdown();
                 }
-                ctx.open_ref(&Ref::new(&book, 0, 0));
+                ctx.move_to(&Ref::new(&book, 0, 0));
             });
         }
         self.verse_flow.insert(&intro, -1);
@@ -1164,7 +1174,7 @@ impl Reader {
                 if let Some(r) = w.upgrade() {
                     if chapter == 0 {
                         let book = r.state.borrow().book.clone();
-                        r.ctx.open_ref(&Ref::new(&book, 1, v));
+                        r.ctx.move_to(&Ref::new(&book, 1, v));
                     } else {
                         r.go_to_verse(v);
                     }
@@ -1819,7 +1829,16 @@ impl Reader {
         };
         let Some(pack) = bible_step::Pack::for_book(&book) else { return };
         if !bible_step::is_installed(pack) {
-            self.ctx.toast(&crate::i18n::t("Word study needs the Greek or Hebrew interlinear, from Downloads"));
+            // the Bible may carry the word's number itself, as the King James does
+            let own = self.primary().and_then(|m| m.verse_spans(&book, chapter, v)).and_then(|s| strong_in(&s, word));
+            match own {
+                Some(s) => self.ctx.open_word_study(&s),
+                None => {
+                    let c = self.ctx.clone();
+                    let what = if pack == bible_step::Pack::HebrewOt { "Word study here needs the Hebrew download" } else { "Word study here needs the Greek download" };
+                    self.ctx.toast_action(&crate::i18n::t(what), &crate::i18n::t("Get It"), move || c.go("library"));
+                }
+            }
             return;
         }
         let me = self.clone();
@@ -2408,6 +2427,16 @@ fn word_around(text: &str, at: usize) -> Option<String> {
 
 /// The Strong's number of the verse's original word whose gloss has this
 /// English word (whole word, any case).
+/// The Strong's number a Bible's own text gives an English word of a verse.
+fn strong_in(spans: &[bible_sword::markup::Span], english: &str) -> Option<String> {
+    let english = english.to_lowercase();
+    spans
+        .iter()
+        .filter(|s| s.note.is_none())
+        .find(|s| s.strong.is_some() && s.text.to_lowercase().split(|c: char| !c.is_alphabetic()).any(|w| w == english))
+        .and_then(|s| s.strong.clone())
+}
+
 fn strong_for(words: &[bible_step::Word], english: &str) -> Option<String> {
     let english = english.to_lowercase();
     words

@@ -23,6 +23,7 @@ impl Reader {
             side_by_side: self.par_toggle.is_active(),
             commentary: c.commentary.clone(),
             trail: self.ctx.trail.borrow().items().iter().map(osis).collect(),
+            beside: self.tabs.try_borrow().ok().and_then(|t| t.items.get(t.active).map(|t| t.beside)).unwrap_or(false),
         }
     }
 
@@ -33,11 +34,42 @@ impl Reader {
             c.tabs = t.items.clone();
             c.active_tab = t.active;
         }
+        // (a study they came from keeps what it was kept with: see studies.rs)
         self.ctx.save_config();
-        // and into their study, if they're one
-        if !self.tabs.borrow().is_empty() {
-            self.save_study();
+    }
+
+    /// Opens a passage a link, a search or another page asked for. In a
+    /// study's own tab it opens in a tab beside it, one for them all, so the
+    /// study's passage stays where it is.
+    pub(super) fn open_asked(&self, r: &Ref) {
+        let own = !self.ctx.config.borrow().current_study.is_empty() && self.tabs.borrow().items.get(self.tabs.borrow().active).is_some_and(|t| !t.beside);
+        let here = {
+            let st = self.state.borrow();
+            st.book == r.book && st.chapter.max(1) == r.chapter.max(1)
+        };
+        if !own || here || self.ctx.moves_here.get() {
+            self.open(r);
+            return;
         }
+        let from = self.snapshot();
+        let mut tab = from.clone();
+        (tab.book, tab.chapter, tab.verse, tab.beside) = (r.book.clone(), r.chapter, r.verse, true);
+        // Back goes to the passage it was opened from
+        tab.trail = [Ref::new(&from.book, from.chapter.max(1), from.verse), r.clone()].iter().filter(|r| r.chapter > 0).map(osis).collect();
+        {
+            let mut t = self.tabs.borrow_mut();
+            let a = t.active;
+            t.items[a] = from;
+            if t.items.get(a + 1).is_some_and(|n| n.beside) {
+                t.items[a + 1] = tab.clone();
+                t.active = a + 1;
+            } else {
+                t.open(tab.clone());
+            }
+        }
+        self.apply(&tab);
+        self.save_tabs();
+        self.fill_tabs();
     }
 
     /// Keeps the tab in front up to date as you read.
@@ -111,6 +143,7 @@ impl Reader {
     pub fn new_tab(&self) {
         let snap = self.snapshot();
         let mut fresh = snap.clone();
+        fresh.beside = !self.ctx.config.borrow().current_study.is_empty();
         fresh.trail = vec![osis(&Ref::new(&snap.book, snap.chapter.max(1), 0))];
         {
             let mut t = self.tabs.borrow_mut();

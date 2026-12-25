@@ -627,7 +627,11 @@ mod tests {
         crate::testutil::isolate();
         let id = "anf02";
         std::fs::create_dir_all(dir()).unwrap();
-        std::fs::write(xml_path(id), SAMPLE).unwrap();
+        // put in place whole, as a download is: another test looks through
+        // the installed volumes at the same time
+        let half = dir().join("anf02.part");
+        std::fs::write(&half, SAMPLE).unwrap();
+        std::fs::rename(&half, xml_path(id)).unwrap();
         assert!(is_installed(id));
         assert!(installed().contains(&id));
         let parts = load(id).unwrap();

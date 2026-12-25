@@ -317,7 +317,7 @@ fn panel_and_tips(r: &Rc<Reader>, ctx: &Rc<Ctx>, c: &Controls) {
     let w = Rc::downgrade(r);
     ctx.set_open_ref(move |rf| {
         if let Some(r) = w.upgrade() {
-            r.open(rf);
+            r.open_asked(rf);
             // a page that sent you here may ask for a section of the panel:
             // the cross-reference page's links come along as Cross-references
             if let Some(section) = r.ctx.open_with.take() {

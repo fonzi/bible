@@ -136,6 +136,12 @@ once its test is in the app's own suite.
 | 97 | Temporary files had names another account could guess | security | low |
 | 98 | Settings and the record could be read by other accounts | security | low |
 | 99 | A picture's caption could link anywhere | security | low |
+| 100 | A study kept at one passage opened at another, once you'd read on | users 2 | high |
+| 101 | Back in the trail slid out of sight, and the hidden player took half the row | users 2 | high |
+| 102 | Search found nothing for a verse remembered by its sense | users 2 | high |
+| 103 | Word study stopped at a download the King James doesn't need | users 2 | medium |
+| 104 | Cross-references said "pick a verse" with one picked | users 2 | medium |
+| 105 | Bringing notes over spoke of "partitions" and didn't say where to look | users 2 | medium |
 
 ## Open
 

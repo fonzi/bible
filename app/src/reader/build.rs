@@ -990,6 +990,7 @@ pub(super) fn under_header(ctx: &Rc<Ctx>, player: &crate::audio::Player) -> Unde
     tabs_row.append(&tabs_scroll);
     let tabs_slot = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     tabs_slot.set_valign(gtk::Align::Center);
+    tabs_slot.set_hexpand(false);
     tabs_row.append(&tabs_slot);
     // the trail
     let trail_row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
@@ -1002,10 +1003,17 @@ pub(super) fn under_header(ctx: &Rc<Ctx>, player: &crate::audio::Player) -> Unde
     trail_row.append(&gap);
     let trail_slot = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     trail_slot.set_valign(gtk::Align::Center);
+    trail_slot.set_hexpand(false);
     trail_row.append(&trail_slot);
     player.root.set_halign(gtk::Align::End);
     player.root.set_valign(gtk::Align::Center);
     trail_slot.append(&player.root);
+    // a player that isn't shown takes no room: folded away, it would still
+    // hold its width, half the row, and push Back and the tabs out of sight
+    let fold = |p: &gtk::Revealer| p.set_visible(p.reveals_child() || p.is_child_revealed());
+    fold(&player.root);
+    player.root.connect_reveal_child_notify(fold);
+    player.root.connect_child_revealed_notify(fold);
     root.append(&tabs_row);
     root.append(&trail_row);
     let u = UnderHeader { root, tabs_row, tabs_box, tabs_slot, trail_row, trail_slot, trail: trail.clone(), pill: player.root.clone() };

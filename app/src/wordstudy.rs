@@ -213,6 +213,23 @@ pub fn mark(text: &str, gloss: &str) -> String {
 /// Book chips shown before "More books".
 const CHIPS: usize = 12;
 
+/// Every use of a Strong's number in a Bible that carries them, with the
+/// English it has there.
+fn from_bible(m: &bible_sword::Module, strong: &str) -> Vec<Occurrence> {
+    m.search(strong, usize::MAX, |_| {})
+        .into_iter()
+        .flat_map(|(r, _)| {
+            let osis = format!("{}.{}.{}", r.book, r.chapter, r.verse);
+            m.verse_spans(&r.book, r.chapter, r.verse)
+                .unwrap_or_default()
+                .into_iter()
+                .filter(|s| s.strong.as_deref().is_some_and(|x| bible_step::plain_strong(x) == strong) && !s.text.trim().is_empty())
+                .map(move |s| Occurrence { osis: osis.clone(), text: String::new(), gloss: s.text.trim().to_string() })
+                .collect::<Vec<_>>()
+        })
+        .collect()
+}
+
 impl WordStudy {
     pub fn new(ctx: &Rc<Ctx>) -> Rc<WordStudy> {
         let body = gtk::Box::new(gtk::Orientation::Vertical, 10);
@@ -273,6 +290,11 @@ impl WordStudy {
         self.title.set_title("Word study");
         self.title.set_subtitle(&strong);
         if !bible_step::is_installed(pack) {
+            // a Bible with Strong's numbers has enough for most of it
+            if let Some(m) = self.numbered_bible() {
+                self.load_from_bible(&strong, m);
+                return;
+            }
             let s = adw::StatusPage::builder()
                 .icon_name("bibleapp-words-symbolic")
                 .title("Interlinear data needed")
@@ -318,6 +340,63 @@ impl WordStudy {
                     .body
                     .append(&heading("Couldn’t read the interlinear data.")),
             }
+        });
+    }
+
+    /// The Bible being read if its words carry Strong's numbers, else
+    /// another installed one that does.
+    fn numbered_bible(&self) -> Option<std::sync::Arc<bible_sword::Module>> {
+        let numbered = |m: &std::sync::Arc<bible_sword::Module>| m.is_readable() && m.conf.all("Feature").contains(&"StrongsNumbers");
+        self.ctx.bible().filter(numbered).or_else(|| self.ctx.lib().of_kind(bible_sword::Kind::Bible).into_iter().find(numbered))
+    }
+
+    /// Without the Greek or Hebrew download: the word's verses and how this
+    /// Bible translates it, by the numbers in its own text, and what an
+    /// installed dictionary says.
+    fn load_from_bible(&self, strong: &str, m: std::sync::Arc<bible_sword::Module>) {
+        let spinner = crate::loader::new(72);
+        spinner.set_margin_top(48);
+        self.body.append(&spinner);
+        let gen = self.gen.get() + 1;
+        self.gen.set(gen);
+        let (w, strong, name) = (self.me.borrow().clone(), strong.to_string(), self.ctx.short_name(&m.name));
+        let entry = {
+            let lang = strong.chars().next();
+            let dicts: Vec<_> = self.ctx.lib().of_kind(bible_sword::Kind::Lexicon).into_iter().filter(|d| d.strongs_lang() == lang).collect();
+            dicts.iter().find_map(|d| d.ld().and_then(|l| l.get(&strong)).map(|(_, raw)| bible_sword::markup::plain(d.source_type(), &raw)))
+        };
+        glib::spawn_future_local(async move {
+            let s2 = strong.clone();
+            let occ = gio::spawn_blocking(move || from_bible(&m, &s2)).await.unwrap_or_default();
+            let Some(w) = w.upgrade() else { return };
+            if w.gen.get() != gen {
+                return;
+            }
+            w.clear();
+            // said first, with the way to the rest
+            let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+            row.set_widget_name("word-from-bible");
+            let l = gtk::Label::new(Some(&format!("From the {name}. The free {} download adds the original word itself, its meaning and its grammar.", if strong.starts_with('H') { "Hebrew" } else { "Greek" })));
+            l.set_wrap(true);
+            l.set_xalign(0.0);
+            l.set_hexpand(true);
+            l.add_css_class("dim-label");
+            let b = gtk::Button::with_label("Get It");
+            b.set_valign(gtk::Align::Center);
+            let c = w.ctx.clone();
+            b.connect_clicked(move |_| c.go("library"));
+            row.append(&l);
+            row.append(&b);
+            w.body.append(&row);
+            if let Some(e) = entry.filter(|e| !e.trim().is_empty()) {
+                let d = gtk::Label::new(Some(e.trim()));
+                d.set_wrap(true);
+                d.set_xalign(0.0);
+                d.set_selectable(true);
+                w.body.append(&heading("What it means"));
+                w.body.append(&d);
+            }
+            w.show(&strong, None, occ);
         });
     }
 
@@ -527,6 +606,9 @@ impl WordStudy {
         let q = strong.to_string();
         search.connect_clicked(move |_| c.open_search(&q));
         self.body.append(&search);
+        if lex.is_none() && occ.iter().all(|o| o.text.is_empty()) {
+            return; // nothing here is STEP's
+        }
         let credit = gtk::Label::new(Some(bible_step::CREDIT));
         credit.set_wrap(true);
         credit.set_xalign(0.0);
@@ -567,6 +649,8 @@ impl WordStudy {
             orig.add_css_class("caption");
             orig.add_css_class("dim-label");
             words.append(&verse);
+            // (without the download there's no original beside it)
+            orig.set_visible(!o.text.is_empty());
             words.append(&orig);
             let read = gtk::Button::with_label("Read");
             read.add_css_class("flat");
@@ -621,7 +705,8 @@ mod tests {
                 }
                 w.load(s);
                 assert_eq!(w.title.subtitle(), s);
-                assert!(crate::testutil::has_text(w.root.upcast_ref(), "Interlinear data needed"));
+                // (a Bible with Strong's numbers is studied from its own text)
+                assert!(w.numbered_bible().is_some() || crate::testutil::has_text(w.root.upcast_ref(), "Interlinear data needed"));
             }
             assert!(!w.in_sidebar());
             assert_eq!(w.id(), "wordstudy");
@@ -842,6 +927,29 @@ mod tests {
             assert!(crate::testutil::has_text(w.body.upcast_ref(), "Used 0 times in 0 verses"));
             assert!(!crate::testutil::has_text(w.body.upcast_ref(), "How it’s translated"));
             assert!(crate::testutil::find_named(w.body.upcast_ref(), "word-books").is_none());
+        });
+    }
+
+    #[test]
+    fn a_bible_with_strong_s_numbers_is_enough_to_study_a_word() {
+        crate::testutil::gtk_test(|| {
+            let ctx = crate::testutil::ctx_with_books();
+            let Some(m) = ctx.lib().get("engKJV2006eb") else { return };
+            let occ = from_bible(&m, "G26");
+            assert!(occ.len() > 100, "agape, {} times", occ.len());
+            assert!(occ.iter().any(|o| o.osis == "John.15.13" && o.gloss.to_lowercase().contains("love")));
+            let w = WordStudy::new(&ctx);
+            w.load_from_bible("G26", m);
+            for _ in 0..500 {
+                crate::testutil::pump();
+                if crate::testutil::find_named(w.body.upcast_ref(), "word-verses").is_some() {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            assert!(crate::testutil::find_named(w.body.upcast_ref(), "word-from-bible").is_some(), "says where it's from, and how to get the rest");
+            assert!(crate::testutil::find_named(w.body.upcast_ref(), "word-renderings").is_some());
+            assert!(!crate::testutil::has_text(w.body.upcast_ref(), bible_step::CREDIT), "nothing here is STEP's");
         });
     }
 }

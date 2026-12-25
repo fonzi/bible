@@ -119,9 +119,11 @@ fn side_by_side_survives_a_restart() {
         let shown = r.par_toggle.is_active();
         r.step_chapter(1);
         let dir = c.config.borrow().notes_dir.clone();
-        let s = studies::load(&dir, "S").unwrap();
+        let kept = studies::load(&dir, "S").unwrap();
+        let now = c.config.borrow().tabs[0].clone();
         clean(&c);
-        assert!(shown && s.tabs[0].side_by_side && s.tabs[0].trail.len() == 3);
+        assert!(shown && now.side_by_side && now.trail.len() == 3);
+        assert_eq!(kept.tabs[0].chapter, 3, "the study stays as it was kept");
     });
 }
 #[test]
@@ -341,4 +343,38 @@ fn words_after_a_footnote_mark_are_the_ones_picked() {
     let r = bible_core::notes::RangeHighlight { verse: 1, from: 8, to: 14, color: "x".into(), text: "'Come'".into() };
     assert_eq!(locate("He said \"Come\" now", &r), Some((8, 14)));
     assert_eq!(locate("And he said \"Come\" now", &r), Some((12, 18)));
+}
+#[test]
+fn links_switched_on_later_are_the_verse_s_already() {
+    gtk_test(|| {
+        let (c, r) = fresh();
+        r.open(&Ref::new("John", 3, 5));
+        r.panel_stack.toggle("notes").unwrap().set_active(true);
+        r.panel_stack.toggle("xrefs").unwrap().set_active(true);
+        wait(100);
+        let (none, any) = (r.xref_none.is_visible(), r.xref_list.first_child().is_some());
+        clean(&c);
+        assert!(any && !none, "John 3:5's links, not “pick a verse”");
+    });
+}
+#[test]
+fn the_trail_has_the_row_s_room_with_the_panel_open() {
+    gtk_test(|| {
+        let (c, r) = fresh();
+        let win = adw::Window::builder().default_width(1010).default_height(800).content(&r.root).build();
+        win.present();
+        r.open(&Ref::new("John", 3, 5));
+        r.panel_stack.toggle("xrefs").unwrap().set_active(true);
+        r.open(&Ref::new("Ezek", 36, 25));
+        wait(400);
+        let row: gtk::Widget = r.under.trail_row.clone().upcast();
+        let strip = crate::ctx::find_type::<gtk::ScrolledWindow>(&row).unwrap();
+        let before = crate::testutil::button(strip.upcast_ref(), "John 3:5").map(|b| b.compute_bounds(&strip).map(|b| b.x()).unwrap_or(-1.0));
+        let back = find_named(&row, "trail-back").and_then(|b| b.compute_bounds(&row)).map(|b| b.x());
+        let (w, all) = (strip.width(), row.width());
+        win.close();
+        clean(&c);
+        assert!(back.is_some_and(|x| x >= 0.0), "Back is in sight");
+        assert!(before.is_some_and(|x| x >= 0.0), "and the passage before: at {before:?} in a strip {w} of {all} wide");
+    });
 }

@@ -127,11 +127,11 @@ pub fn places(home: &Path, partitions: &[bible_import::places::Partition], sampl
     }
     for p in partitions {
         if let Some(m) = &p.mount {
-            out.push(Place { root: m.clone(), said: format!("On the Windows partition {}", partition_name(p)) });
+            out.push(Place { root: m.clone(), said: format!("On your Windows drive {}", partition_name(p)) });
         }
     }
     if let Some(s) = sample {
-        out.push(Place { root: s.to_path_buf(), said: "On the made-up Windows partition (test mode)".into() });
+        out.push(Place { root: s.to_path_buf(), said: "On the made-up Windows drive (test mode)".into() });
     }
     let user = home.file_name().map(|n| n.to_os_string()).unwrap_or_default();
     for media in [PathBuf::from("/media").join(&user), PathBuf::from("/run/media").join(&user)] {
@@ -510,7 +510,7 @@ fn find_page(f: &Rc<Flow>) -> adw::NavigationPage {
     let none = adw::StatusPage::builder()
         .icon_name("edit-find-symbolic")
         .title("Nothing found yet")
-        .description("Choose the folder below, or open the Windows partition.")
+        .description("Is Windows still on this computer? Open its drive in Files, then look again. Or choose the folder: it\u{2019}s usually e-Sword or The Word, in your Windows Documents.")
         .build();
     none.add_css_class("compact");
     none.set_visible(false);
@@ -546,7 +546,7 @@ fn find_page(f: &Rc<Flow>) -> adw::NavigationPage {
     let p = page(
         "Bring your Bible study over",
         "Finding your Bible study",
-        "We look on this computer's Windows partition, in Wine, in your home folder and on USB sticks. Nothing is read or changed yet.",
+        "We look on the drive Windows is on, in your home folder and on USB sticks. Nothing is read or changed yet.",
         body.upcast_ref(),
         Some(&bottom_bar("Nothing leaves this computer.", &next)),
         "find",
@@ -652,7 +652,7 @@ fn closed_partitions(f: &Rc<Flow>, more: &adw::PreferencesGroup, parts: &[bible_
         let row = adw::ActionRow::builder()
             .name(&p.device)
             .use_markup(false)
-            .title(format!("Another Windows partition, {}", partition_name(p)))
+            .title(format!("Another Windows drive, {}", partition_name(p)))
             .subtitle("It isn't open yet. We'll open it read-only and look only where e-Sword, theWord and MySword keep their files.")
             .build();
         row.set_subtitle_lines(0);
@@ -726,7 +726,7 @@ fn copy_page(f: &Rc<Flow>) -> adw::NavigationPage {
     body.append(&where_);
     let backup = adw::PreferencesGroup::builder()
         .title("Keep a backup of your own too")
-        .description("Before you erase Windows or reuse that partition, copy your e-Sword, theWord or MySword folder to a USB stick or another computer. Keep that backup until you've opened your notes here and checked they're all there.")
+        .description("Before you erase Windows or its drive, copy your e-Sword, theWord or MySword folder to a USB stick or another computer. Keep that backup until you've opened your notes here and checked they're all there.")
         .build();
     body.append(&backup);
     let go = gtk::Button::with_label("Make the Copy");
@@ -1024,7 +1024,7 @@ mod tests {
         let ps = vec![
             Place { root: home.into(), said: "In your home folder".into() },
             Place { root: home.join(".wine/drive_c"), said: "In Wine".into() },
-            Place { root: "/mnt/win".into(), said: "On the Windows partition".into() },
+            Place { root: "/mnt/win".into(), said: "On your Windows drive".into() },
         ];
         assert_eq!(place_of(&home.join(".wine/drive_c/users/pat/Documents/e-Sword/a.notx"), &ps), "In Wine");
         assert_eq!(place_of(&home.join("Documents/a.notx"), &ps), "In your home folder");
@@ -1049,7 +1049,7 @@ mod tests {
         let found = bible_import::places::scan_all(&home, &roots(&home, &[], Some(&drive)), DEPTH);
         let gs = groups(&found, &places(&home, &[], Some(&drive)));
         let linux = |p: Program| matches!(p, Program::Xiphos | Program::BibleTime | Program::Sword);
-        assert!(gs.iter().filter(|g| !linux(g.program)).all(|g| g.place == "On the made-up Windows partition (test mode)"), "{gs:?}");
+        assert!(gs.iter().filter(|g| !linux(g.program)).all(|g| g.place == "On the made-up Windows drive (test mode)"), "{gs:?}");
         let xi = gs.iter().find(|g| g.program == Program::Xiphos).expect("Xiphos, in the home folder");
         assert_eq!((xi.place.as_str(), xi.files.len()), ("In your home folder", 5));
         assert!(gs.iter().any(|g| g.program == Program::BibleTime) && gs.iter().any(|g| g.program == Program::Sword));

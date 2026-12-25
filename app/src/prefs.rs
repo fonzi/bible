@@ -918,7 +918,7 @@ fn import_group(ctx: &Rc<Ctx>) -> adw::PreferencesGroup {
     let g = adw::PreferencesGroup::builder().title(crate::i18n::t("Import")).build();
     let row = adw::ActionRow::builder()
         .title(crate::i18n::t("Bring your Bible study over"))
-        .subtitle(crate::i18n::t("Notes, topic notes and verse lists from e-Sword, theWord, MySword, Xiphos or BibleTime, from a Windows partition, Wine, your home folder or a USB stick. Works on a copy; the originals aren't changed"))
+        .subtitle(crate::i18n::t("Notes, topic notes and verse lists from e-Sword, theWord, MySword, Xiphos or BibleTime, from your Windows drive, your home folder or a USB stick. Works on a copy; the originals aren't changed"))
         .activatable(true)
         .build();
     row.set_widget_name("import");

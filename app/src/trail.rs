@@ -89,7 +89,6 @@ fn fill(outer: &gtk::Box, ctx: &Rc<Ctx>) {
         .propagate_natural_height(true)
         .hexpand(true)
         .build();
-    outer.append(&strip);
     // the passage you're on is the last chip: keep the strip scrolled to its
     // end whenever the chips don't all fit, so it stays in sight
     let adj = strip.hadjustment();
@@ -114,10 +113,12 @@ fn fill(outer: &gtk::Box, ctx: &Rc<Ctx>) {
             back.connect_clicked(move |_| {
                 c.trail_back();
             });
-            root.append(&back);
+            // before the strip, not in it: it never scrolls out of sight
+            outer.append(&back);
         }
-        None => root.append(&icon),
+        None => outer.append(&icon),
     }
+    outer.append(&strip);
     let (earlier, shown) = trail.split();
     if !earlier.is_empty() {
         let list = gtk::Box::new(gtk::Orientation::Vertical, 2);
@@ -259,7 +260,7 @@ fn chip(ctx: &Rc<Ctx>, r: &Ref, current: bool, in_menu: bool) -> gtk::Button {
     }
     let c = ctx.clone();
     let r = r.clone();
-    b.connect_clicked(move |_| c.open_ref(&r));
+    b.connect_clicked(move |_| c.move_to(&r));
     b
 }
 
@@ -347,7 +348,9 @@ mod tests {
                     std::thread::sleep(std::time::Duration::from_millis(10));
                 }
                 let current = crate::testutil::button(b.upcast_ref(), "Revelation 22:21").expect("the current chip");
-                let strip = b.first_child().and_downcast::<gtk::ScrolledWindow>().expect("the chip strip");
+                let strip = crate::ctx::find_type::<gtk::ScrolledWindow>(b.upcast_ref()).expect("the chip strip");
+                let back = crate::testutil::find_named(b.upcast_ref(), "trail-back").expect("Back").compute_bounds(&b).expect("laid out");
+                assert!(back.x() >= 0.0 && back.width() > 40.0, "{width} px: Back is all in sight, {back:?}");
                 let bounds = current.compute_bounds(&strip).expect("laid out");
                 let (left, right) = (bounds.x(), bounds.x() + bounds.width());
                 assert!(left >= 0.0 && right <= strip.width() as f32 + 0.5, "{width} px: the current chip at {left}..{right} in a strip {} wide", strip.width());

@@ -55,6 +55,17 @@
   you wrote in theWord can be ticked as your own. Empty or damaged files
   are named, and if something didn't come over it says so, and not to
   erase Windows yet.
+- Studies stay as you kept them. A search, a link or a bookmark opens in a
+  tab beside the study instead of moving it, and "Update This Study" in the
+  reader's menu keeps the tabs as they are now.
+- Search finds a verse by its sense: when no verse has your phrase word for
+  word, it lists the ones with its words in any form, closest first. "God
+  loves the world" finds John 3:16.
+- Back stays in sight in the reading trail, and the trail and the tabs have
+  the whole row.
+- Word study works with the King James alone, from the Strong's numbers in
+  its own text. The Greek and Hebrew downloads add the original words.
+- Cross-references show the verse you're on as soon as you open them.
 - Fixed crashes: pressing a media key, or play in GNOME's own controls,
   while Bible reads aloud, and opening another chapter while Guide Me
   points at a verse.

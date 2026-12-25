@@ -31,19 +31,46 @@ impl Reader {
         }
     }
 
-    /// Writes the tabs into their study, if they belong to one.
-    pub(super) fn save_study(&self) {
-        let Some(mut s) = self.current_study() else { return };
+    /// The open study with the tabs as they are now, if they show something
+    /// else than it was kept with. A study changes only when you say so.
+    fn changed_study(&self) -> Option<Study> {
+        let mut s = self.current_study()?;
         let t = self.tabs_now();
-        s.tabs = t.items;
+        let what = |t: &[Tab]| t.iter().map(|t| (t.book.clone(), t.chapter, t.bible.clone(), t.side_by_side.then(|| t.parallel.clone()), t.commentary.clone())).collect::<Vec<_>>();
+        if what(&s.tabs) == what(&t.items) {
+            return None;
+        }
         s.active = t.active;
-        s.opened = chrono::Local::now().format("%Y-%m-%d").to_string();
-        let _ = studies::save(&self.notes_dir(), &s);
+        s.tabs = t.items.into_iter().map(|t| Tab { beside: false, ..t }).collect();
+        Some(s)
+    }
+
+    /// "Update This Study": it keeps the tabs as they are now instead.
+    pub(super) fn update_study(&self) {
+        match self.changed_study() {
+            Some(s) => self.put_study(&s),
+            None => self.ctx.toast(&crate::i18n::t("This study is already as you have it")),
+        }
+        for t in &mut self.tabs.borrow_mut().items {
+            t.beside = false;
+        }
+        self.save_tabs();
+    }
+
+    fn put_study(&self, s: &Study) {
+        match studies::save(&self.notes_dir(), s) {
+            Ok(_) => self.ctx.toast(&format!("{} “{}”", crate::i18n::t("Updated"), s.name)),
+            Err(e) => self.ctx.toast(&format!("Couldn't keep it: {e}")),
+        }
+        self.ctx.refresh_one("studies");
     }
 
     /// Keeps the tabs as a study under this name and colour.
     pub fn keep_study(&self, name: &str, colour: &str) -> std::io::Result<()> {
-        let t = self.tabs_now();
+        let mut t = self.tabs_now();
+        for t in &mut t.items {
+            t.beside = false;
+        }
         let s = Study { name: name.trim().to_string(), colour: colour.to_string(), tabs: t.items.clone(), active: t.active, opened: chrono::Local::now().format("%Y-%m-%d").to_string() };
         studies::save(&self.notes_dir(), &s)?;
         *self.tabs.borrow_mut() = t;
@@ -54,10 +81,11 @@ impl Reader {
         Ok(())
     }
 
-    /// Opens a study: its tabs replace these (which stay in their own study,
-    /// if they have one).
+    /// Opens a study: its tabs replace these. If these were another study's
+    /// and had moved on, that one stays as it was kept, with a way to keep
+    /// what was open instead.
     pub fn open_study(&self, name: &str) {
-        self.save_study();
+        let left = self.changed_study().filter(|s| s.name != name);
         let Some(mut s) = studies::load(&self.notes_dir(), name) else { return };
         if s.tabs.is_empty() {
             s.tabs.push(self.snapshot());
@@ -74,6 +102,14 @@ impl Reader {
         self.ctx.refresh_one("studies");
         // and say where you are now
         self.ctx.toast(&format!("{} · {}", s.name, s.summary(&|n| self.ctx.short_name(n))));
+        if let Some(l) = left {
+            let w = self.me.borrow().clone();
+            self.ctx.toast_action(&format!("“{}” {}", l.name, crate::i18n::t("stays as you kept it")), &crate::i18n::t("Update It"), move || {
+                if let Some(r) = w.upgrade() {
+                    r.put_study(&l);
+                }
+            });
+        }
     }
 
     /// The study's name, first in the row of tabs.
@@ -388,6 +424,32 @@ impl Reader {
                 Some(first) => menu.insert_child_after(&b, Some(&first)),
                 None => menu.append(&b),
             }
+            // in a study: keep it as it is now instead
+            let u = gtk::Button::new();
+            let row = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+            row.append(&gtk::Image::from_icon_name("view-refresh-symbolic"));
+            let l = gtk::Label::new(Some(&crate::i18n::t("Update This Study")));
+            l.set_xalign(0.0);
+            row.append(&l);
+            u.set_child(Some(&row));
+            u.add_css_class("flat");
+            u.set_widget_name("menu-update-study");
+            u.set_tooltip_text(Some(&crate::i18n::t("Keep the study with the tabs as they are now")));
+            u.set_visible(!self.ctx.config.borrow().current_study.is_empty());
+            let w = Rc::downgrade(self);
+            u.connect_clicked(move |b| {
+                if let Some(p) = b.ancestor(gtk::Popover::static_type()).and_downcast::<gtk::Popover>() {
+                    p.popdown();
+                }
+                if let Some(r) = w.upgrade() {
+                    r.update_study();
+                }
+            });
+            menu.insert_child_after(&u, Some(&b));
+            if let Some(p) = menu.ancestor(gtk::Popover::static_type()) {
+                let c = self.ctx.clone();
+                p.connect_map(move |_| u.set_visible(!c.config.borrow().current_study.is_empty()));
+            }
         }
         let w = Rc::downgrade(self);
         self.ctx.set_open_study(move |name| {
@@ -501,6 +563,49 @@ mod tests {
             assert_eq!(studies::load(&dir, "Advent").unwrap().passages(), ["Isaiah 9"]);
             c.config.borrow_mut().tabs.clear();
             c.config.borrow_mut().current_study.clear();
+            c.save_config();
+            let _ = std::fs::remove_dir_all(&dir);
+        });
+    }
+
+    #[test]
+    fn a_study_stays_as_it_was_kept() {
+        gtk_test(|| {
+            let c = ctx();
+            let dir = scratch(&c);
+            let r = Reader::new(&c);
+            let labels = |r: &Reader| r.tabs.borrow().items.iter().map(Tab::label).collect::<Vec<_>>();
+            r.open(&Ref::new("John", 3, 0));
+            r.keep_study("Thursday", "#E69F00").unwrap();
+            // a search's verse opens beside it, and so does the next one
+            c.open_ref(&Ref::new("1Pet", 1, 3));
+            assert_eq!(labels(&r), ["John 3", "1 Peter 1"]);
+            c.open_ref(&Ref::new("Ezek", 36, 25));
+            assert_eq!(labels(&r), ["John 3", "Ezekiel 36"], "one tab for them all");
+            // Back goes to the passage it was opened from
+            c.trail_back();
+            assert_eq!(r.state.borrow().book, "1Pet");
+            // reading on in the study's own tab leaves the study alone too
+            r.select_tab(0);
+            r.step_chapter(1);
+            c.move_to(&Ref::new("Gen", 1, 0));
+            assert_eq!(labels(&r)[0], "Genesis 1", "the passage menu moves this tab");
+            assert_eq!(studies::load(&dir, "Thursday").unwrap().passages(), ["John 3"]);
+            r.open_study("Thursday");
+            assert_eq!(labels(&r), ["John 3"], "as it was kept");
+            assert_eq!((r.state.borrow().book.clone(), r.state.borrow().chapter), ("John".into(), 3));
+            // until you say otherwise
+            c.open_ref(&Ref::new("1Pet", 1, 3));
+            r.update_study();
+            assert_eq!(studies::load(&dir, "Thursday").unwrap().passages(), ["John 3", "1 Peter 1"]);
+            assert!(r.tabs.borrow().items.iter().all(|t| !t.beside), "part of it now");
+            assert!(r.changed_study().is_none());
+            // with no study, a link opens where you are, as ever
+            c.config.borrow_mut().current_study.clear();
+            *r.tabs.borrow_mut() = Tabs::default();
+            c.open_ref(&Ref::new("Rom", 8, 0));
+            assert!(r.tabs.borrow().is_empty());
+            c.config.borrow_mut().tabs.clear();
             c.save_config();
             let _ = std::fs::remove_dir_all(&dir);
         });

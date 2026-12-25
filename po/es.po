@@ -978,3 +978,30 @@ msgstr "Esta nota también cambió en otro lugar. Se guardan las dos."
 
 msgid "This file was changed somewhere else too. That version is kept as"
 msgstr "Este archivo también cambió en otro lugar. Esa versión se guarda como"
+
+msgid "This study is already as you have it"
+msgstr "Este estudio ya está como lo tienes"
+
+msgid "Updated"
+msgstr "Actualizado:"
+
+msgid "stays as you kept it"
+msgstr "sigue como lo guardaste"
+
+msgid "Update It"
+msgstr "Actualizarlo"
+
+msgid "Update This Study"
+msgstr "Actualizar este estudio"
+
+msgid "Keep the study with the tabs as they are now"
+msgstr "Guardar el estudio con las pestañas como están ahora"
+
+msgid "Word study here needs the Greek download"
+msgstr "Para estudiar esta palabra hace falta descargar el griego"
+
+msgid "Word study here needs the Hebrew download"
+msgstr "Para estudiar esta palabra hace falta descargar el hebreo"
+
+msgid "Get It"
+msgstr "Descargar"

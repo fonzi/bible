@@ -529,6 +529,111 @@ impl Module {
     }
 }
 
+/// English words too common to look for.
+const COMMON: &[&str] = &[
+    "a", "an", "the", "of", "and", "to", "in", "is", "are", "was", "were", "be", "that", "for", "it", "his", "he", "her", "she", "him", "i", "you", "your", "my", "we", "our", "they",
+    "their", "them", "this", "with", "on", "as", "at", "by", "from", "so", "us", "me", "do", "does", "did", "not", "or", "but", "what", "who", "how", "about", "says", "verse", "bible",
+];
+
+/// Forms no ending explains.
+const IRREGULAR: &[(&str, &str)] = &[
+    ("gave", "give"), ("given", "give"), ("came", "come"), ("went", "go"), ("gone", "go"), ("saith", "say"), ("said", "say"), ("sent", "send"), ("made", "make"), ("knew", "know"),
+    ("known", "know"), ("saw", "see"), ("seen", "see"), ("spoke", "speak"), ("spake", "speak"), ("spoken", "speak"), ("wrote", "write"), ("written", "write"), ("died", "die"), ("dying", "die"),
+    ("children", "child"), ("men", "man"), ("women", "woman"), ("feet", "foot"), ("brethren", "brother"), ("fell", "fall"), ("fallen", "fall"), ("lost", "lose"), ("found", "find"),
+    ("begotten", "beget"), ("begat", "beget"), ("chosen", "choose"), ("chose", "choose"), ("taught", "teach"), ("brought", "bring"), ("bought", "buy"), ("rose", "rise"), ("risen", "rise"),
+];
+
+/// What a word's forms share: love, loves, loved, loveth and loving are one.
+pub fn word_root(w: &str) -> String {
+    let w = w.to_lowercase();
+    let w = w.strip_suffix("'s").or_else(|| w.strip_suffix("’s")).unwrap_or(&w).to_string();
+    let mut r = IRREGULAR.iter().find(|(f, _)| *f == w).map(|(_, b)| b.to_string()).unwrap_or(w);
+    for end in ["ing", "eth", "est", "ed", "es", "s"] {
+        if r.is_ascii() && r.ends_with(end) && r.len() >= end.len() + 3 && !(end == "s" && r.ends_with("ss")) {
+            r.truncate(r.len() - end.len());
+            break;
+        }
+    }
+    // stopped, stop; carries, carry; love, lov(ed)
+    let b = r.as_bytes();
+    if r.is_ascii() && b.len() > 3 && b[b.len() - 1] == b[b.len() - 2] && !b"lsaeo".contains(&b[b.len() - 1]) {
+        r.pop();
+    }
+    if r.is_ascii() && r.len() > 3 {
+        if r.ends_with('e') {
+            r.pop();
+        }
+        if r.ends_with('y') {
+            r.pop();
+            r.push('i');
+        }
+    }
+    r
+}
+
+fn roots_of(text: &str) -> Vec<String> {
+    text.split(|c: char| !(c.is_alphanumeric() || c == '\'' || c == '’')).filter(|w| !w.is_empty()).map(word_root).collect()
+}
+
+/// The words of a search worth looking for, by their roots; none when
+/// there's only one, or it's a number.
+pub fn query_roots(query: &str) -> Vec<String> {
+    let mut out: Vec<String> = vec![];
+    for w in query.split(|c: char| !(c.is_alphanumeric() || c == '\'' || c == '’')).filter(|w| !w.is_empty()) {
+        if COMMON.contains(&w.to_lowercase().as_str()) {
+            continue;
+        }
+        let r = word_root(w);
+        if !out.contains(&r) {
+            out.push(r);
+        }
+    }
+    out
+}
+
+/// How close together a verse has all the words: the length in words of the
+/// shortest stretch that holds each of them. None when one is missing.
+fn closeness(verse: &[String], want: &[String]) -> Option<usize> {
+    let mut last: Vec<Option<usize>> = vec![None; want.len()];
+    let mut best: Option<usize> = None;
+    for (i, w) in verse.iter().enumerate() {
+        let Some(k) = want.iter().position(|x| x == w) else { continue };
+        last[k] = Some(i);
+        if let Some(first) = last.iter().copied().collect::<Option<Vec<_>>>().and_then(|v| v.into_iter().min()) {
+            let len = i - first + 1;
+            best = Some(best.map_or(len, |b| b.min(len)));
+        }
+    }
+    best
+}
+
+impl Module {
+    /// Verses with every word of a search in any of its forms, in any order,
+    /// the ones that have them closest together first: for a phrase no verse
+    /// has word for word.
+    pub fn search_words(&self, query: &str, limit: usize) -> Vec<(Ref, String)> {
+        let want = query_roots(query);
+        if want.is_empty() {
+            return vec![];
+        }
+        let mut out: Vec<(usize, Ref, String)> = vec![];
+        for b in &self.v11n.books {
+            for c in 1..=b.chapters() {
+                for v in 1..=b.verse_count(c) {
+                    let Some(raw) = self.raw_entry(&b.osis, c, v) else { continue };
+                    let text = markup::plain(self.source_type(), &raw);
+                    if let Some(n) = closeness(&roots_of(&text), &want) {
+                        out.push((n, Ref::new(&b.osis, c, v), text));
+                    }
+                }
+            }
+        }
+        // (a stable sort: as close as each other, they stay in the Bible's order)
+        out.sort_by_key(|(n, _, _)| *n);
+        out.into_iter().take(limit).map(|(_, r, t)| (r, t)).collect()
+    }
+}
+
 pub(crate) fn block_letter(conf: &Conf) -> char {
     match conf
         .get_or("BlockType", "BOOK")
@@ -749,6 +854,31 @@ mod tests {
             let (k, t) = sg.ld().unwrap().get("G25").unwrap();
             assert_eq!(k, "00025");
             assert!(t.to_lowercase().contains("love"), "{t}");
+        }
+    }
+
+    #[test]
+    fn a_word_s_forms_share_a_root() {
+        for (a, b) in [("love", "loveth"), ("loves", "loved"), ("loving", "love"), ("carry", "carried"), ("stop", "stopped"), ("gave", "give"), ("Kings", "king"), ("shepherd's", "shepherds"), ("died", "die"), ("cities", "city"), ("bless", "blessed")] {
+            assert_eq!(word_root(a), word_root(b), "{a}, {b}");
+        }
+        for (a, b) in [("world", "word"), ("god", "good"), ("cross", "crown"), ("son", "sun")] {
+            assert_ne!(word_root(a), word_root(b), "{a}, {b}");
+        }
+        assert_eq!(query_roots("the of and"), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_phrase_said_another_way_finds_its_verse_first() {
+        let l = lib();
+        for bible in ["engKJV2006eb", "engWEB2015eb"] {
+            let Some(m) = l.get(bible) else { continue };
+            for q in ["God loves the world", "love world god"] {
+                assert!(m.search(q, 5, |_| {}).is_empty());
+                let first = m.search_words(q, 5).first().map(|(r, _)| r.to_string());
+                assert_eq!(first.as_deref(), Some("John 3:16"), "{bible}: {q}");
+            }
+            assert!(m.search_words("zzyzx love", 5).is_empty());
         }
     }
 
