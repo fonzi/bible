@@ -1,0 +1,118 @@
+# Tracker
+
+Every feature and every bug, with where it stands. CHANGELOG.md says the
+same to the people who use the app, in their words; TODO.md says what's
+planned. A new bug gets a line here when it's confirmed, and "fixed" only
+once its test is in the app's own suite.
+
+**Found by:** *users* are the simulated ones who walk through the real app
+(not evidence of what real people think); *QA* is the bug hunt, by round;
+*security* is the separate networking review.
+
+## Features
+
+| For 0.20.0 | Status |
+|---|---|
+| Bring your study over from e-Sword, theWord, MySword, Xiphos and BibleTime | done |
+| The welcome, with a daily devotional suggested | done |
+| Guide Me, five steps around the app | done |
+| Test mode, a new install each time | done |
+| Tabs in the reader | done |
+| Studies: tabs kept under a name and colour | done |
+| Read aloud, any translation | done |
+| The player at the top of the page | done |
+| Notes formatted from a bar, without knowing Markdown | done |
+| Notes read as verses, not as the file's code | done |
+| Keyboard alone, everywhere | done |
+| Search in pages of 500, every verse it finds | done |
+| Colours easier to tell apart, across the app | done |
+| Problem reports, read and sent by you | done |
+| A greeting at Christmas | done |
+| Website: Import page and developers' page | done |
+| How a word was translated (word study) | in progress |
+| The church fathers on this verse | in progress |
+| Places in order, on the map | left for a later release |
+
+## Bugs fixed for 0.20.0
+
+| # | Bug | Found by | Severity |
+|---|---|---|---|
+| 1 | Opening a passage landed on a later verse, so a note could go on the wrong one | users | high |
+| 2 | The Notes page showed the file's own code | users | medium |
+| 3 | Psalm headings stacked one word a line | users | medium |
+| 4 | The panel named a verse the page wasn't at | users | medium |
+| 5 | Tabs shrank to "Ho…" though there was room | users | low |
+| 6 | The note bar's last button was cut off | users | low |
+| 7 | Stray underscores in the Greek dictionary | users | low |
+| 8 | "greek new testament" lost its capitals | users | low |
+| 9 | The book list didn't narrow while typing "psalm 23" | users | low |
+| 10 | Hidden Markdown marks were taken out of the file on saving, highlights with them | QA 1 | critical |
+| 11 | A highlight erased a note written on the Notes page or in Obsidian | QA 1 | high |
+| 12 | The Notes page lost what was typed just before opening another file | QA 1 | high |
+| 13 | The reader lost a note typed just before picking another verse, chapter or tab | QA 1 | high |
+| 14 | A note file that isn't UTF-8 was emptied or replaced | QA 1 | high |
+| 15 | Looking at a note as text wrote over changes made outside the app | QA 1 | high |
+| 16 | Obsidian's tags and its way of writing highlights were dropped | QA 1 | high |
+| 17 | Problem reports could hold your tags and colour names | QA 1 | high |
+| 18 | A name of three letters stayed in the report | QA 1 | medium |
+| 19 | A fatal GTK error wasn't recorded as a crash | QA 1 | medium |
+| 20 | GTK's warnings never reached the log | QA 1 | medium |
+| 21 | A message with "&" in it came up blank | QA 1 | medium |
+| 22 | "Romans 8.md" of your own opened as an empty chapter | QA 1 | medium |
+| 23 | With the marks hidden, Bold went on the wrong letters | QA 1 | medium |
+| 24 | One bad setting reset them all, and the bookmarks | QA 1 | medium |
+| 25 | A background job's failure was offered as a crash | QA 1 | low |
+| 26 | A note starting with a rule was hidden as front matter | QA 1 | low |
+| 27 | Italic over two italic words, and Bold over two lines | QA 1 | low |
+| 28 | Taking off a quote selected the line before | QA 1 | low |
+| 29 | Menu buttons had no name in the record | QA 1 | low |
+| 30 | Quitting lost the last second of typing | QA 1 | high |
+| 31 | Saving a note moved the cursor to its start | QA 1 | high |
+| 32 | A pause while typing dropped the space before it | QA 1 | medium |
+| 33 | Side by side was forgotten at the next start | QA 1 | medium |
+| 34 | A very long new name deleted the study | QA 1 | high |
+| 35 | "John 3:16" and "John 3-16" were one study file | QA 1 | high |
+| 36 | Back from a book's introduction skipped a passage | QA 1 | low |
+| 37 | Switching tabs added to the trail | QA 1 | low |
+| 38 | Turning "Follow my reading" on didn't catch up | QA 1 | low |
+| 39 | A renamed study kept its old name on the tabs | QA 1 | low |
+| 40 | The study switcher's button named another study, and Return on "Stay Here" left | QA 1 | medium |
+| 41 | The passage menu listed another tab's Bible's books | QA 1 | low |
+| 42 | A highlight on words in quotes didn't show | QA 1 | medium |
+| 43 | Words after a footnote mark were highlighted two letters off | QA 1 | medium |
+| 44 | A verse menu vanished when a note saved under it | QA 1 | medium |
+| 45 | Import: an empty journal crashed the review page | QA 1 | critical |
+| 46 | Import: nothing was found in a folder with an accent | QA 1 | critical |
+| 47 | Import: a short note was dropped if a longer one held its words | QA 1 | high |
+| 48 | Import: MySword's own notes were never found | QA 1 | high |
+| 49 | Import: doing it twice doubled verse lists and StudyPad notes | QA 1 | high |
+| 50 | Import: "[see Rom 5:8]" was changed, and doubled the next time | QA 1 | high |
+| 51 | Import: Greek, Hebrew and Russian came over as gibberish | QA 1 | high |
+| 52 | Import: a Windows path in a note was taken for formatting | QA 1 | medium |
+| 53 | Import: one damaged book ended the whole search | QA 1 | medium |
+| 54 | Import: notes still in a database's side file were missed | QA 1 | medium |
+| 55 | Import: notes on whole chapters were left out | QA 1 | medium |
+| 56 | Import: of two backups of a commentary, one was offered | QA 1 | medium |
+| 57 | Import: a long title in Hindi stopped the rest | QA 1 | medium |
+| 58 | Import: "Everything's here" when it wasn't | QA 1 | medium |
+| 59 | Import: a module's name could lead out of the folder | QA 1 | medium |
+| 60 | Test mode could open your real notes | QA 1 | medium |
+| 61 | Import: a run into the next chapter lost its range | QA 1 | low |
+| 62 | Import: a note changed here got its old text added again | QA 1 | low |
+| 63 | Import: untitled journal entries lost their dates | QA 1 | low |
+| 64 | Import: notes stored as Windows text were skipped | QA 1 | low |
+| 65 | Import: emoji, table cells, empty italics and entities | QA 1 | low |
+| 66 | Import: "&" in a folder's name blanked its line | QA 1 | low |
+| 67 | Import: closed partitions were listed twice | QA 1 | low |
+| 68 | Import: the copy button stuck on "Copying…" | QA 1 | low |
+| 69 | Import: two searches at once could mix up | QA 1 | low |
+| 70 | Import: OneDrive and folders in other languages weren't searched | QA 1 | medium |
+| 71 | A second test-mode window emptied the first one's profile | QA 1 | low |
+
+## Open
+
+| Bug | Found by | Where it stands |
+|---|---|---|
+| A crash in GTK: a pop-up shown while it's being removed | users, once | not repeated; menus now come off safely, and a crash writes where it was |
+| The window asked for 1319 px where 1270 were free | users, once | page unknown |
+| "Next" in Guide Me needed two clicks | users, once | not repeated |

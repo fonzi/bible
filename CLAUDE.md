@@ -32,6 +32,12 @@ When the owner asks for a release:
 - End with `Co-Authored-By: Claude …`, and no session link line.
 - No keys, tokens or secrets in the repo.
 
+## Keeping track
+
+- `docs/TRACKER.md` lists every feature and bug with its status. Add a line
+  when a feature starts or a bug is confirmed; mark a bug fixed once its
+  test is in the suite.
+
 ## Before committing
 
 - `cargo build` (clippy alone doesn't rebuild the binary), then

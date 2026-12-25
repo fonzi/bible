@@ -16,6 +16,7 @@ For people working on the code. What the app does is in the
 - `app`: the GTK interface
 - `tools`: the scripts that build the bundled data
 - `docs/TODO.md`: what's planned next
+- `docs/TRACKER.md`: every feature and bug, and where it stands
 
 ## How it fits together
 
