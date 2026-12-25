@@ -129,10 +129,10 @@ pub fn download(id: &str, progress: &mut dyn FnMut(u64, u64)) -> std::io::Result
 static FETCHING: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(vec![]);
 
 /// A download under way, off the list when it ends however it does.
-struct Fetching(String);
+pub struct Fetching(String);
 
 impl Fetching {
-    fn start(id: &str) -> Option<Fetching> {
+    pub fn start(id: &str) -> Option<Fetching> {
         let mut all = FETCHING.lock().unwrap_or_else(|e| e.into_inner());
         if all.iter().any(|x| x == id) {
             return None;
@@ -146,6 +146,11 @@ impl Drop for Fetching {
     fn drop(&mut self) {
         FETCHING.lock().unwrap_or_else(|e| e.into_inner()).retain(|x| *x != self.0);
     }
+}
+
+/// The volumes being downloaded now, here or on the Downloads page.
+pub fn downloading() -> Vec<String> {
+    FETCHING.lock().unwrap_or_else(|e| e.into_inner()).clone()
 }
 
 /// Is this volume being downloaded now, here or on the Downloads page?

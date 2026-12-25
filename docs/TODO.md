@@ -25,6 +25,9 @@ one who loves the app, one who hates it, one undecided) ran into it.
 - [ ] The verse map, read out as text: which books, how many links.
 - [ ] Search, word study and map count a word three ways: say why.
 
+- [ ] A Bible with other numbering (Vulgate psalms): links, map and Places
+  in Order use the King James's numbers.
+
 **Bugs**
 
 - [x] Opening a passage landed on a later verse, so a note could go on the

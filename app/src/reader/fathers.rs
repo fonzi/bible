@@ -16,8 +16,8 @@ pub struct FathersPanel {
     /// what the panel is on, so an older look's answer is dropped
     at: RefCell<Option<Ref>>,
     turn: Cell<u32>,
-    /// the volumes there were when it was filled
-    with: RefCell<Vec<&'static str>>,
+    /// the volumes there were when it was filled, and those on their way
+    with: RefCell<(Vec<&'static str>, Vec<String>)>,
     /// volumes you asked for here, till they've come
     asked: RefCell<Vec<&'static str>>,
     /// the count beside the section's title
@@ -81,7 +81,7 @@ impl FathersPanel {
     /// Shows what they say on a verse; `None` when no verse is picked.
     pub fn show(&self, at: Option<Ref>) {
         // (a volume may have come or gone since, on the Downloads page)
-        if at.is_some() && *self.at.borrow() == at && self.body.first_child().is_some() && *self.with.borrow() == Self::have() {
+        if at.is_some() && *self.at.borrow() == at && self.body.first_child().is_some() && *self.with.borrow() == (Self::have(), fathers_data::downloading()) {
             return;
         }
         self.again(at);
@@ -98,7 +98,7 @@ impl FathersPanel {
             return;
         };
         let have = Self::have();
-        *self.with.borrow_mut() = have.clone();
+        *self.with.borrow_mut() = (have.clone(), fathers_data::downloading());
         if have.is_empty() {
             self.offer(&at, 0);
             return;
@@ -425,6 +425,16 @@ mod tests {
             p.show(Some(Ref::new("John", 3, 17)));
             let get = find_named(root, "fathers-get").and_downcast::<gtk::Button>().unwrap();
             assert!(!get.is_sensitive() && get.label().as_deref() == Some("Downloading"));
+            // begun on the Downloads page, and failed there: it can be asked for again
+            p.asked.borrow_mut().clear();
+            let id = fathers_data::volumes_on("John")[0];
+            let get = || find_named(root, "fathers-get").and_downcast::<gtk::Button>().unwrap();
+            let theirs = fathers_data::Fetching::start(id).unwrap();
+            p.show(Some(Ref::new("John", 3, 17)));
+            assert!(!get().is_sensitive(), "on its way");
+            drop(theirs);
+            p.show(Some(Ref::new("John", 3, 17)));
+            assert!(get().is_sensitive() && get().label().as_deref() == Some("Download"));
             // downloaded elsewhere meanwhile: the same verse shows it
             put("npnf107");
             p.show(Some(Ref::new("John", 3, 16)));

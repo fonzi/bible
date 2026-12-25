@@ -212,6 +212,9 @@ once its test is in the app's own suite.
 | 173 | The tip's Dismiss button was an oval | CI | low |
 | 174 | The header didn't fit half a screen with five panel buttons | walks | medium |
 | 175 | The verse menu's bookmark was a star with no word | review | low |
+| 176 | A volume's button stayed at "Downloading" when the Downloads page's try had failed | hunt 6 | medium |
+| 177 | A volume begun on one page could be asked for again on the other, and failed | hunt 6 | low |
+| 178 | Places under another name (Lydda for Lod, the south for the Negeb) came last in their verse | hunt 6 | medium |
 
 ## Open
 

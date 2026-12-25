@@ -1129,6 +1129,11 @@ impl LibraryView {
                     ctx.refresh_one("books");
                     return;
                 }
+                if crate::fathers_data::is_downloading(id) {
+                    // asked for in the Bible's side panel a moment ago
+                    ctx.toast(crate::i18n::t("It’s downloading already").as_str());
+                    return;
+                }
                 b.set_sensitive(false);
                 b.set_label(crate::i18n::t("Downloading").as_str());
                 spin.set_visible(true);

@@ -33,25 +33,38 @@ fn same(a: &Place, b: &Place) -> bool {
 }
 
 /// Where a verse names a place, though it may spell it another way
-/// ("Zeboim" for Zeboiim): the word most like it. Past the end when none is.
+/// ("Zeboim" for Zeboiim) or name it more shortly ("the river of Egypt" for
+/// the Brook of Egypt): the word most like it. Past the end when none is.
 fn place_in(words: &str, name: &str) -> usize {
+    let lower = words.to_lowercase();
+    // (a letter's small form can take more room: then only as written)
+    let text = if lower.len() == words.len() { lower.as_str() } else { words };
     let letter = |c: Option<char>| c.is_some_and(char::is_alphanumeric);
-    let whole = words.match_indices(name).map(|(i, _)| i).find(|i| !letter(words[..*i].chars().next_back()) && !letter(words[i + name.len()..].chars().next()));
-    if let Some(i) = whole {
+    let whole = |n: &str| text.match_indices(n).map(|(i, _)| i).find(|i| !letter(text[..*i].chars().next_back()) && !letter(text[i + n.len()..].chars().next()));
+    let name = name.to_lowercase();
+    if let Some(i) = whole(&name) {
+        return i;
+    }
+    if let Some(i) = ALSO.iter().filter(|(n, _)| *n == name).find_map(|(_, other)| whole(other)) {
         return i;
     }
     let small = |s: &str| s.chars().filter(|c| c.is_alphabetic()).flat_map(char::to_lowercase).collect::<Vec<char>>();
-    let want = small(name.split(' ').next().unwrap_or(name));
+    // its own words, not "of" or "gate"
+    let wants: Vec<Vec<char>> = name.split([' ', '-']).filter(|w| w.len() > 3 && !["gate", "valley", "brook", "river", "house", "great", "sea", "city", "land"].contains(w)).map(small).collect();
     let mut best = (usize::MAX, usize::MAX);
     let mut at = 0;
-    for w in words.split_inclusive(|c: char| c.is_whitespace() || c == '-') {
+    for w in words.split_inclusive(char::is_whitespace) {
         // names are capitalized: "and" is no one's spelling of Ain
         if w.trim_start_matches(|c: char| !c.is_alphabetic()).starts_with(char::is_uppercase) {
-            let word = small(w);
-            // "the Canaanites" for Canaan
-            let d = if want.len() > 3 && word.starts_with(&want) { 1 } else { apart(&want, &word) };
-            if d < best.0 && d * 5 <= want.len() * 2 {
-                best = (d, at);
+            // "Beer-sheba" for Beersheba, and "Kirjath" of Kirjath-arba
+            for word in std::iter::once(small(w)).chain(w.split('-').map(small)) {
+                for want in &wants {
+                    // "the Canaanites" for Canaan
+                    let d = if word.starts_with(want) { 0 } else { apart(want, &word) };
+                    if d < best.0 && d * 3 <= want.len() {
+                        best = (d, at);
+                    }
+                }
             }
         }
         at += w.len();
@@ -113,6 +126,65 @@ pub fn numbers(stops: &[Stop], on: impl Fn(usize) -> bool) -> Vec<Option<usize>>
         })
         .collect()
 }
+
+/// Places the King James or the World English Bible calls by another name
+/// altogether ("the south" for the Negeb), to find them in the verse.
+const ALSO: &[(&str, &str)] = &[
+    ("lod", "lydda"),
+    ("negeb", "south"),
+    ("cush", "ethiopia"),
+    ("cush", "ethiopian"),
+    ("cush", "ethiopians"),
+    ("euphrates", "river"),
+    ("arabah", "plain"),
+    ("arabah", "plains"),
+    ("shephelah", "vale"),
+    ("shephelah", "valley"),
+    ("shephelah", "low plains"),
+    ("shephelah", "low country"),
+    ("shephelah", "lowland"),
+    ("shephelah", "plain"),
+    ("nile", "river"),
+    ("nile", "rivers"),
+    ("media", "medes"),
+    ("tyre", "tyrus"),
+    ("rome", "roman"),
+    ("rome", "romans"),
+    ("memphis", "noph"),
+    ("memphis", "moph"),
+    ("sidon", "zidon"),
+    ("sidon", "zidonians"),
+    ("greece", "javan"),
+    ("greece", "grecia"),
+    ("hor mount", "mount hor"),
+    ("ai", "hai"),
+    ("ai", "aiath"),
+    ("assyria", "asshur"),
+    ("babylon", "babel"),
+    ("babylon", "shinar"),
+    ("caphtor", "cretes"),
+    ("caphtor", "cretans"),
+    ("cyprus", "chittim"),
+    ("cyprus", "kittim"),
+    ("kanah", "cana"),
+    ("thebes", "no"),
+    ("gaza", "azzah"),
+    ("libya", "lubims"),
+    ("libya", "lubim"),
+    ("libya", "phut"),
+    ("judea", "judah"),
+    ("judea", "jews"),
+    ("salt valley", "valley of salt"),
+    ("sinai", "horeb"),
+    ("fountain gate", "gate of the fountain"),
+    ("socoh", "shochoh"),
+    ("dan", "danites"),
+    ("gath", "gittites"),
+    ("gath", "gittite"),
+    ("chaldea", "chaldeans"),
+    ("ammon", "rabbah"),
+    ("three taverns", "the three taverns"),
+];
 
 pub struct Journey {
     ctx: Rc<Ctx>,
@@ -590,6 +662,11 @@ mod tests {
         assert!(place_in(v, "Admah") < place_in(v, "Zeboiim") && place_in(v, "Zeboiim") < place_in(v, "Lasha"));
         assert_eq!(place_in("Naboth the Jezreelite had a vineyard, which was in Jezreel", "Jezreel"), 51, "not inside another word");
         assert_eq!(place_in(v, "Damascus"), usize::MAX);
+        let order = |v: &str, names: &[&str]| names.windows(2).all(|n| place_in(v, n[0]) < place_in(v, n[1]) && place_in(v, n[1]) < v.len());
+        assert!(order("And all that dwelt at Lydda and Saron saw him, and turned to the Lord.", &["Lod", "Sharon"]));
+        assert!(order("they came to meet us as far as Appii forum, and The three taverns", &["Forum of Appius", "Three Taverns"]));
+        assert!(order("And Jacob went out from Beer-sheba, and went toward Haran.", &["Beersheba", "Haran"]));
+        assert!(order("And Abram went up out of Egypt, he, and his wife, into the south.", &["Egypt", "Negeb"]));
         let ctx = ctx_with_books();
         let Some(m) = ctx.lib().get("engKJV2006eb") else { return };
         let got: Vec<String> = stops("Gen", 10, 10, |_, v| m.verse_plain("Gen", 10, v)).into_iter().filter(|s| s.verse == 19).map(|s| s.place.name.clone()).collect();

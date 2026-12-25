@@ -458,7 +458,13 @@ impl WordStudy {
             Some((_, puts)) if occ.is_empty() => (puts.iter().map(|p| p.uses.len()).sum(), puts.iter().flat_map(|p| p.uses.iter()).collect::<std::collections::BTreeSet<_>>().len()),
             _ => (occ.len(), verses.len()),
         };
-        stat.set_markup(&format!("Used <b>{times} time{}</b> in {places} verse{}", if times == 1 { "" } else { "s" }, if places == 1 { "" } else { "s" }));
+        // (which text was counted: a translation's own count, below, can differ)
+        let text = match (occ.is_empty(), strong.starts_with('H')) {
+            (true, _) => "",
+            (_, true) => " of the Hebrew text",
+            _ => " of the Greek text",
+        };
+        stat.set_markup(&format!("Used <b>{times} time{}</b> in {places} verse{}{text}", if times == 1 { "" } else { "s" }, if places == 1 { "" } else { "s" }));
         stat.set_xalign(0.0);
         stat.set_margin_top(4);
         facts.append(&stat);
@@ -1108,7 +1114,7 @@ mod tests {
             w.show("H5324", Some(l), vec![occ("Ruth.2.5", "set over"), occ("Ruth.2.6", "set over")]);
             assert_eq!(w.title.title(), "נָצַב");
             let texts = crate::testutil::label_texts(w.body.upcast_ref());
-            for t in ["to stand", "na.tsav · Hebrew verb · H5324", "Used 2 times in 2 verses", "What it means", "Niphal", "Hiphil", "Hophal", "• to cause to stand erect"] {
+            for t in ["to stand", "na.tsav · Hebrew verb · H5324", "Used 2 times in 2 verses of the Hebrew text", "What it means", "Niphal", "Hiphil", "Hophal", "• to cause to stand erect"] {
                 assert!(texts.iter().any(|x| x == t), "{t:?} in {texts:?}");
             }
             assert!(crate::testutil::find_named(w.body.upcast_ref(), "word-stems").is_some());
@@ -1122,7 +1128,7 @@ mod tests {
             let occ = vec![occ("John.3.16", "loved"), occ("John.3.16", "loved"), occ("John.13.34", "love")];
             w.show("G25", Some(lex()), occ);
             assert_eq!(w.title.title(), "ἀγαπάω", "the lemma is the title");
-            assert!(crate::testutil::has_text(w.body.upcast_ref(), "Used 3 times in 2 verses"), "twice in one verse counts once as a verse");
+            assert!(crate::testutil::has_text(w.body.upcast_ref(), "Used 3 times in 2 verses of the Greek text"), "twice in one verse counts once as a verse");
             assert!(crate::testutil::find_named(w.body.upcast_ref(), "word-stems").is_none());
             let def = crate::testutil::descendants(w.body.upcast_ref())
                 .into_iter()
@@ -1205,7 +1211,7 @@ mod tests {
             assert_eq!(chips(&w).iter().filter(|c| c.parent().is_some_and(|p| p.is_visible())).count(), books.len());
             // no lexicon entry: the title stays, the count still shows
             assert_eq!(w.title.title(), "Word study");
-            assert!(crate::testutil::has_text(w.body.upcast_ref(), "Used 15 times in 15 verses"));
+            assert!(crate::testutil::has_text(w.body.upcast_ref(), "Used 15 times in 15 verses of the Hebrew text"));
         });
     }
 

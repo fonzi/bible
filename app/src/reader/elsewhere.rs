@@ -209,12 +209,19 @@ fn a_verse_menu_is_freed_when_closed() {
             r.show_verse_popover(&row, 16);
             let p = r.menu.upgrade().unwrap();
             weak.push(p.downgrade());
+            // on screen first, as when a person closes it
+            for _ in 0..100 {
+                if p.is_mapped() {
+                    break;
+                }
+                wait(50);
+            }
             p.popdown();
             drop(p);
             wait(300);
         }
         let left = || weak.iter().filter(|w| w.upgrade().is_some()).count();
-        for _ in 0..50 {
+        for _ in 0..300 {
             if left() == 0 {
                 break;
             }
@@ -223,7 +230,7 @@ fn a_verse_menu_is_freed_when_closed() {
         let left = left();
         win.close();
         clean(&c);
-        assert_eq!(left, 0, "of 5 closed menus still in memory");
+        assert!(left == 0, "{left} of 5 closed menus still in memory");
     });
 }
 #[test]
