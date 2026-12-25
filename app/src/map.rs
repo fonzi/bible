@@ -644,3 +644,94 @@ impl MapView {
         pop.popup();
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testutil::{descendants, gtk_test, has_text, pump};
+
+    fn draw_both(m: &MapView) {
+        let surf = gtk::cairo::ImageSurface::create(gtk::cairo::Format::ARgb32, 600, 400).unwrap();
+        let sm = adw::StyleManager::default();
+        for scheme in [adw::ColorScheme::ForceLight, adw::ColorScheme::ForceDark] {
+            sm.set_color_scheme(scheme);
+            let cr = gtk::cairo::Context::new(&surf).unwrap();
+            m.draw(&m.area, &cr, 600.0, 400.0);
+        }
+        sm.set_color_scheme(adw::ColorScheme::Default);
+    }
+
+    #[test]
+    fn a_chapter_s_places_are_listed_pinned_and_open_their_card() {
+        gtk_test(|| {
+            let ctx = crate::testutil::ctx();
+            let m = MapView::new(&ctx);
+            let win = crate::testutil::in_window(&m.root);
+            let opened = std::rc::Rc::new(RefCell::new(None));
+            let o = opened.clone();
+            ctx.set_open_ref(move |r| *o.borrow_mut() = Some(r.to_string()));
+            // John 4: Samaria, Sychar and others; verse 5 names some
+            m.set_chapter("John", 4, 5);
+            let n = m.pins.borrow().len();
+            assert!(n > 1, "John 4 names places");
+            assert!(m.caption.text().contains(&format!("{n} places named in this chapter")), "{}", m.caption.text());
+            assert!(m.list.is_visible());
+            draw_both(&m);
+            // a row centres its place and opens its card
+            let row = m.list.row_at_index(0).unwrap().downcast::<adw::ActionRow>().unwrap();
+            row.emit_by_name::<()>("activated", &[]);
+            for _ in 0..10 {
+                pump();
+            }
+            let pop = descendants(m.area.upcast_ref()).into_iter().find_map(|w| w.downcast::<gtk::Popover>().ok()).expect("the place's card");
+            assert!(has_text(pop.upcast_ref(), "Named in"));
+            let verse = descendants(pop.upcast_ref()).into_iter().filter_map(|w| w.downcast::<gtk::Button>().ok()).find(|b| b.label().is_some_and(|l| l.starts_with("4:"))).unwrap();
+            verse.emit_clicked();
+            assert!(opened.borrow().as_deref().is_some_and(|r| r.starts_with("John 4:")), "{:?}", opened.borrow());
+            // the row's own button goes to the verse too
+            let go = descendants(row.upcast_ref()).into_iter().filter_map(|w| w.downcast::<gtk::Button>().ok()).find(|b| b.label().is_some_and(|l| l.starts_with("v. "))).unwrap();
+            go.emit_clicked();
+            // zoom: in, out, and fit again
+            let s = m.scale.get();
+            m.zoom_by(0.5);
+            assert!(m.scale.get() < s);
+            m.zoom_by(1000.0);
+            assert_eq!(m.scale.get(), 25.0, "never further out than the world");
+            m.fit();
+            // the same chapter again keeps the view; another verse marks its places
+            m.zoom_by(0.5);
+            let zoomed = m.scale.get();
+            m.set_chapter("John", 4, 0);
+            assert_eq!(m.scale.get(), zoomed);
+            assert!(m.pins.borrow().iter().all(|p| !p.hot));
+            win.close();
+        });
+    }
+
+    #[test]
+    fn a_book_shows_its_most_named_places_and_an_empty_chapter_says_so() {
+        gtk_test(|| {
+            let ctx = crate::testutil::ctx();
+            let m = MapView::new(&ctx);
+            let win = crate::testutil::in_window(&m.root);
+            m.set_book("Gen");
+            assert!(m.caption.text().contains("places named most often in this book"));
+            assert!(!m.list.is_visible(), "no list for a whole book");
+            draw_both(&m);
+            m.focus(0);
+            for _ in 0..10 {
+                pump();
+            }
+            let pop = descendants(m.area.upcast_ref()).into_iter().find_map(|w| w.downcast::<gtk::Popover>().ok()).unwrap();
+            assert!(has_text(pop.upcast_ref(), "in this book"));
+            // a chapter with no places
+            m.set_chapter("Ps", 117, 0);
+            assert!(m.caption.text().starts_with("No places are named in this chapter"));
+            assert!(!m.list.is_visible());
+            draw_both(&m);
+            m.focus(5);
+            assert_eq!(hex(0x3d5a7a), (0x3d as f64 / 255.0, 0x5a as f64 / 255.0, 0x7a as f64 / 255.0));
+            win.close();
+        });
+    }
+}

@@ -328,6 +328,20 @@ fn strip_tags(html: &str) -> String {
 
 /// Fetch and save the article for one book. `article` is the Wikipedia title.
 pub fn fetch(osis: &str, article: &str) -> io::Result<Article> {
+    // pictures come from a stricter server: one at a time, gently
+    fetch_with(&Net { json: &get_json, bytes: &get_retry, pause: std::time::Duration::from_millis(600) }, osis, article)
+}
+
+/// What a fetch asks the network for (Wikipedia's, or a test's).
+struct Net<'a> {
+    json: &'a dyn Fn(&str) -> io::Result<serde_json::Value>,
+    bytes: &'a dyn Fn(&str) -> io::Result<Vec<u8>>,
+    pause: std::time::Duration,
+}
+
+fn fetch_with(net: &Net, osis: &str, article: &str) -> io::Result<Article> {
+    let get_json = net.json;
+    let get_retry = net.bytes;
     let title = urlencoding::encode(article);
     let j = get_json(&format!(
         "{API}?action=parse&format=json&formatversion=2&redirects=1&prop=text&disableeditsection=1&disabletoc=1&page={title}"
@@ -389,8 +403,7 @@ pub fn fetch(osis: &str, article: &str) -> io::Result<Article> {
         let artist = strip_tags(meta["Artist"]["value"].as_str().unwrap_or(""));
         let ext = if thumb.ends_with(".png") || mime.contains("svg") || mime.contains("png") { "png" } else { "jpg" };
         let file = format!("{pos}-{kept}.{ext}");
-        // pictures come from a stricter server: one at a time, gently
-        std::thread::sleep(std::time::Duration::from_millis(600));
+        std::thread::sleep(net.pause);
         let Ok(bytes) = get_retry(thumb) else { continue };
         if std::fs::write(d.join(&file), bytes).is_err() {
             continue;
@@ -425,6 +438,61 @@ pub fn fetch(osis: &str, article: &str) -> io::Result<Article> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_article_is_saved_with_only_its_freely_licensed_pictures() {
+        crate::testutil::isolate();
+        let asked = std::cell::RefCell::new(vec![]);
+        let json = |url: &str| -> io::Result<serde_json::Value> {
+            asked.borrow_mut().push(url.to_string());
+            if url.contains("action=parse") {
+                return Ok(serde_json::json!({"parse": {"title": "Gospel of John", "text": SAMPLE}}));
+            }
+            let info = |url: &str, mime: &str, w: u64, licence: &str| serde_json::json!({"imageinfo": [{
+                "url": url, "mime": mime, "thumburl": format!("{url}/thumb.jpg"), "thumbwidth": w,
+                "descriptionurl": "https://commons.wikimedia.org/wiki/File:x",
+                "extmetadata": {"LicenseShortName": {"value": licence}, "Artist": {"value": "<a>A. Scribe</a>"}, "ImageDescription": {"value": "<b>An old page</b>"}}
+            }]});
+            let mut p1 = info("https://upload.wikimedia.org/wikipedia/commons/a/Papyrus_66.jpg", "image/jpeg", 960, "Public domain");
+            p1["title"] = "File:Papyrus 66.jpg".into();
+            let mut p2 = info("https://upload.wikimedia.org/wikipedia/en/b/John_Rylands.jpg", "image/jpeg", 960, "Fair use");
+            p2["title"] = "File:John Rylands.jpg".into();
+            Ok(serde_json::json!({"query": {
+                "pages": [p1, p2],
+                "normalized": [{"from": "File:Papyrus_66.jpg", "to": "File:Papyrus 66.jpg"}, {"from": "File:John_Rylands.jpg", "to": "File:John Rylands.jpg"}]
+            }}))
+        };
+        let bytes = |_: &str| -> io::Result<Vec<u8>> { Ok(vec![0xff, 0xd8, 0xff]) };
+        let a = fetch_with(&Net { json: &json, bytes: &bytes, pause: std::time::Duration::ZERO }, "John", "Gospel of John").unwrap();
+        assert_eq!(a.title, "Gospel of John");
+        assert_eq!(a.url, "https://en.wikipedia.org/wiki/Gospel_of_John");
+        let pictures: Vec<&Block> = a.blocks.iter().filter(|b| matches!(b, Block::Image { .. })).collect();
+        assert_eq!(pictures.len(), 1, "the non-free picture on en.wikipedia is left out");
+        if let Block::Image { license, artist, .. } = pictures[0] {
+            assert_eq!((license.as_str(), artist.as_str()), ("Public domain", "A. Scribe"));
+        }
+        // saved, and read back
+        let (back, d) = load("John").unwrap();
+        assert_eq!(back.blocks.len(), a.blocks.len());
+        assert!(std::fs::read_dir(&d).unwrap().any(|e| e.unwrap().path().extension().is_some_and(|x| x == "jpg")));
+        assert!(count() >= 1);
+        remove("John");
+        assert!(load("John").is_none());
+        // Wikipedia without the article: an error, nothing saved
+        let none = |_: &str| -> io::Result<serde_json::Value> { Ok(serde_json::json!({"parse": {}})) };
+        assert!(fetch_with(&Net { json: &none, bytes: &bytes, pause: std::time::Duration::ZERO }, "John", "Nothing").is_err());
+        assert!(asked.borrow()[0].contains("page=Gospel%20of%20John"));
+    }
+
+    #[test]
+    fn a_failed_download_says_why_in_a_few_words() {
+        let r = |t: &str| reason(&io::Error::other(t.to_string()));
+        assert_eq!(r("status code 429"), "Wikipedia asked us to slow down; try again in a minute");
+        assert_eq!(r("status code 403"), "Wikipedia refused the request (403)");
+        assert_eq!(r("failed to resolve host"), "no internet connection");
+        assert_eq!(r("operation timed out"), "the connection timed out");
+        assert_eq!(r(&"x".repeat(300)).len(), 120);
+    }
 
     const SAMPLE: &str = r##"<div class="mw-content-ltr mw-parser-output" lang="en" dir="ltr">
 <div class="shortdescription nomobile noexcerpt noprint searchaux" style="display:none">Book of the Bible</div>

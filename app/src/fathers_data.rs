@@ -364,6 +364,37 @@ mod tests {
 </ThML.body></ThML>"#;
 
     #[test]
+    fn a_volume_is_installed_read_once_and_removed() {
+        crate::testutil::isolate();
+        let id = "anf02";
+        std::fs::create_dir_all(dir()).unwrap();
+        std::fs::write(xml_path(id), SAMPLE).unwrap();
+        assert!(is_installed(id));
+        assert!(installed().contains(&id));
+        let parts = load(id).unwrap();
+        assert!(!parts.is_empty());
+        assert!(cache_path(id).exists(), "parsed once, kept beside it");
+        assert_eq!(load(id).unwrap(), parts, "and read back from there");
+        remove(id);
+        assert!(!is_installed(id) && !cache_path(id).exists());
+        assert!(load(id).is_none());
+        assert!(url(id).ends_with("/anf02.xml"));
+    }
+
+    #[test]
+    fn the_quran_is_one_part_per_surah_with_its_three_texts() {
+        let ar = "# Tanzil\n1|1|بِسْمِ اللَّهِ\n1|2|الْحَمْدُ لِلَّهِ\n";
+        let tr = "1|1|Bismi Allahi\n";
+        let en = "1|1|In the name of Allah\n1|2|Praise be to Allah\nbad line\n";
+        let parts = quran_parts(ar, tr, en);
+        assert_eq!(parts.len(), 114);
+        assert_eq!(parts[0].title, "1. Al-Fatihah");
+        assert_eq!(parts[0].paras, ["بِسْمِ اللَّهِ", "\u{2063}Bismi Allahi", "1:1  In the name of Allah", "الْحَمْدُ لِلَّهِ", "1:2  Praise be to Allah"]);
+        assert!(parts[1].paras.is_empty());
+        assert!(!is_installed(QURAN) || quran_path().exists());
+    }
+
+    #[test]
     fn reads_parts_in_order_without_footnotes() {
         let p = parse(SAMPLE);
         let titles: Vec<&str> = p.iter().map(|x| x.title.as_str()).collect();

@@ -392,5 +392,48 @@ mod tests {
             assert!(v.prev.is_visible());
         });
     }
-}
 
+    #[test]
+    fn a_volume_opens_where_you_left_it_and_steps_through_its_parts() {
+        gtk_test(|| {
+            let ctx = crate::testutil::ctx();
+            let id = "anf03";
+            let d = crate::fathers_data::dir();
+            std::fs::create_dir_all(&d).unwrap();
+            std::fs::write(
+                d.join(format!("{id}.xml")),
+                r#"<ThML><ThML.body><div1 title="Book One"><div2 title="Chapter 1"><p>In the beginning was the Word.</p></div2><div2 title="Chapter 2"><p>The second part.</p></div2></div1></ThML.body></ThML>"#,
+            )
+            .unwrap();
+            let v = FathersView::new(&ctx);
+            v.open(id);
+            for _ in 0..200 {
+                if v.stack.visible_child_name().as_deref() == Some("text") {
+                    break;
+                }
+                crate::testutil::pump();
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            assert_eq!(v.stack.visible_child_name().as_deref(), Some("text"));
+            assert!(v.parts.borrow().len() >= 3, "a book and its chapters");
+            let ch1 = v.parts.borrow().iter().position(|p| p.title == "Chapter 1").unwrap();
+            v.show(ch1);
+            assert!(has_text(v.body.upcast_ref(), "In the beginning was the Word."));
+            v.next.emit_clicked();
+            assert!(has_text(v.body.upcast_ref(), "The second part."));
+            v.prev.emit_clicked();
+            assert!(has_text(v.body.upcast_ref(), "In the beginning was the Word."));
+            // the contents open a part too
+            let row = v.toc.row_at_index(ch1 as i32 + 1).unwrap();
+            v.toc.emit_by_name::<()>("row-activated", &[&row]);
+            assert!(has_text(v.body.upcast_ref(), "The second part."));
+            v.toc_pop.set_show_sidebar(true);
+            // past the end: says it couldn't be read, rather than nothing
+            v.show(99);
+            assert!(has_text(v.body.upcast_ref(), "couldn’t be read"));
+            // opening it again changes nothing
+            v.open(id);
+            crate::fathers_data::remove(id);
+        });
+    }
+}
