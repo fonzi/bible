@@ -33,6 +33,11 @@ impl Trail {
         &self.items
     }
 
+    /// Takes off the last passage.
+    pub fn pop(&mut self) -> Option<Ref> {
+        self.items.pop()
+    }
+
     pub fn clear(&mut self) {
         self.items.clear();
     }
@@ -111,10 +116,105 @@ fn fill(outer: &gtk::Box, ctx: &Rc<Ctx>) {
         }
         root.append(&chip(ctx, r, i + 1 == shown.len(), false));
     }
-    let clear = gtk::Button::builder().label(crate::i18n::t("Clear trail").as_str()).css_classes(["flat"]).build();
+    // while something plays its pill has this room: Keep Trail becomes
+    // its icon, and Clear Trail waits
+    let compact = outer.has_css_class("compact");
+    outer.append(&keep_button(ctx, trail.items(), compact));
+    if !compact {
+        let clear = gtk::Button::builder().label(crate::i18n::t("Clear Trail").as_str()).css_classes(["flat"]).build();
+        let c = ctx.clone();
+        clear.connect_clicked(move |_| c.clear_trail());
+        outer.append(&clear);
+    }
+}
+
+/// A name for a trail to start with: "Genesis 22 to John 3".
+pub fn default_name(items: &[Ref]) -> String {
+    match (items.first(), items.last()) {
+        (Some(a), Some(b)) if a != b => format!("{a} to {b}"),
+        (Some(a), _) => a.to_string(),
+        _ => String::new(),
+    }
+}
+
+/// The trail as a verse list: one passage a line, linked by the notes.
+pub fn as_note(name: &str, items: &[Ref]) -> bible_import::TopicNote {
+    let path = items.iter().map(|r| r.to_string()).collect::<Vec<_>>().join(" › ");
+    let list = items.iter().map(|r| format!("- {r}")).collect::<Vec<_>>().join("\n");
+    bible_import::TopicNote { title: name.trim().to_string(), text: format!("A reading trail: {path}\n\n{list}") }
+}
+
+/// Keeps the trail under a name, as a verse list in the notes folder.
+pub fn keep(notes_dir: &std::path::Path, name: &str, items: &[Ref]) -> std::io::Result<std::path::PathBuf> {
+    let w = bible_import::write::topic_notes(&notes_dir.join("Verse lists"), &[as_note(name, items)])?;
+    Ok(w.files.into_iter().next().unwrap_or_else(|| notes_dir.join("Verse lists").join(bible_import::write::file_name(name) + ".md")))
+}
+
+/// "Keep Trail…": name the trail and keep it.
+fn keep_button(ctx: &Rc<Ctx>, items: &[Ref], compact: bool) -> gtk::MenuButton {
+    let items = items.to_vec();
+    let col = gtk::Box::new(gtk::Orientation::Vertical, 10);
+    col.set_margin_top(6);
+    col.set_margin_bottom(6);
+    col.set_margin_start(6);
+    col.set_margin_end(6);
+    col.set_width_request(300);
+    let head = gtk::Label::new(Some(&crate::i18n::t("Keep this trail")));
+    head.add_css_class("heading");
+    head.set_xalign(0.0);
+    let path = items.iter().map(|r| r.to_string()).collect::<Vec<_>>().join(" › ");
+    let what = gtk::Label::new(Some(&format!("{path}, kept as a verse list in your notes (Verse lists).")));
+    what.set_wrap(true);
+    what.set_xalign(0.0);
+    what.add_css_class("dim-label");
+    let name = gtk::Entry::builder().text(default_name(&items)).activates_default(true).build();
+    name.set_widget_name("trail-name");
+    name.update_property(&[gtk::accessible::Property::Label("Name")]);
+    let go = gtk::Button::with_label(&crate::i18n::t("Keep Trail"));
+    go.add_css_class("suggested-action");
+    go.set_halign(gtk::Align::End);
+    go.set_widget_name("trail-keep-go");
+    col.append(&head);
+    col.append(&what);
+    col.append(&name);
+    col.append(&go);
+    let pop = gtk::Popover::builder().child(&col).build();
+    let b = gtk::MenuButton::builder()
+        .tooltip_text(crate::i18n::t("Keep Trail: name this trail and keep it, as a verse list in your notes").as_str())
+        .popover(&pop)
+        .always_show_arrow(false)
+        .css_classes(["flat"])
+        .build();
+    if compact {
+        b.set_icon_name("bookmark-new-symbolic");
+        b.update_property(&[gtk::accessible::Property::Label(&crate::i18n::t("Keep Trail"))]);
+    } else {
+        b.set_label(&crate::i18n::t("Keep Trail…"));
+    }
+    b.set_widget_name("trail-keep");
     let c = ctx.clone();
-    clear.connect_clicked(move |_| c.clear_trail());
-    outer.append(&clear);
+    let p = pop.clone();
+    let n = name.clone();
+    go.connect_clicked(move |_| {
+        let title = n.text().trim().to_string();
+        if title.is_empty() {
+            n.grab_focus();
+            return;
+        }
+        let dir = c.config.borrow().notes_dir.clone();
+        match keep(&dir, &title, &items) {
+            Ok(_) => {
+                p.popdown();
+                let c2 = c.clone();
+                c.toast_action(&format!("Kept “{title}” in Verse lists"), "Open", move || c2.go("notes"));
+                c.refresh_one("notes");
+            }
+            Err(e) => c.toast(&format!("Couldn't keep the trail: {e}")),
+        }
+    });
+    let g = go.clone();
+    name.connect_activate(move |_| g.emit_clicked());
+    b
 }
 
 /// The fold for older passages: "… 3 more".
@@ -124,7 +224,10 @@ pub fn fold_label(n: usize) -> String {
 
 fn chip(ctx: &Rc<Ctx>, r: &Ref, current: bool, in_menu: bool) -> gtk::Button {
     let b = gtk::Button::builder().label(r.to_string()).build();
-    b.add_css_class(if current { "suggested-action" } else { "flat" });
+    // where you are: outlined, so it doesn't outshout the text; the others
+    // go back there
+    b.add_css_class(if current { "trail-here" } else { "flat" });
+    b.set_tooltip_text(Some(&if current { crate::i18n::t("You are here") } else { format!("{} {r} (Alt+←)", crate::i18n::t("Back to")) }));
     if in_menu {
         b.set_halign(gtk::Align::Fill);
     }
@@ -228,6 +331,44 @@ mod tests {
     }
 
     #[test]
+    fn a_trail_can_be_named_and_kept_as_a_verse_list() {
+        crate::testutil::isolate();
+        let items = [r("Gen", 22, 0), r("Num", 21, 0), r("1John", 4, 9), r("John", 3, 0)];
+        assert_eq!(default_name(&items), "Genesis 22 to John 3");
+        assert_eq!(default_name(&items[..1]), "Genesis 22");
+        let dir = std::env::temp_dir().join(format!("bible-trail-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let f = keep(&dir, "Lifted up", &items).unwrap();
+        assert_eq!(f, dir.join("Verse lists/Lifted up.md"));
+        let text = std::fs::read_to_string(&f).unwrap();
+        assert!(text.starts_with("# Lifted up\n"), "{text}");
+        assert!(text.contains("](bible://John.3"), "linked, for the app and Obsidian: {text}");
+        // kept twice, it's there once
+        keep(&dir, "Lifted up", &items).unwrap();
+        assert_eq!(std::fs::read_dir(dir.join("Verse lists")).unwrap().count(), 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn where_you_are_is_outlined_and_back_is_on_alt_left() {
+        crate::testutil::gtk_test(|| {
+            let ctx = crate::testutil::ctx();
+            let b = bar(&ctx);
+            ctx.push_trail(&r("Num", 21, 0));
+            ctx.push_trail(&r("John", 3, 0));
+            let here = crate::testutil::button(b.upcast_ref(), "John 3").expect("the chip for where you are");
+            assert!(here.has_css_class("trail-here") && !here.has_css_class("suggested-action"));
+            let back = crate::testutil::button(b.upcast_ref(), "Numbers 21").unwrap();
+            assert!(back.tooltip_text().is_some_and(|t| t.contains("Alt+←")));
+            assert!(crate::testutil::find_named(b.upcast_ref(), "trail-keep").is_some(), "Keep Trail…");
+            // back: the trail loses where you were, and goes to the one before
+            assert_eq!(ctx.trail_back(), Some(r("Num", 21, 0)));
+            assert_eq!(ctx.trail.borrow().items().len(), 1);
+            assert_eq!(ctx.trail_back(), None, "nowhere further back");
+        });
+    }
+
+    #[test]
     fn the_trail_can_be_switched_off_and_on() {
         crate::testutil::gtk_test(|| {
             let ctx = crate::testutil::ctx();
@@ -257,7 +398,7 @@ mod tests {
             ctx.push_trail(&r("Rev", 5, 6));
             assert!(b.is_visible());
             assert!(crate::testutil::has_text(b.upcast_ref(), "Revelation 5:6") || crate::testutil::button(b.upcast_ref(), "5:6").is_some());
-            crate::testutil::button(b.upcast_ref(), "Clear trail").unwrap().emit_clicked();
+            crate::testutil::button(b.upcast_ref(), "Clear Trail").unwrap().emit_clicked();
             assert!(!b.is_visible());
         });
     }

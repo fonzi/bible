@@ -901,7 +901,18 @@ fn under_header(ctx: &Rc<Ctx>, player: &crate::audio::Player) -> gtk::Box {
     update();
     let u = update.clone();
     trail.connect_visible_notify(move |_| u());
-    player.root.connect_reveal_child_notify(move |_| update());
+    let (t, c) = (trail.downgrade(), Rc::downgrade(ctx));
+    player.root.connect_reveal_child_notify(move |pill| {
+        update();
+        // the pill takes the room of the trail's own buttons
+        let (Some(t), Some(c)) = (t.upgrade(), c.upgrade()) else { return };
+        if pill.reveals_child() {
+            t.add_css_class("compact");
+        } else {
+            t.remove_css_class("compact");
+        }
+        c.refresh_trail();
+    });
     row
 }
 

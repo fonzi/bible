@@ -15,6 +15,10 @@
   Next above and below the results, and says which ones you're looking at
   ("1,234 verses in the KJV · showing 501–1,000"). Before, it stopped at
   the first 500.
+- The reading trail: the chip for where you are is outlined instead of
+  blue, so it doesn't outshout the text; a click on any other chip, or
+  Alt+←, goes back. Keep Trail… names the trail and keeps it as a verse
+  list in your notes (Verse lists), linked for the app and Obsidian.
 - The player moves to the top: while something plays, a small pill under
   the header shows it (play or pause, what's playing, who reads it, ×),
   beside the reading trail. A click on it opens the whole player: the

@@ -56,6 +56,7 @@ pub(crate) const SHORTCUTS: &[(&str, &str, &str)] = &[
     ("Reading", "Larger text", "<Control>plus"),
     ("Reading", "Smaller text", "<Control>minus"),
     ("Reading", "Text size back to normal", "<Control>0"),
+    ("Reading", "Back along the reading trail", "<Alt>Left"),
     ("Presentation", "Next verse", "Right"),
     ("Presentation", "Previous verse", "Left"),
     ("Presentation", "First and last verse", "Home End"),
@@ -282,6 +283,10 @@ pub fn build(app: &adw::Application, present: bool) -> Rc<Ctx> {
                 }
                 _ => {}
             }
+        }
+        // back along the reading trail, in the Bible
+        if state.contains(gdk::ModifierType::ALT_MASK) && key == gdk::Key::Left && c.stack.get().and_then(|s| s.visible_child_name()).as_deref() == Some("bible") && c.trail_back().is_some() {
+            return gtk::glib::Propagation::Stop;
         }
         if key == gdk::Key::F9 {
             c.toggle_sidebar();

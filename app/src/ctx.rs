@@ -248,6 +248,22 @@ impl Ctx {
         self.trail_changed();
     }
 
+    /// Back one step in the trail (Alt+←): where you are drops off, and
+    /// the passage before it opens. None when there's nowhere to go back to.
+    pub fn trail_back(&self) -> Option<bible_core::refs::Ref> {
+        let prev = {
+            let mut t = self.trail.borrow_mut();
+            if t.items().len() < 2 {
+                return None;
+            }
+            t.pop();
+            t.items().last().cloned()
+        }?;
+        self.trail_changed();
+        self.open_ref(&prev);
+        Some(prev)
+    }
+
     pub fn clear_trail(&self) {
         self.trail.borrow_mut().clear();
         self.trail_changed();
