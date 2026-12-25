@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bible: for developers</title>
+<meta name="description" content="How to build and test Bible, how the code is laid out, where it keeps its files, the formats you can rely on, and the libraries' main methods.">
+<link rel="icon" href="icon.svg">
+<style>
+:root{
+  --paper:#f7f3ea;--ink:#211d17;--muted:#6b6458;--rule:#ddd4c3;--gold:#9a6412;--panel:#efe8da;
+  --serif:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,serif;
+  --sans:"Cantarell","Inter",system-ui,-apple-system,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root{--paper:#1b1916;--ink:#ece6da;--muted:#a69e90;--rule:#3a352d;--gold:#e0ab55;--panel:#24211c}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:17px/1.65 var(--sans)}
+a{color:var(--gold)}
+.wrap{max-width:1120px;margin:0 auto;padding:0 28px}
+nav{display:flex;align-items:center;gap:10px;padding:22px 0;font-weight:600}
+nav img{width:30px;height:30px}
+nav .links{margin-left:auto;display:flex;gap:22px;font-weight:500;font-size:15px}
+nav .links a{color:var(--ink);text-decoration:none}
+nav .links a:hover{color:var(--gold)}
+.hero{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:48px;align-items:center;padding:40px 0 72px}
+.hero h1{font:400 60px/1.05 var(--serif);margin:0 0 20px;letter-spacing:-.5px}
+.hero h1 em{color:var(--gold);font-style:italic}
+.hero p{font-size:19px;color:var(--muted);margin:0 0 28px;max-width:30em}
+.actions{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+.btn{display:inline-block;background:var(--ink);color:var(--paper);padding:13px 24px;border-radius:8px;text-decoration:none;font-weight:600}
+.btn:hover{background:var(--gold);color:#fff}
+.quiet{color:var(--ink);font-weight:500}
+.note{font-size:14px;color:var(--muted);margin-top:14px}
+.shot{width:100%;height:auto;display:block;border-radius:10px;border:1px solid var(--rule);box-shadow:0 18px 50px -20px rgba(40,30,10,.45)}
+.verse{border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);padding:44px 0;text-align:center}
+.verse blockquote{margin:0 auto;max-width:40em;font:italic 400 26px/1.45 var(--serif)}
+.verse cite{display:block;margin-top:10px;font:600 13px/1 var(--sans);letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-style:normal}
+.feature{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:56px;align-items:center;padding:72px 0;border-bottom:1px solid var(--rule)}
+.feature.flip{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr)}
+.feature.flip .text{order:2}
+.feature h2{font:400 36px/1.15 var(--serif);margin:0 0 14px}
+.feature p{margin:0 0 12px;color:var(--muted)}
+.kicker{font:600 12px/1 var(--sans);letter-spacing:.14em;text-transform:uppercase;color:var(--gold);margin-bottom:12px}
+.why{padding:72px 0 56px;border-bottom:1px solid var(--rule);max-width:720px}
+.why h2{font:400 36px/1.15 var(--serif);margin:0 0 20px}
+.why p{font-size:18px;line-height:1.6;margin:0 0 14px}
+.modes{padding:72px 0;border-bottom:1px solid var(--rule)}
+.modes h2{font:400 36px/1.15 var(--serif);margin:0 0 28px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+.pair figure{margin:0}
+.pair figcaption{text-align:center;color:var(--muted);font-size:14px;margin-top:10px}
+picture{display:block}
+.more{padding:72px 0;border-bottom:1px solid var(--rule)}
+.more h2{font:400 36px/1.15 var(--serif);margin:0 0 28px}
+.more dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:22px 48px;margin:0}
+.more dt{font-weight:600}
+.more dd{margin:2px 0 0;color:var(--muted);font-size:16px}
+.install{padding:72px 0}
+.install h2{font:400 36px/1.15 var(--serif);margin:0 0 14px}
+pre{background:var(--panel);border:1px solid var(--rule);border-radius:8px;padding:16px 18px;overflow-x:auto;font-size:15px;margin:18px 0}
+footer{border-top:1px solid var(--rule);padding:32px 0 48px;color:var(--muted);font-size:14px}
+@media (max-width:860px){
+  .hero,.feature,.feature.flip{grid-template-columns:1fr;gap:28px}
+  .feature.flip .text{order:0}
+  .hero h1{font-size:44px}
+  nav .links{display:none}
+  .pair{grid-template-columns:1fr}
+}
+.doc{display:grid;grid-template-columns:220px minmax(0,1fr);gap:56px;padding:24px 0 72px}
+.toc{position:sticky;top:24px;align-self:start;font-size:15px}
+.toc a{display:block;color:var(--ink);text-decoration:none;padding:4px 0}
+.toc a:hover{color:var(--gold)}
+.doc h1{font:400 48px/1.1 var(--serif);margin:0 0 16px}
+.doc h2{font:400 32px/1.2 var(--serif);margin:56px 0 12px;padding-top:24px;border-top:1px solid var(--rule)}
+.doc h3{font:600 18px/1.3 var(--sans);margin:28px 0 8px}
+.doc p,.doc li{max-width:44em}
+.doc .lede{font-size:19px;color:var(--muted)}
+code{font:14px/1.5 ui-monospace,"Source Code Pro",monospace;background:var(--panel);border:1px solid var(--rule);border-radius:4px;padding:1px 5px}
+pre code{background:none;border:0;padding:0}
+table{width:100%;border-collapse:collapse;font-size:15px;margin:12px 0}
+th,td{text-align:left;vertical-align:top;padding:9px 14px 9px 0;border-bottom:1px solid var(--rule)}
+th{font-weight:600}
+td code{white-space:nowrap}
+nav .links a[aria-current]{color:var(--gold)}
+@media (max-width:860px){.doc{grid-template-columns:1fr}.toc{position:static}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<nav><a href="index.html" style="display:flex;align-items:center;gap:10px;color:inherit;text-decoration:none"><img src="icon.svg" alt="">Bible</a>
+<span class="links"><a href="index.html#features">Features</a><a href="e-sword.html">Coming from e-Sword</a><a href="docs.html" aria-current="page">For developers</a><a href="https://github.com/fonzi/bible">GitHub</a></span>
+</nav>
+
+<div class="doc">
+<aside class="toc">
+<a href="#build">Build and run</a>
+<a href="#test">Test</a>
+<a href="#layout">How the code is laid out</a>
+<a href="#files">Where things live</a>
+<a href="#formats">Formats you can rely on</a>
+<a href="#outside">Talking to the app</a>
+<a href="#methods">The libraries' methods</a>
+<a href="#addons">Add-ons</a>
+<a href="#contributing">Contributing</a>
+</aside>
+<main>
+<h1>For developers</h1>
+<p class="lede">Bible is written in Rust with GTK 4 and libadwaita. This page is for working on it, or with it: building, testing, where its files are, and the parts that are meant to be used from outside.</p>
+
+<h2 id="build">Build and run</h2>
+<p>You need Rust (stable), GTK 4.14 or newer, libadwaita 1.5 or newer and GStreamer.</p>
+<h3>Debian, Ubuntu, Pop!_OS, Mint</h3>
+<pre><code>sudo apt install build-essential libgtk-4-dev libadwaita-1-dev \
+    libgstreamer1.0-dev libssl-dev pkg-config</code></pre>
+<h3>Fedora</h3>
+<pre><code>sudo dnf install gcc gtk4-devel libadwaita-devel gstreamer1-devel openssl-devel pkgconf</code></pre>
+<h3>Arch</h3>
+<pre><code>sudo pacman -S base-devel gtk4 libadwaita gstreamer openssl pkgconf</code></pre>
+<h3>Then</h3>
+<pre><code>git clone https://github.com/fonzi/bible.git
+cd bible
+cargo run              # the app
+cargo run -- --fresh   # test mode: a new install each time</code></pre>
+<p>Test mode starts with an empty profile in a scratch folder, so the welcome shows, with a made-up e-Sword, Xiphos and BibleTime to bring over. Your own Bibles, notes and settings aren't touched. It's also a switch in Preferences.</p>
+<p>The packages are built by the release workflow: a <code>.deb</code>, a Flatpak, an Arch package, and untested Windows and macOS zips. The recipes are in <code>packaging/</code>.</p>
+
+<h2 id="test">Test</h2>
+<pre><code>cargo clippy --workspace --all-targets
+xvfb-run -a cargo test --workspace</code></pre>
+<p>Most of the interface is tested with real widgets, so the tests need a display: <code>xvfb-run</code> gives them one. Every push is tested on Linux, Windows and macOS, and the coverage of each file is measured with <code>cargo tarpaulin</code>. Tests that need the internet are marked <code>#[ignore]</code>; run them with <code>cargo test -- --ignored download_urls</code>.</p>
+<p>Some tests guard things that are easy to break without noticing: that every page fits a 640 px window, that every keyboard shortcut is listed in the Keyboard Shortcuts window, and that the code keeps to its layers (below).</p>
+
+<h2 id="layout">How the code is laid out</h2>
+<table>
+<tr><th>Folder</th><th>What's in it</th></tr>
+<tr><td><code>crates/bible-core</code></td><td>References, versifications, notes, the church year, reading plans, calendars and the built-in data. No interface.</td></tr>
+<tr><td><code>crates/bible-sword</code></td><td>Its own reader and installer for SWORD modules: Bibles, commentaries, dictionaries, general books, and personal commentaries.</td></tr>
+<tr><td><code>crates/bible-step</code></td><td>STEP Bible's interlinear and lexicon data.</td></tr>
+<tr><td><code>crates/bible-import</code></td><td>Bringing study over from e-Sword, theWord, MySword, Xiphos and BibleTime, from a safe copy.</td></tr>
+<tr><td><code>app</code></td><td>The GTK interface.</td></tr>
+<tr><td><code>tools</code></td><td>The scripts that build the bundled data.</td></tr>
+<tr><td><code>po</code></td><td>Translations.</td></tr>
+<tr><td><code>website</code></td><td>This site.</td></tr>
+</table>
+<p>In the app, <code>main</code> builds the window, which holds the sidebar and one page per view (Today, the Bible, Search…). Views share state only through <code>ctx</code>; they're built from helpers, and the helpers sit on the library crates. A view never calls another view, and a helper never calls a view. A test reads the code and checks this against the diagram in <a href="https://github.com/fonzi/bible/blob/main/docs/ARCHITECTURE.md">docs/ARCHITECTURE.md</a>, which also names every module.</p>
+
+<h2 id="files">Where things live</h2>
+<p>On Linux, following the XDG folders. In the Flatpak, the same paths sit under <code>~/.var/app/io.github.fonzi.Bible/</code>.</p>
+<table>
+<tr><th>What</th><th>Where</th></tr>
+<tr><td>Settings</td><td><code>~/.config/bible-app/config.json</code></td></tr>
+<tr><td>Your notes and highlights</td><td><code>~/Documents/Bible Notes/</code> (or the folder chosen in Preferences)</td></tr>
+<tr><td>Studies (tabs kept under a name)</td><td><code>Bible Notes/Studies/*.json</code></td></tr>
+<tr><td>Exported chapters</td><td><code>Bible Notes/Exports/</code></td></tr>
+<tr><td>Bibles, commentaries, dictionaries, books</td><td><code>~/.sword/</code>, shared with Xiphos, BibleTime and other SWORD apps (in the Flatpak, its own <code>data/sword</code>)</td></tr>
+<tr><td>Interlinear and lexicons</td><td><code>~/.local/share/bible-app/step/</code></td></tr>
+<tr><td>Saved articles, church fathers, church history, verse-map themes</td><td><code>~/.local/share/bible-app/</code></td></tr>
+<tr><td>Caches (cross-reference links, sounds, covers)</td><td><code>~/.cache/bible-app/</code></td></tr>
+<tr><td>The log</td><td><code>~/.local/state/bible-app/bible-app.log</code>, trimmed at startup</td></tr>
+<tr><td>A study brought over, before it's read</td><td><code>~/Documents/Bible import/</code> (the safe copy)</td></tr>
+</table>
+
+<h2 id="formats">Formats you can rely on</h2>
+<h3>Notes</h3>
+<p>One Markdown file per chapter, which reads well in any editor and in Obsidian:</p>
+<pre><code>Bible Notes/Bible/43 John/John 03.md
+---
+book: John
+chapter: 3
+highlights:
+  - {verse: 16, color: promises}
+---
+
+## 3:16
+The gift comes before the response: compare [Eph 2:8](bible://Eph.2.8).</code></pre>
+<p>Each verse's note is under a <code>## chapter:verse</code> heading. Anything you write above the first heading is kept as it is. Topic notes, prayer lists and verse lists are ordinary Markdown files in their own folders beside <code>Bible</code>.</p>
+<h3>Links to passages</h3>
+<p><code>bible://John.3.16</code> opens the passage in Bible, from anywhere that opens links (Obsidian, a browser, the terminal with <code>xdg-open</code>). The part after <code>bible://</code> is an OSIS reference: <code>Book.Chapter.Verse</code>, or <code>Book.Chapter</code>.</p>
+
+<h2 id="outside">Talking to the app</h2>
+<ul>
+<li><strong>Passages:</strong> open a <code>bible://</code> link, or run <code>bible-app bible://Rom.8.28</code>; a running Bible goes to it.</li>
+<li><strong>GNOME Shell search:</strong> Bible exports <code>org.gnome.Shell.SearchProvider2</code> at <code>/io/github/fonzi/Bible/SearchProvider</code>, for references and phrases.</li>
+<li><strong>Media controls:</strong> chapter audio is an MPRIS player, <code>org.mpris.MediaPlayer2.bibleapp</code>.</li>
+<li><strong>Your notes:</strong> the notes folder is plain files, so anything that writes Markdown in the format above can add to it.</li>
+</ul>
+
+<h2 id="methods">The libraries' methods</h2>
+<p>The crates are used by the app, and can be used on their own. These are the main entry points; the code has the details.</p>
+<h3>bible-core</h3>
+<table>
+<tr><td><code>refs::parse("Ps 23:1")</code></td><td>A <code>Ref</code> (book, chapter, verse) from what people type, in many spellings.</td></tr>
+<tr><td><code>refs::parse_osis("John.3.16")</code></td><td>The same, from an OSIS reference.</td></tr>
+<tr><td><code>refs::find_refs(text)</code></td><td>Every reference in a piece of text, with where it is.</td></tr>
+<tr><td><code>v11n::kjv()</code>, <code>v11n::system(name)</code></td><td>A versification: its books, chapters and verse counts.</td></tr>
+<tr><td><code>notes::NotesStore::new(folder)</code></td><td>The notes folder. <code>load(book, chapter)</code> gives a chapter's <code>ChapterNotes</code> (notes, highlights, part-verse highlights); <code>save</code> writes it back.</td></tr>
+</table>
+<h3>bible-sword</h3>
+<table>
+<tr><td><code>Library::scan()</code></td><td>Every installed module, from <code>~/.sword</code> and the system's SWORD folders. <code>get(name)</code>, <code>of_kind(Kind::Bible)</code>.</td></tr>
+<tr><td><code>Module::chapter(book, chapter)</code></td><td>A chapter's verses, as styled spans (words of Jesus, Strong's numbers, notes).</td></tr>
+<tr><td><code>Module::verse_plain(book, chapter, verse)</code></td><td>A verse as plain text.</td></tr>
+<tr><td><code>Module::search(query, limit, progress)</code></td><td>Verses with a phrase or a Strong's number (<code>G25</code>).</td></tr>
+<tr><td><code>Module::genbook()</code>, <code>Module::ld()</code></td><td>A general book's sections, a dictionary's entries.</td></tr>
+<tr><td><code>write::personal</code>, <code>write::genbook</code></td><td>Write a personal commentary or a general book.</td></tr>
+</table>
+<h3>bible-import</h3>
+<table>
+<tr><td><code>places::scan_all(home, roots, depth)</code></td><td>Everything found to bring over: <code>Found</code>s with their program, kind and count.</td></tr>
+<tr><td><code>copy::make_copy(files, dest)</code></td><td>The safe copy, checked against the originals.</td></tr>
+<tr><td><code>write::bring_over(found, store, notes_dir)</code></td><td>One file's notes, written into the notes folder, never twice.</td></tr>
+</table>
+
+<h2 id="addons">Add-ons</h2>
+<p>There isn't a way to add to the app yet. It's planned, starting from what's here: the notes folder, <code>bible://</code> links and the D-Bus interfaces. If you have something in mind that you'd build as an add-on, say so in an <a href="https://github.com/fonzi/bible/issues">issue</a>: it'll shape what the add-on interface offers.</p>
+
+<h2 id="contributing">Contributing</h2>
+<ul>
+<li>Issues and pull requests are on <a href="https://github.com/fonzi/bible">GitHub</a>.</li>
+<li>Run clippy and the tests before you push, and add a test for what you change.</li>
+<li>Note user-facing changes, in plain words, under <code>## Unreleased</code> in <code>CHANGELOG.md</code>. Releases bundle them.</li>
+<li>Bible is made for GNOME first: it follows the GNOME Human Interface Guidelines, and the Windows and macOS builds aren't supported.</li>
+<li>Code is GPL-3.0-or-later. Data needs a licence that lets it be shared; anything copyrighted stays out of the repository and its tests.</li>
+</ul>
+</main>
+</div>
+</div>
+
+<footer><div class="wrap">
+Free software under the <a href="https://github.com/fonzi/bible/blob/main/LICENSE">GPL-3.0-or-later</a>. <a href="index.html">Back to Bible</a>.
+</div></footer>
+</body>
+</html>
