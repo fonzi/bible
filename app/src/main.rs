@@ -204,11 +204,23 @@ fn main() -> gtk::glib::ExitCode {
         if first {
             sounds::play(&cfg.startup_sound);
         }
-        if first && cfg.splash {
+        // on Christmas Eve and Day, a greeting once, splash or no splash
+        let today = chrono::Local::now().date_naive();
+        let feast = if first { splash::feast_today(&cfg, today) } else { None };
+        if let Some((_, _)) = &feast {
+            let mut c = cfg.clone();
+            c.feast_seen = today.format("%Y-%m-%d").to_string();
+            c.save();
+        }
+        if first && (cfg.splash || feast.is_some()) {
             // the splash shows while the window is built behind it
             let a = app.clone();
-            let verse = if cfg.splash_style == "verse" { splash::verse_of_the_day() } else { Default::default() };
-            splash::show(app, &cfg.splash_style, verse, 1800, move || {
+            let (style, verse, ms) = match feast {
+                Some((style, name)) => (style.to_string(), (name, String::new()), 2600),
+                None if cfg.splash_style == "verse" => (cfg.splash_style.clone(), splash::verse_of_the_day(), 1800),
+                None => (cfg.splash_style.clone(), Default::default(), 1800),
+            };
+            splash::show(app, &style, verse, ms, move || {
                 with_ctx(|c| {
                     if let Some(w) = c.window.get() {
                         w.present();

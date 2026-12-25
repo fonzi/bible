@@ -15,6 +15,10 @@
   Next above and below the results, and says which ones you're looking at
   ("1,234 verses in the KJV · showing 501–1,000"). Before, it stopped at
   the first 500.
+- A greeting at Christmas: on Christmas Eve and Christmas Day in your
+  church calendar (the Nativity of Christ in the Orthodox one), Bible
+  opens once with the star over Bethlehem and Luke 2:11, splash screen or
+  not. Preferences › When it opens can turn it off.
 - The reading trail: the chip for where you are is outlined instead of
   blue, so it doesn't outshout the text; a click on any other chip, or
   Alt+←, goes back. Keep Trail… names the trail and keeps it as a verse

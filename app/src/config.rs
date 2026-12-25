@@ -66,6 +66,10 @@ pub struct Config {
     pub speech_rate: i32,
     /// a recording plays instead of the voice where there is one
     pub use_recordings: bool,
+    /// a greeting on the first open of Christmas Eve and Day
+    pub feast_greeting: bool,
+    /// the day the feast greeting last showed (YYYY-MM-DD)
+    pub feast_seen: String,
     /// the welcome has been seen (it shows on a new install's first open)
     pub welcomed: bool,
     /// look for a new version once a day
@@ -148,6 +152,8 @@ impl Default for Config {
             tradition: "Western".into(),
             legal_notice: true,
             welcomed: false,
+            feast_greeting: true,
+            feast_seen: String::new(),
             read_aloud: true,
             voice: String::new(),
             speech_rate: 0,

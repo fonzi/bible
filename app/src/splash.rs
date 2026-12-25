@@ -204,6 +204,76 @@ fn draw(style: &str, cr: &cairo::Context, w: f64, h: f64, t: f64, verse: &(Strin
             text(cr, pl, "the heavens declare the glory of God", "EB Garamond, Cardo, serif Italic 16", cx, cy + 70.0, (0.88, 0.9, 1.0, a));
             text(cr, pl, "PSALM 19:1", "Cantarell, sans 10", cx, cy + 92.0, (0.8, 0.83, 0.98, a * 0.85));
         }
+        "nativity" => {
+            // Christmas: the star over Bethlehem, and Luke 2:11
+            cr.save().ok();
+            let (gx, gy, gr) = (cx, cy + 5.0, 215.0);
+            let glow = gtk::cairo::RadialGradient::new(gx, gy, 10.0, gx, gy, gr);
+            glow.add_color_stop_rgba(0.0, 0.04, 0.06, 0.16, 0.94);
+            glow.add_color_stop_rgba(0.65, 0.04, 0.06, 0.16, 0.84);
+            glow.add_color_stop_rgba(1.0, 0.04, 0.06, 0.16, 0.0);
+            let _ = cr.set_source(&glow);
+            cr.arc(gx, gy, gr, 0.0, TAU);
+            let _ = cr.fill();
+            cr.restore().ok();
+            // the sky's small stars come out
+            for i in 0..46u32 {
+                let (sx, sy) = (cx + (jitter(i * 7) - 0.5) * 320.0, cy - 40.0 + (jitter(i * 7 + 1) - 0.5) * 150.0);
+                let a = ((t * 2.2 - jitter(i * 7 + 2)) * 2.0).clamp(0.0, 0.75);
+                cr.set_source_rgba(0.9, 0.92, 1.0, a);
+                cr.arc(sx, sy, 0.5 + jitter(i * 11) * 0.8, 0.0, TAU);
+                let _ = cr.fill();
+            }
+            // hills, and the little town
+            let gold = (0.98, 0.84, 0.47);
+            cr.set_source_rgba(0.02, 0.03, 0.09, 0.95);
+            cr.move_to(cx - 190.0, cy + 30.0);
+            cr.curve_to(cx - 120.0, cy + 2.0, cx - 60.0, cy + 18.0, cx, cy + 12.0);
+            cr.curve_to(cx + 60.0, cy + 6.0, cx + 120.0, cy + 22.0, cx + 190.0, cy + 30.0);
+            cr.line_to(cx + 190.0, cy + 40.0);
+            cr.line_to(cx - 190.0, cy + 40.0);
+            cr.close_path();
+            let _ = cr.fill();
+            for (i, (hx, hw, hh)) in [(-38.0, 14.0, 12.0), (-20.0, 12.0, 16.0), (-4.0, 16.0, 11.0), (16.0, 12.0, 14.0)].iter().enumerate() {
+                let (x, y) = (cx + hx, cy + 12.0 - hh);
+                cr.set_source_rgba(0.02, 0.03, 0.09, 1.0);
+                cr.rectangle(x, y, *hw, *hh);
+                let _ = cr.fill();
+                // a lamp in each window, one by one
+                let lit = ((t * 2.0 - 0.3 - i as f64 * 0.1) * 3.0).clamp(0.0, 1.0);
+                cr.set_source_rgba(gold.0, gold.1, gold.2, 0.85 * lit);
+                cr.rectangle(x + hw / 2.0 - 1.5, y + hh / 2.0 - 2.0, 3.0, 3.5);
+                let _ = cr.fill();
+            }
+            // the star, its rays growing, over the town
+            let (sx, sy) = (cx - 6.0, cy - 78.0);
+            let grow = (t * 1.6).clamp(0.0, 1.0);
+            let halo = gtk::cairo::RadialGradient::new(sx, sy, 1.0, sx, sy, 34.0);
+            halo.add_color_stop_rgba(0.0, 1.0, 0.95, 0.8, 0.9 * grow);
+            halo.add_color_stop_rgba(1.0, 1.0, 0.95, 0.8, 0.0);
+            let _ = cr.set_source(&halo);
+            cr.arc(sx, sy, 34.0, 0.0, TAU);
+            let _ = cr.fill();
+            // four rays, the one pointing down to the town the longest
+            // eight points, so it reads as a star: four short ones between
+            for (k, len) in [(0.0, 24.0), (0.5, 62.0), (1.0, 24.0), (1.5, 20.0), (0.25, 9.0), (0.75, 9.0), (1.25, 9.0), (1.75, 9.0)] {
+                let ang: f64 = k * PI;
+                let l = len * grow;
+                let (dx, dy) = (ang.cos(), ang.sin());
+                let (px, py) = (-dy * 2.6, dx * 2.6);
+                cr.set_source_rgba(1.0, 0.95, 0.82, 0.95);
+                cr.move_to(sx + px, sy + py);
+                cr.line_to(sx + dx * l, sy + dy * l);
+                cr.line_to(sx - px, sy - py);
+                cr.close_path();
+                let _ = cr.fill();
+            }
+            let a = ((t - 0.45) * 3.0).clamp(0.0, 1.0);
+            text(cr, pl, &verse.0, "Cantarell, sans Bold 12", cx, cy + 50.0, (gold.0, gold.1, gold.2, a));
+            text(cr, pl, "For unto you is born this day", "EB Garamond, Cardo, serif Italic 16", cx, cy + 70.0, (0.9, 0.92, 1.0, a));
+            text(cr, pl, "a Saviour, which is Christ the Lord", "EB Garamond, Cardo, serif Italic 16", cx, cy + 91.0, (0.9, 0.92, 1.0, a));
+            text(cr, pl, "LUKE 2:11", "Cantarell, sans 9", cx, cy + 122.0, (0.8, 0.83, 0.98, a * 0.85));
+        }
         "rose" => {
             let r = 120.0;
             cr.set_source_rgba(0.106, 0.141, 0.2, 0.6);
@@ -354,6 +424,32 @@ pub fn show(app: &adw::Application, style: &str, verse: (String, String), ms: u6
     });
 }
 
+/// Christmas Eve or Day in this church calendar: the name to greet it by
+/// ("Christmas Day", "Nativity of Christ", "Christmas Eve"), or None.
+pub fn nativity(date: chrono::NaiveDate, trad: bible_core::churchyear::Tradition) -> Option<String> {
+    let is_day = |title: &str| matches!(title, "Christmas Day" | "Nativity of Christ");
+    let today = bible_core::churchyear::day_info(date, trad).title;
+    if is_day(&today) {
+        return Some(today);
+    }
+    let tomorrow = bible_core::churchyear::day_info(date.succ_opt()?, trad).title;
+    match tomorrow.as_str() {
+        "Christmas Day" => Some("Christmas Eve".into()),
+        "Nativity of Christ" => Some("Eve of the Nativity".into()),
+        _ => None,
+    }
+}
+
+/// The feast greeting to show on this launch, if it's the day and it
+/// hasn't shown today: (style, heading).
+pub fn feast_today(cfg: &crate::config::Config, date: chrono::NaiveDate) -> Option<(&'static str, String)> {
+    if !cfg.feast_greeting || cfg.feast_seen == date.format("%Y-%m-%d").to_string() {
+        return None;
+    }
+    let trad = bible_core::churchyear::Tradition::from_name(&cfg.tradition);
+    nativity(date, trad).map(|name| ("nativity", name))
+}
+
 /// A short verse for the "verse" style: today's passage if it fits, else Genesis 1:3.
 pub fn verse_of_the_day() -> (String, String) {
     let fallback = ("Let there be light".to_string(), "Genesis 1:3".to_string());
@@ -393,6 +489,52 @@ pub fn thumbnail(style: &str, w: i32, h: i32) -> gtk::DrawingArea {
         glib::ControlFlow::Continue
     });
     area
+}
+
+#[cfg(test)]
+mod feast_tests {
+    use super::*;
+    use bible_core::churchyear::Tradition;
+    use chrono::NaiveDate;
+
+    #[test]
+    fn christmas_eve_and_day_are_greeted_by_the_calendar_s_own_names() {
+        let d = |m, day| NaiveDate::from_ymd_opt(2026, m, day).unwrap();
+        assert_eq!(nativity(d(12, 24), Tradition::Western).as_deref(), Some("Christmas Eve"));
+        assert_eq!(nativity(d(12, 25), Tradition::Western).as_deref(), Some("Christmas Day"));
+        assert_eq!(nativity(d(12, 26), Tradition::Western), None);
+        assert_eq!(nativity(d(7, 4), Tradition::Western), None);
+        assert_eq!(nativity(d(12, 25), Tradition::Orthodox).as_deref(), Some("Nativity of Christ"));
+        assert_eq!(nativity(d(12, 24), Tradition::Orthodox).as_deref(), Some("Eve of the Nativity"));
+    }
+
+    #[test]
+    fn the_greeting_shows_once_a_day_and_can_be_switched_off() {
+        let day = NaiveDate::from_ymd_opt(2026, 12, 25).unwrap();
+        let mut c = crate::config::Config::default();
+        assert_eq!(feast_today(&c, day).map(|f| f.0), Some("nativity"));
+        c.feast_seen = "2026-12-25".into();
+        assert!(feast_today(&c, day).is_none(), "seen today");
+        c.feast_seen = "2026-12-24".into();
+        assert!(feast_today(&c, day).is_some(), "Eve, then Day: once each");
+        c.feast_greeting = false;
+        assert!(feast_today(&c, day).is_none(), "switched off");
+    }
+
+    #[test]
+    fn the_nativity_picture_draws() {
+        let mut surf = gtk::cairo::ImageSurface::create(gtk::cairo::Format::ARgb32, 520, 360).unwrap();
+        let cr = gtk::cairo::Context::new(&surf).unwrap();
+        let fm = pangocairo::FontMap::default();
+        let pctx = pango::prelude::FontMapExt::create_context(&fm);
+        let pl = pango::Layout::new(&pctx);
+        for t in [0.0, 0.5, 1.0] {
+            draw("nativity", &cr, 520.0, 360.0, t, &("Christmas Day".into(), String::new()), &pl);
+        }
+        drop(cr);
+        let data = surf.data().unwrap();
+        assert!(data.chunks(4).any(|p| p[3] > 0), "something was drawn");
+    }
 }
 
 #[cfg(test)]

@@ -163,6 +163,13 @@ impl Prefs {
             cfg.splash,
             Box::new(|c, v| c.config.borrow_mut().splash = v),
         ));
+        opens.add(&switch(
+            ctx,
+            &crate::i18n::t("A greeting at Christmas"),
+            &crate::i18n::t("On Christmas Eve and Christmas Day in your church calendar, the star over Bethlehem once as Bible opens, splash screen or not"),
+            cfg.feast_greeting,
+            Box::new(|c, v| c.config.borrow_mut().feast_greeting = v),
+        ));
         // splash and loading animation: pick from live previews, no restart
         opens.add(&gallery(
             &crate::i18n::t("Splash style"),
