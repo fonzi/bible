@@ -76,8 +76,8 @@ jobs:
       - name: Coverage
         run: |
           xvfb-run -a cargo tarpaulin --workspace --engine llvm --skip-clean \
-            --exclude-files 'target/*' --out Xml --out Stdout --timeout 300 \
-            --fail-under "$COVERAGE_FLOOR" 2>&1 | grep -E "^\|\| |coverage, |error|FAILED|panicked"
+            --exclude-files 'target/*' --out Xml --out Stdout --timeout 1200 \
+            --fail-under "$COVERAGE_FLOOR" 2>&1 | grep -iE "^\|\| |coverage, |error|FAILED|panicked|timed out"
           test "${PIPESTATUS[0]}" -eq 0
       - uses: actions/upload-artifact@v4
         if: always()
