@@ -21,6 +21,7 @@ mod signals;
 mod panel;
 mod study;
 mod tabs;
+mod studies;
 
 struct State {
     book: String,
@@ -293,6 +294,7 @@ impl Reader {
 
         r.wire_study();
         r.wire_tabs();
+        r.wire_studies();
         // the panel shows while any section is on; closing it (or a narrow
         // window's overlay) switches them off, opening brings the last back
         {

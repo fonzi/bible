@@ -44,6 +44,7 @@ flowchart TB
       search["search (Search)"]
     end
     subgraph Yours
+      studies_view["studies_view (Studies: tabs kept under a name)"]
       notes_view["notes_view (Notes and highlights)"]
       bookmarks["bookmarks (Bookmarks)"]
     end
@@ -66,7 +67,7 @@ flowchart TB
     render; i18n; loader; config; log; theme; trail
     wiki; history; fathers_data; crossrefs_data; versemap_data
     audio; mpris; sounds; map; xrefflow
-    splash; searchprovider; export; present; initial; update; suggest; sections; colours; note_format; fresh; speech; tabs
+    splash; searchprovider; export; present; initial; update; suggest; sections; colours; note_format; fresh; speech; tabs; studies
   end
   Helpers --> core["bible-core: references, calendars, plans"]
   Helpers --> sword["bible-sword: SWORD modules, markup, installs"]

@@ -214,6 +214,18 @@ pub fn draw_current(cr: &gtk::cairo::Context, fg: Rgb, fill: bool) {
 /// The searched words in the search page's results.
 pub const FOUND: &str = "#f6d32d";
 
+/// The colours a study can have: the colour-blind-safe set (Okabe-Ito),
+/// named for people who can't tell them apart by sight.
+pub const STUDY_COLOURS: &[(&str, &str)] = &[
+    ("Orange", "#E69F00"),
+    ("Sky", "#56B4E9"),
+    ("Green", "#009E73"),
+    ("Yellow", "#F0E442"),
+    ("Blue", "#0072B2"),
+    ("Vermilion", "#D55E00"),
+    ("Purple", "#CC79A7"),
+];
+
 /// The highlight colours, by id: (id, easier to tell apart, classic).
 pub const HIGHLIGHTS: [(&str, &str, &str); 6] = [
     ("promises", "#f0e442", "#f5c211"),

@@ -2,7 +2,7 @@
 
 use crate::ctx::{Ctx, Section};
 use crate::{
-    about, bookmarks, books, crossrefs, fathers, fasting, library, notes_view, plans, prefs, reader, search,
+    about, bookmarks, books, crossrefs, fathers, fasting, library, notes_view, plans, prefs, reader, search, studies_view,
     timeline, today, versemap, wordstudy,
 };
 use adw::prelude::*;
@@ -57,6 +57,7 @@ pub(crate) const SHORTCUTS: &[(&str, &str, &str)] = &[
     ("Reading", "Smaller text", "<Control>minus"),
     ("Reading", "Text size back to normal", "<Control>0"),
     ("Reading", "Back along the reading trail", "<Alt>Left"),
+    ("Tabs", "Switch study", "<Control><Shift>s"),
     ("Tabs", "New tab", "<Control>t"),
     ("Tabs", "Close tab", "<Control>w"),
     ("Tabs", "Next tab", "<Control>Tab <Control>Page_Down"),
@@ -142,6 +143,7 @@ pub fn build(app: &adw::Application, present: bool) -> Rc<Ctx> {
         timeline::TimelineView::new(&ctx),
         crossrefs::CrossRefs::new(&ctx),
         search::Search::new(&ctx),
+        studies_view::StudiesView::new(&ctx),
         notes_view::NotesView::new(&ctx),
         bookmarks::BookmarksView::new(&ctx),
         library::LibraryView::new(&ctx),
@@ -177,7 +179,7 @@ pub fn build(app: &adw::Application, present: bool) -> Rc<Ctx> {
         list.set_header_func(move |row, _| {
             let heading = match ids.get(row.index() as usize).copied() {
                 Some("timeline") => Some("Explore"),
-                Some("notes") => Some("Yours"),
+                Some("studies") => Some("Yours"),
                 Some("library") => Some(""),
                 _ => None,
             };
@@ -406,6 +408,7 @@ mod tests {
             timeline::TimelineView::new(ctx),
             crossrefs::CrossRefs::new(ctx),
             search::Search::new(ctx),
+            studies_view::StudiesView::new(ctx),
             notes_view::NotesView::new(ctx),
             bookmarks::BookmarksView::new(ctx),
             library::LibraryView::new(ctx),
@@ -487,7 +490,7 @@ mod tests {
             let (min, _, _, _) = split.measure(gtk::Orientation::Horizontal, -1);
             assert!(min <= win.width(), "the window's content needs {min} px, has {}", win.width());
             // each page, shown in turn, fits too
-            for id in ["today", "bible", "crossrefs", "versemap", "library", "books", "notes", "timeline", "fasting", "search", "bookmarks", "plans", "fathers"] {
+            for id in ["today", "bible", "crossrefs", "versemap", "library", "books", "studies", "notes", "timeline", "fasting", "search", "bookmarks", "plans", "fathers"] {
                 if id == "crossrefs" {
                     ctx.show_xref_view(None); // the drawing; the entry itself opens the verse map
                 } else {

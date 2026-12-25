@@ -11,7 +11,7 @@ fn osis(r: &Ref) -> String {
 
 impl Reader {
     /// What the reader shows now, as a tab.
-    fn snapshot(&self) -> Tab {
+    pub(super) fn snapshot(&self) -> Tab {
         let st = self.state.borrow();
         let c = self.ctx.config.borrow();
         Tab {
@@ -26,7 +26,7 @@ impl Reader {
         }
     }
 
-    fn save_tabs(&self) {
+    pub(super) fn save_tabs(&self) {
         {
             let t = self.tabs.borrow();
             let mut c = self.ctx.config.borrow_mut();
@@ -34,6 +34,10 @@ impl Reader {
             c.active_tab = t.active;
         }
         self.ctx.save_config();
+        // and into their study, if they're one
+        if !self.tabs.borrow().is_empty() {
+            self.save_study();
+        }
     }
 
     /// Keeps the tab in front up to date as you read.
@@ -55,7 +59,7 @@ impl Reader {
     }
 
     /// Brings a tab's passage, Bibles and trail into the reader.
-    fn apply(&self, tab: &Tab) {
+    pub(super) fn apply(&self, tab: &Tab) {
         {
             let mut c = self.ctx.config.borrow_mut();
             if !tab.bible.is_empty() {
@@ -121,7 +125,7 @@ impl Reader {
                 return;
             }
             let front = (i == was).then(|| t.items[t.active].clone());
-            if t.len() == 1 {
+            if t.len() == 1 && self.ctx.config.borrow().current_study.is_empty() {
                 // one tab is the reader as it always was
                 *t = Tabs::default();
             }
@@ -150,9 +154,23 @@ impl Reader {
             row.remove(&c);
         }
         let t = self.tabs.borrow().clone();
-        self.under.tabs_row.set_visible(t.shows());
-        if !t.shows() {
+        // a study shows its row with one tab too: its name starts it
+        let study = self.current_study();
+        if study.is_none() && !self.ctx.config.borrow().current_study.is_empty() {
+            // removed on the Studies page: these tabs are no study's now
+            self.ctx.config.borrow_mut().current_study.clear();
+        }
+        let shows = t.shows() || (study.is_some() && !t.is_empty());
+        self.under.tabs_row.set_visible(shows);
+        if !shows {
             return;
+        }
+        if let Some(s) = &study {
+            row.append(&self.study_chip(s));
+            let sep = gtk::Separator::new(gtk::Orientation::Vertical);
+            sep.set_margin_top(8);
+            sep.set_margin_bottom(8);
+            row.append(&sep);
         }
         let room = if self.player.is_shown() { SHOWN_PLAYING } else { SHOWN };
         let (shown, folded) = t.shown(room);
@@ -253,7 +271,7 @@ impl Reader {
     }
 
     /// The box inside the header's ⋮ menu.
-    fn more_box(&self) -> Option<gtk::Box> {
+    pub(super) fn more_box(&self) -> Option<gtk::Box> {
         fn find(w: &gtk::Widget) -> Option<gtk::MenuButton> {
             if let Some(m) = w.downcast_ref::<gtk::MenuButton>() {
                 if m.icon_name().as_deref() == Some("view-more-symbolic") {

@@ -1,0 +1,287 @@
+//! Studies: a set of tabs kept under a name and a colour, to come back to
+//! ("Sunday: so loved", "Advent, four weeks"). Each is a small file in the
+//! notes folder, under Studies, so it travels with the notes.
+
+use crate::tabs::Tab;
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+
+/// The colours a study can have (in colours.rs, with the app's others).
+pub use crate::colours::STUDY_COLOURS as COLOURS;
+
+/// How many studies the switcher shows before "All Studies".
+pub const RECENT: usize = 4;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct Study {
+    pub name: String,
+    /// a hex colour from COLOURS
+    pub colour: String,
+    pub tabs: Vec<Tab>,
+    pub active: usize,
+    /// when it was last opened (YYYY-MM-DD)
+    pub opened: String,
+}
+
+impl Study {
+    /// "3 tabs · KJV · Matthew Henry": what it holds, in a line.
+    pub fn summary(&self) -> String {
+        let n = self.tabs.len().max(1);
+        let mut parts = vec![if n == 1 { "1 tab".to_string() } else { format!("{n} tabs") }];
+        let mut bibles: Vec<&str> = self.tabs.iter().map(|t| t.bible.as_str()).filter(|b| !b.is_empty()).collect();
+        bibles.dedup();
+        if let Some(b) = bibles.first() {
+            parts.push(b.to_string());
+        }
+        if let Some(c) = self.tabs.iter().map(|t| t.commentary.as_str()).find(|c| !c.is_empty()) {
+            parts.push(c.to_string());
+        }
+        parts.join(" · ")
+    }
+
+    /// The passages its tabs are at: "John 3", "Numbers 21".
+    pub fn passages(&self) -> Vec<String> {
+        self.tabs.iter().map(Tab::label).collect()
+    }
+
+    /// "Opened today", "Opened 3 days ago", "Opened last month".
+    pub fn when(&self, today: chrono::NaiveDate) -> String {
+        let Ok(d) = chrono::NaiveDate::parse_from_str(&self.opened, "%Y-%m-%d") else { return String::new() };
+        let days = (today - d).num_days();
+        match days {
+            i64::MIN..=0 => "Opened today".into(),
+            1 => "Opened yesterday".into(),
+            2..=13 => format!("Opened {days} days ago"),
+            14..=30 => format!("Opened {} weeks ago", days / 7),
+            31..=61 => "Opened last month".into(),
+            _ => format!("Opened {} months ago", days / 30),
+        }
+    }
+}
+
+/// The folder the studies live in.
+pub fn dir(notes_dir: &Path) -> PathBuf {
+    notes_dir.join("Studies")
+}
+
+fn path(notes_dir: &Path, name: &str) -> PathBuf {
+    dir(notes_dir).join(format!("{}.json", bible_import::write::file_name(name)))
+}
+
+/// Every study, the most recently opened first.
+pub fn list(notes_dir: &Path) -> Vec<Study> {
+    let mut out: Vec<Study> = std::fs::read_dir(dir(notes_dir))
+        .map(|rd| {
+            rd.flatten()
+                .filter(|e| e.path().extension().is_some_and(|x| x == "json"))
+                .filter_map(|e| serde_json::from_str::<Study>(&std::fs::read_to_string(e.path()).ok()?).ok())
+                .filter(|s| !s.name.trim().is_empty())
+                .collect()
+        })
+        .unwrap_or_default();
+    out.sort_by(|a, b| b.opened.cmp(&a.opened).then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase())));
+    out
+}
+
+pub fn load(notes_dir: &Path, name: &str) -> Option<Study> {
+    list(notes_dir).into_iter().find(|s| s.name == name)
+}
+
+/// Saves a study, as a file of its own.
+pub fn save(notes_dir: &Path, s: &Study) -> std::io::Result<PathBuf> {
+    std::fs::create_dir_all(dir(notes_dir))?;
+    let p = path(notes_dir, &s.name);
+    let tmp = p.with_extension("json.tmp");
+    std::fs::write(&tmp, serde_json::to_string_pretty(s).map_err(std::io::Error::other)?)?;
+    std::fs::rename(&tmp, &p)?;
+    Ok(p)
+}
+
+/// Whether another study already has this name.
+pub fn taken(notes_dir: &Path, name: &str) -> bool {
+    let want = name.trim().to_lowercase();
+    list(notes_dir).iter().any(|s| s.name.trim().to_lowercase() == want)
+}
+
+/// Renames a study; false if the new name is taken or empty.
+pub fn rename(notes_dir: &Path, old: &str, new: &str) -> std::io::Result<bool> {
+    let new = new.trim();
+    if new.is_empty() || (new.to_lowercase() != old.to_lowercase() && taken(notes_dir, new)) {
+        return Ok(false);
+    }
+    let Some(mut s) = load(notes_dir, old) else { return Ok(false) };
+    s.name = new.to_string();
+    let _ = std::fs::remove_file(path(notes_dir, old));
+    save(notes_dir, &s)?;
+    Ok(true)
+}
+
+/// Removes a study's file. Its tabs' notes are the notes folder's, and stay.
+pub fn remove(notes_dir: &Path, name: &str) -> std::io::Result<()> {
+    match std::fs::remove_file(path(notes_dir, name)) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
+        _ => Ok(()),
+    }
+}
+
+/// The name a new study starts with: its first passage, made unique.
+pub fn default_name(notes_dir: &Path, tabs: &[Tab]) -> String {
+    let base = tabs.first().map(Tab::label).unwrap_or_else(|| "My study".into());
+    if !taken(notes_dir, &base) {
+        return base;
+    }
+    (2..).map(|i| format!("{base} ({i})")).find(|n| !taken(notes_dir, n)).unwrap_or(base)
+}
+
+/// A colour for a new study: the first one no study has yet.
+pub fn next_colour(notes_dir: &Path) -> &'static str {
+    let used: Vec<String> = list(notes_dir).into_iter().map(|s| s.colour.to_uppercase()).collect();
+    COLOURS.iter().map(|c| c.1).find(|c| !used.contains(&c.to_string())).unwrap_or(COLOURS[0].1)
+}
+
+/// The studies matching a search, by name or by a passage in them.
+pub fn find<'a>(all: &'a [Study], q: &str) -> Vec<&'a Study> {
+    let q = q.trim().to_lowercase();
+    all.iter().filter(|s| q.is_empty() || s.name.to_lowercase().contains(&q) || s.passages().iter().any(|p| p.to_lowercase().contains(&q))).collect()
+}
+
+/// Chips in rows of `per_row` (a FlowBox inside a button miscounts its
+/// height, so the rows are laid out here).
+pub fn chip_rows(labels: &[(String, &str)], per_row: usize) -> gtk::Box {
+    use gtk::prelude::*;
+    let col = gtk::Box::new(gtk::Orientation::Vertical, 4);
+    for chunk in labels.chunks(per_row.max(1)) {
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 4);
+        for (text, class) in chunk {
+            let l = gtk::Label::new(Some(text));
+            l.add_css_class(class);
+            l.set_ellipsize(gtk::pango::EllipsizeMode::End);
+            row.append(&l);
+        }
+        col.append(&row);
+    }
+    col
+}
+
+/// A study's colour as a small square with a dark edge, so even yellow shows.
+pub fn swatch(hex: &str, size: i32) -> gtk::DrawingArea {
+    use gtk::prelude::*;
+    let a = gtk::DrawingArea::new();
+    a.set_content_width(size);
+    a.set_content_height(size);
+    a.set_valign(gtk::Align::Center);
+    let rgba = gtk::gdk::RGBA::parse(hex).unwrap_or(gtk::gdk::RGBA::new(0.9, 0.62, 0.0, 1.0));
+    a.set_draw_func(move |_, cr, w, h| {
+        let (w, h) = (w as f64, h as f64);
+        let r = (w.min(h) * 0.22).max(2.0);
+        cr.new_sub_path();
+        cr.arc(w - r - 0.5, r + 0.5, r, -std::f64::consts::FRAC_PI_2, 0.0);
+        cr.arc(w - r - 0.5, h - r - 0.5, r, 0.0, std::f64::consts::FRAC_PI_2);
+        cr.arc(r + 0.5, h - r - 0.5, r, std::f64::consts::FRAC_PI_2, std::f64::consts::PI);
+        cr.arc(r + 0.5, r + 0.5, r, std::f64::consts::PI, 1.5 * std::f64::consts::PI);
+        cr.close_path();
+        cr.set_source_rgba(rgba.red().into(), rgba.green().into(), rgba.blue().into(), 1.0);
+        let _ = cr.fill_preserve();
+        cr.set_source_rgba(0.0, 0.0, 0.0, 0.55);
+        cr.set_line_width(1.0);
+        let _ = cr.stroke();
+    });
+    a
+}
+
+/// The colour choice: a round button for each colour, one ticked.
+pub fn colour_picker(chosen: &str, on_pick: impl Fn(&'static str) + 'static) -> gtk::Box {
+    use gtk::prelude::*;
+    let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    row.set_widget_name("study-colours");
+    row.update_property(&[gtk::accessible::Property::Label("Colour")]);
+    let on_pick = std::rc::Rc::new(on_pick);
+    let mut first: Option<gtk::ToggleButton> = None;
+    for (name, hex) in COLOURS {
+        let b = gtk::ToggleButton::new();
+        b.set_child(Some(&swatch(hex, 18)));
+        b.add_css_class("flat");
+        b.add_css_class("circular");
+        b.add_css_class("study-colour");
+        b.set_tooltip_text(Some(name));
+        b.update_property(&[gtk::accessible::Property::Label(name)]);
+        b.set_active(chosen.eq_ignore_ascii_case(hex));
+        if let Some(f) = &first {
+            b.set_group(Some(f));
+        } else {
+            first = Some(b.clone());
+        }
+        let f = on_pick.clone();
+        b.connect_toggled(move |b| {
+            if b.is_active() {
+                f(hex);
+            }
+        });
+        row.append(&b);
+    }
+    row
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tab(book: &str, ch: u16) -> Tab {
+        Tab { book: book.into(), chapter: ch, bible: "KJV".into(), commentary: "MHC".into(), ..Default::default() }
+    }
+
+    fn scratch(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("bible-studies-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        d
+    }
+
+    #[test]
+    fn a_study_is_kept_found_renamed_and_removed() {
+        let d = scratch("keep");
+        assert!(list(&d).is_empty());
+        let s = Study { name: "Sunday: so loved".into(), colour: "#E69F00".into(), tabs: vec![tab("John", 3), tab("Num", 21)], active: 0, opened: "2026-12-24".into() };
+        let p = save(&d, &s).unwrap();
+        assert!(p.starts_with(d.join("Studies")) && p.extension().is_some_and(|x| x == "json"), "{p:?}");
+        assert_eq!(load(&d, "Sunday: so loved"), Some(s.clone()));
+        assert_eq!(s.summary(), "2 tabs · KJV · MHC");
+        assert_eq!(s.passages(), ["John 3", "Numbers 21"]);
+        assert!(taken(&d, "sunday: SO loved"));
+        assert!(rename(&d, "Sunday: so loved", "Christmas Day").unwrap());
+        assert!(load(&d, "Sunday: so loved").is_none() && load(&d, "Christmas Day").is_some());
+        save(&d, &Study { name: "Advent".into(), opened: "2026-12-01".into(), ..Default::default() }).unwrap();
+        assert!(!rename(&d, "Advent", "christmas day").unwrap(), "a name taken is refused");
+        assert!(!rename(&d, "Advent", "  ").unwrap(), "and an empty one");
+        assert_eq!(list(&d).iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), ["Christmas Day", "Advent"], "most recent first");
+        assert_eq!(find(&list(&d), "numbers").len(), 1, "found by a passage in it");
+        remove(&d, "Advent").unwrap();
+        remove(&d, "Advent").unwrap();
+        assert_eq!(list(&d).len(), 1);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_new_study_gets_a_free_name_and_colour() {
+        let d = scratch("names");
+        assert_eq!(default_name(&d, &[tab("John", 3)]), "John 3");
+        assert_eq!(next_colour(&d), "#E69F00");
+        save(&d, &Study { name: "John 3".into(), colour: "#E69F00".into(), ..Default::default() }).unwrap();
+        assert_eq!(default_name(&d, &[tab("John", 3)]), "John 3 (2)");
+        assert_eq!(next_colour(&d), "#56B4E9");
+        assert_eq!(default_name(&d, &[]), "My study");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn when_a_study_was_opened_is_said_plainly() {
+        let today = chrono::NaiveDate::from_ymd_opt(2026, 12, 24).unwrap();
+        let at = |d: &str| Study { opened: d.into(), ..Default::default() }.when(today);
+        assert_eq!(at("2026-12-24"), "Opened today");
+        assert_eq!(at("2026-12-23"), "Opened yesterday");
+        assert_eq!(at("2026-12-21"), "Opened 3 days ago");
+        assert_eq!(at("2026-11-20"), "Opened last month");
+        assert_eq!(at("2026-08-01"), "Opened 4 months ago");
+        assert_eq!(at(""), "");
+    }
+}

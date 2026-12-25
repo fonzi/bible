@@ -21,6 +21,14 @@
   Next above and below the results, and says which ones you're looking at
   ("1,234 verses in the KJV · showing 501–1,000"). Before, it stopped at
   the first 500.
+- Studies: keep your tabs together under a name and a colour ("Sunday:
+  so loved", "Advent, four weeks") and come back to them. ⋮ › Keep These
+  Tabs as a Study… names one; its name then starts the row of tabs. A
+  click on the name, or Ctrl+Shift+S, opens the switcher: the four most
+  recent studies, with what each holds, to find by typing and open with
+  the arrows and Return. The new Studies page lists them all, to open,
+  rename, colour or remove. Each study is a small file in your notes
+  folder, under Studies.
 - Tabs in the reader: Ctrl+T, or New Tab in ⋮, opens the passage in a
   new tab beside this one. Each tab keeps its own passage, Bibles and
   reading trail, and the tabs come back when Bible opens. The row of tabs

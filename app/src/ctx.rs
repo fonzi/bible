@@ -52,6 +52,8 @@ pub struct Ctx {
     pub open_with: std::cell::Cell<Option<&'static str>>,
     open_book_cb: RefCell<Option<Box<dyn Fn(&str, Option<&str>)>>>,
     open_volume_cb: RefCell<Option<Box<dyn Fn(&str)>>>,
+    open_study_cb: RefCell<Option<Box<dyn Fn(&str)>>>,
+    keep_study_cb: RefCell<Option<Box<dyn Fn()>>>,
     xref_view_cb: RefCell<Option<Box<dyn Fn(Option<u32>)>>>,
     /// whether the verse map page was the last of the cross-reference views,
     /// so the sidebar's entry goes back to it
@@ -85,6 +87,8 @@ impl Ctx {
             open_with: std::cell::Cell::new(None),
             open_book_cb: RefCell::new(None),
             open_volume_cb: RefCell::new(None),
+            open_study_cb: RefCell::new(None),
+            keep_study_cb: RefCell::new(None),
             xref_view_cb: RefCell::new(None),
             // the verse map is the first view the cross-references entry opens
             on_versemap: Cell::new(true),
@@ -339,6 +343,30 @@ impl Ctx {
         self.on_versemap.set(false);
         if let Some(f) = self.xref_view_cb.borrow().as_ref() {
             f(view);
+        }
+    }
+
+    pub fn set_open_study(&self, f: impl Fn(&str) + 'static) {
+        *self.open_study_cb.borrow_mut() = Some(Box::new(f));
+    }
+
+    /// Open a study's tabs in the Bible.
+    pub fn open_study(&self, name: &str) {
+        if let Some(f) = self.open_study_cb.borrow().as_ref() {
+            f(name);
+        }
+        self.go("bible");
+    }
+
+    pub fn set_keep_study(&self, f: impl Fn() + 'static) {
+        *self.keep_study_cb.borrow_mut() = Some(Box::new(f));
+    }
+
+    /// Ask for a name and colour, and keep the Bible's tabs as a study.
+    pub fn keep_study(&self) {
+        self.go("bible");
+        if let Some(f) = self.keep_study_cb.borrow().as_ref() {
+            f();
         }
     }
 

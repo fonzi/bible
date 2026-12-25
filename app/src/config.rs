@@ -73,6 +73,8 @@ pub struct Config {
     /// the reader's tabs, and which one is in front (none: just the one)
     pub tabs: Vec<crate::tabs::Tab>,
     pub active_tab: usize,
+    /// the study the tabs belong to, by name ("": none)
+    pub current_study: String,
     /// the welcome has been seen (it shows on a new install's first open)
     pub welcomed: bool,
     /// look for a new version once a day
@@ -157,6 +159,7 @@ impl Default for Config {
             welcomed: false,
             tabs: vec![],
             active_tab: 0,
+            current_study: String::new(),
             feast_greeting: true,
             feast_seen: String::new(),
             read_aloud: true,

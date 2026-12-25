@@ -14,14 +14,14 @@ const SHELL: &[&str] = &["main", "window", "ctx"];
 /// The pages in the sidebar, one module each.
 const VIEWS: &[&str] = &[
     "today", "reader", "books", "plans", "timeline", "search", "notes_view", "bookmarks",
-    "library", "prefs", "about", "wordstudy", "fasting", "crossrefs", "fathers", "versemap", "welcome",
+    "library", "prefs", "about", "wordstudy", "fasting", "crossrefs", "fathers", "versemap", "welcome", "studies_view",
 ];
 
 /// Shared code and widgets the views are built from.
 const HELPERS: &[&str] = &[
     "render", "i18n", "loader", "config", "log", "theme", "wiki", "history", "audio",
     "mpris", "sounds", "splash", "searchprovider", "export", "present", "initial", "update",
-    "map", "xrefflow", "crossrefs_data", "fathers_data", "versemap_data", "trail", "suggest", "sections", "colours", "note_format", "fresh", "speech", "tabs", "architecture", "testutil",
+    "map", "xrefflow", "crossrefs_data", "fathers_data", "versemap_data", "trail", "suggest", "sections", "colours", "note_format", "fresh", "speech", "tabs", "studies", "architecture", "testutil",
 ];
 
 fn layer(m: &str) -> Option<&'static str> {

@@ -24,6 +24,8 @@ mod log;
 mod map;
 mod mpris;
 mod fresh;
+mod studies;
+mod studies_view;
 mod tabs;
 mod speech;
 mod welcome;
