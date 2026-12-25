@@ -86,6 +86,12 @@ one who loves the app, one who hates it, one undecided) ran into it.
 - [x] The same five simulated users again, so the scores compare
   (before: pastor 3, beginner 6, loves it 8, hates it 6, undecided 5).
 - [ ] Coverage: 80% on every file, and raise the CI floor.
+- [ ] (0.21) Faster checks, still free: split the tests over three CI machines
+  (GTK tests run one at a time in a process, so threads don't help).
+- [ ] (0.21) Push nothing under .github/workflows while a release builds:
+  GitHub then refuses to create it. Make the release job say so, or try again.
+- [ ] (0.21) Tests wait until the page is ready, not a fixed time (`settled` in
+  reader/keeps.rs): faster, and steady on a busy machine.
 - [x] The final check at 1280 and 640 px, and the release notes agreed.
 
 Also moved here from 0.19:
