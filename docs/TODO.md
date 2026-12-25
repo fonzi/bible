@@ -64,6 +64,14 @@ tested or offered.
   the welcome and import can be tried again and again; each launch uses
   an empty profile, with a banner to turn it off; real data untouched.
 - **A "Coming from e-Sword" page on the website.**
+- **What e-Sword lists that we don't have yet** (its features page,
+  December 2026): Compare (one verse in every Bible you have), Scripture
+  tooltips (hover a reference in a note or commentary to read it),
+  Strong's tooltips (hover a word for its entry), and printing (a chapter,
+  or notes rendered from their Markdown, rather than a WYSIWYG editor).
+- **Test mode's sample study:** in test mode, the import finds a Windows
+  partition made from bible-import's samples, so the whole move can be
+  tried with nothing real on the computer.
 - **The mockups' look, for Preferences and these pages:** sections with a
   bold small heading, rows with a title and a plain line under it, one
   control on the right; the owner prefers it to the current thin menu.
