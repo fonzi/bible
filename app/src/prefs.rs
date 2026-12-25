@@ -26,6 +26,24 @@ pub fn apply_style(style: &str) {
     });
 }
 
+/// The dialog's width, and how wide its rows may grow (libadwaita keeps a
+/// page's rows to 600 px, which cuts the choices short).
+const PREFS_WIDTH: i32 = 880;
+const PREFS_ROWS_WIDTH: i32 = 760;
+
+/// Let every clamp inside `w` grow to `max`.
+fn widen_clamps(w: &gtk::Widget, max: i32) {
+    if let Some(c) = w.downcast_ref::<adw::Clamp>() {
+        c.set_maximum_size(max);
+        c.set_tightening_threshold(max * 4 / 5);
+    }
+    let mut child = w.first_child();
+    while let Some(c) = child {
+        widen_clamps(&c, max);
+        child = c.next_sibling();
+    }
+}
+
 impl Prefs {
     pub fn new(ctx: &Rc<Ctx>) -> Rc<Prefs> {
         // four pages instead of one long scroll
@@ -45,6 +63,13 @@ impl Prefs {
             pg.set_title(&crate::i18n::t(title));
             pg.set_icon_name(Some(icon));
             dialog.add(pg);
+        }
+        // wide enough that a row's choice shows whole beside its explanation
+        // ("Easier to tell apart", not "Clas…"); a narrow window still
+        // gets the dialog's own narrow layout
+        dialog.set_content_width(PREFS_WIDTH);
+        for pg in [&page, &p_read, &p_today, &p_dl] {
+            widen_clamps(pg.upcast_ref(), PREFS_ROWS_WIDTH);
         }
         // for screenshots and tests: BIBLE_APP_PREFS_PAGE=reading|today|downloads
         if let Ok(p) = std::env::var("BIBLE_APP_PREFS_PAGE") {
@@ -1057,6 +1082,24 @@ mod tests {
             assert_eq!(ctx.config.borrow().palette[0].hex, "#f0e442");
             assert!(crate::theme::fasting_css().contains(".fast-strict { background: alpha(#cc3311"));
             assert_eq!((crate::colours::distance(0.5), crate::colours::themes(), crate::colours::word()), safe, "and back");
+        });
+    }
+
+    #[test]
+    fn preferences_is_wide_enough_for_its_choices() {
+        gtk_test(|| {
+            let p = Prefs::new(&crate::testutil::ctx());
+            // fixed floors, so the dialog never goes back to libadwaita's
+            // 640 px and 600 px rows, where choices were cut to "Clas…"
+            assert!(p.dialog.content_width() >= 860, "the dialog is at least 860 px wide");
+            assert_eq!(p.dialog.content_width(), PREFS_WIDTH);
+            for name in ["general", "reading", "today", "downloads"] {
+                p.dialog.set_visible_page_name(name);
+                let page: gtk::Widget = p.dialog.visible_page().unwrap().upcast();
+                let clamps: Vec<adw::Clamp> = crate::testutil::descendants(&page).into_iter().filter_map(|w| w.downcast::<adw::Clamp>().ok()).collect();
+                assert!(!clamps.is_empty(), "{name}: the rows sit in a clamp");
+                assert!(clamps.iter().all(|c| c.maximum_size() == PREFS_ROWS_WIDTH && c.maximum_size() >= 740), "{name}: rows may grow to at least 740 px, past libadwaita's 600");
+            }
         });
     }
 

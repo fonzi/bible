@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Preferences is wider, so each setting's choice shows in full beside its
+  explanation ("Easier to tell apart" instead of "Clas…").
 - The Colours setting now covers the rest of the app too. In "Easier to
   tell apart", the parts of the Bible on the verse map and the flow
   views, the timeline's eras and the fasting calendar's kinds take colours
