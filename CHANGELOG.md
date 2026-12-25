@@ -15,6 +15,13 @@
   Next above and below the results, and says which ones you're looking at
   ("1,234 verses in the KJV · showing 501–1,000"). Before, it stopped at
   the first 500.
+- The player moves to the top: while something plays, a small pill under
+  the header shows it (play or pause, what's playing, who reads it, ×),
+  beside the reading trail. A click on it opens the whole player: the
+  scrubber, back and forward, keep playing into the next chapter, and the
+  voice's speed. The downloads (this chapter, the whole book) are in the
+  pill too. Listen is in the header again; the bar at the bottom is gone,
+  so the text keeps its height.
 - Read aloud: the player reads any translation with your computer's own
   voice (speech-dispatcher), verse by verse, marking the verse being read
   and keeping it in view; on into the next chapter if you like. Where a

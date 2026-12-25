@@ -446,6 +446,9 @@ pub(super) fn header(ctx: &Rc<Ctx>) -> Header {
     more_pop.set_child(Some(&more_box));
     more.set_popover(Some(&more_pop));
     header.pack_end(&more);
+    // Listen: the pill under the header shows what's playing
+    listen_toggle.add_css_class("flat");
+    header.pack_end(&listen_toggle);
     header.pack_end(&il_toggle);
     header.pack_end(&par_toggle);
     let player = crate::audio::Player::new(ctx);
@@ -827,9 +830,8 @@ pub(super) fn study_panel(ctx: &Rc<Ctx>, parts: PanelParts) -> StudyPanel {
 
     let content_tv = adw::ToolbarView::new();
     content_tv.add_top_bar(&header);
-    content_tv.add_top_bar(&crate::trail::bar(ctx));
+    content_tv.add_top_bar(&under_header(ctx, &player));
     content_tv.set_content(Some(&main_area));
-    content_tv.add_bottom_bar(&player.root);
     let split = adw::OverlaySplitView::builder()
         .content(&content_tv)
         .sidebar(&panel_tv)
@@ -869,6 +871,38 @@ pub(super) fn study_panel(ctx: &Rc<Ctx>, parts: PanelParts) -> StudyPanel {
         split.connect_show_sidebar_notify(move |s| place(s.shows_sidebar()));
     }
     StudyPanel { panel_stack: sections, xref_list, xref_more, xref_none, panel_ref, away, away_text, away_jump, com_dd, com_ref, com_text, com_get, com_stack, note_ref, hl_box, note_view, note_bar, note_files, note_status, w_lemma, w_sub, w_form, w_gloss, w_def, w_dicts, w_search, w_stack, map, split }
+}
+
+
+/// The row under the header: the trail of chips on the left, what's
+/// playing at the right. It shows when either has something to show.
+fn under_header(ctx: &Rc<Ctx>, player: &crate::audio::Player) -> gtk::Box {
+    let row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    row.set_widget_name("under-header");
+    row.add_css_class("under-header");
+    let trail = crate::trail::bar(ctx);
+    trail.set_hexpand(true);
+    row.append(&trail);
+    // no trail: the pill still sits at the right
+    let gap = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    gap.set_hexpand(true);
+    row.append(&gap);
+    trail.bind_property("visible", &gap, "visible").invert_boolean().sync_create().build();
+    player.root.set_halign(gtk::Align::End);
+    player.root.set_valign(gtk::Align::Center);
+    row.append(&player.root);
+    let update = {
+        let (row, trail, pill) = (row.downgrade(), trail.downgrade(), player.root.downgrade());
+        move || {
+            let (Some(row), Some(trail), Some(pill)) = (row.upgrade(), trail.upgrade(), pill.upgrade()) else { return };
+            row.set_visible(trail.is_visible() || pill.reveals_child());
+        }
+    };
+    update();
+    let u = update.clone();
+    trail.connect_visible_notify(move |_| u());
+    player.root.connect_reveal_child_notify(move |_| update());
+    row
 }
 
 #[cfg(test)]

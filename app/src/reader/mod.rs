@@ -1978,6 +1978,8 @@ impl Section for Reader {
         for a in &self.arrows {
             a.set_visible(!on);
         }
+        // Listen is in ⋮ at half a screen
+        self.listen_toggle.set_visible(!on);
         self.show_passage_name();
         self.panel_stack.set_compact(on);
 

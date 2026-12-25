@@ -155,6 +155,10 @@ pub struct Player {
     voice: Cell<bool>,
     /// back and forward 15 seconds: for recordings only
     skips: [gtk::Button; 2],
+    /// the voice's speed, in the player: for reading aloud only
+    speed_row: gtk::Box,
+    /// what's playing; a click opens the whole player
+    info: gtk::MenuButton,
     speaker: crate::speech::Speaker,
     /// the chapter's verses and their language, for the voice
     verses: RefCell<Option<Box<dyn Fn() -> (Vec<(u16, String)>, String)>>>,
@@ -256,21 +260,107 @@ impl Player {
         close.set_valign(gtk::Align::Center);
         close.set_tooltip_text(Some("Close the player"));
 
-        let bar = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-        bar.add_css_class("player-bar");
-        bar.append(&back);
+        // The pill, at the right of the row under the header: play or
+        // pause, what's playing (a click opens the whole player), the
+        // downloads while there's a recording to get, and close.
+        play.remove_css_class("suggested-action");
+        play.add_css_class("pill-play");
+        labels.set_orientation(gtk::Orientation::Horizontal);
+        labels.set_spacing(8);
+        labels.set_width_request(-1);
+        sub.set_max_width_chars(28);
+        title.set_max_width_chars(16);
+        title.set_width_chars(3);
+        sub.set_width_chars(3);
+        let info = gtk::MenuButton::builder().child(&labels).build();
+        info.add_css_class("flat");
+        info.set_widget_name("player-info");
+        info.set_tooltip_text(Some("Open the player"));
+        dl.set_child(Some(&adw::ButtonContent::builder().icon_name("folder-download-symbolic").label("This chapter").can_shrink(true).build()));
+        dl_book.set_child(Some(&adw::ButtonContent::builder().icon_name("folder-download-symbolic").label("Whole book").can_shrink(true).build()));
+        dl_book.add_css_class("flat");
+        progress.set_width_request(60);
+        progress.set_show_text(false);
+        close.set_tooltip_text(Some("Close the player"));
+        let bar = gtk::Box::new(gtk::Orientation::Horizontal, 4);
+        bar.add_css_class("player-pill");
+        bar.set_valign(gtk::Align::Center);
         bar.append(&play);
-        bar.append(&fwd);
-        bar.append(&labels);
-        bar.append(&controls);
-        bar.append(&progress);
         bar.append(&dl);
+        bar.append(&info);
+        bar.append(&progress);
         bar.append(&dl_book);
-        bar.append(&continuous);
         bar.append(&close);
+        // the whole player, as the bar at the bottom had it
+        let head_title = gtk::Label::new(None);
+        head_title.add_css_class("heading");
+        head_title.set_xalign(0.0);
+        title.bind_property("label", &head_title, "label").sync_create().build();
+        let head_sub = gtk::Label::new(None);
+        head_sub.add_css_class("dim-label");
+        head_sub.set_xalign(0.0);
+        head_sub.set_wrap(true);
+        sub.bind_property("label", &head_sub, "label").sync_create().build();
+        let big = gtk::Button::from_icon_name("media-playback-start-symbolic");
+        big.add_css_class("circular");
+        big.add_css_class("suggested-action");
+        big.add_css_class("player-big");
+        big.set_widget_name("player-big");
+        play.bind_property("icon-name", &big, "icon-name").sync_create().build();
+        play.bind_property("tooltip-text", &big, "tooltip-text").sync_create().build();
+        play.bind_property("sensitive", &big, "sensitive").sync_create().build();
+        let steps = gtk::Box::new(gtk::Orientation::Horizontal, 14);
+        steps.set_halign(gtk::Align::Center);
+        steps.append(&back);
+        steps.append(&big);
+        steps.append(&fwd);
+        controls.set_orientation(gtk::Orientation::Vertical);
+        time.set_xalign(1.0);
+        let keep_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        let keep_label = gtk::Label::new(Some("Keep playing into the next chapter"));
+        keep_label.set_hexpand(true);
+        keep_label.set_xalign(0.0);
+        keep_row.append(&keep_label);
+        let keep = gtk::Switch::new();
+        keep.set_valign(gtk::Align::Center);
+        // on by default, as the bar's toggle was
+        continuous.bind_property("active", &keep, "active").bidirectional().sync_create().build();
+        keep_row.append(&keep);
+        // the voice's speed, for reading aloud
+        let speed_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        speed_row.set_widget_name("player-speed");
+        let speed = gtk::Scale::with_range(gtk::Orientation::Horizontal, -60.0, 60.0, 10.0);
+        speed.set_draw_value(false);
+        speed.set_hexpand(true);
+        speed.add_mark(0.0, gtk::PositionType::Bottom, None);
+        speed.set_value(f64::from(ctx.config.borrow().speech_rate));
+        speed.update_property(&[gtk::accessible::Property::Label("Speed")]);
+        let c = ctx.clone();
+        speed.connect_value_changed(move |s| {
+            c.config.borrow_mut().speech_rate = s.value().round() as i32;
+            c.save_config();
+        });
+        speed_row.append(&gtk::Label::new(Some("Slower")));
+        speed_row.append(&speed);
+        speed_row.append(&gtk::Label::new(Some("Faster")));
+        speed_row.set_visible(false);
+        let pop_box = gtk::Box::new(gtk::Orientation::Vertical, 12);
+        pop_box.set_margin_top(6);
+        pop_box.set_margin_bottom(6);
+        pop_box.set_margin_start(6);
+        pop_box.set_margin_end(6);
+        pop_box.set_width_request(280);
+        pop_box.append(&head_title);
+        pop_box.append(&head_sub);
+        pop_box.append(&controls);
+        pop_box.append(&steps);
+        pop_box.append(&keep_row);
+        pop_box.append(&speed_row);
+        let pop = gtk::Popover::builder().child(&pop_box).build();
+        info.set_popover(Some(&pop));
         let root = gtk::Revealer::builder()
             .child(&bar)
-            .transition_type(gtk::RevealerTransitionType::SlideUp)
+            .transition_type(gtk::RevealerTransitionType::Crossfade)
             .build();
 
         // the listen-along tip
@@ -322,6 +412,8 @@ impl Player {
             me: RefCell::new(std::rc::Weak::new()),
             voice: Cell::new(false),
             skips: [back.clone(), fwd.clone()],
+            speed_row: speed_row.clone(),
+            info: info.clone(),
             speaker: crate::speech::Speaker::new(),
             verses: RefCell::new(None),
             on_verse: RefCell::new(None),
@@ -330,12 +422,14 @@ impl Player {
         *p.me.borrow_mut() = Rc::downgrade(&p);
         p.register_mpris();
 
-        let w = Rc::downgrade(&p);
-        p.play.connect_clicked(move |_| {
-            if let Some(p) = w.upgrade() {
-                p.toggle();
-            }
-        });
+        for b in [&p.play, &big] {
+            let w = Rc::downgrade(&p);
+            b.connect_clicked(move |_| {
+                if let Some(p) = w.upgrade() {
+                    p.toggle();
+                }
+            });
+        }
         let w = Rc::downgrade(&p);
         back.connect_clicked(move |_| {
             if let Some(p) = w.upgrade() {
@@ -423,6 +517,13 @@ impl Player {
         let w = self.me.borrow().clone();
         self.speaker.speak(verses, way, move |v| {
             let Some(p) = w.upgrade() else { return };
+            // "Reading 3:16" while it reads, the chapter when it stops
+            let (_, book, chapter, _) = p.current.borrow().clone();
+            p.title.set_text(&if v > 0 {
+                format!("Reading {chapter}:{v}")
+            } else {
+                format!("{} {chapter}", bible_core::Ref::new(&book, chapter, 0).book_name())
+            });
             if let Some(f) = p.on_verse.borrow().as_ref() {
                 f(v);
             }
@@ -495,6 +596,14 @@ impl Player {
         self.tip.set_reveal_child(false);
     }
 
+    /// Shows the pill and opens the whole player from it.
+    pub fn open_player(&self) {
+        self.show();
+        let i = self.info.clone();
+        // once the pill has its place, so the player points at it
+        glib::idle_add_local_once(move || i.popup());
+    }
+
     pub fn hide(&self) {
         self.stop_voice();
         let m = self.media.borrow().clone();
@@ -550,6 +659,7 @@ impl Player {
         for b in &self.skips {
             b.set_visible(true);
         }
+        self.speed_row.set_visible(false);
         let cfg = self.ctx.config.borrow();
         let show_tip = tip_allowed
             && available
@@ -582,11 +692,14 @@ impl Player {
         *self.pending.borrow_mut() = None;
         let name = bible_core::Ref::new(book, chapter, 0).book_name();
         self.title.set_text(&format!("{name} {chapter}"));
-        self.sub.set_text(&format!("The {module}, read by your computer's voice"));
+        // the abbreviation people know ("KJV"), not the module's file name
+        let abbr = self.ctx.lib().get(module).map(|m| m.abbreviation().to_string()).unwrap_or_else(|| module.to_string());
+        self.sub.set_text(&format!("{abbr} · your computer's voice"));
         self.controls.set_visible(false);
         for b in &self.skips {
             b.set_visible(false);
         }
+        self.speed_row.set_visible(true);
         self.dl.set_visible(false);
         self.dl_book.set_visible(false);
         self.play.set_visible(true);
@@ -859,13 +972,20 @@ mod tests {
             let ctx = crate::testutil::ctx();
             let p = super::Player::new(&ctx);
             let (min, _, _, _) = p.root.measure(gtk::Orientation::Horizontal, -1);
-            // the reader at 640 px has a little under that for the bar
-            assert!(min <= 600, "the player bar needs {min} px");
-            // the download buttons are icons that say what they do
+            // the pill shares a row with the trail or the tabs at 640 px
+            assert!(min <= 300, "the player pill needs {min} px");
+            // the downloads say what they get, in words and on hover
             for b in [&p.dl, &p.dl_book] {
-                assert!(b.label().is_none() && b.icon_name().is_some());
                 assert!(b.tooltip_text().is_some_and(|t| t.starts_with("Download")));
+                assert!(b.child().and_downcast::<adw::ButtonContent>().is_some_and(|c| !c.label().is_empty()));
             }
+            // the whole player opens from the pill
+            let pop = p.info.popover().expect("the player");
+            let inside = crate::testutil::descendants(pop.upcast_ref());
+            assert!(inside.iter().any(|w| w.widget_name() == "player-big"), "play and pause, large");
+            assert!(inside.iter().any(|w| w.is::<gtk::Scale>()), "the scrubber");
+            let keep = inside.iter().find_map(|w| w.clone().downcast::<gtk::Switch>().ok()).expect("keep playing into the next chapter");
+            assert!(keep.is_active(), "on to begin with");
         });
     }
 
@@ -891,7 +1011,7 @@ mod tests {
             p.voice.set(true);
             p.set_voice_chapter("KJV", "Gen", 1, true);
             assert!(p.voice.get());
-            assert_eq!(p.sub.text(), "The KJV, read by your computer's voice");
+            assert_eq!(p.sub.text(), "KJV · your computer's voice");
             assert!(!p.controls.is_visible() && !p.dl.is_visible(), "no recording to scrub or download");
             assert!(p.skips.iter().all(|b| !b.is_visible()));
             assert!(p.play.is_visible() && p.play.is_sensitive());

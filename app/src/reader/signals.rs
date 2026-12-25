@@ -353,11 +353,11 @@ fn menus(r: &Rc<Reader>, ctx: &Rc<Ctx>, c: &Controls) {
             // the menu names the rainbow: open the drawing, not the verse map
             c.show_xref_view(None);
         });
-        let lt = r.listen_toggle.clone();
+        let pl = r.player.clone();
         let p = more_pop.clone();
         listen_b.connect_clicked(move |_| {
             p.popdown();
-            lt.set_active(true);
+            pl.open_player();
         });
         let w = Rc::downgrade(r);
         let p = more_pop.clone();

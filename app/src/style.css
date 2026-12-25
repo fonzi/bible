@@ -60,11 +60,12 @@ button.word-card.variant { opacity: 0.55; }
   font-weight: bold;
 }
 
-.player-bar {
-  padding: 8px 12px;
-  border-top: 1px solid alpha(currentColor, 0.12);
-  background: alpha(@window_bg_color, 0.97);
-}
+/* the row under the reader's header: the trail, and what's playing */
+.under-header { padding: 0 8px 0 0; border-bottom: 1px solid alpha(currentColor, 0.12); }
+.player-pill { padding: 1px 2px 1px 3px; border-radius: 999px; background: @view_bg_color; box-shadow: 0 0 0 1px alpha(currentColor, 0.15); margin: 3px 0; }
+.player-pill button { min-height: 24px; padding-top: 0; padding-bottom: 0; }
+button.pill-play { min-width: 24px; min-height: 24px; padding: 0; background: @accent_bg_color; color: @accent_fg_color; }
+button.player-big { min-width: 44px; min-height: 44px; }
 
 row.plan-next {
   background: alpha(@accent_bg_color, 0.08);
