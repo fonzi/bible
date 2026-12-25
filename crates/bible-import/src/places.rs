@@ -1,0 +1,226 @@
+//! Where to look: Windows partitions on this computer, Wine and Bottles
+//! folders, USB sticks, and the person's own Documents and Downloads. We
+//! never search a whole drive: only the folders where e-Sword, theWord and
+//! MySword keep their files, found by name.
+
+use crate::{identify, Found};
+use std::path::{Path, PathBuf};
+
+/// A disk partition, as `lsblk` lists it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Partition {
+    /// "/dev/sda3"
+    pub device: String,
+    pub label: Option<String>,
+    pub bytes: u64,
+    pub fstype: String,
+    /// where it's open, if it is
+    pub mount: Option<PathBuf>,
+}
+
+impl Partition {
+    /// Windows keeps its files on NTFS.
+    pub fn is_windows_kind(&self) -> bool {
+        matches!(self.fstype.as_str(), "ntfs" | "ntfs3" | "ntfs-3g")
+    }
+}
+
+/// The partitions in `lsblk -J -b -o PATH,FSTYPE,LABEL,SIZE,MOUNTPOINT` output.
+pub fn parse_lsblk(json: &str) -> Vec<Partition> {
+    fn walk(v: &serde_json::Value, out: &mut Vec<Partition>) {
+        if let Some(list) = v.as_array() {
+            for d in list {
+                let s = |k: &str| d.get(k).and_then(|x| x.as_str()).map(str::to_string);
+                if let (Some(device), Some(fstype)) = (s("path"), s("fstype")) {
+                    let bytes = d.get("size").and_then(|x| x.as_u64().or_else(|| x.as_str().and_then(|s| s.parse().ok()))).unwrap_or(0);
+                    out.push(Partition { device, label: s("label"), bytes, fstype, mount: s("mountpoint").map(PathBuf::from) });
+                }
+                if let Some(kids) = d.get("children") {
+                    walk(kids, out);
+                }
+            }
+        }
+    }
+    let mut out = vec![];
+    if let Ok(v) = serde_json::from_str::<serde_json::Value>(json) {
+        if let Some(b) = v.get("blockdevices") {
+            walk(b, &mut out);
+        }
+    }
+    out
+}
+
+/// The NTFS partitions on this computer, open or not.
+pub fn windows_partitions() -> Vec<Partition> {
+    let out = std::process::Command::new("lsblk").args(["-J", "-b", "-o", "PATH,FSTYPE,LABEL,SIZE,MOUNTPOINT"]).output();
+    match out {
+        Ok(o) if o.status.success() => parse_lsblk(&String::from_utf8_lossy(&o.stdout)).into_iter().filter(|p| p.is_windows_kind()).collect(),
+        _ => vec![],
+    }
+}
+
+/// Does this folder look like the top of a Windows installation?
+pub fn looks_like_windows(root: &Path) -> bool {
+    ["Windows", "Users", "Program Files", "Documents and Settings"].iter().any(|d| root.join(d).is_dir())
+}
+
+/// The `drive_c` folders of Wine, Bottles and CrossOver under `home`.
+pub fn wine_drives(home: &Path) -> Vec<PathBuf> {
+    let mut out = vec![home.join(".wine").join("drive_c")];
+    for parent in [
+        home.join(".local/share/wineprefixes"),
+        home.join(".var/app/com.usebottles.bottles/data/bottles/bottles"),
+        home.join(".local/share/bottles/bottles"),
+        home.join(".cxoffice"),
+    ] {
+        if let Ok(rd) = std::fs::read_dir(parent) {
+            out.extend(rd.flatten().map(|e| e.path().join("drive_c")));
+        }
+    }
+    out.retain(|p| p.is_dir());
+    out
+}
+
+fn children(dir: &Path) -> Vec<PathBuf> {
+    std::fs::read_dir(dir).map(|rd| rd.flatten().map(|e| e.path()).filter(|p| p.is_dir() && !p.is_symlink()).collect()).unwrap_or_default()
+}
+
+/// A folder named for one of the three programs.
+fn program_folder(p: &Path) -> bool {
+    let n = p.file_name().and_then(|n| n.to_str()).unwrap_or("").to_ascii_lowercase().replace([' ', '-', '_'], "");
+    n.contains("esword") || n.contains("theword") || n.contains("mysword")
+}
+
+/// The program folders inside a Windows installation (a partition or Wine's
+/// drive_c): under each user's Documents and AppData, and under Program Files.
+pub fn program_folders(windows: &Path) -> Vec<PathBuf> {
+    let mut parents = vec![windows.join("Program Files"), windows.join("Program Files (x86)")];
+    for users in ["Users", "users", "Documents and Settings"] {
+        for u in children(&windows.join(users)) {
+            for sub in ["Documents", "My Documents", "AppData/Roaming", "AppData/Local", "Application Data"] {
+                parents.push(u.join(sub));
+            }
+        }
+    }
+    let mut out: Vec<PathBuf> = parents.iter().flat_map(|p| children(p)).filter(|p| program_folder(p)).collect();
+    out.sort();
+    out.dedup();
+    out
+}
+
+/// Every folder worth looking in, given the open Windows partitions.
+pub fn search_roots(home: &Path, partitions: &[PathBuf]) -> Vec<PathBuf> {
+    let mut out = vec![];
+    for w in partitions.iter().cloned().chain(wine_drives(home)) {
+        out.extend(program_folders(&w));
+    }
+    // files copied to the home folder or a USB stick, by hand
+    for d in ["Documents", "Downloads", "Desktop"] {
+        let p = home.join(d);
+        if p.is_dir() {
+            out.push(p);
+        }
+    }
+    let user = home.file_name().map(|n| n.to_os_string()).unwrap_or_default();
+    for media in [PathBuf::from("/media").join(&user), PathBuf::from("/run/media").join(&user)] {
+        out.extend(children(&media));
+    }
+    out
+}
+
+/// The files in these folders (and their folders, `depth` deep), each
+/// identified; the person's own work first.
+pub fn scan(roots: &[PathBuf], depth: usize) -> Vec<Found> {
+    let mut found = vec![];
+    let mut seen = std::collections::HashSet::new();
+    for r in roots {
+        walk(r, depth, &mut found, &mut seen);
+    }
+    found.sort_by(|a, b| (!a.kind.is_own_work(), a.program, a.kind, &a.title).cmp(&(!b.kind.is_own_work(), b.program, b.kind, &b.title)));
+    found
+}
+
+fn walk(dir: &Path, depth: usize, found: &mut Vec<Found>, seen: &mut std::collections::HashSet<PathBuf>) {
+    let Ok(rd) = std::fs::read_dir(dir) else { return };
+    for e in rd.flatten() {
+        let p = e.path();
+        let Ok(ft) = e.file_type() else { continue };
+        if ft.is_symlink() {
+            continue;
+        }
+        if ft.is_dir() {
+            let hidden = p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with('.'));
+            if depth > 0 && !hidden {
+                walk(&p, depth - 1, found, seen);
+            }
+        } else if ft.is_file() && crate::by_name(&p).is_some() {
+            let key = p.canonicalize().unwrap_or_else(|_| p.clone());
+            if seen.insert(key) {
+                if let Some(f) = identify(&p) {
+                    found.push(f);
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Kind, Program};
+
+    #[test]
+    fn lsblk_lists_partitions_and_windows_ones_are_ntfs() {
+        let json = r#"{"blockdevices":[{"path":"/dev/sda","fstype":null,"label":null,"size":500107862016,"mountpoint":null,"children":[
+            {"path":"/dev/sda1","fstype":"vfat","label":"SYSTEM","size":104857600,"mountpoint":"/boot/efi"},
+            {"path":"/dev/sda3","fstype":"ntfs","label":"Windows","size":254000000000,"mountpoint":null},
+            {"path":"/dev/sda4","fstype":"ntfs","label":"Data","size":"466000000000","mountpoint":"/run/media/fonzi/Data"},
+            {"path":"/dev/sda5","fstype":"ext4","label":null,"size":100000000000,"mountpoint":"/"}]}]}"#;
+        let parts = parse_lsblk(json);
+        let win: Vec<_> = parts.iter().filter(|p| p.is_windows_kind()).collect();
+        assert_eq!(win.len(), 2);
+        assert_eq!((win[0].label.as_deref(), win[0].bytes, win[0].mount.is_none()), (Some("Windows"), 254000000000, true), "not open yet");
+        assert_eq!(win[1].mount.as_deref(), Some(Path::new("/run/media/fonzi/Data")));
+        assert_eq!(win[1].bytes, 466000000000, "sizes as strings too");
+        assert!(parse_lsblk("not json").is_empty());
+    }
+
+    #[test]
+    fn a_windows_partition_is_searched_only_in_the_programs_folders() {
+        let d = crate::tests_scratch("places");
+        let root = crate::sample::windows_partition(&d.join("part"), "fonzi");
+        // something that isn't ours, which must not be looked at
+        std::fs::create_dir_all(root.join("Users/fonzi/Documents/Taxes")).unwrap();
+        std::fs::write(root.join("Users/fonzi/Documents/Taxes/2025.notx"), "not ours").unwrap();
+        assert!(looks_like_windows(&root));
+        let folders = program_folders(&root);
+        assert_eq!(folders.len(), 2, "{folders:?}");
+        let found = scan(&folders, 2);
+        assert!(found.iter().all(|f| !f.path.to_string_lossy().contains("Taxes")));
+        // own work first: study notes, topic notes
+        assert!(found[0].kind.is_own_work() && found[1].kind.is_own_work(), "{found:?}");
+        let es: Vec<_> = found.iter().filter(|f| f.program == Program::ESword).collect();
+        assert_eq!(es.len(), 5);
+        assert_eq!(es.iter().filter(|f| f.locked).count(), 1, "the locked Bible is found, and marked");
+        assert!(found.iter().any(|f| f.program == Program::TheWord && f.kind == Kind::Bible && f.count == 7957));
+    }
+
+    #[test]
+    fn wine_and_the_home_folder_are_looked_in() {
+        let d = crate::tests_scratch("wine");
+        let home = d.join("home/fonzi");
+        let drive = home.join(".wine/drive_c");
+        crate::sample::esword_study_notes(&{
+            let p = drive.join("users/fonzi/Documents/e-Sword");
+            std::fs::create_dir_all(&p).unwrap();
+            p
+        });
+        std::fs::create_dir_all(home.join("Downloads")).unwrap();
+        crate::sample::mysword_journal(&home.join("Downloads"));
+        let roots = search_roots(&home, &[]);
+        assert!(roots.iter().any(|r| r.ends_with("e-Sword")), "{roots:?}");
+        let found = scan(&roots, 2);
+        assert_eq!(found.len(), 2, "{found:?}");
+        assert!(found.iter().any(|f| f.program == Program::MySword && f.kind == Kind::Journal));
+    }
+}

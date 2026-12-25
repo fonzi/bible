@@ -10,6 +10,8 @@ For people working on the code. What the app does is in the
 - `crates/bible-sword`: an independent GPL-3 reader and installer for SWORD
   module formats
 - `crates/bible-step`: STEP Bible interlinear and lexicon data
+- `crates/bible-import`: bringing study over from e-Sword, theWord and
+  MySword: notes, topic notes and unlocked modules, read from a safe copy
 - `app`: the GTK interface
 - `tools`: the scripts that build the bundled data
 - `docs/TODO.md`: what's planned next
@@ -68,4 +70,5 @@ flowchart TB
   Helpers --> core["bible-core: references, calendars, plans"]
   Helpers --> sword["bible-sword: SWORD modules, markup, installs"]
   Helpers --> step["bible-step: lexicons, morphology"]
+  Helpers --> import["bible-import: e-Sword, theWord, MySword"]
 ```

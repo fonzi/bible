@@ -1,0 +1,165 @@
+//! Putting what came over into the app's own files: verse notes into the
+//! chapter Markdown files beside any notes already there, topic notes and
+//! journal entries as Markdown files of their own. Bringing the same file
+//! over twice adds nothing the second time.
+
+use crate::{TopicNote, VerseNote};
+use bible_core::notes::{linkify, NotesStore};
+use std::collections::BTreeMap;
+use std::io;
+use std::path::{Path, PathBuf};
+
+/// What was written.
+#[derive(Debug, Default, Clone, PartialEq)]
+pub struct Written {
+    /// notes added to verses
+    pub verse_notes: usize,
+    /// notes on whole chapters
+    pub chapter_notes: usize,
+    /// already there, so not added again
+    pub already: usize,
+    pub files: Vec<PathBuf>,
+}
+
+/// A line starting "## " would read as a verse heading: escape it.
+fn safe(text: &str) -> String {
+    text.lines().map(|l| if l.trim_start().starts_with("## ") || l.trim_start().starts_with("# ") { format!("\\{}", l.trim_start()) } else { l.to_string() }).collect::<Vec<_>>().join("\n")
+}
+
+/// Add verse notes to the chapter files under `store`.
+pub fn verse_notes(store: &NotesStore, notes: &[VerseNote]) -> io::Result<Written> {
+    let mut w = Written::default();
+    let mut by_chapter: BTreeMap<(String, u16), Vec<&VerseNote>> = BTreeMap::new();
+    for n in notes {
+        by_chapter.entry((n.book.clone(), n.chapter)).or_default().push(n);
+    }
+    for ((book, chapter), list) in by_chapter {
+        let mut cn = store.load(&book, chapter);
+        let mut changed = false;
+        for n in list {
+            let mut body = safe(n.text.trim());
+            if n.to_verse > n.verse && n.verse > 0 {
+                body = format!("*{}:{}–{}:* {body}", n.chapter, n.verse, n.to_verse);
+            }
+            let slot = if n.verse == 0 { &mut cn.preamble } else { cn.notes.entry(n.verse).or_default() };
+            // compare without links, as the store keeps notes
+            let plain = bible_core::notes::unlink(&body);
+            if slot.contains(plain.trim()) {
+                w.already += 1;
+                continue;
+            }
+            if !slot.trim().is_empty() {
+                slot.push_str("\n\n");
+            }
+            slot.push_str(&plain);
+            changed = true;
+            if n.verse == 0 {
+                w.chapter_notes += 1;
+            } else {
+                w.verse_notes += 1;
+            }
+        }
+        if changed {
+            w.files.push(store.save(&book, chapter, &cn)?);
+        }
+    }
+    Ok(w)
+}
+
+/// A file name from a title: no slashes or characters Windows or Linux
+/// forbid, not too long.
+pub fn file_name(title: &str) -> String {
+    let t: String = title.chars().map(|c| if matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|') || c.is_control() { '-' } else { c }).collect();
+    let t = t.trim().trim_matches('.').trim();
+    let t: String = t.chars().take(100).collect();
+    if t.is_empty() {
+        "Untitled".into()
+    } else {
+        t
+    }
+}
+
+/// Write topic notes (or journal entries) as `<dir>/<title>.md`. A file of
+/// the same name with other words in it is kept, and the new one gets " (2)".
+pub fn topic_notes(dir: &Path, notes: &[TopicNote]) -> io::Result<Written> {
+    let mut w = Written::default();
+    std::fs::create_dir_all(dir)?;
+    for n in notes {
+        let content = format!("# {}\n\n{}\n", n.title.trim(), linkify(&safe(n.text.trim())));
+        let base = file_name(&n.title);
+        let mut i = 1;
+        loop {
+            let p = dir.join(if i == 1 { format!("{base}.md") } else { format!("{base} ({i}).md") });
+            match std::fs::read_to_string(&p) {
+                Ok(existing) if existing == content => {
+                    w.already += 1;
+                    break;
+                }
+                Ok(_) => i += 1,
+                Err(_) => {
+                    std::fs::write(&p, &content)?;
+                    w.files.push(p);
+                    w.verse_notes += 1;
+                    break;
+                }
+            }
+        }
+    }
+    Ok(w)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn verse_notes_join_the_notes_already_there_once() {
+        let d = crate::tests_scratch("write");
+        let store = NotesStore::new(d.join("notes"));
+        // a note of the person's own, in the app already
+        let mut cn = store.load("John", 3);
+        cn.notes.insert(16, "Mine, written here.".into());
+        store.save("John", 3, &cn).unwrap();
+        let notes = crate::read_verse_notes(&crate::sample::esword_study_notes(&d)).unwrap();
+        let mut cmt = crate::read_verse_notes(&crate::sample::esword_commentary_v9(&d)).unwrap();
+        cmt.extend(notes.clone());
+        let w = verse_notes(&store, &cmt).unwrap();
+        assert_eq!((w.verse_notes, w.chapter_notes, w.already), (4, 1, 0));
+        let j = store.load("John", 3);
+        assert!(j.notes[&16].starts_with("Mine, written here.\n\nPreached 3 March"), "{}", j.notes[&16]);
+        assert_eq!(j.notes[&14], "*3:14–15:* The serpent in the wilderness.");
+        assert_eq!(j.preamble, "Nicodemus comes by night.");
+        assert!(store.load("Gen", 1).notes[&1].contains("compare John 1:1"));
+        // the file has links for Obsidian and the app
+        let text = std::fs::read_to_string(store.chapter_path("Gen", 1)).unwrap();
+        assert!(text.contains("](bible://John.1.1)"), "{text}");
+        // twice: nothing new
+        let again = verse_notes(&store, &cmt).unwrap();
+        assert_eq!((again.verse_notes, again.already), (0, 5));
+        assert!(again.files.is_empty());
+    }
+
+    #[test]
+    fn topic_notes_become_files_and_keep_what_is_there() {
+        let d = crate::tests_scratch("topics");
+        let topics = crate::read_topic_notes(&crate::sample::esword_topic_notes(&d)).unwrap();
+        let dir = d.join("notes/Topics");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("Forgiveness.md"), "# Forgiveness\n\nMy own, from before.\n").unwrap();
+        let w = topic_notes(&dir, &topics).unwrap();
+        assert_eq!(w.verse_notes, 2);
+        assert_eq!(std::fs::read_to_string(dir.join("Forgiveness.md")).unwrap(), "# Forgiveness\n\nMy own, from before.\n", "kept");
+        let new = std::fs::read_to_string(dir.join("Forgiveness (2).md")).unwrap();
+        assert!(new.starts_with("# Forgiveness\n\nSeventy times seven: [Matthew 18:21–22](bible://"), "{new}");
+        assert!(std::fs::read_to_string(dir.join("Advent sermon.md")).unwrap().contains("**Waiting** well"));
+        assert_eq!(topic_notes(&dir, &topics).unwrap().already, 2, "twice: nothing new");
+    }
+
+    #[test]
+    fn titles_make_safe_file_names_and_headings_stay_notes() {
+        assert_eq!(file_name("Faith / works: James 2?"), "Faith - works- James 2-");
+        assert_eq!(file_name("  ..  "), "Untitled");
+        assert_eq!(file_name(&"x".repeat(300)).len(), 100);
+        assert_eq!(safe("## 3:16 a line\ntext"), "\\## 3:16 a line\ntext");
+    }
+}

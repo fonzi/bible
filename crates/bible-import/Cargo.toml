@@ -1,0 +1,11 @@
+[package]
+name = "bible-import"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Bring Bible study over from e-Sword, theWord and MySword: notes, topic notes and the books people made themselves"
+
+[dependencies]
+bible-core = { path = "../bible-core" }
+rusqlite = { version = "0.44", features = ["bundled"] }
+serde_json = "1"

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/bible-core", "crates/bible-sword", "crates/bible-step", "app"]
+members = ["crates/bible-core", "crates/bible-sword", "crates/bible-step", "crates/bible-import", "app"]
 
 [workspace.package]
 version = "0.19.1"
