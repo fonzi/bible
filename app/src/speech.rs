@@ -36,6 +36,15 @@ pub struct Way {
 }
 
 /// Whether the desktop can read aloud here.
+/// The speech program: spd-say, or in tests a stand-in.
+fn program() -> std::path::PathBuf {
+    #[cfg(test)]
+    if let Some(p) = tests::STAND_IN.lock().unwrap_or_else(|e| e.into_inner()).clone() {
+        return p;
+    }
+    "spd-say".into()
+}
+
 pub fn available() -> bool {
     gtk::glib::find_program_in_path("spd-say").is_some()
 }
@@ -60,7 +69,7 @@ pub fn parse_voices(text: &str) -> Vec<Voice> {
 
 /// The voices this computer has.
 pub fn voices() -> Vec<Voice> {
-    match Command::new("spd-say").arg("-L").output() {
+    match Command::new(program()).arg("-L").output() {
         Ok(o) if o.status.success() => parse_voices(&String::from_utf8_lossy(&o.stdout)),
         _ => vec![],
     }
@@ -154,7 +163,7 @@ impl Speaker {
                     continue;
                 }
                 let _ = tx.send(v);
-                let Ok(mut c) = Command::new("spd-say").args(args(&way)).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).spawn() else {
+                let Ok(mut c) = Command::new(program()).args(args(&way)).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).spawn() else {
                     break;
                 };
                 if let Some(mut i) = c.stdin.take() {
@@ -210,15 +219,94 @@ impl Speaker {
             // the voice may still be finishing the words it was given
             // (on its own thread: never keep the window waiting on it)
             std::thread::spawn(|| {
-                let _ = Command::new("spd-say").arg("-S").stdout(Stdio::null()).stderr(Stdio::null()).status();
+                let _ = Command::new(program()).arg("-S").stdout(Stdio::null()).stderr(Stdio::null()).status();
             });
         }
     }
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
+
+    /// a stand-in for spd-say, for the tests that read aloud
+    pub(crate) static STAND_IN: Mutex<Option<std::path::PathBuf>> = Mutex::new(None);
+    static ONE: Mutex<()> = Mutex::new(());
+
+    /// A script that writes what it was asked to read, then waits `secs`.
+    fn stand_in(secs: u32) -> (std::path::PathBuf, std::path::PathBuf) {
+        use std::os::unix::fs::PermissionsExt;
+        let d = std::env::temp_dir().join(format!("bible-speech-{}-{secs}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let said = d.join("said.txt");
+        let _ = std::fs::remove_file(&said);
+        let script = d.join("spd-say");
+        std::fs::write(
+            &script,
+            format!("#!/bin/sh\nif [ \"$1\" = -L ]; then printf '  NAME LANGUAGE VARIANT\\n  English en none\\n'; exit 0; fi\n[ \"$1\" = -S ] && exit 0\necho \"$@\" >> {0}\ncat >> {0}\necho >> {0}\nsleep {secs}\n", said.display()),
+        )
+        .unwrap();
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        (script, said)
+    }
+
+    fn wait_for(what: impl Fn() -> bool) -> bool {
+        for _ in 0..300 {
+            if what() {
+                return true;
+            }
+            crate::testutil::pump();
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        false
+    }
+
+    #[test]
+    fn each_verse_is_read_in_turn_and_the_end_is_told() {
+        crate::testutil::gtk_test(|| {
+            let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+            let (script, said) = stand_in(0);
+            *STAND_IN.lock().unwrap() = Some(script);
+            assert_eq!(voices(), [Voice { name: "English".into(), language: "en".into(), variant: "none".into() }]);
+            let s = Speaker::new();
+            let heard = std::rc::Rc::new(std::cell::RefCell::new(vec![]));
+            let h = heard.clone();
+            s.speak(
+                vec![(1, "In the beginning [Or, at first] God".into()), (2, "¶ ".into()), (3, "Jesus wept.".into())],
+                Way { rate: 10, ..Way::default() },
+                move |v| h.borrow_mut().push(v),
+            );
+            assert!(s.is_speaking());
+            assert!(wait_for(|| heard.borrow().last() == Some(&0)), "the end is told: {:?}", heard.borrow());
+            assert_eq!(*heard.borrow(), [1, 3, 0], "a verse with nothing to say is passed over");
+            assert!(!s.is_speaking());
+            let text = std::fs::read_to_string(&said).unwrap();
+            assert!(text.contains("-w -e -r 10\nIn the beginning God\n"), "{text}");
+            assert!(text.contains("Jesus wept."));
+            *STAND_IN.lock().unwrap() = None;
+        });
+    }
+
+    #[test]
+    fn stop_ends_the_verse_being_read() {
+        crate::testutil::gtk_test(|| {
+            let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+            let (script, said) = stand_in(30);
+            *STAND_IN.lock().unwrap() = Some(script);
+            let s = Speaker::new();
+            let heard = std::rc::Rc::new(std::cell::RefCell::new(vec![]));
+            let h = heard.clone();
+            s.speak(vec![(1, "In the beginning".into()), (2, "And the earth".into())], Way::default(), move |v| h.borrow_mut().push(v));
+            assert!(wait_for(|| std::fs::read_to_string(&said).is_ok_and(|t| t.contains("In the beginning"))));
+            let started = std::time::Instant::now();
+            s.stop();
+            assert!(started.elapsed().as_secs() < 5, "stopping doesn't wait for the verse");
+            assert!(!s.is_speaking());
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            assert!(!std::fs::read_to_string(&said).unwrap().contains("And the earth"), "the next verse isn't read");
+            *STAND_IN.lock().unwrap() = None;
+        });
+    }
 
     #[test]
     fn voices_are_read_from_the_list() {

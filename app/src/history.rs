@@ -44,6 +44,11 @@ fn get_json(url: &str) -> std::io::Result<serde_json::Value> {
 /// Look up every event and save the closest article's summary. Events
 /// Wikipedia finds nothing for are left out.
 pub fn download(progress: &mut dyn FnMut(usize, usize)) -> std::io::Result<usize> {
+    download_with(&get_json, progress)
+}
+
+/// The download, asking `get` for each address (Wikipedia, or a test's).
+fn download_with(get: &dyn Fn(&str) -> std::io::Result<serde_json::Value>, progress: &mut dyn FnMut(usize, usize)) -> std::io::Result<usize> {
     let events: Vec<_> = bible_core::onthisday::events().collect();
     let mut out = BTreeMap::new();
     for (i, e) in events.iter().enumerate() {
@@ -52,13 +57,13 @@ pub fn download(progress: &mut dyn FnMut(usize, usize)) -> std::io::Result<usize
         let search = format!(
             "https://en.wikipedia.org/w/api.php?action=query&list=search&srlimit=1&format=json&srsearch={q}"
         );
-        let Ok(found) = get_json(&search) else { continue };
+        let Ok(found) = get(&search) else { continue };
         let Some(title) = found["query"]["search"][0]["title"].as_str() else { continue };
         let summary = format!(
             "https://en.wikipedia.org/api/rest_v1/page/summary/{}",
             urlencoding::encode(&title.replace(' ', "_"))
         );
-        let Ok(s) = get_json(&summary) else { continue };
+        let Ok(s) = get(&summary) else { continue };
         if let Some(extract) = s["extract"].as_str().filter(|t| !t.is_empty()) {
             out.insert(
                 key(e.month, e.day, e.year),
@@ -81,6 +86,9 @@ pub fn download(progress: &mut dyn FnMut(usize, usize)) -> std::io::Result<usize
 mod tests {
     use super::*;
 
+    /// both tests use the one saved file
+    static FILE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
     #[test]
     fn an_event_is_saved_under_its_date_and_year() {
         assert_eq!(key(10, 31, 1517), "10-31-1517");
@@ -89,6 +97,7 @@ mod tests {
 
     #[test]
     fn saved_articles_load_back_and_a_broken_file_loads_as_none() {
+        let _one = FILE.lock().unwrap_or_else(|e| e.into_inner());
         crate::testutil::isolate();
         let p = path();
         std::fs::create_dir_all(p.parent().unwrap()).unwrap();
@@ -104,6 +113,38 @@ mod tests {
         std::fs::remove_file(&p).unwrap();
         assert!(!is_downloaded());
         assert!(load().is_empty());
+    }
+
+    #[test]
+    fn each_event_is_looked_up_and_its_summary_saved() {
+        let _one = FILE.lock().unwrap_or_else(|e| e.into_inner());
+        crate::testutil::isolate();
+        let asked = std::cell::RefCell::new(vec![]);
+        let wiki = |url: &str| -> std::io::Result<serde_json::Value> {
+            asked.borrow_mut().push(url.to_string());
+            if url.contains("list=search") {
+                // one event Wikipedia finds nothing for
+                if asked.borrow().len() == 1 {
+                    return Ok(serde_json::json!({"query": {"search": []}}));
+                }
+                Ok(serde_json::json!({"query": {"search": [{"title": "Council of Nicaea"}]}}))
+            } else {
+                assert!(url.contains("/page/summary/Council_of_Nicaea"), "{url}");
+                Ok(serde_json::json!({"extract": "The first ecumenical council."}))
+            }
+        };
+        let mut steps = vec![];
+        let n = download_with(&wiki, &mut |i, of| steps.push((i, of))).unwrap();
+        let events = bible_core::onthisday::events().count();
+        assert_eq!(n, events - 1, "all but the one with no article");
+        assert_eq!(steps.last(), Some(&(events, events)), "progress ends at the end");
+        assert!(is_downloaded());
+        assert!(load().values().all(|a| a.title == "Council of Nicaea"));
+        // nothing reached: an error, and nothing written over what's there
+        let offline = |_: &str| -> std::io::Result<serde_json::Value> { Err(std::io::Error::other("offline")) };
+        assert!(download_with(&offline, &mut |_, _| {}).is_err());
+        assert_eq!(load().len(), events - 1);
+        std::fs::remove_file(path()).unwrap();
     }
 }
 

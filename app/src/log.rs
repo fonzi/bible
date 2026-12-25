@@ -95,6 +95,21 @@ mod tests {
         assert!(dir().ends_with("bible-app"));
     }
 
+    #[test]
+    fn init_notes_the_start_and_catches_glib_warnings() {
+        crate::testutil::isolate();
+        init();
+        let tag = format!("log-init-{}", std::process::id());
+        gtk::glib::g_warning!("bible-test", "{tag} a warning");
+        gtk::glib::g_critical!("bible-test", "{tag} a critical");
+        gtk::glib::g_debug!("bible-test", "{tag} a debug line");
+        let text = std::fs::read_to_string(path()).unwrap();
+        assert!(text.contains(&format!("Bible {} starting", env!("CARGO_PKG_VERSION"))));
+        assert!(text.contains(&format!("WARN    [bible-test] {tag} a warning")));
+        assert!(text.contains(&format!("CRIT    [bible-test] {tag} a critical")));
+        assert!(!text.contains(&format!("{tag} a debug line")), "debug lines aren't kept");
+    }
+
     fn temp(name: &str) -> std::path::PathBuf {
         crate::testutil::isolate();
         let d = std::env::temp_dir().join(format!("bible-log-{}-{name}", std::process::id()));

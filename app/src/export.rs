@@ -67,3 +67,42 @@ pub fn export_chapter(ctx: &std::rc::Rc<Ctx>, m: &Module, book: &str, chapter: u
         Err(e) => ctx.toast(&format!("Couldn’t export: {e}")),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bible_core::notes::{ChapterNotes, RangeHighlight};
+
+    #[test]
+    fn a_chapter_exports_with_its_highlights_and_notes() {
+        let ctx = crate::testutil::ctx_with_books();
+        let Some(m) = ctx.bible() else { return };
+        let (yellow, blue) = {
+            let c = ctx.config.borrow();
+            (c.palette[0].clone(), c.palette[1].clone())
+        };
+        let first = m.verse_plain("John", 3, 1).unwrap();
+        let word = first.split_whitespace().nth(3).unwrap().to_string();
+        let mut n = ChapterNotes::default();
+        n.highlights.insert(16, yellow.id.clone());
+        let at = first.find(&word).unwrap();
+        n.ranges.push(RangeHighlight { verse: 1, from: at, to: at + word.len(), color: blue.id.clone(), text: word.clone() });
+        n.notes.insert(16, "Love first.\nThen the gift.".into());
+        ctx.notes().save("John", 3, &n).unwrap();
+
+        let md = chapter_markdown(&ctx, &m, "John", 3);
+        assert!(md.starts_with("# John 3\n\n*"), "{md}");
+        assert!(md.contains(&format!("=={word}==")), "a part-verse highlight marks its words");
+        assert!(md.contains(&format!("*({})*", blue.name)));
+        let v16 = md.lines().find(|l| l.starts_with("**16**")).unwrap();
+        assert!(v16.contains("==") && v16.ends_with(&format!("*({})*", yellow.name)), "{v16}");
+        assert!(md.contains("> Love first.\n> Then the gift.\n"), "notes as quotes under their verse");
+
+        // and saved under Exports, named for the chapter and the version
+        export_chapter(&ctx, &m, "John", 3);
+        let dir = ctx.config.borrow().notes_dir.join("Exports");
+        let saved = std::fs::read_to_string(dir.join(format!("John 3 ({}).md", m.abbreviation()))).unwrap();
+        assert!(saved.contains("> Love first."));
+        ctx.notes().save("John", 3, &ChapterNotes::default()).unwrap();
+    }
+}

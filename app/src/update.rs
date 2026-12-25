@@ -290,6 +290,52 @@ mod tests {
         });
     }
 
+    /// the fake release is read from the environment, one test at a time
+    static FAKE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    fn check_with_fake(version: &str) -> (Vec<String>, adw::Banner) {
+        let _one = FAKE.lock().unwrap_or_else(|e| e.into_inner());
+        std::env::set_var("BIBLE_APP_FAKE_UPDATE", version);
+        let ctx = ctx_with(|c| c.offline = false);
+        let said = Rc::new(std::cell::RefCell::new(Vec::<String>::new()));
+        let s = said.clone();
+        let banner = adw::Banner::new("");
+        check(&ctx, &banner, true, Some(Box::new(move |m| s.borrow_mut().push(m))));
+        let today = chrono::Local::now().format("%Y-%m-%d").to_string();
+        assert_eq!(ctx.config.borrow().update_checked, today, "the day is recorded");
+        for _ in 0..200 {
+            if !said.borrow().is_empty() {
+                break;
+            }
+            crate::testutil::pump();
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        std::env::remove_var("BIBLE_APP_FAKE_UPDATE");
+        let out = said.borrow().clone();
+        (out, banner)
+    }
+
+    #[test]
+    fn a_newer_release_is_offered_and_the_latest_is_said_so() {
+        crate::testutil::gtk_test(|| {
+            let (said, banner) = check_with_fake("99.0.0");
+            assert_eq!(said, ["Version 99.0.0 is available"]);
+            if !std::path::Path::new("/.flatpak-info").exists() {
+                assert!(banner.is_revealed());
+                assert_eq!(banner.button_label().as_deref(), Some("Download"), "no package to install");
+            }
+            let (said, banner) = check_with_fake("0.0.1");
+            assert_eq!(said, [format!("You have the latest version ({CURRENT})")]);
+            assert!(!banner.is_revealed());
+        });
+    }
+
+    #[test]
+    fn a_package_that_wont_download_is_an_error() {
+        let e = install("http://127.0.0.1:9/bible-app_9.9.9_amd64.deb").unwrap_err();
+        assert!(e.starts_with("download failed"), "{e}");
+    }
+
     #[test]
     fn compares_versions_numerically() {
         assert!(is_newer("0.6.2", "0.6.1"));
