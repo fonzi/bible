@@ -29,9 +29,9 @@ once its test is in the app's own suite.
 | Problem reports, read and sent by you | done |
 | A greeting at Christmas | done |
 | Website: Import page and developers' page | done |
-| How a word was translated (word study) | half built, waits for 0.21 |
-| The church fathers on this verse | half built, waits for 0.21 |
-| Places in order, on the map | left for a later release |
+| How a word was translated (word study) | done, in 0.21.0 |
+| The church fathers on this verse | done, in 0.21.0 |
+| Places in order, on the map | done, in 0.21.0 |
 
 ## Bugs fixed for 0.20.0
 

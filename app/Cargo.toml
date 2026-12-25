@@ -7,10 +7,6 @@ description = "Offline Bible study for GNOME"
 homepage = "https://fonzi.github.io/bible/"
 repository = "https://github.com/fonzi/bible"
 
-[features]
-# the church fathers on a verse, and how a word is translated: for 0.21
-lenses = []
-
 [dependencies]
 bible-core = { path = "../crates/bible-core" }
 bible-sword = { path = "../crates/bible-sword" }

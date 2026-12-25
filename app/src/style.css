@@ -207,3 +207,10 @@ button.study-colour:checked { box-shadow: 0 0 0 2px @window_fg_color; }
 /* a note to read, on its card */
 textview.note-read, textview.note-read > text { background: transparent; }
 button.note-ref { padding: 2px 0; }
+
+/* half a laptop screen: the header's icons closer together */
+headerbar.tight button.image-button, headerbar.tight menubutton.image-button > button { padding-left: 3px; padding-right: 3px; }
+
+.journey-text { font-size: 1.08em; line-height: 1.4; }
+
+.map-edge, .map-edge > * { border: none; border-radius: 0; }

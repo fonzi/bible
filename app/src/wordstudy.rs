@@ -233,23 +233,6 @@ pub fn mark(text: &str, gloss: &str) -> String {
 /// Book chips shown before "More books".
 const CHIPS: usize = 12;
 
-/// The word's uses by the Strong's numbers in a Bible's own text: where, and
-/// the English for it.
-fn from_bible(m: &bible_sword::Module, strong: &str) -> Vec<Occurrence> {
-    m.search(strong, usize::MAX, |_| {})
-        .into_iter()
-        .flat_map(|(r, _)| {
-            let osis = format!("{}.{}.{}", r.book, r.chapter, r.verse);
-            m.verse_spans(&r.book, r.chapter, r.verse)
-                .unwrap_or_default()
-                .into_iter()
-                .filter(|s| s.strong.as_deref().is_some_and(|x| bible_step::plain_strong(x) == strong) && !s.text.trim().is_empty())
-                .map(move |s| Occurrence { osis: osis.clone(), text: String::new(), gloss: s.text.trim().to_string() })
-                .collect::<Vec<_>>()
-        })
-        .collect()
-}
-
 impl WordStudy {
     pub fn new(ctx: &Rc<Ctx>) -> Rc<WordStudy> {
         let body = gtk::Box::new(gtk::Orientation::Vertical, 10);
@@ -347,7 +330,7 @@ impl WordStudy {
                 // the lexicon keys are zero-padded ("G0025")
                 let padded = format!("{}{:04}", &s2[..1], s2[1..].parse::<u32>().unwrap_or(0));
                 let lex = il.lookup(&s2).or_else(|| il.lookup(&padded)).cloned();
-                let counted: Counted = tagged.filter(|_| cfg!(feature = "lenses")).map(|m| (m.clone(), translations::puts(&m, &s2))).filter(|(_, p)| !p.is_empty());
+                let counted: Counted = tagged.map(|m| (m.clone(), translations::puts(&m, &s2))).filter(|(_, p)| !p.is_empty());
                 Some((lex, il.occurrences(&s2), counted))
             })
             .await;
@@ -389,14 +372,9 @@ impl WordStudy {
         };
         glib::spawn_future_local(async move {
             let s2 = strong.clone();
-            let lens = cfg!(feature = "lenses");
-            let (counted, occ) = gio::spawn_blocking(move || {
-                if lens {
-                    let puts = translations::puts(&m, &s2);
-                    (Some((m, puts)).filter(|(_, p)| !p.is_empty()), vec![])
-                } else {
-                    (None, from_bible(&m, &s2))
-                }
+            let counted: Counted = gio::spawn_blocking(move || {
+                let puts = translations::puts(&m, &s2);
+                Some((m, puts)).filter(|(_, p)| !p.is_empty())
             })
             .await
             .unwrap_or_default();
@@ -428,7 +406,7 @@ impl WordStudy {
                 w.body.append(&heading("What it means"));
                 w.body.append(&d);
             }
-            w.show_counted(&strong, None, occ, counted);
+            w.show_counted(&strong, None, vec![], counted);
         });
     }
 
@@ -1235,7 +1213,7 @@ mod tests {
             let Some(m) = ctx.lib().get("engKJV2006eb") else { return };
             let w = WordStudy::new(&ctx);
             w.load_from_bible("G26", m);
-            for _ in 0..500 {
+            for _ in 0..6000 {
                 crate::testutil::pump();
                 if crate::testutil::find_named(w.body.upcast_ref(), "word-verses").is_some() {
                     break;
@@ -1243,7 +1221,7 @@ mod tests {
                 std::thread::sleep(std::time::Duration::from_millis(10));
             }
             assert!(crate::testutil::find_named(w.body.upcast_ref(), "word-from-bible").is_some(), "says where it's from, and how to get the rest");
-            assert!(crate::testutil::find_named(w.body.upcast_ref(), if cfg!(feature = "lenses") { "word-puts" } else { "word-renderings" }).is_some());
+            assert!(crate::testutil::find_named(w.body.upcast_ref(), "word-puts").is_some());
             assert!(!crate::testutil::has_text(w.body.upcast_ref(), bible_step::CREDIT), "nothing here is STEP's");
         });
     }

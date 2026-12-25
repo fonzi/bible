@@ -1269,7 +1269,11 @@ impl Reader {
                 b.update_state(&[gtk::accessible::State::Selected(Some(here))]);
             }
         }
+        let had = self.verse_btn.label().map_or(0, |l| l.len());
         self.verse_btn.set_label(&if v > 0 { format!("v. {v}") } else { crate::i18n::t("Verse") });
+        if self.verse_btn.label().map_or(0, |l| l.len()) > had {
+            self.fit_soon();
+        }
     }
 
     fn mark_selected(&self) {
@@ -2120,6 +2124,8 @@ impl Reader {
         let (long, short) = self.passage_names.borrow().clone();
         self.passage_btn.set_label(if self.narrow.get() && !short.is_empty() { &short } else { &long });
         self.passage_btn.set_tooltip_text(Some(&long));
+        // a longer name takes more of the window than was reckoned with
+        self.fit_soon();
     }
 
     fn update_panel(&self) {
@@ -2440,11 +2446,13 @@ impl Reader {
     /// out doesn't count.
     fn needed(&self) -> (i32, i32, i32) {
         let min = |w: Option<gtk::Widget>| w.map(|w| w.measure(gtk::Orientation::Horizontal, -1).0).unwrap_or(0);
+        // (a pane is never narrower than it's told to be, whatever is in it)
+        let least = |s: &adw::OverlaySplitView| min(s.sidebar()).max(s.min_sidebar_width().ceil() as i32);
         let app = match self.ctx.split.get() {
-            Some(s) if s.shows_sidebar() && !s.is_collapsed() => min(s.sidebar()),
+            Some(s) if s.shows_sidebar() && !s.is_collapsed() => least(s),
             _ => 0,
         };
-        let panel = if self.split.shows_sidebar() && !self.split.is_collapsed() { min(self.split.sidebar()) } else { 0 };
+        let panel = if self.split.shows_sidebar() && !self.split.is_collapsed() { least(&self.split) } else { 0 };
         (app, min(self.split.content()), panel)
     }
 
@@ -2514,6 +2522,14 @@ impl Reader {
         }
         // Listen is in ⋮ at half a screen
         self.listen_toggle.set_visible(!on);
+        // the round of icons a little closer: five switches and the views
+        if let Some(h) = self.nav_box.ancestor(adw::HeaderBar::static_type()) {
+            if on {
+                h.add_css_class("tight");
+            } else {
+                h.remove_css_class("tight");
+            }
+        }
         self.show_passage_name();
         self.panel_stack.set_compact(on);
     }

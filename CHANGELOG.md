@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- How a word is translated: a word's page counts every way your Bible puts
+  it, with a bar for each book. Pick a way or a book to see its verses.
+- Church fathers, in the side panel: what early Christian writers said on
+  the verse you're on, the sermons on its passage first, each with Read in
+  Context. Download the volumes you want; it suggests the ones on your book.
+- Places in Order, from the Map in the side panel: the places a chapter (or
+  several) names, in the text's order, beside a large map. Tick the stops of
+  a journey and they're joined and numbered; go along them verse by verse.
 - Search: a result opens in the Bible you searched, and picking another Bible
   searches again. A Strong's number marks its word in each verse, and Bible
   says when a version has no such numbers.

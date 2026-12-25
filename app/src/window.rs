@@ -3,7 +3,7 @@
 use crate::ctx::{Ctx, Section};
 use crate::{
     about, bookmarks, books, crossrefs, fathers, fasting, library, notes_view, plans, prefs, reader, search, studies_view,
-    timeline, today, versemap, wordstudy,
+    timeline, today, versemap, wordstudy, journey,
 };
 use adw::prelude::*;
 use gtk::gdk;
@@ -200,6 +200,7 @@ pub fn build(app: &adw::Application, present: bool) -> Rc<Ctx> {
         prefs::Prefs::new(&ctx),
         about::About::new(&ctx),
         wordstudy::WordStudy::new(&ctx),
+        journey::Journey::new(&ctx),
         fasting::FastingView::new(&ctx),
         versemap::VerseMap::new(&ctx),
         fathers::FathersView::new(&ctx),
@@ -541,6 +542,7 @@ mod tests {
             bookmarks::BookmarksView::new(ctx),
             library::LibraryView::new(ctx),
             wordstudy::WordStudy::new(ctx),
+            journey::Journey::new(ctx),
             fasting::FastingView::new(ctx),
             versemap::VerseMap::new(ctx),
             fathers::FathersView::new(ctx),
@@ -611,7 +613,7 @@ mod tests {
             win.present();
             let split = crate::testutil::descendants(win.upcast_ref()).into_iter().find_map(|w| w.downcast::<adw::OverlaySplitView>().ok()).unwrap();
             let mut bad = vec![];
-            for id in ["today", "bible", "crossrefs", "versemap", "library", "books", "studies", "notes", "timeline", "fasting", "search", "bookmarks", "plans", "fathers", "wordstudy"] {
+            for id in ["today", "bible", "crossrefs", "versemap", "library", "books", "studies", "notes", "timeline", "fasting", "search", "bookmarks", "plans", "fathers", "wordstudy", "journey"] {
                 if id == "crossrefs" {
                     ctx.show_xref_view(None);
                 } else {

@@ -56,6 +56,7 @@ mod window;
 mod update;
 mod wiki;
 mod wordstudy;
+mod journey;
 mod xrefflow;
 #[cfg(test)]
 mod architecture;

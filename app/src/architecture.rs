@@ -14,7 +14,7 @@ const SHELL: &[&str] = &["main", "window", "ctx"];
 /// The pages in the sidebar, one module each.
 const VIEWS: &[&str] = &[
     "today", "reader", "books", "plans", "timeline", "search", "notes_view", "bookmarks",
-    "library", "prefs", "about", "wordstudy", "fasting", "crossrefs", "fathers", "versemap", "welcome", "studies_view", "tour",
+    "library", "prefs", "about", "wordstudy", "journey", "fasting", "crossrefs", "fathers", "versemap", "welcome", "studies_view", "tour",
 ];
 
 /// Shared code and widgets the views are built from.

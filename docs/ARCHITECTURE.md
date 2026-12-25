@@ -56,6 +56,7 @@ flowchart TB
     subgraph Opened["Opened from other pages"]
       versemap["versemap (verse map page, from its menu)"]
       wordstudy["wordstudy (Word study)"]
+      journey["journey (Places in Order)"]
       fathers["fathers (church fathers and Quran reader)"]
       fasting["fasting (Fasting)"]
       prefs["prefs (Preferences)"]

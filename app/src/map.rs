@@ -21,10 +21,28 @@ struct Pin {
     count: usize,
 }
 
+/// What the Places in Order page draws on the map, in place of a chapter.
+#[derive(Default, Clone)]
+pub struct Route {
+    /// the numbers of each pin's stops ("1, 8"); none: named, not joined
+    pub numbers: Vec<Vec<usize>>,
+    /// from pin to pin, and whether it leads to the stop picked
+    pub legs: Vec<(usize, usize, bool)>,
+    /// the pin of the stop picked
+    pub picked: Option<usize>,
+}
+
 pub struct MapView {
     ctx: Rc<Ctx>,
     pub root: gtk::Box,
+    frame: gtk::Frame,
     area: gtk::DrawingArea,
+    /// Places in Order again, for beside the panel's title
+    pub order_icon: gtk::Button,
+    route: RefCell<Option<Route>>,
+    /// all in view till you move the map yourself, whatever size it becomes
+    fitted: Cell<bool>,
+    on_pin: RefCell<Option<Box<dyn Fn(usize)>>>,
     list: gtk::ListBox,
     caption: gtk::Label,
     pins: RefCell<Vec<Pin>>,
@@ -43,6 +61,36 @@ fn hex(c: u32) -> (f64, f64, f64) {
         ((c >> 8) & 0xff) as f64 / 255.0,
         (c & 0xff) as f64 / 255.0,
     )
+}
+
+/// A line from one stop to the next, with an arrow past its middle; a little
+/// to one side, so the way back doesn't lie on the way there.
+fn draw_leg(cr: &gtk::cairo::Context, a: (f64, f64), b: (f64, f64), picked: bool, dark: bool) {
+    let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+    let d = dx.hypot(dy);
+    if d < 1.0 {
+        return;
+    }
+    let (ux, uy) = (dx / d, dy / d);
+    let (ox, oy) = (-uy * 4.0, ux * 4.0);
+    let (r, g, bl) = hex(match (picked, dark) {
+        (true, false) => 0x1a5fb4,
+        (true, true) => 0x78aeed,
+        (false, false) => 0x8a5a2b,
+        (false, true) => 0xcd9a6b,
+    });
+    cr.set_source_rgb(r, g, bl);
+    cr.set_line_width(if picked { 4.5 } else { 2.2 });
+    cr.set_line_cap(gtk::cairo::LineCap::Round);
+    cr.move_to(a.0 + ox, a.1 + oy);
+    cr.line_to(b.0 + ox, b.1 + oy);
+    if d > 24.0 {
+        let (mx, my, z) = (a.0 + dx * 0.55 + ox, a.1 + dy * 0.55 + oy, 8.0);
+        cr.move_to(mx - ux * z - uy * z * 0.7, my - uy * z + ux * z * 0.7);
+        cr.line_to(mx, my);
+        cr.line_to(mx - ux * z + uy * z * 0.7, my - uy * z - ux * z * 0.7);
+    }
+    cr.stroke().ok();
 }
 
 impl MapView {
@@ -98,8 +146,18 @@ impl MapView {
         body.set_margin_bottom(18);
         body.set_margin_start(12);
         body.set_margin_end(12);
+        let order = gtk::Button::with_label(&crate::i18n::t("Places in Order"));
+        order.set_widget_name("map-order");
+        order.set_halign(gtk::Align::Start);
+        order.set_tooltip_text(Some(&crate::i18n::t("These places in the order the text names them: tick the stops of a journey to join them")));
+        let order_icon = gtk::Button::from_icon_name("adw-external-link-symbolic");
+        order_icon.add_css_class("flat");
+        let tip = crate::i18n::t("Places in Order: Tick the stops of a journey and see them joined on a large map");
+        order_icon.set_tooltip_text(Some(&tip));
+        order_icon.update_property(&[gtk::accessible::Property::Label(&tip)]);
         body.append(&frame);
         body.append(&caption);
+        body.append(&order);
         body.append(&list);
         body.append(&credit);
         let scroll = gtk::ScrolledWindow::builder()
@@ -114,7 +172,12 @@ impl MapView {
         let m = Rc::new(MapView {
             ctx: ctx.clone(),
             root,
+            frame,
             area,
+            order_icon,
+            route: RefCell::default(),
+            fitted: Cell::new(false),
+            on_pin: RefCell::default(),
             list,
             caption,
             pins: RefCell::new(vec![]),
@@ -125,6 +188,23 @@ impl MapView {
             me: RefCell::new(std::rc::Weak::new()),
         });
         *m.me.borrow_mut() = Rc::downgrade(&m);
+
+        let w = Rc::downgrade(&m);
+        let open = move |_: &gtk::Button| {
+            if let Some(m) = w.upgrade() {
+                let (book, chapter) = m.book.borrow().clone();
+                m.ctx.open_journey(&book, chapter);
+            }
+        };
+        order.connect_clicked(open.clone());
+        m.order_icon.connect_clicked(open);
+        // nothing to put in order in a chapter that names no place, or one
+        let (o, l) = (order.downgrade(), m.list.downgrade());
+        m.list.connect_visible_notify(move |_| {
+            if let (Some(o), Some(l)) = (o.upgrade(), l.upgrade()) {
+                o.set_visible(l.get_visible());
+            }
+        });
 
         let w = Rc::downgrade(&m);
         m.area.set_draw_func(move |area, cr, wd, ht| {
@@ -141,6 +221,7 @@ impl MapView {
         drag.connect_drag_begin(move |_, _, _| {
             if let Some(m) = w.upgrade() {
                 s2.set(m.centre.get());
+                m.fitted.set(false);
             }
         });
         let w = Rc::downgrade(&m);
@@ -180,6 +261,7 @@ impl MapView {
         zoom_fit.connect_clicked(move |_| {
             if let Some(m) = w.upgrade() {
                 m.fit();
+                m.fitted.set(m.route.borrow().is_some());
                 m.area.queue_draw();
             }
         });
@@ -205,6 +287,9 @@ impl MapView {
                 .map(|h| h.2);
             if let Some(i) = hit {
                 g.set_state(gtk::EventSequenceState::Claimed);
+                if let Some(f) = m.on_pin.borrow().as_ref() {
+                    return f(i);
+                }
                 m.show_pin(i, x, y);
             }
         });
@@ -213,6 +298,55 @@ impl MapView {
         let a = m.area.clone();
         adw::StyleManager::default().connect_dark_notify(move |_| a.queue_draw());
         m
+    }
+
+    /// The map alone, as tall as there's room for, telling `on_pin` which of
+    /// its places is clicked: for the Places in Order page.
+    pub fn alone(ctx: &Rc<Ctx>, on_pin: impl Fn(usize) + 'static) -> (Rc<MapView>, gtk::Frame) {
+        let m = MapView::new(ctx);
+        if let Some(b) = m.frame.parent().and_downcast::<gtk::Box>() {
+            b.remove(&m.frame);
+        }
+        m.area.set_content_height(200);
+        m.area.set_vexpand(true);
+        m.frame.remove_css_class("map-frame");
+        m.frame.add_css_class("map-edge");
+        let w = Rc::downgrade(&m);
+        m.area.connect_resize(move |_, _, _| {
+            if let Some(m) = w.upgrade().filter(|m| m.fitted.get()) {
+                m.fit();
+            }
+        });
+        *m.on_pin.borrow_mut() = Some(Box::new(on_pin));
+        let f = m.frame.clone();
+        (m, f)
+    }
+
+    /// Shows these places, joined as `route` says. `fit`: all in view.
+    pub fn set_route(&self, places: &[&Place], route: Route, fit: bool) {
+        let picked = route.picked;
+        *self.pins.borrow_mut() = places.iter().enumerate().map(|(i, p)| Pin { place: (*p).clone(), verses: vec![], hot: picked == Some(i), count: 0 }).collect();
+        *self.route.borrow_mut() = Some(route);
+        if fit {
+            self.fit();
+            self.fitted.set(true);
+        }
+        self.area.queue_draw();
+    }
+
+    /// Moves the map, if need be, so this place isn't off its edge.
+    pub fn bring_in(&self, i: usize) {
+        let Some(p) = self.pins.borrow().get(i).cloned() else { return };
+        let (w, h) = (self.area.width() as f64, self.area.height() as f64);
+        let (x, y) = self.project(p.place.lon, p.place.lat, w, h);
+        if self.fitted.get() || w <= 0.0 {
+            return;
+        }
+        if x < 24.0 || y < 24.0 || x > w - 24.0 || y > h - 24.0 {
+            self.centre.set((p.place.lon, p.place.lat));
+            self.fitted.set(false);
+            self.area.queue_draw();
+        }
     }
 
     /// Show the places named across a whole book (for its introduction):
@@ -267,6 +401,7 @@ impl MapView {
 
     /// Zoom by a factor (below 1 zooms in), within sensible limits.
     fn zoom_by(&self, factor: f64) {
+        self.fitted.set(false);
         self.scale.set((self.scale.get() * factor).clamp(0.05, 25.0));
         self.area.queue_draw();
     }
@@ -374,6 +509,12 @@ impl MapView {
         };
 
         let pins = self.pins.borrow();
+        let route = self.route.borrow().clone();
+        for (from, to, picked) in route.iter().flat_map(|r| r.legs.iter()) {
+            let (Some(a), Some(b)) = (pins.get(*from), pins.get(*to)) else { continue };
+            let (a, b) = (self.project(a.place.lon, a.place.lat, w, h), self.project(b.place.lon, b.place.lat, w, h));
+            draw_leg(cr, a, b, *picked, dark);
+        }
         // well-known places for orientation, faint
         let mut landmarks: Vec<&Place> = places::places()
             .list
@@ -417,12 +558,24 @@ impl MapView {
         pl.set_font_description(Some(&font));
         // hot pins last, so they sit on top
         let mut order: Vec<usize> = (0..pins.len()).collect();
-        order.sort_by_key(|i| pins[*i].hot);
+        // (a journey's stops choose their labels' places before the others)
+        let stop = |i: usize| route.as_ref().is_some_and(|r| r.numbers.get(i).is_some_and(|n| !n.is_empty()));
+        order.sort_by_key(|i| (pins[*i].hot, !stop(*i)));
         for i in order {
             let p = &pins[i];
             let (x, y) = self.project(p.place.lon, p.place.lat, w, h);
             hits.push((x, y, i));
-            let (r, g, b) = if p.hot { hot } else { accent };
+            // on a journey: the stop picked in the accent, the others plain,
+            // and what's named but isn't a stop faint
+            let numbers = route.as_ref().and_then(|r| r.numbers.get(i));
+            let faint = numbers.is_some_and(|n| n.is_empty()) && !p.hot && route.as_ref().is_some_and(|r| r.numbers.iter().any(|n| !n.is_empty()));
+            let (r, g, b) = match &route {
+                Some(_) if p.hot => accent,
+                Some(_) => hex(if dark { 0xcd9a6b } else { 0x8a5a2b }),
+                None if p.hot => hot,
+                None => accent,
+            };
+            cr.push_group();
             cr.set_source_rgb(1.0, 1.0, 1.0);
             cr.arc(
                 x,
@@ -441,21 +594,23 @@ impl MapView {
                 std::f64::consts::TAU,
             );
             cr.fill().ok();
-            pl.set_text(&p.place.name);
+            let numbers = numbers.map(|n| n.iter().map(|n| n.to_string()).collect::<Vec<_>>().join(", ")).unwrap_or_default();
+            pl.set_text(format!("{} {numbers}", p.place.name).trim_end());
             let (tw, th) = pl.pixel_size();
             let (tw, th) = (tw as f64, th as f64);
             // try right, left, above, below
-            let spots = [
-                (x + 8.0, y - th / 2.0),
-                (x - 8.0 - tw, y - th / 2.0),
-                (x - tw / 2.0, y - 8.0 - th),
-                (x - tw / 2.0, y + 8.0),
-            ];
-            let spot = spots
-                .iter()
-                .find(|s| free(&taken, (s.0, s.1, tw, th)))
-                .copied();
-            if let Some((tx, ty)) = spot.or(if p.hot { Some(spots[0]) } else { None }) {
+            let around = |tw: f64, th: f64| [(x + 8.0, y - th / 2.0), (x - 8.0 - tw, y - th / 2.0), (x - tw / 2.0, y - 8.0 - th), (x - tw / 2.0, y + 8.0)];
+            let mut spot = around(tw, th).into_iter().find(|s| free(&taken, (s.0, s.1, tw, th)));
+            let (mut tw, mut th) = (tw, th);
+            if spot.is_none() && !numbers.is_empty() && !p.hot {
+                // no room for the name: the stop's number at least
+                pl.set_text(&numbers);
+                let (nw, nh) = pl.pixel_size();
+                (tw, th) = (nw as f64, nh as f64);
+                let at = around(tw, th);
+                spot = at.into_iter().find(|s| free(&taken, (s.0, s.1, tw, th))).or(Some(at[2]));
+            }
+            if let Some((tx, ty)) = spot.or(if p.hot { Some(around(tw, th)[0]) } else { None }) {
                 taken.push((tx, ty, tw, th));
                 // a halo so labels read over coastlines
                 cr.move_to(tx, ty);
@@ -468,6 +623,8 @@ impl MapView {
                 cr.move_to(tx, ty);
                 pangocairo::functions::show_layout(cr, &pl);
             }
+            cr.pop_group_to_source().ok();
+            cr.paint_with_alpha(if faint { 0.45 } else { 1.0 }).ok();
         }
         *self.hits.borrow_mut() = hits;
 

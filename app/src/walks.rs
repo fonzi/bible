@@ -446,7 +446,7 @@ fn every_page_is_in_shape() {
     gtk_test(|| {
         for width in [1280, 700] {
             let Some(w) = Walk::start(&format!("shape{width}"), width) else { return };
-            for id in ["today", "bible", "versemap", "library", "books", "studies", "notes", "timeline", "fasting", "search", "bookmarks", "plans", "wordstudy"] {
+            for id in ["today", "bible", "versemap", "library", "books", "studies", "notes", "timeline", "fasting", "search", "bookmarks", "plans", "wordstudy", "journey"] {
                 w.ctx.go(id);
                 w.look(&format!("{width} {id}"));
             }
@@ -698,6 +698,54 @@ fn the_keyboard_follows_a_link_and_a_result_to_the_verse() {
         w.search("still waters");
         w.result("Psalms 23:2");
         assert_eq!(at(&w), Some((true, "2".to_string())));
+        w.end();
+    });
+}
+
+/// The lenses, one after another as a study goes: a word and how it's
+/// translated, the church fathers beside the text, and a journey joined up.
+#[test]
+fn a_word_the_fathers_and_a_journey() {
+    gtk_test(|| {
+        let Some(w) = Walk::start("lenses", 1280) else { return };
+        w.ctx.move_to(&Ref::new("Acts", 13, 4));
+        wait(400);
+        // the fathers: offered for this book, or what they said on the verse
+        let toggles: Vec<gtk::ToggleButton> = descendants(&w.page()).into_iter().filter_map(|x| x.downcast::<gtk::ToggleButton>().ok()).filter(|b| b.is_mapped()).collect();
+        let switch = |what: &str| toggles.iter().find(|b| b.tooltip_text().is_some_and(|t| t.starts_with(what))).unwrap_or_else(|| panic!("no {what} switch")).clone();
+        switch("Church fathers").set_active(true);
+        w.until(|w| find_named(&w.page(), "fathers-panel").is_some_and(|p| p.is_mapped() && find_named(&p, "fathers-wait").is_none() && !label_texts(&p).is_empty()));
+        w.look("the fathers");
+        switch("Church fathers").set_active(false);
+        // the map, and its places in order
+        switch("Map").set_active(true);
+        wait(400);
+        w.look("the map");
+        w.press("Places in Order");
+        wait(400);
+        w.look("places in order");
+        assert!(has_text(&w.page(), "18 places named"), "{:?}", label_texts(&w.page()));
+        let ticks: Vec<gtk::CheckButton> = descendants(&w.page()).into_iter().filter_map(|x| x.downcast().ok()).collect();
+        for i in [0, 2, 3] {
+            ticks[i].set_active(true);
+        }
+        wait(200);
+        assert!(has_text(&w.page(), "3 stops joined"));
+        w.look("three stops");
+        w.press("Previous");
+        assert!(has_text(&w.page(), "2. Seleucia"), "{:?}", label_texts(&w.page()));
+        w.named("journey-verse").downcast::<gtk::Button>().unwrap().emit_clicked();
+        wait(500);
+        assert_eq!(w.header()[..2], ["Acts 13", "v. 4"]);
+        // back to it: the ticks are as they were
+        w.press("Places in Order");
+        assert!(has_text(&w.page(), "3 stops joined"));
+        w.press("Back to the Bible");
+        // a word, and every way the King James puts it
+        w.ctx.open_word_study("G26");
+        w.until(|w| find_named(&w.page(), "word-puts").is_some());
+        w.look("how a word is translated");
+        assert!(has_text(&w.page(), "charity"));
         w.end();
     });
 }

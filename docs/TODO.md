@@ -82,17 +82,8 @@ one who loves the app, one who hates it, one undecided) ran into it.
   and pages, never what you type), and "Save a Problem Report" to look at
   and send yourself. Nothing is sent by the app. A crash writes where it
   happened.
-- [x] (0.21) **Lens: the fathers on this verse** (built; `--features lenses`
-  turns it on, off until 0.21).
-- [x] (0.21) **Lens: how a word was translated** (the same).
-- [ ] (0.21) Their changelog, when they're switched on:
-  - How a word is translated: a word's page counts every way your Bible puts
-    it, with a bar for each book. Pick a way or a book to see its verses.
-  - Church fathers, in the side panel: what early Christian writers said on
-    the verse you're on, the sermons on its passage first, each with Read in
-    Context. Download the volumes you want; it suggests the ones on your book.
-- [ ] (0.21) **Lens: places in order** (mocked). The simulated users misread it;
-  the owner decides whether it waits for the release after.
+- [x] The three lenses: the fathers on this verse, how a word was
+  translated, places in order.
 
 **Then, in this order** (the owner's)
 

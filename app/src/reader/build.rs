@@ -800,15 +800,13 @@ pub(super) fn study_panel(ctx: &Rc<Ctx>, parts: PanelParts) -> StudyPanel {
 
     let fathers = super::fathers::FathersPanel::new(ctx);
     let spec = |name, title, icon, what, body: &gtk::Widget, extra: Option<gtk::Widget>| crate::sections::Spec { name, title, icon, what, body: body.clone(), extra };
-    let mut specs = vec![
+    let specs = vec![
         spec("commentary", "Commentary", "bibleapp-book-symbolic", "What Bible teachers wrote about this verse", com_stack.upcast_ref(), None),
+        spec("fathers", "Church fathers", "avatar-default-symbolic", "What early Christian writers said on this verse", fathers.root.upcast_ref(), None),
         spec("notes", "Notes", "document-edit-symbolic", "Write your own note on this verse", notes_body.upcast_ref(), None),
         spec("xrefs", "Cross-references", "emblem-shared-symbolic", "Other verses that speak of the same thing", xref_scroll.upcast_ref(), Some(arcs_b.clone().upcast())),
-        spec("map", "Map", "mark-location-symbolic", "The places named in this chapter", map.root.upcast_ref(), None),
+        spec("map", "Map", "mark-location-symbolic", "The places named in this chapter", map.root.upcast_ref(), Some(map.order_icon.clone().upcast())),
     ];
-    if cfg!(feature = "lenses") {
-        specs.insert(1, spec("fathers", "Church fathers", "avatar-default-symbolic", "What early Christian writers said on this verse", fathers.root.upcast_ref(), None));
-    }
     let sections = crate::sections::Sections::new(specs);
     {
         let s = Rc::downgrade(&sections);

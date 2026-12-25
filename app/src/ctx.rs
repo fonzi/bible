@@ -86,6 +86,7 @@ pub struct Ctx {
     open_time_cb: RefCell<Option<Box<dyn Fn(i32, i32, &str)>>>,
     play_audio_cb: RefCell<Option<Box<dyn Fn(&str, u16)>>>,
     word_study_cb: RefCell<Option<Box<dyn Fn(&str)>>>,
+    journey_cb: RefCell<Option<Box<dyn Fn(&str, u16)>>>,
     zoom_listeners: RefCell<Vec<Box<dyn Fn(f64)>>>,
 }
 
@@ -135,6 +136,7 @@ impl Ctx {
             open_time_cb: RefCell::new(None),
             play_audio_cb: RefCell::new(None),
             word_study_cb: RefCell::new(None),
+            journey_cb: RefCell::new(None),
             zoom_listeners: RefCell::new(Vec::new()),
         })
     }
@@ -537,6 +539,18 @@ impl Ctx {
         if let Some(f) = self.word_study_cb.borrow().as_ref() {
             f(strong);
         }
+    }
+
+    pub fn set_open_journey(&self, f: impl Fn(&str, u16) + 'static) {
+        *self.journey_cb.borrow_mut() = Some(Box::new(f));
+    }
+
+    /// A chapter's places, in the order the text names them.
+    pub fn open_journey(&self, book: &str, chapter: u16) {
+        if let Some(f) = self.journey_cb.borrow().as_ref() {
+            f(book, chapter);
+        }
+        self.go("journey");
     }
 
     pub fn set_play_audio(&self, f: impl Fn(&str, u16) + 'static) {
