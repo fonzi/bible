@@ -5,6 +5,7 @@
 use crate::ctx::Ctx;
 use adw::prelude::*;
 use bible_core::refs::Ref;
+use std::cell::Cell;
 use std::rc::Rc;
 
 /// The most passages kept; older ones drop off the front.
@@ -52,8 +53,8 @@ impl Trail {
     }
 
     /// The passages folded into the menu, and the ones shown as chips.
-    pub fn split(&self) -> (&[Ref], &[Ref]) {
-        self.items.split_at(self.items.len().saturating_sub(SHOWN))
+    pub fn split(&self, most: usize) -> (&[Ref], &[Ref]) {
+        self.items.split_at(self.items.len().saturating_sub(most))
     }
 }
 
@@ -62,18 +63,19 @@ pub fn bar(ctx: &Rc<Ctx>) -> gtk::Box {
     let root = gtk::Box::new(gtk::Orientation::Horizontal, 4);
     root.add_css_class("toolbar");
     root.set_visible(false);
-    let w = root.downgrade();
-    let c = Rc::downgrade(ctx);
+    let (w, c) = (root.downgrade(), Rc::downgrade(ctx));
     let fill = move || {
         let (Some(root), Some(ctx)) = (w.upgrade(), c.upgrade()) else { return };
-        fill(&root, &ctx);
+        fill(&root, &ctx, SHOWN);
     };
     fill();
     ctx.on_trail(fill);
     root
 }
 
-fn fill(outer: &gtk::Box, ctx: &Rc<Ctx>) {
+/// The bar with its `most` last passages as chips, the older ones under
+/// "more". Fewer when those don't fit: a chip is whole or it isn't there.
+fn fill(outer: &gtk::Box, ctx: &Rc<Ctx>, most: usize) {
     while let Some(ch) = outer.first_child() {
         outer.remove(&ch);
     }
@@ -89,13 +91,31 @@ fn fill(outer: &gtk::Box, ctx: &Rc<Ctx>) {
         .propagate_natural_height(true)
         .hexpand(true)
         .build();
-    // the passage you're on is the last chip: keep the strip scrolled to its
-    // end whenever the chips don't all fit, so it stays in sight
+    strip.set_widget_name("trail-strip");
     let adj = strip.hadjustment();
-    adj.connect_changed(|a| {
+    let (o, c, had) = (outer.downgrade(), Rc::downgrade(ctx), Cell::new(0.0));
+    let (all, asked) = (trail.items().len().min(SHOWN), Cell::new(false));
+    adj.connect_changed(move |a| {
+        if a.page_size() <= 1.0 || asked.get() {
+            return;
+        }
+        let wider = had.get() > 0.0 && a.page_size() > had.get() + 1.0;
+        had.set(a.page_size());
+        let next = if a.upper() > a.page_size() + 1.0 && most > 1 {
+            most.min(all) - 1
+        } else if wider && most < all {
+            SHOWN // more room now: as many as there can be, again
+        } else {
+            0
+        };
         // after the strip has taken its new size (set now, it's undone)
-        let a = a.clone();
-        gtk::glib::idle_add_local_once(move || a.set_value(a.upper() - a.page_size()));
+        let (a, o, c) = (a.clone(), o.clone(), c.clone());
+        asked.set(next > 0);
+        gtk::glib::idle_add_local_once(move || match (o.upgrade(), c.upgrade()) {
+            (Some(o), Some(c)) if next > 0 => fill(&o, &c, next),
+            // the last chip, where you are, stays in sight whatever happens
+            _ => a.set_value(a.upper() - a.page_size()),
+        });
     });
     let icon = gtk::Image::from_icon_name("document-open-recent-symbolic");
     icon.set_tooltip_text(Some(crate::i18n::t("Reading trail: passages opened this time").as_str()));
@@ -119,7 +139,7 @@ fn fill(outer: &gtk::Box, ctx: &Rc<Ctx>) {
         None => outer.append(&icon),
     }
     outer.append(&strip);
-    let (earlier, shown) = trail.split();
+    let (earlier, shown) = trail.split(most);
     if !earlier.is_empty() {
         let list = gtk::Box::new(gtk::Orientation::Vertical, 2);
         for r in earlier.iter().rev() {
@@ -143,55 +163,9 @@ fn fill(outer: &gtk::Box, ctx: &Rc<Ctx>) {
         }
         root.append(&chip(ctx, r, i + 1 == shown.len(), false));
     }
-    // while something plays its pill has this room: Keep Trail becomes
-    // its icon, and Clear Trail waits
-    let compact = outer.has_css_class("compact");
-    let keep = keep_button(ctx, trail.items(), compact);
-    outer.append(&keep);
-    if !compact {
-        let clear = gtk::Button::builder().label(crate::i18n::t("Clear Trail").as_str()).css_classes(["flat"]).build();
-        clear.set_widget_name("trail-clear");
-        let c = ctx.clone();
-        clear.connect_clicked(move |_| c.clear_trail());
-        outer.append(&clear);
-        // in a narrow window it gives its room to the passage you're on, and
-        // then Keep Trail's words do
-        if let Some(here) = root.last_child() {
-            let (here, clear, keep) = (here.downgrade(), clear.downgrade(), keep.downgrade());
-            strip.hadjustment().connect_changed(move |a| {
-                let (a, here, clear, keep) = (a.clone(), here.clone(), clear.clone(), keep.clone());
-                gtk::glib::idle_add_local_once(move || {
-                    let (Some(here), Some(clear), Some(keep)) = (here.upgrade(), clear.upgrade(), keep.upgrade()) else { return };
-                    let (room, needs) = (a.page_size() as i32, here.measure(gtk::Orientation::Horizontal, -1).1);
-                    if clear.is_visible() && room > 1 && room < needs {
-                        clear.set_visible(false);
-                    } else if room > 1 && room < needs && keep.icon_name().is_none() {
-                        keep_as_icon(&keep);
-                    } else if !clear.is_visible() && room >= needs + clear.measure(gtk::Orientation::Horizontal, -1).1.max(110) + 8 {
-                        clear.set_visible(true);
-                    }
-                });
-            });
-        }
-    }
 }
 
-/// A name for a trail to start with: "Genesis 22 to John 3".
-pub fn default_name(items: &[Ref]) -> String {
-    match (items.first(), items.last()) {
-        (Some(a), Some(b)) if a != b => format!("{a} to {b}"),
-        (Some(a), _) => a.to_string(),
-        _ => String::new(),
-    }
-}
-
-/// The trail as a verse list: one passage a line, linked by the notes.
-pub fn as_note(name: &str, items: &[Ref]) -> bible_import::TopicNote {
-    let list = items.iter().map(|r| format!("- {r}")).collect::<Vec<_>>().join("\n");
-    bible_import::TopicNote { title: name.trim().to_string(), text: format!("{KEPT}\n\n{list}") }
-}
-
-/// What a kept trail's file says it is.
+/// What the file of a trail kept with 0.19 or 0.20 says it is.
 pub const KEPT: &str = "A reading trail";
 
 /// The passages of a kept trail, or of any list of verses, in order: its
@@ -202,84 +176,6 @@ pub fn passages_in(text: &str) -> Vec<Ref> {
         .filter_map(|l| l.split_once("](").and_then(|(_, to)| to.split_once(')')).map(|x| x.0))
         .filter_map(Ref::from_uri)
         .collect()
-}
-
-/// Keeps the trail under a name, as a verse list in the notes folder.
-pub fn keep(notes_dir: &std::path::Path, name: &str, items: &[Ref]) -> std::io::Result<std::path::PathBuf> {
-    let w = bible_import::write::topic_notes(&notes_dir.join("Verse lists"), &[as_note(name, items)])?;
-    Ok(w.files.into_iter().next().unwrap_or_else(|| notes_dir.join("Verse lists").join(bible_import::write::file_name(name) + ".md")))
-}
-
-/// Keep Trail with its icon in place of its words, where room is short.
-fn keep_as_icon(b: &gtk::MenuButton) {
-    b.set_icon_name("bookmark-new-symbolic");
-    b.update_property(&[gtk::accessible::Property::Label(&crate::i18n::t("Keep Trail"))]);
-}
-
-/// "Keep Trail…": name the trail and keep it.
-fn keep_button(ctx: &Rc<Ctx>, items: &[Ref], compact: bool) -> gtk::MenuButton {
-    let items = items.to_vec();
-    let col = gtk::Box::new(gtk::Orientation::Vertical, 10);
-    col.set_margin_top(6);
-    col.set_margin_bottom(6);
-    col.set_margin_start(6);
-    col.set_margin_end(6);
-    col.set_width_request(300);
-    let head = gtk::Label::new(Some(&crate::i18n::t("Keep this trail")));
-    head.add_css_class("heading");
-    head.set_xalign(0.0);
-    let path = items.iter().map(|r| r.to_string()).collect::<Vec<_>>().join(" › ");
-    let what = gtk::Label::new(Some(&format!("{path}, kept as a verse list in your notes (Verse lists).")));
-    what.set_wrap(true);
-    what.set_xalign(0.0);
-    what.add_css_class("dim-label");
-    let name = gtk::Entry::builder().text(default_name(&items)).activates_default(true).build();
-    name.set_widget_name("trail-name");
-    name.update_property(&[gtk::accessible::Property::Label("Name")]);
-    let go = gtk::Button::with_label(&crate::i18n::t("Keep Trail"));
-    go.add_css_class("suggested-action");
-    go.set_halign(gtk::Align::End);
-    go.set_widget_name("trail-keep-go");
-    col.append(&head);
-    col.append(&what);
-    col.append(&name);
-    col.append(&go);
-    let pop = gtk::Popover::builder().child(&col).build();
-    let b = gtk::MenuButton::builder()
-        .tooltip_text(crate::i18n::t("Keep Trail: name this trail and keep it, as a verse list in your notes").as_str())
-        .popover(&pop)
-        .always_show_arrow(false)
-        .css_classes(["flat"])
-        .build();
-    if compact {
-        keep_as_icon(&b);
-    } else {
-        b.set_label(&crate::i18n::t("Keep Trail…"));
-    }
-    b.set_widget_name("trail-keep");
-    let c = ctx.clone();
-    let p = pop.clone();
-    let n = name.clone();
-    go.connect_clicked(move |_| {
-        let title = n.text().trim().to_string();
-        if title.is_empty() {
-            n.grab_focus();
-            return;
-        }
-        let dir = c.config.borrow().notes_dir.clone();
-        match keep(&dir, &title, &items) {
-            Ok(_) => {
-                p.popdown();
-                let c2 = c.clone();
-                c.toast_action(&format!("Kept “{title}” in Verse lists"), "Open", move || c2.go("notes"));
-                c.refresh_one("notes");
-            }
-            Err(e) => c.toast(&format!("Couldn't keep the trail: {e}")),
-        }
-    });
-    let g = go.clone();
-    name.connect_activate(move |_| g.emit_clicked());
-    b
 }
 
 /// The fold for older passages: "… 3 more".
@@ -336,7 +232,7 @@ mod tests {
         for v in 1..=8 {
             t.push(&r("Gen", 1, v));
         }
-        let (earlier, shown) = t.split();
+        let (earlier, shown) = t.split(SHOWN);
         assert_eq!((earlier.len(), shown.len()), (3, SHOWN));
         assert_eq!(shown.last(), Some(&r("Gen", 1, 8)));
         t.clear();
@@ -392,8 +288,6 @@ mod tests {
                 let current = crate::testutil::button(b.upcast_ref(), "Revelation 22:21").expect("the current chip");
                 let strip = crate::ctx::find_type::<gtk::ScrolledWindow>(b.upcast_ref()).expect("the chip strip");
                 let back = crate::testutil::find_named(b.upcast_ref(), "trail-back").expect("Back").compute_bounds(&b).expect("laid out");
-                let clear = crate::testutil::find_named(b.upcast_ref(), "trail-clear").expect("Clear Trail");
-                assert!(width < 700 || clear.is_visible(), "with room, Clear Trail is there");
                 settings.set_gtk_font_name(font.as_deref());
                 assert!(back.x() >= 0.0 && back.width() > 40.0, "{width} px: Back is all in sight, {back:?}");
                 let bounds = current.compute_bounds(&strip).expect("laid out");
@@ -402,25 +296,6 @@ mod tests {
                 win.close();
             }
         });
-    }
-
-    #[test]
-    fn a_trail_can_be_named_and_kept_as_a_verse_list() {
-        crate::testutil::isolate();
-        let items = [r("Gen", 22, 0), r("Num", 21, 0), r("1John", 4, 9), r("John", 3, 0)];
-        assert_eq!(default_name(&items), "Genesis 22 to John 3");
-        assert_eq!(default_name(&items[..1]), "Genesis 22");
-        let dir = std::env::temp_dir().join(format!("bible-trail-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        let f = keep(&dir, "Lifted up", &items).unwrap();
-        assert_eq!(f, dir.join("Verse lists/Lifted up.md"));
-        let text = std::fs::read_to_string(&f).unwrap();
-        assert!(text.starts_with("# Lifted up\n"), "{text}");
-        assert!(text.contains("](bible://John.3"), "linked, for the app and Obsidian: {text}");
-        // kept twice, it's there once
-        keep(&dir, "Lifted up", &items).unwrap();
-        assert_eq!(std::fs::read_dir(dir.join("Verse lists")).unwrap().count(), 1);
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -434,7 +309,9 @@ mod tests {
             assert!(here.has_css_class("trail-here") && !here.has_css_class("suggested-action"));
             let back = crate::testutil::button(b.upcast_ref(), "Numbers 21").unwrap();
             assert!(back.tooltip_text().is_some_and(|t| t.contains("Alt+←")));
-            assert!(crate::testutil::find_named(b.upcast_ref(), "trail-keep").is_some(), "Keep Trail…");
+            // Back and the chips, nothing else to wonder about
+            let words = crate::testutil::label_texts(b.upcast_ref());
+            assert_eq!(words, ["Back", "Numbers 21", "›", "John 3"]);
             // back: the trail loses where you were, and goes to the one before
             assert_eq!(ctx.trail_back(), Some(r("Num", 21, 0)));
             assert_eq!(ctx.trail.borrow().items().len(), 1);
@@ -463,7 +340,7 @@ mod tests {
     }
 
     #[test]
-    fn the_bar_shows_once_there_are_two_passages_and_clears() {
+    fn the_bar_shows_once_there_are_two_passages() {
         crate::testutil::gtk_test(|| {
             let ctx = crate::testutil::ctx();
             let b = bar(&ctx);
@@ -472,7 +349,7 @@ mod tests {
             ctx.push_trail(&r("Rev", 5, 6));
             assert!(b.is_visible());
             assert!(crate::testutil::has_text(b.upcast_ref(), "Revelation 5:6") || crate::testutil::button(b.upcast_ref(), "5:6").is_some());
-            crate::testutil::button(b.upcast_ref(), "Clear Trail").unwrap().emit_clicked();
+            ctx.clear_trail();
             assert!(!b.is_visible());
         });
     }

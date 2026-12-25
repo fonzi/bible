@@ -549,11 +549,12 @@ fn the_panel_says_whose_words_and_when_no_part_is_on_the_verse() {
         r.panel_stack.toggle("commentary").unwrap().set_active(true);
         let note = |r: &Reader| r.panel_stack.items.iter().find(|i| i.name == "commentary").unwrap().note.text().to_string();
         r.open(&Ref::new("John", 3, 16)); // his one part here is headed Verses 1-8
-        let none = note(&r);
+        let none = (note(&r), r.com_none.get_visible(), r.com_none.text().to_string());
         r.open(&Ref::new("John", 3, 5));
-        let named = note(&r);
+        let named = (note(&r), r.com_none.get_visible());
         clean(&c);
-        assert_eq!((none.as_str(), named.as_str()), ("MHCC · no part of its own on verse 16", "MHCC"));
+        assert_eq!(none, ("MHCC".into(), true, "MHCC has no part of its own on verse 16. This is the part before it, which may go on to it.".into()));
+        assert_eq!(named, ("MHCC".into(), false));
     });
 }
 #[test]

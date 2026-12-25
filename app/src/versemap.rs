@@ -1105,7 +1105,9 @@ impl VerseMap {
             let more = if w > MAX_WIRES { format!(" (showing {MAX_WIRES})") } else { String::new() };
             let srcs: Vec<String> = self.themes.borrow().iter().map(|t| t.source.clone()).collect::<std::collections::BTreeSet<_>>().into_iter().collect();
             let from = if srcs.is_empty() { String::new() } else { format!(" · themes from {}", srcs.join(", ")) };
-            format!("{} verses marked, {} cross-references between them{}{}", self.marked.borrow().len(), w, more, from)
+            // threads switched off aren't none: they aren't counted
+            let between = if self.threads_on.get() { format!(", {w} cross-references between them{more}") } else { String::new() };
+            format!("{} verses marked{between}{from}", self.marked.borrow().len())
         } else if blocks.is_empty() {
             String::new()
         } else {

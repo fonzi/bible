@@ -8,7 +8,7 @@ const TAB_WIDTH: i32 = 165;
 
 use crate::tabs::{Tab, Tabs, SHOWN, SHOWN_PLAYING};
 
-fn osis(r: &Ref) -> String {
+pub(super) fn osis(r: &Ref) -> String {
     r.uri().trim_start_matches("bible://").to_string()
 }
 

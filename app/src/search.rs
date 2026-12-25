@@ -28,12 +28,30 @@ pub struct Search {
     found_in: RefCell<String>,
     /// nothing had the phrase: these have its words
     by_words: Cell<bool>,
+    /// it was asked for in quotes: whole words only
+    exact: Cell<bool>,
+    /// the other Bibles that do say it, and in how many verses
+    elsewhere: RefCell<Vec<(String, usize)>>,
     /// the Bible being read when this page was last shown
     reading: RefCell<String>,
     page: Cell<usize>,
     scroll: gtk::ScrolledWindow,
     /// Previous, "Page 2 of 5", Next: above and below the results
     pagers: [(gtk::Box, gtk::Button, gtk::Label, gtk::Button); 2],
+}
+
+/// "light" in quotes, straight or curly: what's between them, meant as a
+/// whole word (or phrase).
+fn quoted(q: &str) -> Option<&str> {
+    let q = q.trim();
+    let inner = q.strip_prefix(['"', '“', '”', '„'])?.strip_suffix(['"', '”', '“'])?.trim();
+    (!inner.is_empty()).then_some(inner)
+}
+
+/// Where `q` stands as whole words in `text` (both in small letters).
+fn whole(text: &str, q: &str) -> Option<usize> {
+    let letter = |c: Option<char>| c.is_some_and(|c| c.is_alphanumeric());
+    text.match_indices(q).map(|(i, _)| i).find(|i| !letter(text[..*i].chars().next_back()) && !letter(text[i + q.len()..].chars().next()))
 }
 
 /// "H2617", "G26": a Greek or Hebrew word by its Strong's number.
@@ -201,6 +219,8 @@ impl Search {
             query: RefCell::new(Default::default()),
             found_in: RefCell::default(),
             by_words: Cell::new(false),
+            exact: Cell::new(false),
+            elsewhere: Default::default(),
             reading: RefCell::default(),
             page: Cell::new(0),
             scroll: scroll.clone(),
@@ -316,10 +336,22 @@ impl Search {
         });
         let w = Rc::downgrade(self);
         let abbr = m.abbreviation();
+        let exact_only = quoted(&q).is_some();
+        let q = quoted(&q).unwrap_or(&q).to_string();
+        self.exact.set(exact_only);
+        self.elsewhere.borrow_mut().clear();
         glib::spawn_future_local(async move {
             let qq = q.clone();
+            let find = move |m: &bible_sword::Module, q: &str, tell: &mut dyn FnMut(f64)| {
+                let mut hits = m.search(q, usize::MAX, |f| tell(f));
+                if exact_only && !is_strong(q) {
+                    let ql = q.to_lowercase();
+                    hits.retain(|(_, t)| whole(&t.to_lowercase(), &ql).is_some());
+                }
+                hits
+            };
             let (hits, by_words) = gio::spawn_blocking(move || {
-                let exact = m.search(&qq, usize::MAX, |f| {
+                let exact = find(&m, &qq, &mut |f| {
                     let _ = tx.send(f);
                 });
                 if exact.is_empty() {
@@ -338,7 +370,23 @@ impl Search {
             }
             s.bar.set_visible(false);
             s.by_words.set(by_words && !hits.is_empty());
+            let none = by_words || hits.is_empty();
             s.show(&q, &abbr, hits);
+            if !none || is_strong(&q) {
+                return;
+            }
+            // not said here: is it in another Bible you have?
+            let lib = s.ctx.lib();
+            let others: Vec<_> = s.names.borrow().iter().filter(|n| **n != name).take(6).filter_map(|n| lib.get(n).map(|m| (n.clone(), m))).collect();
+            let found = gio::spawn_blocking(move || {
+                others.into_iter().map(|(n, m)| (n, find(&m, &q, &mut |_| ()).len())).filter(|(_, n)| *n > 0).collect::<Vec<_>>()
+            })
+            .await
+            .unwrap_or_default();
+            if s.gen.get() == gen && !found.is_empty() {
+                *s.elsewhere.borrow_mut() = found;
+                s.offer_others();
+            }
         });
     }
 
@@ -356,12 +404,25 @@ impl Search {
         }
         let none = self.hits.borrow().is_empty();
         let here = self.dd.selected() as usize;
-        let mut any = false;
+        let found = self.elsewhere.borrow().clone();
+        for (name, n) in &found {
+            let Some(i) = self.names.borrow().iter().position(|x| x == name) else { continue };
+            let verses = if *n == 1 { crate::i18n::t("1 verse") } else { format!("{n} {}", crate::i18n::t("verses")) };
+            let said = format!("{} {}: {verses}", crate::i18n::t("Found in the"), self.ctx.short_name(name));
+            let b = gtk::Button::with_label(&said);
+            b.add_css_class("pill");
+            b.add_css_class("suggested-action");
+            let dd = self.dd.clone();
+            b.connect_clicked(move |_| dd.set_selected(i as u32)); // and it searches
+            self.others.insert(&b, -1);
+            self.ctx.say(&said);
+        }
+        let mut any = !found.is_empty();
         // (a Strong's number is only in the ones that have them)
         let strong = is_strong(&self.query.borrow().0);
         let lib = self.ctx.lib();
         let fits = |name: &str| !strong || lib.get(name).is_some_and(|m| crate::translations::has_strongs(&m));
-        if none {
+        if none && found.is_empty() {
             for (i, name) in self.names.borrow().iter().enumerate().filter(|(i, n)| *i != here && fits(n)).take(6) {
                 let b = gtk::Button::with_label(&format!("{} {}", crate::i18n::t("Search the"), self.ctx.short_name(name)));
                 b.add_css_class("pill");
@@ -404,7 +465,7 @@ impl Search {
         let ql = q.to_lowercase();
         for (r, text) in hits.iter().skip(page * PER_PAGE).take(PER_PAGE) {
             let lower = text.to_lowercase();
-            let marked = match lower.find(&ql) {
+            let marked = match if self.exact.get() { whole(&lower, &ql) } else { lower.find(&ql) } {
                 // each word that stands for it, whatever the English
                 _ if strong.is_some() => crate::translations::marked(strong.as_ref().unwrap(), &(r.book.clone(), r.chapter, r.verse), q.trim()),
                 _ if near.is_some() => mark_words(text, near.as_deref().unwrap_or_default()),

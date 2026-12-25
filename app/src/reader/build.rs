@@ -520,6 +520,7 @@ pub(super) struct StudyPanel {
     pub com_dd: gtk::DropDown,
     pub com_ref: gtk::Label,
     pub com_text: gtk::Label,
+    pub com_none: gtk::Label,
     pub com_get: gtk::Button,
     pub com_stack: gtk::Stack,
     pub note_ref: gtk::Label,
@@ -582,26 +583,25 @@ pub(super) fn study_panel(ctx: &Rc<Ctx>, parts: PanelParts) -> StudyPanel {
     com_body.append(&com_dd);
     com_body.append(&com_ref);
     com_body.append(&com_text);
-    let com_none = adw::StatusPage::builder()
+    let com_empty = adw::StatusPage::builder()
         .icon_name("bibleapp-book-symbolic")
         .title(crate::i18n::t("No commentaries").as_str())
         .description(crate::i18n::t("Install Calvin, Matthew Henry, the Geneva notes and more from Downloads. Only download what you want.").as_str())
         .build();
-    com_none.add_css_class("compact");
+    com_empty.add_css_class("compact");
     let com_get = gtk::Button::with_label(crate::i18n::t("Get commentaries").as_str());
     com_get.add_css_class("pill");
     com_get.set_halign(gtk::Align::Center);
-    com_none.set_child(Some(&com_get));
+    com_empty.set_child(Some(&com_get));
     let com_stack = gtk::Stack::new();
-    com_stack.add_named(
-        &gtk::ScrolledWindow::builder()
-            .child(&com_body)
-            .hscrollbar_policy(gtk::PolicyType::Never)
-            .vexpand(true)
-            .build(),
-        Some("text"),
-    );
-    com_stack.add_named(&com_none, Some("none"));
+    // over the text and not in it, so it stays while you scroll
+    let com_none = gtk::Label::builder().wrap(true).xalign(0.0).visible(false).margin_start(16).margin_end(16).margin_top(8).margin_bottom(8).css_classes(["caption", "dim-label"]).build();
+    com_none.set_widget_name("commentary-none");
+    let com_page = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    com_page.append(&com_none);
+    com_page.append(&gtk::ScrolledWindow::builder().child(&com_body).hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).build());
+    com_stack.add_named(&com_page, Some("text"));
+    com_stack.add_named(&com_empty, Some("none"));
 
     let note_ref = gtk::Label::new(Some(crate::i18n::t("Select a verse to write a note").as_str()));
     note_ref.add_css_class("heading");
@@ -779,6 +779,7 @@ pub(super) fn study_panel(ctx: &Rc<Ctx>, parts: PanelParts) -> StudyPanel {
     let xref_list = gtk::ListBox::new();
     xref_list.set_selection_mode(gtk::SelectionMode::None);
     xref_list.add_css_class("navigation-sidebar");
+    xref_list.set_widget_name("xref-list");
     let xref_more = gtk::Button::with_label("");
     xref_more.add_css_class("flat");
     xref_more.set_halign(gtk::Align::Start);
@@ -911,7 +912,7 @@ pub(super) fn study_panel(ctx: &Rc<Ctx>, parts: PanelParts) -> StudyPanel {
         place(split.shows_sidebar());
         split.connect_show_sidebar_notify(move |s| place(s.shows_sidebar()));
     }
-    StudyPanel { panel_stack: sections, fathers, xref_list, xref_more, xref_none, panel_ref, away, away_text, away_jump, com_dd, com_ref, com_text, com_get, com_stack, note_ref, hl_box, note_view, note_bar, note_files, note_status, w_lemma, w_sub, w_form, w_gloss, w_def, w_dicts, w_search, w_stack, map, split, under }
+    StudyPanel { panel_stack: sections, fathers, xref_list, xref_more, xref_none, panel_ref, away, away_text, away_jump, com_dd, com_ref, com_text, com_none, com_get, com_stack, note_ref, hl_box, note_view, note_bar, note_files, note_status, w_lemma, w_sub, w_form, w_gloss, w_def, w_dicts, w_search, w_stack, map, split, under }
 }
 
 
@@ -952,15 +953,6 @@ impl UnderHeader {
         // no trail: the pill still sits at the right
         if let Some(gap) = self.trail.next_sibling() {
             gap.set_visible(!trail);
-        }
-        // the pill takes the room of the trail's own buttons when it's there
-        let compact = playing && !in_tabs;
-        if compact != self.trail.has_css_class("compact") {
-            if compact {
-                self.trail.add_css_class("compact");
-            } else {
-                self.trail.remove_css_class("compact");
-            }
         }
     }
 }
@@ -1021,16 +1013,8 @@ pub(super) fn under_header(ctx: &Rc<Ctx>, player: &crate::audio::Player) -> Unde
     ctx.on_trail(move || a.arrange());
     let a = u.clone();
     u.tabs_row.connect_visible_notify(move |_| a.arrange());
-    let (a, c) = (u.clone(), Rc::downgrade(ctx));
-    player.root.connect_reveal_child_notify(move |_| {
-        let was = a.trail.has_css_class("compact");
-        a.arrange();
-        if was != a.trail.has_css_class("compact") {
-            if let Some(c) = c.upgrade() {
-                c.refresh_trail();
-            }
-        }
-    });
+    let a = u.clone();
+    player.root.connect_reveal_child_notify(move |_| a.arrange());
     u
 }
 

@@ -293,6 +293,22 @@ pub fn crooked(root: &gtk::Widget) -> Vec<String> {
                 }
             }
         }
+        // text to read is as tall as its words, with no hole under them
+        if let Some(t) = w.downcast_ref::<gtk::TextView>().filter(|t| !t.is_editable()) {
+            let end = t.iter_location(&t.buffer().end_iter());
+            let words = (end.y() + end.height()) as f32;
+            if height > words + 30.0 {
+                bad.push(format!("a hole of {} px under “{}”", height - words, t.buffer().text(&t.buffer().start_iter(), &t.buffer().end_iter(), false).chars().take(30).collect::<String>()));
+            }
+        }
+        // a chip in the trail is whole, or it isn't there
+        if w.is::<gtk::Button>() {
+            if let Some((sx, _, sw, _)) = w.ancestor(gtk::ScrolledWindow::static_type()).filter(|s| s.widget_name() == "trail-strip").and_then(|s| at(&s)) {
+                if x < sx - 1.0 || x + width > sx + sw + 1.0 {
+                    bad.push(format!("a chip cut off, {x}..{} in {sx}..{}: {}", x + width, sx + sw, name(&w)));
+                }
+            }
+        }
         // the tab in front is all in sight, not scrolled behind something
         if (w.has_css_class("reader-tab") && w.has_css_class("front")) || ["tab-new", "tabs-more"].contains(&w.widget_name().as_str()) {
             if let Some((sx, _, sw, _)) = w.ancestor(gtk::ScrolledWindow::static_type()).and_then(|s| at(&s)) {

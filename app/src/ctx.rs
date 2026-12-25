@@ -65,7 +65,7 @@ pub struct Ctx {
     pub volumes_wanted: Cell<bool>,
     open_volume_cb: RefCell<Option<Box<dyn Fn(&str)>>>,
     open_study_cb: RefCell<Option<Box<dyn Fn(&str)>>>,
-    focus_text_cb: RefCell<Option<Box<dyn Fn() -> bool>>>,
+    focus_text_cb: RefCell<Option<Rc<dyn Fn() -> bool>>>,
     ask_passage_cb: RefCell<Option<Box<dyn Fn()>>>,
     keep_study_cb: RefCell<Option<Box<dyn Fn()>>>,
     xref_view_cb: RefCell<Option<Box<dyn Fn(Option<u32>)>>>,
@@ -306,6 +306,19 @@ impl Ctx {
             f(r);
         }
         self.go("bible");
+        if self.moves_here.get() {
+            return; // from the reader itself: Back can be pressed again
+        }
+        // what opened it is behind now: the keyboard goes on from the verse
+        let f = self.focus_text_cb.borrow().clone();
+        let win = self.window.get().map(|w| w.downgrade());
+        gtk::glib::timeout_add_local_once(std::time::Duration::from_millis(120), move || {
+            if win.and_then(|w| w.upgrade()).is_some_and(|w| w.is_visible()) {
+                if let Some(f) = &f {
+                    f();
+                }
+            }
+        });
     }
 
     pub fn set_open_book(&self, f: impl Fn(&str, Option<&str>) + 'static) {
@@ -359,6 +372,7 @@ impl Ctx {
         self.move_to(&last);
     }
 
+    #[cfg(test)]
     pub fn clear_trail(&self) {
         self.trail.borrow_mut().clear();
         self.trail_changed();
@@ -452,7 +466,7 @@ impl Ctx {
 
     /// How the Bible page puts the focus in its text (F6).
     pub fn set_focus_text(&self, f: impl Fn() -> bool + 'static) {
-        *self.focus_text_cb.borrow_mut() = Some(Box::new(f));
+        *self.focus_text_cb.borrow_mut() = Some(Rc::new(f));
     }
 
     /// Put the focus in the Bible's text; false when there is none.

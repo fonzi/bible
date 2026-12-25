@@ -31,12 +31,19 @@ fn wait(ms: u64) {
 impl Walk {
     /// The whole window, as it opens; None without the two Bibles.
     fn start(name: &str, width: i32) -> Option<Walk> {
+        Walk::start_in(name, width, KJV)
+    }
+    /// A newcomer, who never picked a Bible: the app shows the one it finds.
+    fn start_new(name: &str, width: i32) -> Option<Walk> {
+        Walk::start_in(name, width, "")
+    }
+    fn start_in(name: &str, width: i32, bible: &str) -> Option<Walk> {
         let c = ctx_with_books();
         if c.lib().get(KJV).is_none() || c.lib().get(WEB).is_none() {
             assert!(std::env::var_os("BIBLE_WALKS_MUST_RUN").is_none(), "the walks need the King James and World English Bibles installed");
             return None;
         }
-        let mut cfg = crate::config::Config { welcomed: true, defaults_version: 3, bible: KJV.into(), book: "John".into(), chapter: 3, ..Default::default() };
+        let mut cfg = crate::config::Config { welcomed: true, defaults_version: 3, bible: bible.into(), book: "John".into(), chapter: 3, ..Default::default() };
         cfg.notes_dir = std::env::temp_dir().join(format!("bible-walk-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&cfg.notes_dir);
         cfg.save();
@@ -253,10 +260,12 @@ fn a_kept_trail_opens_again_as_it_was() {
         }
         let had = w.trail();
         assert_eq!(had, ["John 3", "Isaiah 26:19", "Revelation 3:9", "Leviticus 10"]);
-        let keep = find_named(&w.page(), "trail-keep").and_downcast::<gtk::MenuButton>().unwrap().popover().unwrap();
-        find_named(keep.upcast_ref(), "trail-name").and_downcast::<gtk::Entry>().unwrap().set_text("My path");
-        find_named(keep.upcast_ref(), "trail-keep-go").and_downcast::<gtk::Button>().unwrap().emit_clicked();
-        w.press("Clear Trail");
+        assert!(!label_texts(&w.page()).iter().any(|t| t.contains("Trail")), "Back and the chips, no buttons beside them");
+        // kept with 0.20, when there was a button for it: its file, as it was
+        let dir = w.ctx.config.borrow().notes_dir.join("Verse lists");
+        std::fs::create_dir_all(&dir).unwrap();
+        let list = "- [John 3](bible://John.3)\n- [Isaiah 26:19](bible://Isa.26.19)\n- [Revelation 3:9](bible://Rev.3.9)\n- [Leviticus 10](bible://Lev.10)\n";
+        std::fs::write(dir.join("My path.md"), format!("# My path\n\nA reading trail: [John 3](bible://John.3) › [Isaiah 26:19](bible://Isa.26.19) › [Revelation 3:9](bible://Rev.3.9) › [Leviticus 10](bible://Lev.10)\n\n{list}")).unwrap();
         w.ctx.move_to(&Ref::new("Gen", 1, 1));
         wait(200);
         w.side("Notes and highlights");
@@ -528,5 +537,167 @@ fn the_reader_fits_every_width_with_everything_open() {
             w.ctx.config.borrow_mut().side_by_side = false;
             w.end();
         }
+    });
+}
+
+/// hates it: "I clicked verse 17 and the page threw me back to verse 1."
+/// Someone who had never picked a Bible had the chapter drawn again, from
+/// the top, each time the window came back to the front (a menu does that).
+#[test]
+fn a_newcomer_clicks_a_verse_and_the_page_stays() {
+    gtk_test(|| {
+        let Some(w) = Walk::start_new("newcomer", 1280) else { return };
+        w.ctx.move_to(&Ref::new("John", 3, 16));
+        wait(500);
+        let row = |v: &str| descendants(&w.page()).into_iter().filter_map(|x| x.downcast::<gtk::ListBoxRow>().ok()).find(|r| r.has_css_class("verse-row") && r.widget_name() == v).unwrap();
+        let scroll = row("16").ancestor(gtk::ScrolledWindow::static_type()).and_downcast::<gtk::ScrolledWindow>().unwrap();
+        assert!(scroll.vadjustment().value() > 300.0);
+        // where the verse is on the screen, whatever the text does around it
+        let seen = |v: &str| row(v).compute_point(&scroll, &gtk::graphene::Point::new(0.0, 0.0)).unwrap().y();
+        let had = seen("17");
+        let clicked = row("17");
+        clicked.parent().and_downcast::<gtk::ListBox>().unwrap().emit_by_name::<()>("row-activated", &[&clicked]);
+        wait(200);
+        // the window is in front again
+        w.ctx.sections.borrow().iter().find(|s| s.id() == "bible").unwrap().shown();
+        wait(500);
+        assert!((seen("17") - had).abs() < 60.0, "from {had} to {}", seen("17"));
+        assert!(clicked.root().is_some(), "the chapter was drawn again");
+        assert_eq!(w.header()[..2], ["John 3", "v. 17"]);
+        w.look("a verse clicked");
+        w.end();
+    });
+}
+
+/// Drawn again for a good reason (a Bible added, the text made larger), the
+/// chapter stays where you were reading.
+#[test]
+fn a_chapter_drawn_again_stays_at_your_verse() {
+    gtk_test(|| {
+        let Some(w) = Walk::start("again", 1280) else { return };
+        w.ctx.move_to(&Ref::new("John", 3, 20));
+        wait(500);
+        let scroll = descendants(&w.page()).into_iter().find(|x| x.has_css_class("verse-row")).unwrap().ancestor(gtk::ScrolledWindow::static_type()).and_downcast::<gtk::ScrolledWindow>().unwrap();
+        let had = scroll.vadjustment().value();
+        assert!(had > 300.0);
+        w.ctx.sections.borrow().iter().find(|s| s.id() == "bible").unwrap().refresh();
+        wait(600);
+        assert!((scroll.vadjustment().value() - had).abs() < 60.0, "from {had} to {}", scroll.vadjustment().value());
+        w.end();
+    });
+}
+
+/// pastor, noob, middle: the commentary opened partway down, or on another
+/// verse's part. It opens at the part on your verse; where there is none,
+/// it says so in words you can read to the end.
+#[test]
+fn the_commentary_opens_at_your_verse_or_says_there_is_no_part_on_it() {
+    gtk_test(|| {
+        let Some(w) = Walk::start("commentary", 1280) else { return };
+        if w.ctx.lib().get("MHCC").is_none() {
+            return w.end();
+        }
+        w.ctx.move_to(&Ref::new("John", 3, 16));
+        wait(300);
+        let shown = || descendants(&w.page()).into_iter().filter(|x| x.has_css_class("commentary") && x.is_mapped()).find_map(|x| x.downcast::<gtk::Label>().ok());
+        if shown().is_none() {
+            let b = descendants(&w.page()).into_iter().filter_map(|x| x.downcast::<gtk::ToggleButton>().ok()).find(|b| b.is_mapped() && b.tooltip_text().is_some_and(|t| t.starts_with("Commentary"))).expect("the commentary's button");
+            b.set_active(true);
+        }
+        wait(1500);
+        let text = shown().expect("the commentary");
+        let said = find_named(&w.page(), "commentary-none").and_downcast::<gtk::Label>().expect("the note over the commentary");
+        assert!(said.is_mapped(), "John 3:16 has no part of its own");
+        assert!(said.text().contains("verse 16") && !said.layout().is_ellipsized(), "{}", said.text());
+        w.look("John 3:16");
+        let scroll = text.ancestor(gtk::ScrolledWindow::static_type()).and_downcast::<gtk::ScrolledWindow>().unwrap();
+        // the first line of the text that's in sight
+        let top = || {
+            let y = scroll.child().and_then(|v| v.first_child()).unwrap().compute_point(&text, &gtk::graphene::Point::new(4.0, scroll.vadjustment().value() as f32 + 12.0)).unwrap().y();
+            let (_, oy) = text.layout_offsets();
+            let (_, at, _) = text.layout().xy_to_index(0, ((y - oy as f32).max(0.0) as i32) * gtk::pango::SCALE);
+            text.text()[at as usize..].chars().take(40).collect::<String>()
+        };
+        for (b, c, v, part) in [("Rom", 8, 0, "Verses 1-9"), ("John", 3, 24, "Verses 22-36"), ("Rom", 8, 28, "Verses 28-31"), ("Num", 21, 8, "Verses 4-9")] {
+            w.ctx.move_to(&Ref::new(b, c, v));
+            wait(1500);
+            assert!(!said.is_mapped(), "{b} {c}:{v} has its part");
+            let seen = top();
+            assert!(seen.contains(part) || text.text().find(part).is_some_and(|i| i < 200) && scroll.vadjustment().value() < 1.0, "{b} {c}:{v}: {seen:?} at {} of {}: {:.300}", scroll.vadjustment().value(), scroll.vadjustment().upper(), text.text());
+        }
+        w.end();
+    });
+}
+
+/// noob: "love is patient" isn't in the King James's words, and the World
+/// English Bible beside it has it. loves it: a word in quotes is that word.
+#[test]
+fn a_search_says_which_bible_has_your_words() {
+    gtk_test(|| {
+        let Some(w) = Walk::start("elsewhere", 1280) else { return };
+        w.search("love is patient");
+        w.until(|w| label_texts(&w.page()).iter().any(|t| t.starts_with("Found in the")));
+        w.look("found in another Bible");
+        let b = crate::testutil::buttons(&w.page()).into_iter().find(|b| b.is_mapped() && label_texts(b.upcast_ref()).iter().any(|t| t.starts_with("Found in the WEB"))).expect("the WEB has it");
+        b.emit_clicked();
+        w.until(|w| !has_text(&w.page(), "Searching…"));
+        wait(200);
+        w.result("1 Corinthians 13:4");
+        assert_eq!(w.header(), ["1 Corinthians 13", "v. 4", "WEB"]);
+        w.ctx.go("search");
+        w.search("\"light\"");
+        let said = label_texts(&w.page()).join("|");
+        assert!(!said.contains("word for word") && !said.contains("“\""), "{said:.300}");
+        let rows: Vec<String> = descendants(&w.page()).into_iter().filter_map(|x| x.downcast::<adw::ActionRow>().ok()).filter(|r| r.has_css_class("search-hit")).filter_map(|r| r.subtitle()).map(|t| t.to_lowercase()).collect();
+        assert!(rows.len() > 100 && rows.iter().all(|t| t.replace("<span background=", " ").split(|c: char| !c.is_alphabetic()).any(|x| x == "light")), "{} rows", rows.len());
+        w.end();
+    });
+}
+
+/// middle: a chip cut down to its last letter. The chips that show are whole.
+#[test]
+fn the_trails_chips_are_whole() {
+    gtk_test(|| {
+        let Some(w) = Walk::start("chips", 1280) else { return };
+        w.side("Bible");
+        for (b, c, v) in [("1Thess", 5, 16), ("2Thess", 2, 13), ("1Cor", 13, 4), ("Song", 8, 6), ("2Chr", 30, 9)] {
+            w.ctx.move_to(&Ref::new(b, c, v));
+            wait(250);
+            w.look(&format!("at {b}"));
+            assert!(w.trail().last().is_some_and(|t| t.contains(&format!("{c}:{v}"))), "{:?}", w.trail());
+        }
+        let strip = find_named(&w.page(), "trail-strip").and_downcast::<gtk::ScrolledWindow>().unwrap().hadjustment();
+        assert!(strip.upper() <= strip.page_size() + 1.0, "{} in {}", strip.upper(), strip.page_size());
+        assert!(find_named(&w.page(), "trail-more").is_some(), "the others are under “more”");
+        w.end();
+    });
+}
+
+/// can't see: Return on a cross-reference did nothing, and a search result
+/// opened with the keyboard left it behind on the sidebar's button.
+#[test]
+fn the_keyboard_follows_a_link_and_a_result_to_the_verse() {
+    gtk_test(|| {
+        let Some(w) = Walk::start("keys", 1280) else { return };
+        w.ctx.move_to(&Ref::new("John", 3, 16));
+        wait(400);
+        let list = find_named(&w.page(), "xref-list").and_downcast::<gtk::ListBox>().expect("the links");
+        if !list.is_mapped() {
+            descendants(&w.page()).into_iter().filter_map(|x| x.downcast::<gtk::ToggleButton>().ok()).find(|b| b.is_mapped() && b.tooltip_text().is_some_and(|t| t.starts_with("Cross-references"))).expect("its button").set_active(true);
+            wait(400);
+        }
+        let row = list.row_at_index(0).expect("a link");
+        let to = row.widget_name().to_string();
+        row.grab_focus();
+        list.emit_by_name::<()>("activate-cursor-row", &[]);
+        wait(500);
+        let at = |w: &Walk| gtk::prelude::GtkWindowExt::focus(&w.win).map(|f| (f.has_css_class("verse-row"), f.widget_name().to_string()));
+        let r = bible_core::refs::parse_osis(&to).unwrap();
+        assert_eq!(w.header()[..2], [Ref::new(&r.book, r.chapter, 0).to_string(), format!("v. {}", r.verse)]);
+        assert_eq!(at(&w), Some((true, r.verse.to_string())));
+        w.search("still waters");
+        w.result("Psalms 23:2");
+        assert_eq!(at(&w), Some((true, "2".to_string())));
+        w.end();
     });
 }

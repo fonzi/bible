@@ -474,6 +474,19 @@ impl NotesView {
         v.buffer().set_text(&format!("{}\n", bible_core::notes::unlink(note.trim())));
         v.buffer().place_cursor(&v.buffer().end_iter());
         crate::note_format::restyle(&v, false);
+        // GTK can measure the words before it knows how wide they'll be (one
+        // letter to a line), and leave the page a hole that tall: measured
+        // again once they're on the page
+        v.connect_map(|v| {
+            for ms in [30, 250] {
+                let v = v.downgrade();
+                gtk::glib::timeout_add_local_once(std::time::Duration::from_millis(ms), move || {
+                    if let Some(v) = v.upgrade() {
+                        v.queue_resize();
+                    }
+                });
+            }
+        });
         v
     }
 

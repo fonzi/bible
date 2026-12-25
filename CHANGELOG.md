@@ -7,12 +7,16 @@
   says when a version has no such numbers.
 - The reading trail keeps every step you take, verse to verse too, from the
   first one on. Scrolling adds nothing to it. Back returns to the very verse.
-- A kept trail can be opened again: Open This Trail, on its page in Notes.
+- Keep Trail and Clear Trail are gone from the reading trail: Back and the
+  passages, nothing else. Trails you kept are still in your notes, and open
+  again with Open This Trail on their page.
 - The verse button, and its menu, go with you as you scroll. The strip that
   named the chapter a second time is gone.
 - Tabs in the same chapter say which verse each is on.
 - Listening beside a version with no recording, the player offers the one
   there is (the Berean Standard Bible, read by Bob Souer).
+- Search: when your words are in another of your Bibles, it says which.
+  Words in quotes are found whole: "light", and not "delight".
 - Cross-references: a long list goes on in pages, and the verse you pick shows
   in a card of its own.
 - The reader fits every window width. Between 720 and 1000 pixels its header
@@ -21,11 +25,15 @@
 - The splash screens are see-through from the first moment.
 - Opening the study you're already in offers to bring your changes back.
 - "Verse map" in the sidebar always opens the verse map.
-- The commentary opens in the right place, names itself beside its title,
-  and says when it has no part of its own on your verse.
+- Clicking a verse no longer sends the page back to verse 1. It did for
+  anyone who hadn't picked a Bible yet. The page keeps your place too when a
+  Bible is added or the text made larger.
+- The commentary opens at your verse, names itself beside its title, and says
+  in full when it has no part of its own on the verse.
 - Bringing notes over: a memory verse's link no longer runs into the next.
 - With a screen reader: the main menu's items have names, search results are
-  read with their words, and Ctrl+L asks for a passage from any page.
+  read with their words, Ctrl+L asks for a passage from any page, Return
+  opens a cross-reference, and what you open puts you on its verse.
 - Fixed two crashes: showing a message where the desktop has no message bus,
   and a menu opened on a page that had just gone.
 

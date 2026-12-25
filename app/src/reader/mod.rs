@@ -83,6 +83,8 @@ pub struct Reader {
     coms: RefCell<Vec<String>>,
     com_ref: gtk::Label,
     com_text: gtk::Label,
+    /// "MHCC has no part of its own on verse 16", over the text
+    com_none: gtk::Label,
     /// counts the commentary's moves to a verse: only the last one counts
     com_turn: Cell<u32>,
     com_stack: gtk::Stack,
@@ -105,6 +107,9 @@ pub struct Reader {
     /// set when you scroll (not when the app does): only then does the
     /// panel follow the page
     user_scrolled: Cell<bool>,
+    /// The chapter on the page, and which redrawing of it finds its place.
+    rendered: RefCell<(String, u16)>,
+    place_turn: Cell<u32>,
     /// the page has been on screen: its passage is one you were at
     seen: Cell<bool>,
     /// the width the tabs were last fitted to
@@ -243,7 +248,7 @@ impl Reader {
         main_area.append(&content_stack);
         main_area.append(&il_revealer);
 
-        let build::StudyPanel { panel_stack, fathers, xref_list, xref_more, xref_none, panel_ref, away, away_text, away_jump, com_dd, com_ref, com_text, com_get, com_stack, note_ref, hl_box, note_view, note_bar, note_files, note_status, w_lemma, w_sub, w_form, w_gloss, w_def, w_dicts, w_search, w_stack, map, split, under } = build::study_panel(ctx, build::PanelParts { header: header.clone(), il_box: il_box.clone(), il_stack: il_stack.clone(), il_toggle: il_toggle.clone(), panel_toggle: panel_toggle.clone(), study_btn: study_btn.clone(), panel_slot, arcs_b: arcs_b.clone(), main_area: main_area.clone(), player: player.clone() });
+        let build::StudyPanel { panel_stack, fathers, xref_list, xref_more, xref_none, panel_ref, away, away_text, away_jump, com_dd, com_ref, com_text, com_none, com_get, com_stack, note_ref, hl_box, note_view, note_bar, note_files, note_status, w_lemma, w_sub, w_form, w_gloss, w_def, w_dicts, w_search, w_stack, map, split, under } = build::study_panel(ctx, build::PanelParts { header: header.clone(), il_box: il_box.clone(), il_stack: il_stack.clone(), il_toggle: il_toggle.clone(), panel_toggle: panel_toggle.clone(), study_btn: study_btn.clone(), panel_slot, arcs_b: arcs_b.clone(), main_area: main_area.clone(), player: player.clone() });
         let root = split.clone();
 
         let cfg = ctx.config.borrow();
@@ -297,6 +302,7 @@ impl Reader {
             coms: RefCell::new(vec![]),
             com_ref,
             com_text,
+            com_none,
             com_turn: Cell::new(0),
             com_stack,
             note_ref,
@@ -324,6 +330,8 @@ impl Reader {
             passage_names: RefCell::default(),
             arrows: [prev.clone(), next.clone()],
             user_scrolled: Cell::new(false),
+            rendered: Default::default(),
+            place_turn: Cell::new(0),
             seen: Cell::new(false),
             tabs_wide: Cell::new(0),
             picked: Cell::new(0),
@@ -719,6 +727,10 @@ impl Reader {
     pub fn render(&self) {
         self.redraw.set(false);
         self.drop_menu();
+        *self.rendered.borrow_mut() = {
+            let st = self.state.borrow();
+            (st.book.clone(), st.chapter)
+        };
         while let Some(c) = self.list.first_child() {
             self.list.remove(&c);
         }
@@ -1294,6 +1306,7 @@ impl Reader {
         // the app moves the page now: what you scrolled before is over
         self.user_scrolled.set(false);
         self.flick.set(None);
+        self.place_turn.set(self.place_turn.get() + 1);
         let list = self.list.clone();
         let scroller = self.scroller.clone();
         // a link that starts the app comes before the page has a size: then
@@ -1635,10 +1648,29 @@ impl Reader {
 
     /// Draw the chapter again without moving the page.
     fn render_in_place(&self) {
-        let adj = self.scroller.vadjustment().value();
+        let at = self.scroller.vadjustment().value();
+        let was = self.rendered.borrow().clone();
         self.render();
-        let s = self.scroller.clone();
-        glib::idle_add_local_once(move || s.vadjustment().set_value(adj));
+        if at <= 0.0 || *self.rendered.borrow() != was {
+            return; // at the top already, or another chapter: that begins at its top
+        }
+        self.user_scrolled.set(false);
+        let turn = self.place_turn.get() + 1;
+        self.place_turn.set(turn);
+        // the new rows have no height until they're laid out: the place can't
+        // be taken before the page is long enough again
+        let (w, tries) = (self.me.borrow().clone(), Cell::new(0));
+        glib::timeout_add_local(std::time::Duration::from_millis(10), move || {
+            let Some(r) = w.upgrade().filter(|r| r.place_turn.get() == turn && !r.user_scrolled.get()) else { return glib::ControlFlow::Break };
+            let adj = r.scroller.vadjustment();
+            adj.set_value(at);
+            tries.set(tries.get() + 1);
+            if (adj.value() - at).abs() < 0.5 && tries.get() > 8 || tries.get() > 60 {
+                glib::ControlFlow::Break
+            } else {
+                glib::ControlFlow::Continue
+            }
+        });
     }
 
     /// Change part-verse highlights, save the chapter file and redraw in place.
@@ -1745,6 +1777,7 @@ impl Reader {
                 b.add_css_class("swatch-current");
             }
             b.set_tooltip_text(Some(&c.name));
+            b.update_property(&[gtk::accessible::Property::Label(&format!("{} {}", crate::i18n::t("Highlight as"), c.name))]);
             let me = self.clone();
             let p = pop.clone();
             let id = c.id.clone();
@@ -1772,7 +1805,9 @@ impl Reader {
             let me = me.clone();
             glib::idle_add_local_once(move || me.set_highlight(v, ""));
         });
-        colours.append(&clear);
+        if current.is_some() {
+            colours.append(&clear); // nothing to take off a verse without one
+        }
         let actions = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         let note_b = gtk::Button::with_label(crate::i18n::t("Add note").as_str());
         let com_b = gtk::Button::with_label(crate::i18n::t("Commentary").as_str());
@@ -1814,6 +1849,7 @@ impl Reader {
         body.append(&actions);
         pop.set_child(Some(&body));
         self.hang(&pop);
+        self.ctx.say(&format!("{} {}", crate::i18n::t("Menu for"), Ref::new(&book, chapter, v)));
     }
 
     /// The verse menu (a right click): copy, highlight, note, bookmark, the
@@ -2071,10 +2107,8 @@ impl Reader {
             let lr = gtk::ListBoxRow::new();
             lr.set_child(Some(&row));
             lr.set_tooltip_text(Some(&format!("{} {}", crate::i18n::t("Read"), r)));
-            let ctx = self.ctx.clone();
-            let click = gtk::GestureClick::new();
-            click.connect_released(move |_, _, _, _| ctx.open_ref(&r));
-            lr.add_controller(click);
+            // (opened by the list's row-activated: a click, or Return)
+            lr.set_widget_name(&tabs::osis(&r));
             self.xref_list.append(&lr);
         }
         self.xref_more.set_visible(links.len() > 5);
@@ -2178,6 +2212,7 @@ impl Reader {
         };
         if chapter == 0 {
             self.com_ref.set_text(&c.abbreviation());
+            self.com_none.set_visible(false);
             self.com_text.set_markup("<i>The book’s introduction is shown in the main view. Open a chapter to see the commentary for each verse.</i>");
             return;
         }
@@ -2185,7 +2220,9 @@ impl Reader {
         self.com_ref.set_text(&head);
         self.com_text.set_markup(&text);
         let missing = sel > 0 && crate::sections::no_part_on(&self.com_text.text(), sel);
-        self.panel_stack.note("commentary", &if missing { format!("{} · {} {sel}", c.abbreviation(), crate::i18n::t("no part of its own on verse")) } else { c.abbreviation() });
+        self.panel_stack.note("commentary", &c.abbreviation());
+        self.com_none.set_text(&format!("{} {} {sel}. {}", c.abbreviation(), crate::i18n::t("has no part of its own on verse"), crate::i18n::t("This is the part before it, which may go on to it.")));
+        self.com_none.set_visible(missing);
         self.com_to_verse(sel.max(1));
     }
 
@@ -2200,7 +2237,8 @@ impl Reader {
         self.com_turn.set(turn);
         let (w, tries) = (self.me.borrow().clone(), Cell::new(0));
         // the text's lines change while the panel takes its width: the place
-        // is found again till it stands still (unless you scroll)
+        // is found again till it stands still (unless you scroll: `com_turn`
+        // moves on then)
         let (put, same) = (Cell::new(None::<f64>), Cell::new(0));
         // once the new text is laid out, and only for the latest verse
         glib::timeout_add_local(std::time::Duration::from_millis(80), move || {
@@ -2223,12 +2261,9 @@ impl Reader {
             let y = if at == Some(0) { 0.0 } else { (y - 6.0).max(0.0) };
             let adj = scroll.vadjustment();
             let y = y.min((adj.upper() - adj.page_size()).max(0.0));
-            if put.get().is_some_and(|p: f64| (adj.value() - p).abs() > 1.0) {
-                return glib::ControlFlow::Break; // you scrolled
-            }
-            same.set(if put.get().is_some_and(|p| (p - y).abs() < 1.0) { same.get() + 1 } else { 0 });
+            same.set(if put.get().is_some_and(|p| (p - y).abs() < 1.0 && (adj.value() - y).abs() < 1.0) { same.get() + 1 } else { 0 });
             adj.set_value(y);
-            put.set(Some(adj.value()));
+            put.set(Some(y));
             if same.get() >= 5 || tries.get() > 60 {
                 return glib::ControlFlow::Break;
             }
@@ -2355,7 +2390,7 @@ impl Section for Reader {
         self.fill_versions();
         self.fill_books();
         self.fill_tabs();
-        self.render();
+        self.render_in_place();
     }
     /// The reading Bible may have been changed elsewhere (the cross-reference
     /// views' version menu): catch up when shown.
@@ -2373,9 +2408,10 @@ impl Section for Reader {
         if self.study_btn.is_active() != follow {
             self.study_btn.set_active(follow);
         }
-        let want = self.ctx.config.borrow().bible.clone();
+        // (the one it finds, for someone who never picked one)
+        let want = self.ctx.bible().map(|m| m.name.clone()).unwrap_or_default();
         let showing = self.versions.borrow().get(self.version_dd.selected() as usize).cloned();
-        if showing.as_deref() != Some(want.as_str()) {
+        if showing.as_deref().unwrap_or_default() != want {
             self.refresh();
             return;
         }

@@ -190,6 +190,18 @@ once its test is in the app's own suite.
 | 151 | The recording wasn't offered beside other versions | the owner | medium |
 | 152 | Between 720 and 1000 px the reader pushed the window's buttons out of sight | walks | high |
 | 153 | A message crashed the app where there's no message bus | walks | high |
+| 154 | Clicking a verse, or any menu, sent someone who never picked a Bible back to verse 1 | users 5 | high |
+| 155 | Drawing the chapter again (a Bible added, larger text) lost your place | users 5 | high |
+| 156 | The commentary opened partway down a new chapter | users 5 | high |
+| 157 | "No part of its own on verse 16" was cut off, so it seemed not to follow | users 5 | high |
+| 158 | Return on a cross-reference in the side panel did nothing | users 5 | high |
+| 159 | A search result opened by keyboard left the focus behind | users 5 | medium |
+| 160 | A search for words another of your Bibles has didn't say so | users 5 | medium |
+| 161 | "light" in quotes was said to be in no verse | users 5 | high |
+| 162 | A chip in the trail could be cut to its last letter | users 5 | low |
+| 163 | The verse map said 0 cross-references when its threads were off | users 5 | low |
+| 164 | A hole under a note's words on a busy computer | users 5 | low |
+| 165 | The verse menu opened without a word to a screen reader, its colours by name only | users 5 | medium |
 
 ## Open
 

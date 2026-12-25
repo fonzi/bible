@@ -195,6 +195,12 @@ fn navigation(r: &Rc<Reader>, c: &Controls) {
             r.verse_clicked(row);
         }
     });
+    let w = Rc::downgrade(r);
+    r.xref_list.connect_row_activated(move |_, row| {
+        if let (Some(r), Some(to)) = (w.upgrade(), bible_core::refs::parse_osis(&row.widget_name())) {
+            r.ctx.open_ref(&to);
+        }
+    });
     // Return (or the Menu key) on a verse: its menu, as a click does
     let keys = gtk::EventControllerKey::new();
     let w = Rc::downgrade(r);
@@ -302,6 +308,39 @@ fn panel_and_tips(r: &Rc<Reader>, ctx: &Rc<Ctx>, c: &Controls) {
         }
     });
     let c = ctx.clone();
+    // you scroll the commentary yourself: it stops finding your verse's part
+    if let Some(s) = r.com_text.ancestor(gtk::ScrolledWindow::static_type()).and_downcast::<gtk::ScrolledWindow>() {
+        let stop = {
+            let w = Rc::downgrade(r);
+            move || {
+                if let Some(r) = w.upgrade() {
+                    r.com_turn.set(r.com_turn.get() + 1);
+                }
+            }
+        };
+        let wheel = gtk::EventControllerScroll::new(gtk::EventControllerScrollFlags::VERTICAL);
+        wheel.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let f = stop.clone();
+        wheel.connect_scroll(move |_, _, _| {
+            f();
+            gtk::glib::Propagation::Proceed
+        });
+        s.add_controller(wheel);
+        let keys = gtk::EventControllerKey::new();
+        keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let f = stop.clone();
+        keys.connect_key_pressed(move |_, _, _, _| {
+            f();
+            gtk::glib::Propagation::Proceed
+        });
+        s.add_controller(keys);
+        if let Some(bar) = s.vscrollbar().downcast_ref::<gtk::Scrollbar>() {
+            let drag = gtk::GestureClick::new();
+            drag.set_propagation_phase(gtk::PropagationPhase::Capture);
+            drag.connect_pressed(move |_, _, _, _| stop());
+            bar.add_controller(drag);
+        }
+    }
     r.com_text.connect_activate_link(move |_, uri| {
         if let Some(rf) = Ref::from_uri(uri) {
             c.open_ref(&rf);

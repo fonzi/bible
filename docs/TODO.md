@@ -15,6 +15,16 @@ Last release: 0.20.0. What's done is in CHANGELOG.md (by release, and under
 which of the five simulated users (December 2026: a pastor, a beginner,
 one who loves the app, one who hates it, one undecided) ran into it.
 
+**From the users before 0.20.1, for 0.21**
+
+- [ ] A tooltip stays over the menu it opened (version, book, ⋮).
+- [ ] The book list opens at Genesis, not at the book you're in.
+- [ ] Footnote marks are read out as "star"; a way to hear the footnote.
+- [ ] A key into the side panel, and its switches before what they switch.
+- [ ] Tab stops twice on each verse; the notes list's Tab passes a note by.
+- [ ] The verse map, read out as text: which books, how many links.
+- [ ] Search, word study and map count a word three ways: say why.
+
 **Bugs**
 
 - [x] Opening a passage landed on a later verse, so a note could go on the
@@ -91,10 +101,8 @@ one who loves the app, one who hates it, one undecided) ran into it.
 - [x] The same five simulated users again, so the scores compare
   (before: pastor 3, beginner 6, loves it 8, hates it 6, undecided 5).
 - [ ] Coverage: 80% on every file, and raise the CI floor.
-- [ ] A tooltip stays over a menu it has just opened (seen on Keep Trail, the
+- [ ] A tooltip stays over a menu it has just opened (seen on the
   player and ⋮).
-- [ ] Keep Trail and Clear Trail: words few understood. Into ⋮? (asked the
-  owner, 25 December).
 - [ ] (0.21) Faster checks, still free: split the tests over three CI machines
   (GTK tests run one at a time in a process, so threads don't help).
 - [ ] (0.21) Push nothing under .github/workflows while a release builds:

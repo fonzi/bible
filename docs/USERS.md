@@ -6,14 +6,14 @@ people: they find things to check, they don't prove what people think.
 
 ## Scores
 
-| | round 1 | round 2 | round 3 | 0.20.0 |
-|---|---|---|---|---|
-| pastor | 3 | | 7 | 6 |
-| noob | 6 | | 7 | 5 |
-| loves it | 8 | | 9 | 8 |
-| hates it | 6 | 4 | 5 | 6 |
-| middle | 5 | | 7 | 6 |
-| can't see | | | 6 | 4 |
+| | round 1 | round 2 | round 3 | 0.20.0 | before 0.20.1 |
+|---|---|---|---|---|---|
+| pastor | 3 | | 7 | 6 | 7 |
+| noob | 6 | | 7 | 5 | 5 |
+| loves it | 8 | | 9 | 8 | 8 |
+| hates it | 6 | 4 | 5 | 6 | 5 |
+| middle | 5 | | 7 | 6 | 7 |
+| can't see | | | 6 | 4 | 6 |
 
 One user of each kind, doing different things each time: a point up or down
 means little. What they ran into means more.
@@ -52,3 +52,8 @@ their own Bibles from e-Sword. These cap middle and hates it until built.
 - What a button or heading says is tested, not only that it works.
 - The users run on the build before a release, not after it.
 - The set-up has a window manager, and hears announcements.
+- A walk starts as a newcomer too, with no Bible picked. All of ours had one
+  picked, so none saw that every click sent a newcomer back to verse 1; one
+  user met it in his first minutes ("hates it", before 0.20.1).
+- The set-up's mouse glides like a hand's. It used to jump, and "Next" in
+  the tour seemed to need two clicks: the app never saw it arrive.
