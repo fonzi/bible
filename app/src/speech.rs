@@ -231,9 +231,11 @@ pub(super) mod tests {
 
     /// a stand-in for spd-say, for the tests that read aloud
     pub(crate) static STAND_IN: Mutex<Option<std::path::PathBuf>> = Mutex::new(None);
+    #[cfg(unix)]
     static ONE: Mutex<()> = Mutex::new(());
 
     /// A script that writes what it was asked to read, then waits `secs`.
+    #[cfg(unix)]
     fn stand_in(secs: u32) -> (std::path::PathBuf, std::path::PathBuf) {
         use std::os::unix::fs::PermissionsExt;
         let d = std::env::temp_dir().join(format!("bible-speech-{}-{secs}", std::process::id()));
@@ -250,6 +252,7 @@ pub(super) mod tests {
         (script, said)
     }
 
+    #[cfg(unix)]
     fn wait_for(what: impl Fn() -> bool) -> bool {
         for _ in 0..300 {
             if what() {
@@ -261,6 +264,7 @@ pub(super) mod tests {
         false
     }
 
+    #[cfg(unix)]
     #[test]
     fn each_verse_is_read_in_turn_and_the_end_is_told() {
         crate::testutil::gtk_test(|| {
@@ -287,6 +291,7 @@ pub(super) mod tests {
         });
     }
 
+    #[cfg(unix)]
     #[test]
     fn stop_ends_the_verse_being_read() {
         crate::testutil::gtk_test(|| {
