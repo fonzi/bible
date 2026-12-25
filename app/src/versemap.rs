@@ -107,12 +107,24 @@ fn save_name(name: &str) -> String {
     format!("{}.json", if stem.is_empty() { "theme" } else { stem })
 }
 
-pub use crate::crossrefs_data::{group_colour, group_of, GROUPS};
+pub use crate::colours::group as group_colour;
+pub use crate::crossrefs_data::group_of;
+
+/// The key to the books' colours: each part of the Bible in its colour.
+fn groups_markup() -> String {
+    crate::colours::groups()
+        .iter()
+        .map(|(n, c)| format!("<span foreground=\"{}\">■</span> {}", crate::colours::css(*c), crate::i18n::t(n)))
+        .collect::<Vec<_>>()
+        .join("   ")
+}
 
 pub struct VerseMap {
     ctx: Rc<Ctx>,
     root: adw::ToolbarView,
     area: gtk::DrawingArea,
+    /// the key to the books' colours, under the map
+    groups_key: gtk::Label,
     search: gtk::SearchEntry,
     info: gtk::Label,
     /// a hidden label styled with the accent colour, read when drawing
@@ -219,13 +231,7 @@ impl VerseMap {
         row.append(&side_slot);
         let legend = gtk::Label::builder().xalign(0.0).wrap(true).build();
         let groups_key = gtk::Label::builder().xalign(0.0).wrap(true).css_classes(["caption"]).build();
-        groups_key.set_markup(
-            &GROUPS
-                .iter()
-                .map(|(n, (r, g, b))| format!("<span foreground=\"#{:02x}{:02x}{:02x}\">■</span> {}", (r * 255.0) as u8, (g * 255.0) as u8, (b * 255.0) as u8, crate::i18n::t(n)))
-                .collect::<Vec<_>>()
-                .join("   "),
-        );
+        groups_key.set_markup(&groups_markup());
         let body = gtk::Box::new(gtk::Orientation::Vertical, 6);
         body.append(&row);
         foot.prepend(&legend);
@@ -386,6 +392,7 @@ impl VerseMap {
             ctx: ctx.clone(),
             root,
             area,
+            groups_key: groups_key.clone(),
             search,
             info,
             accent,
@@ -457,6 +464,7 @@ impl VerseMap {
         let w = Rc::downgrade(&v);
         ctx.on_colours(move || {
             if let Some(v) = w.upgrade() {
+                v.groups_key.set_markup(&groups_markup());
                 v.area.queue_draw();
             }
         });
@@ -914,7 +922,8 @@ impl VerseMap {
             })
             .collect();
         if !self.word.borrow().is_empty() {
-            parts.push(format!("<span foreground=\"#f2c14e\">■</span> “{}” · {}", glib::markup_escape_text(&self.search.text()), self.word.borrow().len()));
+            let (r, g, b) = crate::colours::WORD_DOT;
+            parts.push(format!("<span foreground=\"{}\">■</span> “{}” · {}", crate::colours::css(( r, g, b)), glib::markup_escape_text(&self.search.text()), self.word.borrow().len()));
         }
         self.legend.set_markup(&parts.join("    "));
         self.legend.set_visible(!parts.is_empty());
@@ -1417,7 +1426,7 @@ impl VerseMap {
                     if hit {
                         let (r, g, b) = match self.colour_of.borrow().get(&(ch, vv)) {
                             Some(&i) if i != WORD => crate::colours::themes()[i],
-                            _ => (0.95, 0.76, 0.31),
+                            _ => crate::colours::WORD_DOT,
                         };
                         cr.set_source_rgba(r, g, b, 0.85);
                         cr.rectangle(px, py, pw.max(1.5), ph.max(1.5));
@@ -1472,11 +1481,9 @@ impl VerseMap {
         let _ = cr.stroke();
         // the line you clicked, in its own colour, over the rest
         if let Some(c) = self.picked_wire.get().and_then(|l| self.wire_curve(&l)) {
-            cr.set_source_rgba(0.96, 0.76, 0.07, 0.95);
-            cr.set_line_width(3.0);
             cr.move_to(c[0].0, c[0].1);
             cr.curve_to(c[1].0, c[1].1, c[2].0, c[2].1, c[3].0, c[3].1);
-            let _ = cr.stroke();
+            crate::colours::draw_current(cr, (fg.red() as f64, fg.green() as f64, fg.blue() as f64), false);
             for p in [c[0], c[3]] {
                 cr.arc(p.0, p.1, 4.0, 0.0, std::f64::consts::TAU);
                 let _ = cr.fill();
@@ -1735,13 +1742,30 @@ mod tests {
     }
 
     #[test]
+    fn the_key_to_the_books_colours_follows_the_colours_setting() {
+        gtk_test(|| {
+            let _l = crate::colours::lock();
+            let ctx = crate::testutil::ctx();
+            ctx.set_colour_set(crate::colours::SAFE);
+            let v = VerseMap::new(&ctx);
+            let law = |v: &VerseMap| v.groups_key.text().contains("Law") && v.groups_key.label().contains(&crate::colours::css(crate::colours::group("Law")));
+            assert!(v.groups_key.label().contains("#e69f00"), "{}", v.groups_key.label());
+            ctx.set_colour_set(crate::colours::CLASSIC_SET);
+            assert!(law(&v) && !v.groups_key.label().contains("#e69f00"), "redrawn in the classic set: {}", v.groups_key.label());
+            ctx.set_colour_set(crate::colours::SAFE);
+            assert!(law(&v));
+        });
+    }
+
+    #[test]
     fn every_group_has_its_own_tint() {
-        let mut seen: Vec<String> = GROUPS.iter().map(|(_, (r, g, b))| format!("{r}{g}{b}")).collect();
+        let groups = crate::colours::groups();
+        let mut seen: Vec<String> = groups.iter().map(|(_, (r, g, b))| format!("{r}{g}{b}")).collect();
         seen.sort();
         seen.dedup();
-        assert_eq!(seen.len(), GROUPS.len());
+        assert_eq!(seen.len(), groups.len());
         for book in ["Gen", "Josh", "Ps", "Isa", "Matt", "Acts", "Rom", "Rev"] {
-            assert!(GROUPS.iter().any(|(n, _)| *n == group_of(book)), "{book}");
+            assert!(groups.iter().any(|(n, _)| *n == group_of(book)), "{book}");
         }
     }
 

@@ -6,8 +6,8 @@ source that will last (Wikimedia Commons, Wikipedia, CrossWire, public
 archives), even if the user has to click Download. We don't invent data:
 anything shown as fact comes from a named source.
 
-Last release: 0.19.1. Details of every change are in CHANGELOG.md; what's
-done and waiting for the next release is under "Unreleased" there.
+Last release: 0.19.1. What's done is in CHANGELOG.md (by release, and under
+"Unreleased" for what's waiting); this file lists only what's left.
 
 ## Next: 0.20.0
 
@@ -28,6 +28,9 @@ Moved from 0.19 to keep the release small.
   on the drawing finishing rather than on the clock.
 - **Test oddity:** in the test window, opening John 3:16 and then letting
   GTK run moves the selection to 3:9; the running app doesn't. Find out why.
+- **Code health:** the most complex functions split, unused code and
+  dependencies removed, the slowest drawing and search paths timed, and
+  tests for the files with the least coverage (the CI floor is 60%).
 
 ## Next
 
@@ -46,10 +49,10 @@ Moved from 0.19 to keep the release small.
   appears, however each translation renders it: the strongest form of
   reading it out of the text. Needs a Bible with Strong's numbers (KJV)
   and a way to pick the word (from the Original pane or by typing G4416).
-- **Store listing (metainfo).** The two screenshots in data/screenshots
-  are new (December 4); add more (cross-references, Ripples, the verse
-  map) to the metainfo, a short opening paragraph before the feature list,
-  light and dark brand colours, and the display requirements.
+- **Store listing (metainfo).** It has three screenshots; add
+  cross-references, Ripples and the verse map, a short opening paragraph
+  before the feature list, light and dark brand colours (`<branding>`), and
+  the display requirements (`<requires>`/`<recommends>`).
 - **Smoother rainbow zoom.** Zooming stretches the last picture, then
   redraws sharp after a short pause (now on every core). Could draw the
   zoomed view at lower detail first, or keep a sharper picture to stretch.
@@ -124,56 +127,3 @@ Moved from 0.19 to keep the release small.
   Sources: GABC scores from GregoBase (gregobase.selapa.net), public-domain
   Liber Usualis and Graduale scans, freely licensed recordings on Wikimedia
   Commons; downloaded when the user clicks.
-
-## Done, waiting for 0.18.0
-
-- **Cross-references:** a search box on the Rainbow, Circle and Matrix
-  (a passage picks it, a word marks every verse that has it); whole-word
-  search here and on the verse map; a found passage is brought into view;
-  the drawing dims behind a word or theme; the links drawer stays in every
-  view; Read follows Ripples; the Sankey's search box no longer covers
-  Genesis.
-- **Reader:** the two version pickers match; the trail keeps the current
-  passage in sight.
-- **Preferences** tidied (General for the whole app, Reading for the text),
-  with a Reading trail switch.
-- **Arch:** a package with every release; the PKGBUILD builds again.
-- **Docs:** a shorter README with each feature beside its screenshots; the
-  architecture in docs/ARCHITECTURE.md; a README for each crate and for
-  tools/.
-- **Tests:** every bug from the QA bug hunt has a test; the suite clears its
-  old temporary folders.
-
-## Done in 0.16 and 0.17
-
-- **Ripples, the Sankey and the hive plot** in place of the 3D views; Ripples
-  has a search box and "Show every line"; the book order reaches every view.
-- **Every page fits a window about 640 px wide.**
-- Timeline, notes, downloads and side-panel fixes (see CHANGELOG.md).
-
-## Done earlier (0.12 to 0.15.1)
-
-- **Verse map:** the whole Bible as pages or columns, zoomable down to the
-  words, coloured by group; themes from Nave's or your own (shareable
-  .json), with chips for what's on; threads; clickable lines that stay
-  highlighted; the theme lock; hide books with no links; zoom hint; smooth
-  zoom and drag (the last drawing is moved, then redrawn sharp).
-- **Cross-references:** drawn on every core; each view's drawing kept so
-  switching back is instant; clickable links; themes in every view; the
-  faint drawing turns off on a pick (your choice sticks); the links drawer
-  with a preview and theme verses; the reading trail.
-- **Reader:** study mode (follows the verse in the middle of the page,
-  switched on from the side panel); the chapter name stays in view; the
-  commentary label shows its range; the pencil opens a verse's note.
-- **GNOME:** main menu with Preferences, Keyboard Shortcuts and About;
-  Preferences and About as dialogs; the desktop accent colour by default;
-  Preferences fits its dialog.
-- **Downloads:** installed first; topical indexes as their own category;
-  the Installed tab has the category list; version menus tell two Bibles
-  with one abbreviation apart.
-- **Design-critique list:** all done (fasting legend, softer red letters,
-  reading room section list, and the rest).
-- **Splash screens:** six styles, including Alpha and Omega and Heavens.
-- **Tests:** flow tests that use the cross-reference views and the verse map
-  the way a person does; coverage floor 60% in CI.
-- **Dropped:** Torrey's as a theme source (its topics came out empty).

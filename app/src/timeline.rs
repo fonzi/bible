@@ -22,27 +22,7 @@ const ROW_H: f64 = 28.0;
 const BAR_H: f64 = 22.0;
 const LANE_GAP: f64 = 14.0;
 
-fn lane_colour(id: &str) -> (f64, f64, f64) {
-    let hex = match id {
-        "bible" => 0x3584e4,
-        "united" => 0x9141ac,
-        "israel" => 0x26a269,
-        "judah" => 0xe66100,
-        "prophets" => 0xc061cb,
-        "powers" => 0x865e3c,
-        "rulers" => 0xa51d2d,
-        "world" => 0x2190a4,
-        "church" => 0xc64600,
-        _ => 0x77767b,
-    };
-    (
-        ((hex >> 16) & 0xff) as f64 / 255.0,
-        ((hex >> 8) & 0xff) as f64 / 255.0,
-        (hex & 0xff) as f64 / 255.0,
-    )
-}
 
-const ERA_COLOURS: [u32; 6] = [0x99c1f1, 0x8ff0a4, 0xf9f06b, 0xffbe6f, 0xdc8add, 0xcdab8f];
 
 fn rgb(hex: u32) -> (f64, f64, f64) {
     (
@@ -341,6 +321,13 @@ impl TimelineView {
         sc.set_propagation_phase(gtk::PropagationPhase::Capture);
         t.scroll.add_controller(sc);
 
+        // a new colour set from Preferences: the eras in it
+        let w = Rc::downgrade(&t);
+        ctx.on_colours(move || {
+            if let Some(t) = w.upgrade() {
+                t.area.queue_draw();
+            }
+        });
         let w = Rc::downgrade(&t);
         ctx.set_open_time(move |start, end, label| {
             if let Some(t) = w.upgrade() {
@@ -511,7 +498,8 @@ impl TimelineView {
         for (i, era) in tl.eras.iter().enumerate() {
             let x0 = self.x_of(era.start);
             let x1 = self.x_of(era.end);
-            let (r, g, b) = rgb(ERA_COLOURS[i % ERA_COLOURS.len()]);
+            let eras = crate::colours::eras();
+            let (r, g, b) = eras[i % eras.len()];
             cr.set_source_rgba(r, g, b, if dark { 0.35 } else { 0.55 });
             cr.rectangle(x0, 0.0, x1 - x0, ERA_H);
             let _ = cr.fill();
@@ -600,7 +588,7 @@ impl TimelineView {
         cr.set_line_width(1.0);
         cr.set_dash(&[6.0, 5.0], 0.0);
         for (lane, top) in tops.iter().skip(1) {
-            let (r, g, b) = lane_colour(lane);
+            let (r, g, b) = crate::colours::lane(lane);
             let y = top.round() - LANE_GAP / 2.0 + 0.5;
             cr.set_source_rgba(r, g, b, 0.7);
             cr.move_to(0.0, y);
@@ -615,7 +603,7 @@ impl TimelineView {
             if !lane_y.iter().any(|(l, _)| l == &e.lane) {
                 lane_y.push((e.lane.clone(), *y));
             }
-            let (r, g, b) = lane_colour(&e.lane);
+            let (r, g, b) = crate::colours::lane(&e.lane);
             let selected = self.selected.get() == Some(*i);
             let by = y + (ROW_H - BAR_H) / 2.0;
             pl.set_text(&e.title);
@@ -702,7 +690,7 @@ impl TimelineView {
                 5.0,
             );
             let _ = cr.fill();
-            let (r, g, b) = lane_colour(&lane);
+            let (r, g, b) = crate::colours::lane(&lane);
             cr.set_source_rgb(r, g, b);
             cr.move_to(tx, ty);
             pangocairo::functions::show_layout(cr, &pl);
@@ -1085,7 +1073,7 @@ mod tests {
             }
             assert_eq!(found.len(), tops.len() - 1, "one dashed line between each pair of lanes: {found:?}");
             for ((lane, _), (y, c)) in tops.iter().skip(1).zip(&found) {
-                let (r, g, b) = lane_colour(lane);
+                let (r, g, b) = crate::colours::lane(lane);
                 let want = [r, g, b];
                 let got = [c.0, c.1, c.2];
                 let strongest = |v: [f64; 3]| (0..3).max_by(|a, b| v[*a].partial_cmp(&v[*b]).unwrap()).unwrap();

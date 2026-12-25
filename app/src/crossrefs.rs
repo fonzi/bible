@@ -2316,6 +2316,7 @@ impl CrossRefs {
         self.theme_cache.borrow_mut().take();
         self.themes_gen.set(self.themes_gen.get() + 1);
         self.fill_links();
+        self.flows.recolour();
         self.area.queue_draw();
     }
 
@@ -2832,7 +2833,8 @@ impl CrossRefs {
         // the chosen chapter's or verse's links on top, meeting at the verse
         if let Some((i, verse)) = self.selected.get() {
             let refs = self.refs_of(i, verse);
-            cr.set_source_rgba(0.21, 0.52, 0.89, if refs.len() > 400 { 0.45 } else { 0.85 });
+            let (pr, pg, pb) = crate::colours::PICKED;
+            cr.set_source_rgba(pr, pg, pb, if refs.len() > 400 { 0.45 } else { 0.85 });
             cr.set_line_width(if verse.is_some() { 1.6 } else { 1.0 });
             for l in &refs {
                 let (ua, ub) = (self.u(l[0], Some(l[1])), self.u(l[2], Some(l[3])));
@@ -2859,7 +2861,7 @@ impl CrossRefs {
                     }
                 }
             }
-            cr.set_source_rgba(0.21, 0.52, 0.89, 0.85);
+            cr.set_source_rgba(pr, pg, pb, 0.85);
             // a dot where they all meet
             if let (Some(_), Mode::Rainbow) = (verse, mode) {
                 let (x, y) = Self::world(Mode::Rainbow, self.u(i, verse), w, h);
@@ -2870,11 +2872,9 @@ impl CrossRefs {
         // the link you clicked, in its own colour, over everything; it stays
         // until you click it again
         if let Some(l) = self.current_link() {
-            cr.set_source_rgba(0.96, 0.76, 0.07, 0.95);
-            cr.set_line_width(3.0);
             cr.new_path();
             self.link_path(cr, &l, w, h);
-            let _ = if mode == Mode::Matrix { cr.fill() } else { cr.stroke() };
+            crate::colours::draw_current(cr, (fg, fg, fg), mode == Mode::Matrix);
         }
         self.draw_legend(cr, w, fg);
         match mode {
@@ -2978,7 +2978,8 @@ impl CrossRefs {
             pangocairo::functions::show_layout(cr, &pl);
         }
         if self.selected.get().is_some() {
-            cr.set_source_rgb(0.21, 0.52, 0.89);
+            let (pr, pg, pb) = crate::colours::PICKED;
+                cr.set_source_rgb(pr, pg, pb);
             cr.rectangle(x, y + bh + 22.0, 14.0, 4.0);
             let _ = cr.fill();
             cr.set_source_rgba(fg, fg, fg, 0.8);
@@ -3030,7 +3031,8 @@ impl CrossRefs {
             let shade = if book_i % 2 == 0 { 0.55 } else { 0.35 };
             cr.set_source_rgba(fg, fg, fg, shade);
             if sel.map(|s| s.0) == Some(i as u16) {
-                cr.set_source_rgb(0.21, 0.52, 0.89);
+                let (pr, pg, pb) = crate::colours::PICKED;
+                cr.set_source_rgb(pr, pg, pb);
             }
             cr.rectangle(x, base + 2.0, bw.max(0.6) - if bw > 6.0 { 1.0 } else { 0.0 }, hgt);
             let _ = cr.fill();
@@ -3051,7 +3053,8 @@ impl CrossRefs {
                 }
                 let _ = cr.fill();
                 if let Some((_, Some(sv))) = sel.filter(|s| s.0 == i as u16) {
-                    cr.set_source_rgb(0.21, 0.52, 0.89);
+                    let (pr, pg, pb) = crate::colours::PICKED;
+                cr.set_source_rgb(pr, pg, pb);
                     cr.rectangle(x + (sv - 1) as f64 * per, base + 2.0, per.max(1.0), hgt + 4.0);
                     let _ = cr.fill();
                 }

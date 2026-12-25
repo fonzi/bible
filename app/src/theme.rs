@@ -46,6 +46,7 @@ pub fn load_css(ctx: &Ctx) {
     crate::colours::set_classic(cfg.colour_set == crate::colours::CLASSIC_SET);
     let mut css = String::from(include_str!("style.css"));
     css.push_str(&distance_key_css());
+    css.push_str(&fasting_css());
     css.push_str(&format!(
         ".scripture {{ font-size: {}pt; }}\n",
         cfg.text_size
@@ -159,6 +160,28 @@ pub fn distance_key_css() -> String {
         })
         .collect();
     format!(".xref-key {{ border-radius: 3px; background: linear-gradient(to right, {}); }}\n", stops.join(", "))
+}
+
+/// The fasting calendar's kinds: a tint on each day, and a brighter swatch
+/// with a solid edge in the legend, in whichever set Preferences chose.
+pub fn fasting_css() -> String {
+    use crate::colours::{css, fasts};
+    const TINT: [f64; 4] = [0.30, 0.22, 0.25, 0.22];
+    const SWATCH: [f64; 4] = [0.55, 0.5, 0.55, 0.5];
+    fasts()
+        .iter()
+        .enumerate()
+        .map(|(i, (class, day, swatch, edge))| {
+            format!(
+                ".{class} {{ background: alpha({}, {}); }}\n.fast-swatch.{class} {{ background: alpha({}, {}); box-shadow: inset 0 0 0 1px {}; }}\n",
+                css(*day),
+                TINT[i],
+                css(*swatch),
+                SWATCH[i],
+                css(*edge)
+            )
+        })
+        .collect()
 }
 
 #[cfg(test)]

@@ -134,16 +134,9 @@ levelbar.study-bar trough {
   border-radius: 4px;
   background: alpha(currentColor, 0.1);
 }
-.fast-strict { background: alpha(#c01c28, 0.30); }
-.fast-day { background: alpha(#9141ac, 0.22); }
-.fast-abstinence { background: alpha(#e5a50a, 0.25); }
-.fast-free { background: alpha(#2ec27e, 0.22); }
-/* legend swatches: brighter, with a solid edge and the kind's mark */
+/* legend swatches: brighter, with a solid edge and the kind's mark; the
+   kinds' colours come from theme::fasting_css */
 .fast-swatch { min-width: 18px; min-height: 18px; font-size: 10px; }
-.fast-swatch.fast-strict { background: alpha(#e01b24, 0.55); box-shadow: inset 0 0 0 1px #e01b24; }
-.fast-swatch.fast-day { background: alpha(#c061cb, 0.5); box-shadow: inset 0 0 0 1px #c061cb; }
-.fast-swatch.fast-abstinence { background: alpha(#f5c211, 0.55); box-shadow: inset 0 0 0 1px #e5a50a; }
-.fast-swatch.fast-free { background: alpha(#33d17a, 0.5); box-shadow: inset 0 0 0 1px #2ec27e; }
 
 window.splash,
 window.splash > * {

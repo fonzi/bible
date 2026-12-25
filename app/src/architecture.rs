@@ -224,6 +224,10 @@ fn colour_sets_are_defined_in_one_place() {
     let only_sets = [
         "#f0e442", "#0077bb", "#cc3311", "#66ccee", "#cc79a7", "#ee6677", "0x0d0887", "0xf0f921", "0.933, 0.467", "0.94, 0.44, 0.37",
         "0.0, 0.447, 0.698", "* 0.78", "fn hue(", "fn distance_colour(t",
+        // the parts of the Bible, eras, lanes, fasting kinds and marks
+        "0xe69f00", "0x88ccee", "0xddcc77", "0.85, 0.55, 0.35", "0.45, 0.60, 0.95", "group_colour(g: &str) ->", "GROUPS: [",
+        "0x77aadd", "0xffaabb", "0x99c1f1", "0x8ff0a4", "ERA_COLOURS", "fn lane_colour(",
+        "0x33bbee", "#9141ac, 0.22", "#c061cb", "0.96, 0.76, 0.07", "0.95, 0.76, 0.31", "#f2c14e", "#f6d32d",
     ];
     let mut found = vec![];
     for (name, text) in modules() {
@@ -237,6 +241,11 @@ fn colour_sets_are_defined_in_one_place() {
         }
     }
     let css = std::fs::read_to_string(src().join("style.css")).unwrap();
+    for kind in ["fast-strict", "fast-day", "fast-abstinence", "fast-free"] {
+        if css.lines().any(|l| l.contains(&format!(".{kind}")) && l.contains("background")) {
+            found.push(format!("  style.css: a fixed colour for .{kind} (build it from crate::colours in theme.rs)"));
+        }
+    }
     if css.contains("linear-gradient") {
         found.push("  style.css: a fixed gradient (build it from crate::colours in theme.rs)".into());
     }

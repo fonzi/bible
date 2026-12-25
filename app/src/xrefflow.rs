@@ -14,7 +14,8 @@
 //! prophets, Gospels and Acts, Letters and Revelation), each book a point
 //! along its group's axis, with curves for the links between groups.
 
-use crate::crossrefs_data::{group_colour, group_of, VLink};
+use crate::colours::group as group_colour;
+use crate::crossrefs_data::{group_of, VLink};
 use gtk::prelude::*;
 use gtk::{cairo, glib, pango};
 use std::cell::{Cell, RefCell};
@@ -316,6 +317,13 @@ impl Flows {
 
     /// The chosen book order: each chapter's (start, end) between 0 and 1.
     /// Empty: Bible order.
+    /// A new colour set: forget the colours worked out in the old one and
+    /// draw again.
+    pub fn recolour(&self) {
+        *self.looks.borrow_mut() = None;
+        self.area.queue_draw();
+    }
+
     pub fn set_order(&self, spans: Vec<(f64, f64)>) {
         if *self.order.borrow() != spans {
             *self.order.borrow_mut() = spans;

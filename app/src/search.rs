@@ -206,8 +206,9 @@ impl Search {
             let marked = match lower.find(&ql) {
                 Some(i) if text.is_char_boundary(i) && text.is_char_boundary(i + ql.len()) => {
                     format!(
-                        "{}<span background=\"#f6d32d\" bgalpha=\"45%\">{}</span>{}",
+                        "{}<span background=\"{}\" bgalpha=\"45%\">{}</span>{}",
                         glib::markup_escape_text(&text[..i]),
+                        crate::colours::FOUND,
                         glib::markup_escape_text(&text[i..i + ql.len()]),
                         glib::markup_escape_text(&text[i + ql.len()..])
                     )

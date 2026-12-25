@@ -1049,10 +1049,13 @@ mod tests {
             assert_ne!(crate::colours::word(), safe.2, "a searched word");
             assert_eq!(ctx.config.borrow().palette[0].hex, "#f5c211", "the highlights");
             assert!(crate::theme::distance_key_css().contains(&format!("rgb({},", (crate::colours::distance(0.0).0 * 255.0).round())), "the reader's key");
+            assert!(crate::theme::fasting_css().contains(".fast-strict { background: alpha(#c01c28"), "the fasting calendar");
+            assert_eq!(crate::colours::group("Law"), (0.85, 0.55, 0.35), "the parts of the Bible");
             assert_eq!(notes.get(), 1, "every drawing is told to draw again");
             row.set_selected(0);
             assert!(!crate::colours::classic());
             assert_eq!(ctx.config.borrow().palette[0].hex, "#f0e442");
+            assert!(crate::theme::fasting_css().contains(".fast-strict { background: alpha(#cc3311"));
             assert_eq!((crate::colours::distance(0.5), crate::colours::themes(), crate::colours::word()), safe, "and back");
         });
     }

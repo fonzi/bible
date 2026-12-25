@@ -96,6 +96,124 @@ pub fn word() -> Rgb {
 }
 pub const WORD_DOT: Rgb = (0.96, 0.78, 0.25);
 
+/// A colour as CSS and Pango write it, `#rrggbb`.
+pub fn css(c: Rgb) -> String {
+    let b = |v: f64| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+    format!("#{:02x}{:02x}{:02x}", b(c.0), b(c.1), b(c.2))
+}
+
+/// A colour from `0xrrggbb`.
+fn hex(v: u32) -> Rgb {
+    (((v >> 16) & 0xff) as f64 / 255.0, ((v >> 8) & 0xff) as f64 / 255.0, (v & 0xff) as f64 / 255.0)
+}
+
+/// The parts of the Bible, in order, as the verse map and the
+/// cross-reference views colour their books.
+pub const GROUP_NAMES: [&str; 8] = ["Law", "History", "Poetry", "Prophets", "Gospels", "Acts", "Letters", "Revelation"];
+/// Easier to tell apart: neighbours in the Bible's order differ most
+/// (orange, sand, purple, vermilion; pale blue, pink, blue, rose).
+const SAFE_GROUPS: [u32; 8] = [0xe69f00, 0xddcc77, 0xaa3377, 0xcc3311, 0x88ccee, 0xcc79a7, 0x0072b2, 0xee6677];
+/// Classic: soft tints, Old Testament warm and New cool.
+const CLASSIC_GROUPS: [Rgb; 8] = [
+    (0.85, 0.55, 0.35),
+    (0.80, 0.70, 0.40),
+    (0.70, 0.55, 0.85),
+    (0.85, 0.45, 0.55),
+    (0.35, 0.70, 0.90),
+    (0.40, 0.80, 0.70),
+    (0.45, 0.60, 0.95),
+    (0.55, 0.85, 0.55),
+];
+
+/// Each part of the Bible with its colour, in order.
+pub fn groups() -> [(&'static str, Rgb); 8] {
+    std::array::from_fn(|i| (GROUP_NAMES[i], if classic() { CLASSIC_GROUPS[i] } else { hex(SAFE_GROUPS[i]) }))
+}
+
+/// One part's colour, by name; grey for a name that isn't one.
+pub fn group(name: &str) -> Rgb {
+    groups().iter().find(|(n, _)| *n == name).map(|(_, c)| *c).unwrap_or((0.6, 0.6, 0.6))
+}
+
+/// The timeline's eras, in turn, behind their names: pale, so the names
+/// read on them; each differs most from the one beside it.
+pub fn eras() -> [Rgb; 6] {
+    let set = if classic() {
+        [0x99c1f1, 0x8ff0a4, 0xf9f06b, 0xffbe6f, 0xdc8add, 0xcdab8f]
+    } else {
+        [0x77aadd, 0xeedd88, 0xffaabb, 0x99ddff, 0xaaaa00, 0xee8866]
+    };
+    set.map(hex)
+}
+
+/// The timeline's lanes. One set for both: nine colours dark enough for
+/// white names on them can't all stay apart, and each lane is named and
+/// has its own row, so the colour only adds to that.
+pub fn lane(id: &str) -> Rgb {
+    hex(match id {
+        "bible" => 0x3584e4,
+        "united" => 0x9141ac,
+        "israel" => 0x26a269,
+        "judah" => 0xe66100,
+        "prophets" => 0xc061cb,
+        "powers" => 0x865e3c,
+        "rulers" => 0xa51d2d,
+        "world" => 0x2190a4,
+        "church" => 0xc64600,
+        _ => 0x77767b,
+    })
+}
+
+/// The fasting calendar's kinds, by their style class (strict, a fast day,
+/// abstinence, no fasting), each with its days' tint, its legend swatch and
+/// the swatch's edge. Each day also carries its kind's mark and name, so the
+/// colour only adds to them.
+pub fn fasts() -> [(&'static str, Rgb, Rgb, Rgb); 4] {
+    const NAMES: [&str; 4] = ["fast-strict", "fast-day", "fast-abstinence", "fast-free"];
+    if classic() {
+        let set = [(0xc01c28, 0xe01b24, 0xe01b24), (0x9141ac, 0xc061cb, 0xc061cb), (0xe5a50a, 0xf5c211, 0xe5a50a), (0x2ec27e, 0x33d17a, 0x2ec27e)];
+        std::array::from_fn(|i| (NAMES[i], hex(set[i].0), hex(set[i].1), hex(set[i].2)))
+    } else {
+        let set = [0xcc3311, 0xaa3377, 0xf0e442, 0x33bbee];
+        std::array::from_fn(|i| (NAMES[i], hex(set[i]), hex(set[i]), hex(set[i])))
+    }
+}
+
+/// The links of the chapter or verse picked on the cross-reference pages,
+/// over the others (which are faded then). Blue stays apart from every
+/// distance colour in both sets.
+pub const PICKED: Rgb = (0.21, 0.52, 0.89);
+
+/// The one link you clicked, over everything. Classic: gold. Easier to tell
+/// apart: the text colour (`fg`), since gold is also the nearest links'
+/// colour; it's drawn with a halo of the background so it stands out.
+pub fn current_link(fg: Rgb) -> Rgb {
+    if classic() {
+        (0.96, 0.76, 0.07)
+    } else {
+        fg
+    }
+}
+
+/// Draw the path set on `cr` as the one link you clicked, filled or
+/// stroked; `fg` is the text colour. In the easier set it gets a halo of
+/// the background, so it shows over links of any colour. The source stays
+/// the link's colour, for any marks drawn after it.
+pub fn draw_current(cr: &gtk::cairo::Context, fg: Rgb, fill: bool) {
+    if !classic() {
+        cr.set_source_rgba(1.0 - fg.0, 1.0 - fg.1, 1.0 - fg.2, 0.9);
+        cr.set_line_width(if fill { 3.0 } else { 6.0 });
+        let _ = cr.stroke_preserve();
+    }
+    let (r, g, b) = current_link(fg);
+    cr.set_source_rgba(r, g, b, 0.95);
+    cr.set_line_width(3.0);
+    let _ = if fill { cr.fill() } else { cr.stroke() };
+}
+
+/// The searched words in the search page's results.
+pub const FOUND: &str = "#f6d32d";
+
 /// The highlight colours, by id: (id, easier to tell apart, classic).
 pub const HIGHLIGHTS: [(&str, &str, &str); 6] = [
     ("promises", "#f0e442", "#f5c211"),
@@ -157,5 +275,71 @@ mod tests {
         set_classic(false);
         all.extend([word(), WORD_DOT]);
         assert!(crate::testutil::least_apart(&all) >= 15.0);
+    }
+
+    #[test]
+    fn the_safe_groups_eras_and_fasts_stay_apart_and_beat_classic() {
+        use crate::testutil::least_apart;
+        let _l = lock();
+        let sets = || {
+            let g: Vec<Rgb> = groups().iter().map(|(_, c)| *c).collect();
+            let f: Vec<Rgb> = fasts().iter().map(|(_, _, c, _)| *c).collect();
+            (least_apart(&g), least_apart(&eras()), least_apart(&f))
+        };
+        set_classic(true);
+        let old = sets();
+        set_classic(false);
+        let new = sets();
+        assert!(new.0 >= 15.0 && new.0 > old.0 * 2.0, "the parts of the Bible: {new:?} against {old:?}");
+        assert!(new.1 >= 15.0 && new.1 > old.1, "eras: {new:?} against {old:?}");
+        assert!(new.2 >= 30.0, "fasting kinds: {new:?}");
+        // neighbours in the Bible's order, and eras side by side, most of all
+        let g = groups();
+        for w in g.windows(2) {
+            assert!(least_apart(&[w[0].1, w[1].1]) >= 15.0, "{} and {}", w[0].0, w[1].0);
+        }
+    }
+
+    #[test]
+    fn groups_eras_and_fasts_follow_the_switch() {
+        let _l = lock();
+        set_classic(false);
+        let safe = (groups(), eras(), fasts());
+        assert_eq!(group("Law"), hex(0xe69f00));
+        set_classic(true);
+        assert_ne!(groups(), safe.0);
+        assert_ne!(eras(), safe.1);
+        assert_ne!(fasts(), safe.2);
+        assert_eq!(group("Law"), (0.85, 0.55, 0.35), "classic is as before");
+        assert_eq!(group("nothing"), (0.6, 0.6, 0.6));
+        set_classic(false);
+        assert_eq!((groups(), eras(), fasts()), safe);
+    }
+
+    #[test]
+    fn the_clicked_link_shows_over_the_nearest_links_in_the_safe_set() {
+        let _l = lock();
+        set_classic(false);
+        let fg = (1.0, 1.0, 1.0);
+        assert_eq!(current_link(fg), fg, "the text colour, not gold");
+        // gold is what the nearest links are drawn in; the text colour isn't
+        assert!(crate::testutil::least_apart(&[current_link((0.0, 0.0, 0.0)), distance(0.0)]) >= 20.0);
+        set_classic(true);
+        assert_eq!(current_link(fg), (0.96, 0.76, 0.07));
+        set_classic(false);
+        // the picked links' blue stays apart from every distance in both sets
+        for c in [false, true] {
+            set_classic(c);
+            for i in 0..=10 {
+                assert!(crate::testutil::least_apart(&[PICKED, distance(i as f64 / 10.0)]) >= 10.0, "classic {c}, {i}");
+            }
+        }
+        set_classic(false);
+    }
+
+    #[test]
+    fn colours_are_written_as_css() {
+        assert_eq!(css(hex(0x0072b2)), "#0072b2");
+        assert_eq!(css((1.2, -0.1, 0.5)), "#ff0080");
     }
 }

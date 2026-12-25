@@ -375,23 +375,6 @@ pub fn group_of(osis: &str) -> &'static str {
     else { "Letters" }
 }
 
-/// Each part of the Bible's soft tint, so the blocks read as groups; muted so
-/// theme highlights and threads stay on top. Old Testament warm, New cool.
-pub const GROUPS: [(&str, (f64, f64, f64)); 8] = [
-    ("Law", (0.85, 0.55, 0.35)),
-    ("History", (0.80, 0.70, 0.40)),
-    ("Poetry", (0.70, 0.55, 0.85)),
-    ("Prophets", (0.85, 0.45, 0.55)),
-    ("Gospels", (0.35, 0.70, 0.90)),
-    ("Acts", (0.40, 0.80, 0.70)),
-    ("Letters", (0.45, 0.60, 0.95)),
-    ("Revelation", (0.55, 0.85, 0.55)),
-];
-
-pub fn group_colour(g: &str) -> (f64, f64, f64) {
-    GROUPS.iter().find(|(n, _)| *n == g).map(|(_, c)| *c).unwrap_or((0.6, 0.6, 0.6))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

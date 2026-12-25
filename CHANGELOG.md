@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- The Colours setting now covers the rest of the app too. In "Easier to
+  tell apart", the parts of the Bible on the verse map and the flow
+  views, the timeline's eras and the fasting calendar's kinds take colours
+  that stay apart for every kind of colour blindness. The link you click
+  on the cross-reference page and the verse map is drawn in the text
+  colour with a halo, since gold was also the colour of the nearest links.
+  "Classic" keeps the colours as they were.
+
 ## 0.19.1
 
 - A Colours setting in Preferences → Look: "Easier to tell apart" (the
