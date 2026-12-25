@@ -127,6 +127,10 @@ pub fn register(app: &adw::Application) {
     let Some(conn) = gio::prelude::ApplicationExt::dbus_connection(app) else {
         return;
     };
+    register_on(&conn, app);
+}
+
+fn register_on(conn: &gio::DBusConnection, app: &adw::Application) {
     let Ok(node) = gio::DBusNodeInfo::for_xml(XML) else {
         return;
     };
@@ -195,5 +199,37 @@ mod tests {
         }
         // the XML the provider is exported with is valid
         assert!(gio::DBusNodeInfo::for_xml(XML).unwrap().lookup_interface("org.gnome.Shell.SearchProvider2").is_some());
+    }
+
+    #[test]
+    fn the_shell_finds_verses_over_the_bus() {
+        crate::testutil::gtk_test(|| {
+            crate::testutil::ctx_with_books();
+            let Some((_bus, ours, shell)) = crate::testutil::private_bus() else { return };
+            let app = adw::Application::builder().application_id("org.test.provider").build();
+            register_on(&ours, &app);
+            let name = ours.unique_name().unwrap();
+            let call = |method: &str, args: Variant| {
+                let shell = shell.clone();
+                let (name, method) = (name.to_string(), method.to_string());
+                let res = std::rc::Rc::new(RefCell::new(None));
+                let r = res.clone();
+                shell.call(Some(&name), OBJECT_PATH, "org.gnome.Shell.SearchProvider2", &method, Some(&args), None, gio::DBusCallFlags::NONE, 2000, gio::Cancellable::NONE, move |v| *r.borrow_mut() = Some(v));
+                for _ in 0..400 {
+                    if res.borrow().is_some() {
+                        break;
+                    }
+                    crate::testutil::pump();
+                    std::thread::sleep(std::time::Duration::from_millis(5));
+                }
+                let out = res.borrow_mut().take().expect("an answer");
+                out
+            };
+            let found = call("GetInitialResultSet", (vec!["John 3:16".to_string()],).to_variant()).unwrap();
+            assert_eq!(found.child_value(0).get::<Vec<String>>().unwrap(), ["John.3.16"]);
+            let metas = call("GetResultMetas", (vec!["John.3.16".to_string()],).to_variant()).unwrap();
+            assert_eq!(metas.child_value(0).n_children(), 1);
+            assert!(call("Unknown", ().to_variant()).is_err(), "an unknown method is an error");
+        });
     }
 }

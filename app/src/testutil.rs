@@ -275,3 +275,32 @@ mod tests {
         let _ = std::fs::remove_dir_all(&tmp);
     }
 }
+
+/// A D-Bus of the test's own (a dbus-daemon it starts), and two connections
+/// to it: one to export on, one to call with. None when there's no
+/// dbus-daemon. The daemon stops when the returned guard is dropped.
+pub fn private_bus() -> Option<(BusGuard, gtk::gio::DBusConnection, gtk::gio::DBusConnection)> {
+    use gtk::gio;
+    use std::io::BufRead;
+    let mut child = std::process::Command::new("dbus-daemon")
+        .args(["--session", "--nofork", "--print-address"])
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .ok()?;
+    let mut line = String::new();
+    std::io::BufReader::new(child.stdout.take()?).read_line(&mut line).ok()?;
+    let guard = BusGuard(child);
+    let flags = gio::DBusConnectionFlags::AUTHENTICATION_CLIENT | gio::DBusConnectionFlags::MESSAGE_BUS_CONNECTION;
+    let connect = || gio::DBusConnection::for_address_sync(line.trim(), flags, None, gio::Cancellable::NONE).ok();
+    Some((guard, connect()?, connect()?))
+}
+
+pub struct BusGuard(std::process::Child);
+
+impl Drop for BusGuard {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}

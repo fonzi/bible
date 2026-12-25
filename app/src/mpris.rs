@@ -60,6 +60,7 @@ pub struct Track {
 }
 
 /// What the media keys and the GNOME panel can ask the player to do.
+#[derive(Debug, PartialEq)]
 pub enum Command {
     PlayPause,
     Play,
@@ -125,6 +126,20 @@ fn property(iface: &str, name: &str) -> Option<Variant> {
     })
 }
 
+/// The command a method of the MPRIS interface asks for (Stop pauses: a
+/// chapter keeps its place).
+fn command(method: &str) -> Option<Command> {
+    Some(match method {
+        "PlayPause" => Command::PlayPause,
+        "Play" => Command::Play,
+        "Pause" | "Stop" => Command::Pause,
+        "Next" => Command::Next,
+        "Previous" => Command::Previous,
+        "Raise" => Command::Raise,
+        _ => return None,
+    })
+}
+
 /// Publish the media player on the session bus.
 pub fn register(app: &adw::Application, position: impl Fn() -> i64 + 'static, handler: impl Fn(Command) + 'static) {
     let Some(conn) = gio::prelude::ApplicationExt::dbus_connection(app) else { return };
@@ -140,15 +155,7 @@ pub fn register(app: &adw::Application, position: impl Fn() -> i64 + 'static, ha
         let res = conn
             .register_object(PATH, &iface)
             .method_call(|_, _, _, _, method, params, inv| {
-                let cmd = match method {
-                    "PlayPause" => Some(Command::PlayPause),
-                    "Play" => Some(Command::Play),
-                    "Pause" | "Stop" => Some(Command::Pause),
-                    "Next" => Some(Command::Next),
-                    "Previous" => Some(Command::Previous),
-                    "Raise" => Some(Command::Raise),
-                    _ => None,
-                };
+                let cmd = command(method);
                 let _ = params;
                 inv.return_value(None);
                 if let Some(c) = cmd {
@@ -254,4 +261,52 @@ fn cover(title: &str, album: &str) -> Option<PathBuf> {
     let mut f = std::fs::File::create(&path).ok()?;
     surf.write_to_png(&mut f).ok()?;
     Some(path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_panel_s_buttons_become_commands() {
+        assert_eq!(command("PlayPause"), Some(Command::PlayPause));
+        assert_eq!(command("Play"), Some(Command::Play));
+        assert_eq!(command("Stop"), Some(Command::Pause), "stopping keeps the place");
+        assert_eq!(command("Pause"), Some(Command::Pause));
+        assert_eq!(command("Next"), Some(Command::Next));
+        assert_eq!(command("Previous"), Some(Command::Previous));
+        assert_eq!(command("Raise"), Some(Command::Raise));
+        assert_eq!(command("Seek"), None, "a chapter can't be seeked from the panel");
+        let node = gio::DBusNodeInfo::for_xml(XML).unwrap();
+        assert!(node.lookup_interface("org.mpris.MediaPlayer2.Player").is_some());
+    }
+
+    #[test]
+    fn what_is_playing_is_told_with_a_cover() {
+        crate::testutil::isolate();
+        set_track(Track { title: "John 3".into(), artist: "Berean Standard Bible".into(), album: "John".into(), length: 240_000_000 });
+        set_status("Playing");
+        set_status("Playing");
+        assert_eq!(property("", "PlaybackStatus").unwrap().get::<String>().as_deref(), Some("Playing"));
+        let meta = VariantDict::new(property("", "Metadata").as_ref());
+        assert_eq!(meta.lookup::<String>("xesam:title").unwrap().as_deref(), Some("John 3"));
+        assert_eq!(meta.lookup::<Vec<String>>("xesam:artist").unwrap().unwrap(), ["Berean Standard Bible"]);
+        assert_eq!(meta.lookup::<i64>("mpris:length").unwrap(), Some(240_000_000));
+        let art = meta.lookup::<String>("mpris:artUrl").unwrap().unwrap();
+        let path = gio::File::for_uri(&art).path().unwrap();
+        assert!(path.exists() && path.extension().is_some_and(|e| e == "png"), "a cover is drawn: {art}");
+        assert_eq!(cover("John 3", "John"), Some(path), "and drawn once");
+        // the rest of what the panel asks
+        assert_eq!(property("", "Identity").unwrap().get::<String>().as_deref(), Some("Bible"));
+        assert_eq!(property("", "CanGoNext").unwrap().get::<bool>(), Some(true));
+        assert_eq!(property("", "CanSeek").unwrap().get::<bool>(), Some(false));
+        assert_eq!(property("", "Position").unwrap().get::<i64>(), Some(0));
+        assert_eq!(property("", "Rate").unwrap().get::<f64>(), Some(1.0));
+        assert!(property("", "SupportedMimeTypes").is_some());
+        assert!(property("", "Nonsense").is_none());
+        // a chapter with no length yet says none
+        let m = VariantDict::new(Some(&metadata(&Track::default(), &None)));
+        assert!(m.lookup::<i64>("mpris:length").unwrap().is_none());
+        set_status("Stopped");
+    }
 }
