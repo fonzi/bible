@@ -28,9 +28,49 @@ Moved from 0.19 to keep the release small.
   on the drawing finishing rather than on the clock.
 - **Test oddity:** in the test window, opening John 3:16 and then letting
   GTK run moves the selection to 3:9; the running app doesn't. Find out why.
-- **Code health:** the most complex functions split, unused code and
-  dependencies removed, the slowest drawing and search paths timed, and
-  tests for the files with the least coverage (the CI floor is 60%).
+- **Code health:** split the most complex functions (the cross-reference
+  page's constructor first), time the slowest drawing and search paths.
+  No dead code or unused dependencies were found (December 2026).
+- **Coverage: 80% on every file** (77% overall in December 2026; the CI
+  floor is 60%). Least covered first: reader/mod.rs, library.rs, prefs.rs,
+  reader/intro.rs, wiki.rs, reader/signals.rs, update.rs,
+  searchprovider.rs, mpris.rs. Raise the floor as files pass.
+
+## Next: freeing people from Windows
+
+The mockups are on the design canvas "Moving from e-Sword: the migration
+flow". The app stays Linux-only: the Windows build exists but isn't
+tested or offered.
+
+- **Welcome on first open:** bring my study from Windows, start with one
+  Bible, or choose Bibles myself; a plain note on copyright (we bring over
+  only what people are free to use, never unlock bought books).
+- **Import from e-Sword, theWord and MySword:** finds them on an old
+  Windows drive, in Wine or on a USB stick; works only on a copy it makes
+  first and never changes the originals; asks people to keep their own
+  backup until they've checked their notes. Brings over verse notes,
+  topic notes and the Bibles and books people made themselves; offers free
+  copies of locked ones (KJV, ASV, Matthew Henry and the like) and says
+  plainly why some (the NIV) can't come. Read the files' tables by their
+  column names, since the formats aren't published.
+- **Topic notes:** notes for a topic, sermon or study, not tied to a verse,
+  as Markdown files with their verse links.
+- **Guide me:** a short tour of the reader for newcomers, saying where
+  each familiar thing from e-Sword is; again from Help.
+- **Read aloud** (Preferences › General, beside Colours): any translation,
+  verse by verse, following along, on the desktop's speech engine
+  (speech-dispatcher); recordings first where there are some (the BSB).
+- **Test mode:** "Start like a new install each time" in Preferences, so
+  the welcome and import can be tried again and again; each launch uses
+  an empty profile, with a banner to turn it off; real data untouched.
+- **A "Coming from e-Sword" page on the website.**
+- **The mockups' look, for Preferences and these pages:** sections with a
+  bold small heading, rows with a title and a plain line under it, one
+  control on the right; the owner prefers it to the current thin menu.
+- **Where switchers are:** Windows 10's end of support pushed many to
+  Linux Mint and Zorin; e-Sword, theWord and Logos users ask on forums for
+  a native app. Listings: AlternativeTo (as an e-Sword, BibleTime and
+  Xiphos alternative); the owner posts, never spam.
 
 ## Next
 
@@ -56,15 +96,6 @@ Moved from 0.19 to keep the release small.
 - **Smoother rainbow zoom.** Zooming stretches the last picture, then
   redraws sharp after a short pause (now on every core). Could draw the
   zoomed view at lower detail first, or keep a sharper picture to stretch.
-
-## Decide
-
-- **GNOME Circle.** Expects the app on Flathub (dropped earlier), and has
-  adopted the GNOME Shell extensions' AI policy (Flathub has tightened its
-  own too); this app is written largely with AI help, openly. Read the
-  current criteria and that policy before starting. Also means moving to
-  each new GNOME SDK on Flathub every release cycle. The HIG work above
-  (640 px, store listing) is worth doing either way.
 
 ## Ideas
 
@@ -113,6 +144,11 @@ Moved from 0.19 to keep the release small.
   to CATALOGS in app/src/i18n.rs.
 
 ## On hold
+
+- **GNOME Circle** (held by the owner, December 2026). Expects the app on
+  Flathub (dropped earlier), and has adopted the GNOME Shell extensions' AI
+  policy; this app is written largely with AI help, openly. Also means
+  moving to each new GNOME SDK on Flathub every release cycle.
 
 - **Writings outside the canon** (asked for: opt in). A Downloads section,
   off until switched on in Preferences: 1 Enoch (R. H. Charles, 1917),
