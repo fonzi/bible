@@ -57,9 +57,16 @@ pub struct Ctx {
     /// the kind of work Downloads opens at, when asked for one
     pub downloads_at: std::cell::Cell<Option<bible_sword::Kind>>,
     open_book_cb: RefCell<Option<Box<dyn Fn(&str, Option<&str>)>>>,
+    /// the paragraph the next opened volume should be at
+    pub volume_para: Cell<Option<usize>>,
+    /// the Bible the next passage asked for should be in (a search result)
+    pub bible_wanted: RefCell<Option<String>>,
+    /// Downloads opens at the church fathers' volumes
+    pub volumes_wanted: Cell<bool>,
     open_volume_cb: RefCell<Option<Box<dyn Fn(&str)>>>,
     open_study_cb: RefCell<Option<Box<dyn Fn(&str)>>>,
     focus_text_cb: RefCell<Option<Box<dyn Fn() -> bool>>>,
+    ask_passage_cb: RefCell<Option<Box<dyn Fn()>>>,
     keep_study_cb: RefCell<Option<Box<dyn Fn()>>>,
     xref_view_cb: RefCell<Option<Box<dyn Fn(Option<u32>)>>>,
     /// the passage whose links to draw there
@@ -107,9 +114,13 @@ impl Ctx {
             open_with: std::cell::Cell::new(None),
             downloads_at: std::cell::Cell::new(None),
             open_book_cb: RefCell::new(None),
+            volume_para: Cell::new(None),
+            bible_wanted: RefCell::new(None),
+            volumes_wanted: Cell::new(false),
             open_volume_cb: RefCell::new(None),
             open_study_cb: RefCell::new(None),
             focus_text_cb: RefCell::new(None),
+            ask_passage_cb: RefCell::new(None),
             keep_study_cb: RefCell::new(None),
             xref_view_cb: RefCell::new(None),
             xref_at: RefCell::new(None),
@@ -171,7 +182,7 @@ impl Ctx {
 
     /// Says something through the screen reader, if there's one.
     pub fn say(&self, msg: &str) {
-        if let Some(w) = self.window.get() {
+        if let Some(w) = self.window.get().filter(|w| can_announce(w.upcast_ref())) {
             w.announce(msg, gtk::AccessibleAnnouncementPriority::Medium);
         }
     }
@@ -185,6 +196,7 @@ impl Ctx {
 
     /// A toast with a button, e.g. "Exported" [Open].
     pub fn toast_action(&self, msg: &str, button: &str, f: impl Fn() + 'static) {
+        self.say(&format!("{msg}. {button}"));
         if let Some(t) = self.toasts.get() {
             let toast = plain_toast(msg);
             toast.set_button_label(Some(button));
@@ -280,6 +292,13 @@ impl Ctx {
         self.moves_here.set(false);
     }
 
+    /// Opens a passage in this Bible: the one a search result is from.
+    pub fn open_ref_in(&self, r: &Ref, bible: &str) {
+        *self.bible_wanted.borrow_mut() = Some(bible.to_string()).filter(|b| !b.is_empty());
+        self.open_ref(r);
+        self.bible_wanted.take();
+    }
+
     /// Open a passage in the Bible reader.
     pub fn open_ref(&self, r: &Ref) {
         self.keep_all();
@@ -330,6 +349,14 @@ impl Ctx {
     pub fn set_trail(&self, t: crate::trail::Trail) {
         *self.trail.borrow_mut() = t;
         self.trail_changed();
+    }
+
+    /// A kept trail, open again: its chips as they were, on the last passage.
+    pub fn open_trail(&self, items: Vec<Ref>) {
+        let Some(last) = items.last().cloned() else { return };
+        self.go("bible"); // (its tab is the one that gets the trail)
+        *self.trail.borrow_mut() = crate::trail::Trail::from_refs(items);
+        self.move_to(&last);
     }
 
     pub fn clear_trail(&self) {
@@ -410,6 +437,19 @@ impl Ctx {
         }
     }
 
+    /// How the Bible page asks for a passage to go to (Ctrl+L).
+    pub fn set_ask_passage(&self, f: impl Fn() + 'static) {
+        *self.ask_passage_cb.borrow_mut() = Some(Box::new(f));
+    }
+
+    /// The Bible page, with its passage menu open to type in.
+    pub fn ask_passage(&self) {
+        self.go("bible");
+        if let Some(f) = self.ask_passage_cb.borrow().as_ref() {
+            f();
+        }
+    }
+
     /// How the Bible page puts the focus in its text (F6).
     pub fn set_focus_text(&self, f: impl Fn() -> bool + 'static) {
         *self.focus_text_cb.borrow_mut() = Some(Box::new(f));
@@ -457,6 +497,13 @@ impl Ctx {
 
     pub fn set_open_volume(&self, f: impl Fn(&str) + 'static) {
         *self.open_volume_cb.borrow_mut() = Some(Box::new(f));
+    }
+
+    /// Open a volume at a part and paragraph (where it cites a verse).
+    pub fn open_volume_at(&self, id: &str, part: usize, para: usize) {
+        self.config.borrow_mut().fathers_place.insert(id.to_string(), part);
+        self.volume_para.set(Some(para));
+        self.open_volume(id);
     }
 
     /// Open a downloaded church fathers volume, or the Quran, in its reader.
@@ -761,6 +808,63 @@ pub fn page(
     (tv, hb)
 }
 
+/// GTK crashes when asked to say something with no way to say it: no session
+/// bus, or accessibility switched off (GTK_A11Y=none).
+fn can_announce(w: &gtk::Widget) -> bool {
+    use gtk::glib::translate::{from_glib_full, ToGlibPtr};
+    let a: &gtk::Accessible = w.upcast_ref();
+    // SAFETY: the accessible is alive for the call; GTK returns null or a
+    // reference that is ours, dropped here
+    unsafe {
+        let c = gtk::ffi::gtk_accessible_get_at_context(a.to_glib_none().0);
+        if c.is_null() {
+            return false;
+        }
+        // (without a bus it's a stand-in that can't speak, and crashes)
+        let c: gtk::ATContext = from_glib_full(c);
+        c.type_().name() == "GtkAtSpiContext"
+    }
+}
+
+/// Names a menu's items for the screen reader, which this GTK leaves as
+/// "menu item, menu item". Named each time it opens, once they're there.
+pub fn name_menu_items(b: &gtk::MenuButton) {
+    let Some(pop) = b.popover() else { return };
+    pop.connect_map(|p| {
+        let mut all = vec![p.clone().upcast::<gtk::Widget>()];
+        while let Some(w) = all.pop() {
+            if w.css_name() == "modelbutton" {
+                if let Some(t) = first_words(&w) {
+                    // (its own link, to a label it hides, would win)
+                    w.reset_relation(gtk::AccessibleRelation::LabelledBy);
+                    w.update_property(&[gtk::accessible::Property::Label(&t)]);
+                }
+                continue;
+            }
+            let mut inside = w.first_child();
+            while let Some(c) = inside {
+                inside = c.next_sibling();
+                all.push(c);
+            }
+        }
+    });
+}
+
+/// The first text inside a widget: a menu item's name, before its shortcut.
+fn first_words(w: &gtk::Widget) -> Option<String> {
+    if let Some(l) = w.downcast_ref::<gtk::Label>().filter(|l| !l.text().trim().is_empty()) {
+        return Some(l.text().to_string());
+    }
+    let mut inside = w.first_child();
+    while let Some(c) = inside {
+        if let Some(t) = first_words(&c) {
+            return Some(t);
+        }
+        inside = c.next_sibling();
+    }
+    None
+}
+
 /// Screen readers name a button by its label; an icon-only button has none,
 /// so give each one its tooltip as its accessible name.
 pub fn label_icon_buttons(w: &gtk::Widget) {
@@ -912,7 +1016,7 @@ mod tests {
             assert_eq!(stack.visible_child_name().as_deref(), Some("crossrefs"), "a drawing, once picked");
             ctx.go("versemap");
             ctx.go("today");
-            ctx.go("crossrefs"); // the sidebar entry
+            ctx.go("crossrefs");
             assert_eq!(stack.visible_child_name().as_deref(), Some("versemap"), "back to where you were");
             // a drawing picked from the verse map's menu: the entry follows
             ctx.show_xref_view(Some(1));

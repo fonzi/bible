@@ -239,6 +239,100 @@ pub fn rgb_of(hex: &str) -> (f64, f64, f64) {
     (((v >> 16) & 0xff) as f64 / 255.0, ((v >> 8) & 0xff) as f64 / 255.0, (v & 0xff) as f64 / 255.0)
 }
 
+/// What's out of shape under `root`, as the eye would see it: round buttons
+/// that aren't round, things in one row at different heights or out of line,
+/// anything past the edge of what holds it. Empty when all is well.
+pub fn crooked(root: &gtk::Widget) -> Vec<String> {
+    let mut bad = vec![];
+    let name = |w: &gtk::Widget| {
+        let t = label_texts(w).into_iter().find(|t| !t.trim().is_empty()).or_else(|| w.tooltip_text().map(|t| t.to_string())).unwrap_or_default();
+        format!("{}.{} “{}”", w.css_name(), w.css_classes().join("."), t.chars().take(30).collect::<String>())
+    };
+    let at = |w: &gtk::Widget| w.compute_bounds(root).map(|b| (b.x(), b.y(), b.width(), b.height()));
+    // what scrolls may be longer than what shows it
+    let scrolls = |w: &gtk::Widget| {
+        let mut p = w.parent();
+        while let Some(x) = p {
+            if x.is::<gtk::ScrolledWindow>() || x.is::<gtk::Viewport>() || x.is::<gtk::Popover>() || x == *root {
+                return x != *root;
+            }
+            p = x.parent();
+        }
+        false
+    };
+    let (rw, rh) = (root.width() as f32, root.height() as f32);
+    // a closed side panel waits past the edge
+    let away = |w: &gtk::Widget| {
+        let mut p = Some(w.clone());
+        while let Some(x) = p {
+            if x.parent().is_some_and(|p| p.is::<adw::OverlaySplitView>()) {
+                if x.compute_bounds(root).is_some_and(|b| b.x() >= rw - 2.0 || b.x() + b.width() <= 2.0) {
+                    return true;
+                }
+            }
+            p = x.parent();
+        }
+        false
+    };
+    for w in descendants(root).into_iter().filter(|w| w != root && !["dimming", "shadow", "outline"].contains(&w.css_name().as_str())).filter(|w| w.is_mapped() && w.width() > 1 && w.height() > 1) {
+        let Some((x, y, width, height)) = at(&w) else { continue };
+        if w.has_css_class("circular") && w.is::<gtk::Button>() && (width - height).abs() > 1.0 {
+            bad.push(format!("not round, {width}×{height}: {}", name(&w)));
+        }
+        if !scrolls(&w) && !away(&w) && (x < -1.0 || y < -1.0 || x + width > rw + 1.0 || y + height > rh + 1.0) && w.opacity() > 0.0 {
+            bad.push(format!("past the edge, {x},{y} {width}×{height} in {rw}×{rh}: {}", name(&w)));
+        }
+        // words keep clear of the edge of the box they're drawn on
+        if w.is::<gtk::Box>() && (w.has_css_class("card") || w.has_css_class("view")) {
+            for l in descendants(&w).into_iter().filter(|l| l.is::<gtk::Label>() && l.is_mapped() && l.width() > 1 && !scrolls(l)) {
+                if let Some((lx, ly, lw, lh)) = at(&l) {
+                    let least = [lx - x, ly - y, x + width - lx - lw, y + height - ly - lh].into_iter().fold(f32::MAX, f32::min);
+                    if least < 4.0 {
+                        bad.push(format!("words {least} px from the edge of their box: {}", name(&l)));
+                    }
+                }
+            }
+        }
+        // the tab in front is all in sight, not scrolled behind something
+        if (w.has_css_class("reader-tab") && w.has_css_class("front")) || ["tab-new", "tabs-more"].contains(&w.widget_name().as_str()) {
+            if let Some((sx, _, sw, _)) = w.ancestor(gtk::ScrolledWindow::static_type()).and_then(|s| at(&s)) {
+                if x < sx - 1.0 || x + width > sx + sw + 1.0 {
+                    bad.push(format!("cut off in the tabs' row, {x}..{} in {sx}..{}: {}", x + width, sx + sw, name(&w)));
+                }
+            }
+        }
+        // the things one under another's side: a row's middles line up
+        if w.widget_name() == "tabs-row" || w.widget_name() == "trail-row" || w.has_css_class("player-pill") {
+            let mut inside = vec![];
+            let mut c = w.first_child();
+            while let Some(k) = c {
+                c = k.next_sibling();
+                // through a scroller or a plain slot to what's in it
+                let real = descendants(&k).into_iter().find(|d| d.is_mapped() && (d.is::<gtk::Button>() || d.is::<gtk::MenuButton>() || d.has_css_class("reader-tab") || d.has_css_class("player-pill")));
+                inside.extend(real.filter(|r| r.width() > 1).and_then(|r| at(&r).map(|b| (name(&r), b.1 + b.3 / 2.0, b.3))));
+            }
+            for pair in inside.windows(2) {
+                if (pair[0].1 - pair[1].1).abs() > 1.0 {
+                    bad.push(format!("out of line by {} px: {} and {}", (pair[0].1 - pair[1].1).abs(), pair[0].0, pair[1].0));
+                }
+                if w.widget_name() == "tabs-row" && (pair[0].2 - pair[1].2).abs() > 2.0 {
+                    bad.push(format!("different heights, {} and {}: {} and {}", pair[0].2, pair[1].2, pair[0].0, pair[1].0));
+                }
+            }
+        }
+        if w.widget_name() == "tabs-row" {
+            if let Some((px, _, pw, _)) = w.parent().and_then(|p| p.parent()).and_then(|p| at(&p)) {
+                if (x - px).abs() > 1.0 || (x + width - px - pw).abs() > 1.0 {
+                    bad.push(format!("the tabs' row runs {x}..{}, its page {px}..{}", x + width, px + pw));
+                }
+            }
+        }
+    }
+    bad.sort();
+    bad.dedup();
+    bad
+}
+
 /// Put `child` in a 1280×800 window and show it, so it gets a real size.
 pub fn in_window(child: &impl IsA<gtk::Widget>) -> gtk::Window {
     let w = gtk::Window::builder().default_width(1280).default_height(800).child(child).build();

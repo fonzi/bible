@@ -33,7 +33,7 @@ impl Tab {
 /// Tabs past this many fold into "N more ▾" (fewer while something plays,
 /// since the player shares the row).
 pub const SHOWN: usize = 5;
-pub const SHOWN_PLAYING: usize = 3;
+pub const SHOWN_PLAYING: usize = 2;
 
 /// The open tabs and which one is in front.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -54,6 +54,18 @@ impl Tabs {
 
     pub fn is_empty(&self) -> bool {
         self.items.is_empty()
+    }
+
+    /// A tab's name in the row: its passage, with the verse too when another
+    /// tab is in the same chapter.
+    pub fn name(&self, i: usize) -> String {
+        let t = &self.items[i];
+        let twin = self.items.iter().enumerate().any(|(j, o)| j != i && o.book == t.book && o.chapter == t.chapter);
+        if twin && t.verse > 0 {
+            bible_core::Ref::new(&t.book, t.chapter, t.verse).to_string()
+        } else {
+            t.label()
+        }
     }
 
     /// The row of tabs shows once there are two.
@@ -160,7 +172,7 @@ mod tests {
         tabs.select(6);
         let (shown, _) = tabs.shown(SHOWN_PLAYING);
         assert!(shown.contains(&6), "the one in front always shows");
-        assert_eq!(shown.len(), 3);
+        assert_eq!(shown.len(), SHOWN_PLAYING);
         assert_eq!(Tabs::new(vec![], 3).active, 0);
     }
 

@@ -61,6 +61,8 @@ mod xrefflow;
 mod architecture;
 #[cfg(test)]
 mod testutil;
+#[cfg(test)]
+mod walks;
 
 use adw::prelude::*;
 use std::cell::RefCell;

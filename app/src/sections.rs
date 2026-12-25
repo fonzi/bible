@@ -213,6 +213,7 @@ impl Sections {
 
     /// In a narrow window: no gap or line before the switches.
     pub fn set_compact(&self, on: bool) {
+        self.switches.set_spacing(if on { 0 } else { 2 });
         if let Some(slot) = self.switches.parent().and_downcast::<gtk::Box>() {
             slot.set_spacing(if on { 0 } else { 6 });
             if let Some(sep) = slot.first_child().filter(|w| w.is::<gtk::Separator>()) {
@@ -280,16 +281,27 @@ pub fn commentary_entry(c: &Module, book: &str, chapter: u16, v: u16, dark: bool
 /// entry is in parts headed "Verses 1-8", "Verse 9": the one that names it,
 /// or else the last that starts before it.
 pub fn part_on(text: &str, v: u16) -> Option<usize> {
+    part(text, v).map(|(at, _)| at)
+}
+
+/// The entry is in parts, and none of them names verse `v`.
+pub fn no_part_on(text: &str, v: u16) -> bool {
+    part(text, v).is_some_and(|(_, named)| !named)
+}
+
+fn part(text: &str, v: u16) -> Option<(usize, bool)> {
     let mut at = 0;
     let mut before = None;
     for line in text.split_inclusive('\n') {
         let l = line.trim();
         if let Some(range) = l.strip_prefix("Verses ").or_else(|| l.strip_prefix("Verse ")).or_else(|| l.strip_prefix("Ver. ")) {
-            let mut n = range.split(['-', '–', ',']).map(|n| n.trim().trim_end_matches('.').parse::<u16>().ok());
+            // the numbers only: some go on with the text on the same line
+            let numbers: String = range.chars().take_while(|c| c.is_ascii_digit() || ['-', '–', ',', ' '].contains(c)).collect();
+            let mut n = numbers.split(['-', '–', ',']).map(|n| n.trim().parse::<u16>().ok());
             if let Some(Some(from)) = n.next() {
                 let to = n.flatten().last().unwrap_or(from);
                 if (from..=to).contains(&v) {
-                    return Some(at);
+                    return Some((at, true));
                 }
                 if from <= v {
                     before = Some(at);
@@ -298,7 +310,7 @@ pub fn part_on(text: &str, v: u16) -> Option<usize> {
         }
         at += line.len();
     }
-    before
+    before.map(|at| (at, false))
 }
 
 /// The last verse an entry starting at `at` covers: it runs on while the
@@ -323,6 +335,10 @@ use gtk::glib;
 mod tests {
     #[test]
     fn the_part_on_a_verse_is_found() {
+        let three = "Chapter 3\nVerses 1-8\nNicodemus\nVerses 22-36\nJohn";
+        use super::no_part_on;
+        assert!(!no_part_on("Verses 12-19 Every creature, every business\n", 18) && no_part_on("Verses 12-19 Every creature\n", 21));
+        assert!(no_part_on(three, 16) && !no_part_on(three, 3) && !no_part_on("One text, no parts", 16));
         let t = "Chapter 3\n\nVerses 1-8\n\nNicodemus was afraid.\nVerses 9-13\nOur Lord spoke.\nVerse 14\nAs Moses.";
         let at = |v| super::part_on(t, v).map(|i| t[i..].lines().next().unwrap());
         assert_eq!((at(1), at(8), at(11), at(14)), (Some("Verses 1-8"), Some("Verses 1-8"), Some("Verses 9-13"), Some("Verse 14")));

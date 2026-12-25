@@ -3,6 +3,9 @@
 //! it always was.
 
 use super::*;
+/// About what a tab takes, with its verse and its ×.
+const TAB_WIDTH: i32 = 165;
+
 use crate::tabs::{Tab, Tabs, SHOWN, SHOWN_PLAYING};
 
 fn osis(r: &Ref) -> String {
@@ -42,18 +45,28 @@ impl Reader {
     /// study's own tab it opens in a tab beside it, one for them all, so the
     /// study's passage stays where it is.
     pub(super) fn open_asked(&self, r: &Ref) {
+        let bible = self.ctx.bible_wanted.take().filter(|b| *b != self.ctx.config.borrow().bible);
         let own = !self.ctx.config.borrow().current_study.is_empty() && self.tabs.borrow().items.get(self.tabs.borrow().active).is_some_and(|t| !t.beside);
         let here = {
             let st = self.state.borrow();
             st.book == r.book && st.chapter.max(1) == r.chapter.max(1)
         };
         if !own || here || self.ctx.moves_here.get() {
+            if let Some(b) = bible {
+                self.flush_note();
+                self.ctx.config.borrow_mut().bible = b;
+                self.fill_versions();
+                self.fill_books();
+            }
             self.open(r);
             return;
         }
         let from = self.snapshot();
         let mut tab = from.clone();
         (tab.book, tab.chapter, tab.verse, tab.beside) = (r.book.clone(), r.chapter, r.verse, true);
+        if let Some(b) = bible {
+            tab.bible = b;
+        }
         // Back goes to the passage it was opened from
         tab.trail = [Ref::new(&from.book, from.chapter.max(1), from.verse), r.clone()].iter().filter(|r| r.chapter > 0).map(osis).collect();
         {
@@ -144,7 +157,7 @@ impl Reader {
         let snap = self.snapshot();
         let mut fresh = snap.clone();
         fresh.beside = !self.ctx.config.borrow().current_study.is_empty();
-        fresh.trail = vec![osis(&Ref::new(&snap.book, snap.chapter.max(1), 0))];
+        fresh.trail = vec![osis(&Ref::new(&snap.book, snap.chapter.max(1), snap.verse))];
         {
             let mut t = self.tabs.borrow_mut();
             if t.is_empty() {
@@ -233,7 +246,17 @@ impl Reader {
             sep.set_margin_bottom(8);
             row.append(&sep);
         }
-        let room = if self.player.is_shown() { SHOWN_PLAYING } else { SHOWN };
+        // as many as fit beside the study's name, the player, "2 more" and +
+        let studied = usize::from(study.is_some());
+        let most = if self.player.is_shown() { (SHOWN_PLAYING - studied).max(1) } else { SHOWN };
+        let wide = self.under.root.width();
+        let room = if wide > 0 {
+            let pill = if self.player.is_shown() { self.player.root.measure(gtk::Orientation::Horizontal, -1).1 } else { 0 };
+            let left = wide - pill - 130 - 170 * studied as i32;
+            ((left / TAB_WIDTH).max(1) as usize).min(most)
+        } else {
+            most
+        };
         let (shown, folded) = t.shown(room);
         for i in shown {
             row.append(&self.tab_widget(&t, i));
@@ -241,7 +264,7 @@ impl Reader {
         if !folded.is_empty() {
             let list = gtk::Box::new(gtk::Orientation::Vertical, 2);
             for i in &folded {
-                let b = gtk::Button::with_label(&t.items[*i].label());
+                let b = gtk::Button::with_label(&t.name(*i));
                 b.add_css_class("flat");
                 b.set_halign(gtk::Align::Fill);
                 let (w, i) = (self.me.borrow().clone(), *i);
@@ -276,6 +299,15 @@ impl Reader {
             }
         });
         row.append(&add);
+        // the tab you're in is never behind the player or past the edge
+        let row = row.clone();
+        glib::timeout_add_local_once(std::time::Duration::from_millis(60), move || {
+            let Some(front) = std::iter::successors(row.first_child(), |w| w.next_sibling()).find(|w| w.has_css_class("front")) else { return };
+            let Some(sc) = row.ancestor(gtk::ScrolledWindow::static_type()).and_downcast::<gtk::ScrolledWindow>() else { return };
+            if let Some(b) = front.compute_bounds(&row) {
+                sc.hadjustment().clamp_page(b.x() as f64, (b.x() + b.width()) as f64);
+            }
+        });
     }
 
     /// One tab: its passage (a click brings it forward, a middle click
@@ -288,7 +320,7 @@ impl Reader {
             b.add_css_class("front");
         }
         b.set_widget_name(&format!("tab-{i}"));
-        let label = t.items[i].label();
+        let label = t.name(i);
         let go = gtk::Button::with_label(&label);
         go.add_css_class("flat");
         if let Some(l) = go.child().and_downcast::<gtk::Label>() {
@@ -400,7 +432,13 @@ impl Reader {
         };
         add("<Control>t", Box::new(|r| r.new_tab()));
         // reading by keyboard
-        add("<Control>l", Box::new(|r| r.go_to_passage()));
+        // (from any page: the app's own shortcut asks for it)
+        let w = Rc::downgrade(self);
+        self.ctx.set_ask_passage(move || {
+            if let Some(r) = w.upgrade() {
+                r.go_to_passage();
+            }
+        });
         let w = Rc::downgrade(self);
         self.ctx.set_focus_text(move || w.upgrade().is_some_and(|r| r.focus_text()));
         add("<Alt>Page_Down", Box::new(|r| r.step_chapter(1)));

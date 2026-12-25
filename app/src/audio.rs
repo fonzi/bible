@@ -157,6 +157,10 @@ pub struct Player {
     skips: [gtk::Button; 2],
     /// the voice's speed, in the player: for reading aloud only
     speed_row: gtk::Box,
+    /// the other reader: the recording, or the voice again
+    other_row: gtk::Box,
+    other_what: gtk::Label,
+    other_btn: gtk::Button,
     /// what's playing; a click opens the whole player
     info: gtk::MenuButton,
     speaker: crate::speech::Speaker,
@@ -356,8 +360,19 @@ impl Player {
         pop_box.append(&steps);
         pop_box.append(&keep_row);
         pop_box.append(&speed_row);
+        // a real voice, when the computer's is the one reading
+        let other_row = gtk::Box::new(gtk::Orientation::Vertical, 6);
+        other_row.set_widget_name("player-other");
+        other_row.set_visible(false);
+        let other_what = gtk::Label::builder().wrap(true).xalign(0.0).max_width_chars(34).css_classes(["dim-label"]).build();
+        let other_btn = gtk::Button::builder().halign(gtk::Align::Start).css_classes(["pill"]).build();
+        other_row.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+        other_row.append(&other_what);
+        other_row.append(&other_btn);
+        pop_box.append(&other_row);
         let pop = gtk::Popover::builder().child(&pop_box).build();
         info.set_popover(Some(&pop));
+        info.set_always_show_arrow(true); // there's more in it
         let root = gtk::Revealer::builder()
             .child(&bar)
             .transition_type(gtk::RevealerTransitionType::Crossfade)
@@ -413,6 +428,9 @@ impl Player {
             voice: Cell::new(false),
             skips: [back.clone(), fwd.clone()],
             speed_row: speed_row.clone(),
+            other_row,
+            other_what,
+            other_btn: other_btn.clone(),
             info: info.clone(),
             speaker: crate::speech::Speaker::new(),
             verses: RefCell::new(None),
@@ -420,6 +438,16 @@ impl Player {
             module: RefCell::new(String::new()),
         });
         *p.me.borrow_mut() = Rc::downgrade(&p);
+        let w = Rc::downgrade(&p);
+        other_btn.connect_clicked(move |_| {
+            let Some(p) = w.upgrade() else { return };
+            let on = !p.ctx.config.borrow().narrated;
+            p.ctx.config.borrow_mut().narrated = on;
+            p.ctx.save_config();
+            let (_, book, chapter, chapters) = p.current.borrow().clone();
+            let module = p.module.borrow().clone();
+            p.set_chapter(&module, &book, chapter, chapters, false);
+        });
         p.register_mpris();
 
         for b in [&p.play, &big] {
@@ -668,9 +696,10 @@ impl Player {
         *self.module.borrow_mut() = module.to_string();
         let voice = {
             let c = self.ctx.config.borrow();
-            reads_with_voice(c.read_aloud, crate::speech::available(), c.use_recordings, src.reads(module) && available)
+            reads_with_voice(c.read_aloud, crate::speech::available(), c.use_recordings, (src.reads(module) || c.narrated) && available)
         };
         self.voice.set(voice);
+        self.offer_other_reader(src, module, available);
         if voice {
             self.set_voice_chapter(module, book, chapter, moved);
             return;
@@ -702,6 +731,22 @@ impl Player {
             return;
         }
         self.load(available);
+    }
+
+    /// The player's way to the other reader: the recording, while the voice
+    /// reads a version that has none of its own; and back.
+    fn offer_other_reader(&self, src: &AudioSource, module: &str, available: bool) {
+        let c = self.ctx.config.borrow();
+        let choice = available && c.use_recordings && !src.reads(module) && c.read_aloud && (self.voice.get() || crate::speech::available());
+        self.other_row.set_visible(choice);
+        let t = crate::i18n::t;
+        if self.voice.get() {
+            self.other_what.set_text(&format!("{} {}: {}", t("There’s a recording, read by"), src.narrator, src.title));
+            self.other_btn.set_label(&t("Play the Recording"));
+        } else {
+            self.other_what.set_text(&t("The words differ a little from the version on the page."));
+            self.other_btn.set_label(&t("Use Your Computer’s Voice"));
+        }
     }
 
     /// The bar for a chapter the voice reads: Play, and what reads it.
@@ -1022,6 +1067,34 @@ mod tests {
         assert!(v(true, true, false, true), "recordings off: the voice reads the BSB too");
         assert!(!v(false, true, false, false), "reading aloud off");
         assert!(!v(true, false, false, false), "no voice on this computer");
+    }
+
+    #[test]
+    fn while_the_voice_reads_the_recording_is_offered_and_back() {
+        crate::testutil::gtk_test(|| {
+            let ctx = crate::testutil::ctx();
+            let p = super::Player::new(&ctx);
+            let src = &bible_core::audio::SOURCES[0];
+            ctx.config.borrow_mut().read_aloud = true;
+            ctx.config.borrow_mut().use_recordings = true;
+            p.voice.set(true);
+            p.offer_other_reader(src, "AKJV", true);
+            assert!(p.other_row.get_visible());
+            assert_eq!(p.other_what.text(), "There’s a recording, read by Bob Souer: Berean Standard Bible");
+            assert!(!ctx.config.borrow().narrated, "only when asked for");
+            p.other_btn.emit_clicked();
+            assert!(ctx.config.borrow().narrated, "kept for the next chapter");
+            // not beside the version it reads, nor with recordings off
+            p.voice.set(true);
+            p.offer_other_reader(src, "BSB", true);
+            assert!(!p.other_row.get_visible());
+            ctx.config.borrow_mut().use_recordings = false;
+            p.offer_other_reader(src, "AKJV", true);
+            assert!(!p.other_row.get_visible());
+            ctx.config.borrow_mut().use_recordings = true;
+            ctx.config.borrow_mut().narrated = false;
+            ctx.save_config();
+        });
     }
 
     #[test]

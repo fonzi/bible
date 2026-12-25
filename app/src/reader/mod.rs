@@ -14,6 +14,7 @@ use std::rc::{Rc, Weak};
 use std::sync::Arc;
 
 mod build;
+mod fathers;
 mod interlinear;
 mod intro;
 mod place;
@@ -60,12 +61,12 @@ pub struct Reader {
     list: gtk::ListBox,
     scroller: gtk::ScrolledWindow,
     /// the chapter's name, kept at the top while reading further down
-    sticky: gtk::Label,
     content_stack: gtk::Stack,
     tip: gtk::Revealer,
     // study panel
     /// the panel's sections (Commentary, Notes, Cross-references, Map), any number on
     panel_stack: Rc<crate::sections::Sections>,
+    fathers: Rc<fathers::FathersPanel>,
     xref_list: gtk::ListBox,
     xref_more: gtk::Button,
     xref_none: gtk::Label,
@@ -104,6 +105,16 @@ pub struct Reader {
     /// set when you scroll (not when the app does): only then does the
     /// panel follow the page
     user_scrolled: Cell<bool>,
+    /// the page has been on screen: its passage is one you were at
+    seen: Cell<bool>,
+    /// the width the tabs were last fitted to
+    tabs_wide: Cell<i32>,
+    /// the verse you opened or picked yourself, wherever you've scrolled to
+    picked: Cell<u16>,
+    /// what the whole header needs, while it's folded down to fit
+    squeezed: Cell<Option<i32>>,
+    /// the window's narrow layout (half a screen)
+    narrow_layout: Cell<bool>,
     /// when you last flicked the page
     flick: Cell<Option<std::time::Instant>>,
     /// whether the side panel's opening state has been set from the library yet
@@ -223,18 +234,7 @@ impl Reader {
     pub fn new(ctx: &Rc<Ctx>) -> Rc<Reader> {
         let build::Header { header, prev, next, passage_btn, passage_popover, version_dd, version_notes, title_box, verse_btn, verse_flow, verse_pop, panel_toggle, par_toggle, par_dd, par_btn: _, il_toggle, study_btn, panel_slot, listen_toggle, listen_b, present_b, arcs_b, export_b, copy_ch_b, more_pop, player } = build::header(ctx);
         let build::Picker { picker_stack, go_entry, book_list, chapter_box, back, picker_book_title } = build::picker(&passage_popover);
-        let build::Text { list, clamp, tip_label, tip_btn, tip_close, tip, scroller, empty_btn, content_stack, sticky } = build::text(&player);
-        // the trail's current chip already names the chapter: no second heading then
-        {
-            let (w, c) = (sticky.downgrade(), Rc::downgrade(ctx));
-            let sync = move || {
-                if let (Some(s), Some(c)) = (w.upgrade(), c.upgrade()) {
-                    s.set_visible(!c.trail_shows());
-                }
-            };
-            sync();
-            ctx.on_trail(sync);
-        }
+        let build::Text { list, clamp, tip_label, tip_btn, tip_close, tip, scroller, empty_btn, content_stack } = build::text(&player);
         let interlinear::Pane { il_title, il_sub, il_prev, il_next, il_flow, il_missing, il_dl_btn, il_progress, il_stack, il_box, il_revealer } = interlinear::pane();
         // the Original goes under the text, at every width
         let main_area = gtk::Box::new(gtk::Orientation::Vertical, 0);
@@ -243,7 +243,7 @@ impl Reader {
         main_area.append(&content_stack);
         main_area.append(&il_revealer);
 
-        let build::StudyPanel { panel_stack, xref_list, xref_more, xref_none, panel_ref, away, away_text, away_jump, com_dd, com_ref, com_text, com_get, com_stack, note_ref, hl_box, note_view, note_bar, note_files, note_status, w_lemma, w_sub, w_form, w_gloss, w_def, w_dicts, w_search, w_stack, map, split, under } = build::study_panel(ctx, build::PanelParts { header: header.clone(), il_box: il_box.clone(), il_stack: il_stack.clone(), il_toggle: il_toggle.clone(), panel_toggle: panel_toggle.clone(), study_btn: study_btn.clone(), panel_slot, arcs_b: arcs_b.clone(), main_area: main_area.clone(), player: player.clone() });
+        let build::StudyPanel { panel_stack, fathers, xref_list, xref_more, xref_none, panel_ref, away, away_text, away_jump, com_dd, com_ref, com_text, com_get, com_stack, note_ref, hl_box, note_view, note_bar, note_files, note_status, w_lemma, w_sub, w_form, w_gloss, w_def, w_dicts, w_search, w_stack, map, split, under } = build::study_panel(ctx, build::PanelParts { header: header.clone(), il_box: il_box.clone(), il_stack: il_stack.clone(), il_toggle: il_toggle.clone(), panel_toggle: panel_toggle.clone(), study_btn: study_btn.clone(), panel_slot, arcs_b: arcs_b.clone(), main_area: main_area.clone(), player: player.clone() });
         let root = split.clone();
 
         let cfg = ctx.config.borrow();
@@ -280,9 +280,9 @@ impl Reader {
             list,
             scroller,
             content_stack,
-            sticky,
             tip,
             panel_stack,
+            fathers,
             xref_list,
             xref_more,
             xref_none,
@@ -324,6 +324,11 @@ impl Reader {
             passage_names: RefCell::default(),
             arrows: [prev.clone(), next.clone()],
             user_scrolled: Cell::new(false),
+            seen: Cell::new(false),
+            tabs_wide: Cell::new(0),
+            picked: Cell::new(0),
+            squeezed: Cell::new(None),
+            narrow_layout: Cell::new(false),
             flick: Cell::new(None),
             panel_decided: Cell::new(false),
             w_stack,
@@ -382,11 +387,13 @@ impl Reader {
             let (w, on, com) = (Rc::downgrade(&r), Cell::new(r.panel_stack.is_on("xrefs")), Cell::new(r.panel_stack.is_on("commentary")));
             r.panel_stack.connect_changed(move || {
                 if let Some(r) = w.upgrade() {
+                    r.fit_soon();
                     // and the commentary, laid out only now, at your verse
                     if !com.replace(r.panel_stack.is_on("commentary")) && r.panel_stack.is_on("commentary") {
                         let v = r.state.borrow().sel;
                         r.com_to_verse(v.max(1));
                     }
+                    r.fill_fathers();
                     if !on.replace(r.panel_stack.is_on("xrefs")) && r.panel_stack.is_on("xrefs") {
                         r.fill_xrefs();
                     }
@@ -600,10 +607,35 @@ impl Reader {
         self.picker_stack.set_visible_child_name("chapters");
     }
 
-    pub fn open(&self, r: &Ref) {
-        if r.chapter > 0 {
-            self.ctx.push_trail(r);
+    /// A step you take yourself, by a menu, a link or a click: into the
+    /// trail. Scrolling moves the verse you're at, and isn't one. Where you
+    /// left off last time, or were when you cleared the trail, begins it.
+    fn step_to(&self, to: &Ref) {
+        if to.chapter == 0 {
+            return;
         }
+        let here = {
+            let st = self.state.borrow();
+            Ref::new(&st.book, st.chapter, self.picked.get())
+        };
+        if self.ctx.trail.borrow().items().is_empty() && self.seen.get() && here.chapter > 0 && here != *to {
+            self.ctx.trail.borrow_mut().push(&here);
+        }
+        self.picked.set(to.verse);
+        self.ctx.push_trail(to);
+    }
+
+    /// A verse picked in the open chapter.
+    fn step_to_verse(&self, v: u16) {
+        let to = {
+            let st = self.state.borrow();
+            Ref::new(&st.book, st.chapter, v)
+        };
+        self.step_to(&to);
+    }
+
+    pub fn open(&self, r: &Ref) {
+        self.step_to(r);
         self.open_quietly(r);
     }
 
@@ -621,6 +653,7 @@ impl Reader {
             st.chapter = r.chapter; // 0 = the book's introduction
             st.sel = r.verse;
         }
+        self.picked.set(r.verse);
         {
             let mut c = self.ctx.config.borrow_mut();
             c.book = r.book.clone();
@@ -728,11 +761,7 @@ impl Reader {
         {
             let sel = self.state.borrow().sel;
             self.verse_btn.set_visible(!self.narrow.get());
-            self.verse_btn.set_label(&if sel > 0 {
-                format!("v. {sel}")
-            } else {
-                "Verse".to_string()
-            });
+            self.name_verse(sel);
         }
         let chapters = m
             .versification()
@@ -747,7 +776,6 @@ impl Reader {
         if cfg.vintage {
             // a printed page: running head between rules, "CHAP. I." and a fleuron
             let head = gtk::Label::new(Some(&book_name));
-            self.sticky.set_text(&format!("{book_name} {chapter}"));
             head.add_css_class("running-head");
             hbox.append(&head);
             let chap = gtk::Label::new(Some(&format!("Chap. {}.", roman(chapter))));
@@ -759,7 +787,6 @@ impl Reader {
             hbox.append(&orn);
         } else {
             let heading = gtk::Label::new(Some(&format!("{book_name} {chapter}")));
-            self.sticky.set_text(&format!("{book_name} {chapter}"));
             heading.add_css_class("chapter-heading");
             heading.set_xalign(0.0);
             hbox.append(&heading);
@@ -1208,16 +1235,33 @@ impl Reader {
 
     /// Select and scroll to a verse in the open chapter.
     fn go_to_verse(&self, v: u16) {
+        self.step_to_verse(v);
         self.read_on.set(false);
         self.away.set_reveal_child(false);
         self.state.borrow_mut().sel = v;
         self.mark_selected();
         self.scroll_to_verse(v);
-        self.verse_btn.set_label(&format!("v. {v}"));
         self.update_panel();
     }
 
+    /// The verse button: the verse you're at.
+    fn name_verse(&self, v: u16) {
+        // and in the menu, the same verse marked
+        let now = v.to_string();
+        let mut c = self.verse_flow.first_child();
+        while let Some(w) = c {
+            c = w.next_sibling();
+            if let Some(b) = w.first_child().and_downcast::<gtk::Button>() {
+                let here = b.label().as_deref() == Some(now.as_str());
+                if here { b.add_css_class("suggested-action") } else { b.remove_css_class("suggested-action") }
+                b.update_state(&[gtk::accessible::State::Selected(Some(here))]);
+            }
+        }
+        self.verse_btn.set_label(&if v > 0 { format!("v. {v}") } else { crate::i18n::t("Verse") });
+    }
+
     fn mark_selected(&self) {
+        self.name_verse(self.state.borrow().sel);
         let sel = self.state.borrow().sel;
         let mut child = self.list.first_child();
         while let Some(c) = child {
@@ -1549,6 +1593,13 @@ impl Reader {
     /// then, and must never go with a menu still on it).
     fn hang(&self, pop: &gtk::Popover) {
         self.drop_menu();
+        // GTK crashes on a menu whose page isn't in a window (any more)
+        if pop.root().is_none() {
+            if pop.parent().is_some() {
+                pop.unparent();
+            }
+            return;
+        }
         self.menu.set(Some(pop));
         let w = self.me.borrow().clone();
         pop.connect_closed(move |p| {
@@ -1637,6 +1688,7 @@ impl Reader {
         let Ok(v) = row.widget_name().parse::<u16>() else {
             return;
         };
+        self.step_to_verse(v);
         self.state.borrow_mut().sel = v;
         self.read_on.set(false);
         self.away.set_reveal_child(false);
@@ -2044,6 +2096,7 @@ impl Reader {
             crate::report::did(&format!("passage {} {}:{} in {}", st.book, st.chapter, st.sel, self.ctx.config.borrow().bible));
         }
         self.fill_xrefs();
+        self.fill_fathers();
         self.update_commentary();
         {
             let st = self.state.borrow();
@@ -2131,6 +2184,8 @@ impl Reader {
         let (head, text) = commentary_entry(&c, &book, chapter, sel.max(1), self.dark());
         self.com_ref.set_text(&head);
         self.com_text.set_markup(&text);
+        let missing = sel > 0 && crate::sections::no_part_on(&self.com_text.text(), sel);
+        self.panel_stack.note("commentary", &if missing { format!("{} · {} {sel}", c.abbreviation(), crate::i18n::t("no part of its own on verse")) } else { c.abbreviation() });
         self.com_to_verse(sel.max(1));
     }
 
@@ -2144,6 +2199,9 @@ impl Reader {
         let turn = self.com_turn.get() + 1;
         self.com_turn.set(turn);
         let (w, tries) = (self.me.borrow().clone(), Cell::new(0));
+        // the text's lines change while the panel takes its width: the place
+        // is found again till it stands still (unless you scroll)
+        let (put, same) = (Cell::new(None::<f64>), Cell::new(0));
         // once the new text is laid out, and only for the latest verse
         glib::timeout_add_local(std::time::Duration::from_millis(80), move || {
             if w.upgrade().is_none_or(|r| r.com_turn.get() != turn) {
@@ -2162,8 +2220,19 @@ impl Reader {
                 })
                 .unwrap_or(0.0);
             // the part at the very top keeps the commentary's name over it
-            scroll.vadjustment().set_value(if at == Some(0) { 0.0 } else { (y - 6.0).max(0.0) });
-            glib::ControlFlow::Break
+            let y = if at == Some(0) { 0.0 } else { (y - 6.0).max(0.0) };
+            let adj = scroll.vadjustment();
+            let y = y.min((adj.upper() - adj.page_size()).max(0.0));
+            if put.get().is_some_and(|p: f64| (adj.value() - p).abs() > 1.0) {
+                return glib::ControlFlow::Break; // you scrolled
+            }
+            same.set(if put.get().is_some_and(|p| (p - y).abs() < 1.0) { same.get() + 1 } else { 0 });
+            adj.set_value(y);
+            put.set(Some(adj.value()));
+            if same.get() >= 5 || tries.get() > 60 {
+                return glib::ControlFlow::Break;
+            }
+            glib::ControlFlow::Continue
         });
     }
 
@@ -2267,19 +2336,10 @@ impl Section for Reader {
         // the side panel slides over the text instead of beside it, and the
         // Original goes under the text instead of beside it
         self.split.set_collapsed(on);
-        // the header: no verse button (a click on a verse picks it)
-        self.narrow.set(on);
-        self.verse_btn.set_visible(!on);
-        // and no previous/next arrows: the passage menu changes chapter, and
-        // the panel's switches need the room (half a laptop screen)
-        for a in &self.arrows {
-            a.set_visible(!on);
-        }
-        // Listen is in ⋮ at half a screen
-        self.listen_toggle.set_visible(!on);
-        self.show_passage_name();
-        self.panel_stack.set_compact(on);
-
+        self.narrow_layout.set(on);
+        self.squeezed.set(None);
+        self.compact_header(on);
+        self.fit_soon();
     }
     fn title(&self) -> &'static str { crate::i18n::ts("Bible") }
     fn icon(&self) -> &'static str {
@@ -2300,7 +2360,10 @@ impl Section for Reader {
     /// The reading Bible may have been changed elsewhere (the cross-reference
     /// views' version menu): catch up when shown.
     fn shown(&self) {
-        self.hook_fit();
+        self.seen.set(true);
+        // opened in a window too small for all that's open: make room now, not
+        // only when it next changes size
+        self.fit_soon();
         if !self.ctx.config.borrow().reading_begun {
             self.ctx.config.borrow_mut().reading_begun = true;
             self.ctx.save_config();
@@ -2360,14 +2423,63 @@ impl Reader {
     /// never has to be too narrow even for a moment.
     pub(super) fn fit_width_with(&self, extra: i32) {
         let Some(width) = self.window_width() else { return };
+        // the row of tabs holds what fits it now
+        if self.tabs_wide.replace(self.under.root.width()) != self.under.root.width() {
+            self.fill_tabs();
+        }
         let (app, reader, panel) = self.needed();
         let reader = reader.max(self.text_min() + extra);
+        // the header folded down to fit, and there's room for all of it again
+        if let Some(full) = self.squeezed.get().filter(|_| !self.narrow_layout.get()) {
+            if app + full.max(reader) + panel <= width {
+                self.squeezed.set(None);
+                self.compact_header(false);
+                return self.fit_soon();
+            }
+        }
+        let mut changed = false;
         if app + reader + panel > width && panel > 0 {
             self.split.set_show_sidebar(false);
+            changed = true;
         }
         if app + reader > width && app > 0 {
             self.ctx.set_sidebar(false);
+            changed = true;
+        } else if reader > width && !changed && !self.narrow.get() {
+            self.squeezed.set(Some(reader));
+            self.compact_header(true);
+            changed = true;
         }
+        // a panel that steps aside leaves its switches in the header: that
+        // needs room in its turn. (Each step takes something away, so it ends)
+        if changed {
+            self.fit_soon();
+        }
+    }
+
+    /// The header with what a small window has room for, or all of it.
+    fn compact_header(&self, on: bool) {
+        // no verse button (a click on a verse picks it)
+        self.narrow.set(on);
+        self.verse_btn.set_visible(!on);
+        // no previous/next arrows: the passage menu changes chapter, and the
+        // panel's switches need the room (half a laptop screen)
+        for a in &self.arrows {
+            a.set_visible(!on);
+        }
+        // the menus closer and without their arrows: two versions take two
+        self.nav_box.set_spacing(if on { 0 } else { 6 });
+        let mut c = self.nav_box.first_child();
+        while let Some(w) = c {
+            c = w.next_sibling();
+            for b in std::iter::once(w.clone()).chain(w.first_child()).filter_map(|w| w.downcast::<gtk::MenuButton>().ok()) {
+                b.set_always_show_arrow(!on);
+            }
+        }
+        // Listen is in ⋮ at half a screen
+        self.listen_toggle.set_visible(!on);
+        self.show_passage_name();
+        self.panel_stack.set_compact(on);
     }
 
     /// The narrowest the text column alone can be.

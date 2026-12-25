@@ -161,6 +161,35 @@ once its test is in the app's own suite.
 | 122 | Today quoted a note with its raw marks | users 3 | low |
 | 123 | A passage opened from a link at start wasn't scrolled to | pictures | medium |
 | 124 | With wide fonts, a narrow window cut the trail's current passage | CI | low |
+| 125 | The splash opened on a grey box before it was see-through | the owner | medium |
+| 126 | A search result opened in another Bible than the one searched | users 4 | high |
+| 127 | Another Bible picked on Search changed nothing | users 4, the owner | high |
+| 128 | Back returned to the top of the chapter, not to your verse | users 4 | high |
+| 129 | Opening the study you're in dropped what you'd changed, without a word | users 4 | high |
+| 130 | "Verse map" opened the last drawing instead | users 4 | medium |
+| 131 | References on two lines ran together ("28 - 1") and broke a link | users 4 | medium |
+| 132 | The commentary opened partway down a chapter | users 4 | medium |
+| 133 | The commentary didn't say when it has no part on your verse | users 4 | medium |
+| 134 | A new word's dictionary entry opened partway down | users 4 | low |
+| 135 | A locked book was counted twice in the import | users 4 | low |
+| 136 | The player hid part of a tab when a study was open | users 4 | low |
+| 137 | The main menu's items had no names for a screen reader | users 4 | high |
+| 138 | Search results were read out without their words | users 4 | medium |
+| 139 | Ctrl+L did nothing outside the Bible page, and Ctrl+F kept the old search | users 4 | medium |
+| 140 | A menu on a page no longer in a window crashed GTK (may be the crash seen once) | review | high |
+| 141 | A Strong's number searched in a Bible without them blamed its wording | the owner | medium |
+| 142 | The verse button stayed behind as you scrolled | the owner | medium |
+| 143 | The chapter was named twice, over the text | the owner | low |
+| 144 | Chips left out verse to verse, and where you began | the owner | medium |
+| 145 | Scrolling changed the chip you'd left | the owner | medium |
+| 146 | A kept trail couldn't be opened again | the owner | medium |
+| 147 | Tabs in one chapter all had the same name | the owner | low |
+| 148 | The play button was an oval, and the row didn't line up | the owner | low |
+| 149 | The links' preview had no margins, and showed empty | the owner | low |
+| 150 | A long list of links stopped, and said to zoom in | the owner | medium |
+| 151 | The recording wasn't offered beside other versions | the owner | medium |
+| 152 | Between 720 and 1000 px the reader pushed the window's buttons out of sight | walks | high |
+| 153 | A message crashed the app where there's no message bus | walks | high |
 
 ## Open
 

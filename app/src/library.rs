@@ -1482,6 +1482,13 @@ impl Section for LibraryView {
     }
     fn shown(&self) {
         self.legal.set_reveal_child(self.legal_due());
+        // asked for the church fathers' volumes: that group, with what you have
+        if self.ctx.volumes_wanted.take() {
+            self.tabs.set_visible_child_name("installed");
+            *self.inst_cat.borrow_mut() = Some(crate::i18n::t("Church fathers"));
+            self.fill_installed_cats();
+            return;
+        }
         // asked for a kind of work ("Get commentaries"): straight to it
         if let Some(k) = self.ctx.downloads_at.take() {
             self.tabs.set_visible_child_name("browse");

@@ -59,6 +59,8 @@ impl Reader {
             return;
         }
         if !self.study_btn.is_active() {
+            // the button says where you are, the panel stays on its verse
+            self.name_verse(v);
             self.show_away(sel, v, &book, chapter);
             return;
         }
@@ -350,20 +352,29 @@ mod tests {
     }
 
     #[test]
-    fn the_small_chapter_heading_steps_aside_while_the_trail_names_the_chapter() {
+    fn the_verse_button_goes_with_you_as_you_scroll() {
         crate::testutil::gtk_test(|| {
             let Some((ctx, r, win)) = reader_in_window() else { return };
-            ctx.clear_trail();
-            assert!(r.sticky.is_visible(), "no trail: the small heading names the chapter");
-            ctx.push_trail(&bible_core::refs::Ref::new("Gen", 1, 1));
-            ctx.push_trail(&bible_core::refs::Ref::new("John", 3, 1));
-            assert!(!r.sticky.is_visible(), "the trail's current chip names it: no second heading");
-            ctx.config.borrow_mut().show_trail = false;
-            ctx.refresh_trail();
-            assert!(r.sticky.is_visible(), "trail switched off: the heading is back");
-            ctx.config.borrow_mut().show_trail = true;
-            ctx.clear_trail();
-            assert!(r.sticky.is_visible());
+            r.open(&bible_core::refs::Ref::new("Isa", 26, 14));
+            assert_eq!(r.verse_btn.label().as_deref(), Some("v. 14"));
+            for follow in [true, false] {
+                r.study_btn.set_active(follow);
+                r.go_to_verse(1);
+                for _ in 0..40 {
+                    crate::testutil::pump();
+                    std::thread::sleep(std::time::Duration::from_millis(10));
+                }
+                let adj = r.scroller.vadjustment();
+                adj.set_value(adj.upper() - adj.page_size());
+                r.user_scrolled.set(true);
+                r.follow_reading();
+                let at = r.reading_verse().unwrap();
+                assert!(at > 10, "at the chapter's end: {at}");
+                assert_eq!(r.verse_btn.label().as_deref(), Some(format!("v. {at}").as_str()), "following: {follow}");
+            }
+            ctx.config.borrow_mut().follow_verse = true;
+            // the chapter is named once over the text, by the passage button
+            assert!(crate::testutil::descendants(r.content_stack.upcast_ref()).iter().all(|w| !w.has_css_class("sticky-heading")));
             win.close();
         });
     }

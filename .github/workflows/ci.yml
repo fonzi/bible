@@ -14,6 +14,8 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 env:
+  # the walks through the real window run, or it's a failure
+  BIBLE_WALKS_MUST_RUN: 1
   CARGO_TERM_COLOR: always
   # CI builds once from a cache: no incremental files, no debug info
   CARGO_INCREMENTAL: 0

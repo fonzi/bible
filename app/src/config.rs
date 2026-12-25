@@ -66,6 +66,8 @@ pub struct Config {
     pub speech_rate: i32,
     /// a recording plays instead of the voice where there is one
     pub use_recordings: bool,
+    /// play a recording even beside another version than it reads
+    pub narrated: bool,
     /// a greeting on the first open of Christmas Eve and Day
     pub feast_greeting: bool,
     /// the day the feast greeting last showed (YYYY-MM-DD)
@@ -181,6 +183,7 @@ impl Default for Config {
             voice: String::new(),
             speech_rate: 0,
             use_recordings: true,
+            narrated: false,
             // the desktop's accent, as GNOME apps use; the church year is a choice
             accent: "system".into(),
             fathers_place: Default::default(),

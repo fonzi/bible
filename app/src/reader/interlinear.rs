@@ -260,6 +260,9 @@ impl Reader {
         let num = num.trim_start_matches('0');
         *self.w_query.borrow_mut() = format!("{lang}{num}");
         self.w_stack.set_visible_child_name("info");
+        if let Some(s) = self.w_stack.visible_child().and_downcast::<gtk::ScrolledWindow>() {
+            s.vadjustment().set_value(0.0);
+        }
         self.w_stack.set_visible(true);
     }
 

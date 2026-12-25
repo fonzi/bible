@@ -196,6 +196,11 @@ impl FathersView {
 
     fn open(self: &Rc<Self>, id: &str) {
         if *self.id.borrow() == id && !self.parts.borrow().is_empty() {
+            // asked for a place in it: go there
+            let to = self.ctx.config.borrow().fathers_place.get(id).copied().unwrap_or(0);
+            if to != self.at.get() || self.ctx.volume_para.get().is_some() {
+                self.show(to);
+            }
             return;
         }
         *self.id.borrow_mut() = id.to_string();
@@ -302,7 +307,9 @@ impl FathersView {
                 self.body.append(&list);
             }
         }
-        for t in &p.paras {
+        // asked for at a paragraph (a quoted verse): that one marked, in view
+        let here = self.ctx.volume_para.take();
+        for (n, t) in p.paras.iter().enumerate() {
             let l = gtk::Label::new(Some(t));
             l.set_wrap(true);
             l.set_xalign(0.0);
@@ -333,6 +340,17 @@ impl FathersView {
                 l.add_css_class("arabic");
             }
             l.set_selectable(true);
+            if here == Some(n) {
+                l.add_css_class("fathers-here");
+                l.set_widget_name("fathers-here");
+                let (l, sc) = (l.clone(), self.scroll.clone());
+                glib::timeout_add_local_once(std::time::Duration::from_millis(120), move || {
+                    let adj = sc.vadjustment();
+                    if let Some(y) = sc.child().and_then(|c| l.compute_point(&c, &gtk::graphene::Point::new(0.0, 0.0))) {
+                        adj.set_value((adj.value() * 0.0 + y.y() as f64 - 80.0).max(0.0));
+                    }
+                });
+            }
             l.add_css_class("scripture");
             l.add_css_class("book-text");
             self.body.append(&l);

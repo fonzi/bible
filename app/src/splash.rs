@@ -382,13 +382,25 @@ fn draw(style: &str, cr: &cairo::Context, w: f64, h: f64, t: f64, verse: &(Strin
     }
 }
 
+/// A window with nothing of its own but what's drawn in it. It brings its
+/// own style: the app's comes with the main window, built once the splash is
+/// on screen, and till then the splash sat on a grey box.
+fn bare_window(child: &impl IsA<gtk::Widget>) -> gtk::Window {
+    let css = gtk::CssProvider::new();
+    css.load_from_string("window.splash, window.splash > * { background: none; box-shadow: none; }");
+    gtk::style_context_add_provider_for_display(&gtk::prelude::WidgetExt::display(child), &css, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION);
+    let win = gtk::Window::builder().decorated(false).resizable(false).child(child).title("Bible").build();
+    win.add_css_class("splash");
+    win
+}
+
 /// Show the splash; `done` runs when it has faded, at least `ms` later.
 pub fn show(app: &adw::Application, style: &str, verse: (String, String), ms: u64, done: impl FnOnce() + 'static) {
     let area = gtk::DrawingArea::new();
     area.set_content_width(520);
     area.set_content_height(360);
-    let win = gtk::Window::builder().application(app).decorated(false).resizable(false).child(&area).title("Bible").build();
-    win.add_css_class("splash");
+    let win = bare_window(&area);
+    win.set_application(Some(app));
     let start = std::time::Instant::now();
     let style = style.to_string();
     let a2 = area.clone();
@@ -552,6 +564,33 @@ mod new_style_tests {
                 draw(id, &cr, 520.0, 360.0, t, &("In the beginning".to_string(), "Gen 1:1".to_string()), &pl);
             }
         }
+    }
+
+    #[test]
+    fn the_splash_is_see_through_from_its_first_frame() {
+        crate::testutil::gtk_test(|| {
+            let area = gtk::DrawingArea::builder().content_width(520).content_height(360).build();
+            let win = bare_window(&area);
+            win.present();
+            for _ in 0..20 {
+                crate::testutil::pump();
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            // what the window paints by itself, before the app's stylesheet
+            let snap = gtk::Snapshot::new();
+            gtk::WidgetPaintable::new(Some(&win)).snapshot(&snap, 520.0, 360.0);
+            let node = snap.to_node();
+            let clear = node.is_none_or(|n| {
+                let shot = gtk::cairo::ImageSurface::create(gtk::cairo::Format::ARgb32, 520, 360).unwrap();
+                n.draw(&gtk::cairo::Context::new(&shot).unwrap());
+                let mut shot = shot;
+                shot.flush();
+                let all = shot.data().unwrap().iter().all(|b| *b == 0);
+                all
+            });
+            win.destroy();
+            assert!(clear, "something is painted behind the splash");
+        });
     }
 
     #[test]

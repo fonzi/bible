@@ -1,0 +1,532 @@
+//! Walks: the main paths through the app from one end to the other, in the
+//! real window, the way a person takes them. Each began as something that
+//! went wrong for the owner or a simulated user while every part's own test
+//! passed (docs/USERS.md). A path isn't done until you're back where you
+//! want to be, and what's on screen is in shape at every step.
+
+use crate::ctx::Ctx;
+use crate::testutil::{button, crooked, ctx_with_books, descendants, find_named, gtk_test, has_text, label_texts, pump};
+use adw::prelude::*;
+use bible_core::Ref;
+use std::rc::Rc;
+use std::time::Duration;
+
+const KJV: &str = "engKJV2006eb";
+const WEB: &str = "engWEB2015eb";
+
+struct Walk {
+    ctx: Rc<Ctx>,
+    win: adw::ApplicationWindow,
+    bad: std::cell::RefCell<Vec<String>>,
+}
+
+fn wait(ms: u64) {
+    let t = std::time::Instant::now();
+    while t.elapsed() < Duration::from_millis(ms) {
+        pump();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+impl Walk {
+    /// The whole window, as it opens; None without the two Bibles.
+    fn start(name: &str, width: i32) -> Option<Walk> {
+        let c = ctx_with_books();
+        if c.lib().get(KJV).is_none() || c.lib().get(WEB).is_none() {
+            assert!(std::env::var_os("BIBLE_WALKS_MUST_RUN").is_none(), "the walks need the King James and World English Bibles installed");
+            return None;
+        }
+        let mut cfg = crate::config::Config { welcomed: true, defaults_version: 3, bible: KJV.into(), book: "John".into(), chapter: 3, ..Default::default() };
+        cfg.notes_dir = std::env::temp_dir().join(format!("bible-walk-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&cfg.notes_dir);
+        cfg.save();
+        let app = adw::Application::builder().application_id(format!("org.test.walk.{name}")).build();
+        let ctx = crate::window::build(&app, false);
+        let win = ctx.window.get().unwrap().clone();
+        win.set_default_size(width, 800);
+        win.present();
+        wait(300);
+        Some(Walk { ctx, win, bad: Default::default() })
+    }
+    fn root(&self) -> gtk::Widget {
+        self.win.clone().upcast()
+    }
+    /// The page in front, not the ones behind it.
+    fn page(&self) -> gtk::Widget {
+        self.ctx.stack.get().unwrap().visible_child().unwrap()
+    }
+    fn named(&self, n: &str) -> gtk::Widget {
+        find_named(&self.root(), n).unwrap_or_else(|| panic!("no “{n}” in the window"))
+    }
+    /// Clicks a button that's on screen, by what it says or its tooltip.
+    fn press(&self, what: &str) {
+        let b = descendants(&self.page())
+            .into_iter()
+            .filter(|w| w.is_mapped())
+            .find_map(|w| button(&w, what).filter(|b| b.is_mapped()))
+            .unwrap_or_else(|| panic!("no “{what}” on the page: {:?}", label_texts(&self.page())));
+        b.emit_clicked();
+        wait(250);
+    }
+    /// A page by its name in the sidebar, as a click there does.
+    fn side(&self, title: &str) {
+        let row = descendants(&self.root())
+            .into_iter()
+            .filter_map(|w| w.downcast::<gtk::ListBoxRow>().ok())
+            .find(|r| r.is_mapped() && label_texts(r.upcast_ref()).iter().any(|t| t == title))
+            .unwrap_or_else(|| panic!("no “{title}” in the sidebar"));
+        row.emit_activate();
+        wait(300);
+    }
+    fn search(&self, q: &str) {
+        self.ctx.go("search");
+        let e = descendants(&self.page()).into_iter().find_map(|w| w.downcast::<gtk::SearchEntry>().ok()).unwrap();
+        e.set_text(q);
+        e.emit_activate();
+        self.until(|w| !has_text(&w.page(), "Searching…"));
+        wait(150);
+    }
+    fn until(&self, done: impl Fn(&Walk) -> bool) {
+        for _ in 0..600 {
+            pump();
+            if done(self) {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        panic!("still waiting: {:?}", label_texts(&self.page()));
+    }
+    /// The first result that names this passage.
+    fn result(&self, at: &str) {
+        let row = descendants(&self.page())
+            .into_iter()
+            .filter_map(|w| w.downcast::<adw::ActionRow>().ok())
+            .find(|r| r.is_mapped() && r.title() == at)
+            .unwrap_or_else(|| panic!("no result “{at}”: {:?}", label_texts(&self.page())));
+        row.emit_activate();
+        wait(500);
+    }
+    /// What the reader's header says: passage, verse, version.
+    fn header(&self) -> Vec<String> {
+        descendants(&self.page())
+            .into_iter()
+            .filter_map(|w| w.downcast::<gtk::MenuButton>().ok())
+            .filter(|b| b.is_mapped())
+            .take(3)
+            .map(|b| label_texts(b.upcast_ref()).into_iter().find(|t| !t.is_empty()).unwrap_or_default())
+            .collect()
+    }
+    /// The wheel, to this far down the chapter.
+    fn wheel_to(&self, part: f64) {
+        let text = descendants(&self.page()).into_iter().find(|x| x.has_css_class("verse-row")).unwrap();
+        let scroll = text.ancestor(gtk::ScrolledWindow::static_type()).and_downcast::<gtk::ScrolledWindow>().unwrap();
+        let ctls = scroll.observe_controllers();
+        for i in 0..ctls.n_items() {
+            if let Some(k) = ctls.item(i).and_downcast::<gtk::EventControllerScroll>().filter(|k| k.name().is_none()) {
+                let _: bool = k.emit_by_name("scroll", &[&0f64, &1f64]);
+            }
+        }
+        let adj = scroll.vadjustment();
+        adj.set_value((adj.upper() - adj.page_size()) * part);
+        wait(600);
+    }
+    /// The trail's chips, as they read.
+    fn trail(&self) -> Vec<String> {
+        match find_named(&self.page(), "trail-row").filter(|r| r.is_mapped()) {
+            Some(r) => descendants(&r)
+                .into_iter()
+                .filter(|w| w.is_mapped() && w.ancestor(gtk::Popover::static_type()).is_none())
+                .filter_map(|w| w.downcast::<gtk::Label>().ok())
+                .filter(|l| l.ancestor(gtk::Revealer::static_type()).is_none_or(|a| !a.is_ancestor(&r)))
+                .map(|l| l.text().to_string())
+                .filter(|t| t.chars().any(|c| c.is_ascii_digit()) && !t.contains("more")).collect(),
+            None => vec![],
+        }
+    }
+    /// Is this step's page in shape? Kept, and all said together at the end.
+    fn look(&self, step: &str) {
+        wait(250);
+        // panes slide: it's the page once it stands still that counts
+        for _ in 0..12 {
+            if crooked(&self.root()).is_empty() {
+                return;
+            }
+            wait(100);
+        }
+        self.bad.borrow_mut().extend(crooked(&self.root()).into_iter().map(|b| format!("{step}: {b}")));
+    }
+    fn end(self) {
+        let dir = self.ctx.config.borrow().notes_dir.clone();
+        self.win.close();
+        wait(100);
+        crate::config::Config::default().save();
+        let _ = std::fs::remove_dir_all(dir);
+        let bad = self.bad.take();
+        assert!(bad.is_empty(), "out of shape:\n{}", bad.join("\n"));
+    }
+}
+
+/// noob: the words you search for are the words you get to read.
+#[test]
+fn from_a_half_remembered_verse_to_reading_it() {
+    gtk_test(|| {
+        let Some(w) = Walk::start("sense", 1280) else { return };
+        w.side("Search");
+        w.search("love is patient");
+        assert!(has_text(&w.page(), "KJV"), "says where it looked");
+        // the other Bible, picked from the menu: searched at once
+        let dd = descendants(&w.page()).into_iter().find_map(|x| x.downcast::<gtk::DropDown>().ok()).unwrap();
+        let web = (0..dd.model().unwrap().n_items()).find(|i| dd.model().unwrap().item(*i).and_downcast::<gtk::StringObject>().is_some_and(|s| s.string() == "WEB")).unwrap();
+        dd.set_selected(web);
+        w.until(|w| has_text(&w.page(), "in the WEB"));
+        w.look("search");
+        w.result("1 Corinthians 13:4");
+        assert_eq!(w.header(), ["1 Corinthians 13", "v. 4", "WEB"], "the verse, in the Bible it was found in");
+        assert!(has_text(&w.page(), "Love is patient"), "those very words");
+        w.look("reading it");
+        w.end();
+    });
+}
+
+/// The owner: chips from the first passage on, and Back to the very verse.
+#[test]
+fn the_trail_shows_where_you_came_from_and_back_goes_there() {
+    gtk_test(|| {
+        let Some(w) = Walk::start("trail", 1280) else { return };
+        w.side("Bible");
+        w.ctx.move_to(&Ref::new("John", 3, 14));
+        wait(400);
+        w.search("H2617");
+        w.result("Genesis 19:19");
+        assert_eq!(w.trail(), ["John 3", "John 3:14", "Genesis 19:19"]);
+        w.look("two chips");
+        w.search("H2617");
+        w.result("Genesis 20:13");
+        assert_eq!(w.trail(), ["John 3", "John 3:14", "Genesis 19:19", "Genesis 20:13"]);
+        w.press("Back");
+        w.press("Back");
+        assert_eq!(w.header()[..2], ["John 3", "v. 14"], "the verse, not the chapter's top");
+        w.end();
+    });
+}
+
+/// The owner: verse to verse is kept too, not only book to book.
+#[test]
+fn every_step_is_in_the_trail_verse_to_verse_too() {
+    gtk_test(|| {
+        let Some(w) = Walk::start("verses", 1280) else { return };
+        w.side("Bible");
+        // the verse menu, twice; then the next chapter's arrow; then a book
+        for v in ["9", "16"] {
+            let menu = descendants(&w.page()).into_iter().filter_map(|x| x.downcast::<gtk::MenuButton>().ok()).filter(|b| b.is_mapped()).nth(1).unwrap();
+            menu.popup();
+            wait(300);
+            let pop = menu.popover().expect("the verse menu");
+            let b = crate::testutil::buttons(pop.upcast_ref()).into_iter().find(|b| label_texts(b.upcast_ref()).iter().any(|t| t == v)).unwrap_or_else(|| panic!("verse {v}: {:?}", label_texts(pop.upcast_ref())));
+            b.emit_clicked();
+            wait(400);
+        }
+        assert_eq!(w.trail(), ["John 3", "John 3:9", "John 3:16"]);
+        w.press("Next chapter");
+        w.ctx.move_to(&Ref::new("Rev", 3, 9));
+        wait(300);
+        assert_eq!(w.trail(), ["John 3", "John 3:9", "John 3:16", "John 4", "Revelation 3:9"]);
+        w.look("five chips");
+        for back in ["John 4", "John 3:16", "John 3:9"] {
+            w.press("Back");
+            assert_eq!(w.trail().last().map(String::as_str), Some(back));
+        }
+        assert_eq!(w.header()[..2], ["John 3", "v. 9"]);
+        w.end();
+    });
+}
+
+/// The owner: a trail that's kept can be opened again.
+#[test]
+fn a_kept_trail_opens_again_as_it_was() {
+    gtk_test(|| {
+        let Some(w) = Walk::start("kept", 1280) else { return };
+        w.side("Bible");
+        for (b, c, v) in [("Isa", 26, 19), ("Rev", 3, 9), ("Lev", 10, 0)] {
+            w.ctx.move_to(&Ref::new(b, c, v));
+            wait(200);
+        }
+        let had = w.trail();
+        assert_eq!(had, ["John 3", "Isaiah 26:19", "Revelation 3:9", "Leviticus 10"]);
+        let keep = find_named(&w.page(), "trail-keep").and_downcast::<gtk::MenuButton>().unwrap().popover().unwrap();
+        find_named(keep.upcast_ref(), "trail-name").and_downcast::<gtk::Entry>().unwrap().set_text("My path");
+        find_named(keep.upcast_ref(), "trail-keep-go").and_downcast::<gtk::Button>().unwrap().emit_clicked();
+        w.press("Clear Trail");
+        w.ctx.move_to(&Ref::new("Gen", 1, 1));
+        wait(200);
+        w.side("Notes and highlights");
+        let row = descendants(&w.page()).into_iter().filter_map(|x| x.downcast::<gtk::ListBoxRow>().ok()).find(|r| r.is_mapped() && label_texts(r.upcast_ref()).iter().any(|t| t == "My path")).expect("listed in the notes");
+        row.emit_activate();
+        wait(400);
+        w.look("the kept trail");
+        let said = label_texts(&w.page()).join("|");
+        assert_eq!(said.matches("Revelation 3:9").count(), 1, "listed once: {said}");
+        w.press("Open This Trail");
+        wait(300);
+        assert_eq!(w.trail(), had, "the chips as they were");
+        assert_eq!(w.header()[0], "Leviticus 10");
+        w.press("Back");
+        assert_eq!(w.header()[..2], ["Revelation 3", "v. 9"]);
+        w.end();
+    });
+}
+
+/// The owner: chips are for what you change yourself, never for scrolling.
+#[test]
+fn scrolling_adds_nothing_to_the_trail() {
+    gtk_test(|| {
+        let Some(w) = Walk::start("still", 1280) else { return };
+        w.side("Bible");
+        w.ctx.move_to(&Ref::new("John", 3, 5));
+        wait(500);
+        let had = w.trail();
+        for to in [0.4, 1.0] {
+            w.wheel_to(to);
+        }
+        let v = w.header()[1].clone();
+        assert_ne!(v, "v. 5", "the header follows");
+        let menu = descendants(&w.page()).into_iter().filter_map(|x| x.downcast::<gtk::MenuButton>().ok()).filter(|b| b.is_mapped()).nth(1).unwrap();
+        menu.popup();
+        wait(300);
+        let menu = menu.popover().unwrap();
+        let now: Vec<String> = descendants(menu.upcast_ref()).into_iter().filter(|x| x.has_css_class("suggested-action")).map(|x| format!("v. {}", label_texts(&x)[0])).collect();
+        assert_eq!(now, [v], "and so does its menu");
+        menu.popdown();
+        wait(200);
+        assert_eq!(w.trail(), had, "the trail doesn't");
+        // and going on from there leaves the chip as it was
+        w.ctx.move_to(&Ref::new("Rev", 3, 9));
+        wait(300);
+        assert_eq!(w.trail(), ["John 3", "John 3:5", "Revelation 3:9"]);
+        w.press("Back");
+        assert_eq!(w.header()[..2], ["John 3", "v. 5"]);
+        w.end();
+    });
+}
+
+/// The owner: opened where you left off, one passage on is already a trail.
+#[test]
+fn the_passage_you_left_off_at_begins_the_trail() {
+    gtk_test(|| {
+        let Some(w) = Walk::start("begin", 1280) else { return };
+        w.side("Bible");
+        w.search("H2617");
+        w.result("Genesis 19:19");
+        assert_eq!(w.trail(), ["John 3", "Genesis 19:19"], "where you were counts");
+        // and a tab opened from here goes on from here
+        w.press("Back");
+        assert_eq!(w.header()[0], "John 3");
+        w.end();
+    });
+}
+
+/// The owner: tabs, the player and the trail in one row, all in shape.
+#[test]
+fn tabs_listening_and_a_study_keep_the_header_in_shape() {
+    gtk_test(|| {
+        for width in [1280, 1000, 700] {
+            let Some(w) = Walk::start(&format!("tabs{width}"), width) else { return };
+            w.ctx.go("bible");
+            w.ctx.move_to(&Ref::new("Isa", 26, 14));
+            w.look(&format!("{width}: one passage"));
+            button(&w.page(), "New Tab").expect("New Tab").emit_clicked();
+            wait(200);
+            button(&w.page(), "New Tab").expect("New Tab").emit_clicked();
+            wait(200);
+            wait(400);
+            w.look(&format!("{width}: three tabs"));
+            // told apart, though all three are Isaiah 26
+            w.ctx.move_to(&Ref::new("Isa", 26, 3));
+            wait(300);
+            let row = w.named("tabs-row");
+            let names: Vec<String> = descendants(&row).into_iter().filter(|x| x.has_css_class("reader-tab")).map(|x| label_texts(&x).concat()).collect();
+            assert_eq!(names, ["Isaiah 26:14", "Isaiah 26:14", "Isaiah 26:3"], "{width}");
+            // Listen, beside the tabs; then beside the trail
+            let listen = descendants(&w.page()).into_iter().filter_map(|x| x.downcast::<gtk::ToggleButton>().ok()).find(|b| b.icon_name().is_some_and(|i| i.contains("headphones") || i.contains("audio")));
+            if let Some(l) = listen.filter(|l| l.is_mapped()) {
+                l.set_active(true);
+                wait(700);
+                w.look(&format!("{width}: listening, with tabs"));
+                w.ctx.open_ref(&Ref::new("John", 3, 16));
+                w.look(&format!("{width}: listening, with tabs and a trail"));
+                l.set_active(false);
+            }
+            w.end();
+        }
+    });
+}
+
+/// The owner: the chapter is named once over the text, and the verse button
+/// goes with you.
+#[test]
+fn reading_down_a_chapter_the_header_says_where_you_are() {
+    gtk_test(|| {
+        let Some(w) = Walk::start("scroll", 1280) else { return };
+        w.ctx.go("bible");
+        w.ctx.move_to(&Ref::new("Isa", 26, 14));
+        wait(800);
+        assert_eq!(w.header()[..2], ["Isaiah 26", "v. 14"]);
+        w.wheel_to(1.0);
+        let v: u16 = w.header()[1].trim_start_matches("v. ").parse().unwrap();
+        assert!(v > 17, "at the chapter's end, not v. {v}");
+        let named = descendants(&w.page()).into_iter().filter(|x| x.is_mapped()).filter_map(|x| x.downcast::<gtk::Label>().ok()).filter(|l| {
+            let on = l.compute_bounds(&w.win).is_some_and(|b| b.y() >= 0.0 && b.y() + b.height() <= 800.0 && b.x() < 940.0);
+            on && l.text() == "Isaiah 26"
+        });
+        assert_eq!(named.count(), 1, "once: in the passage button");
+        w.look("down the chapter");
+        w.end();
+    });
+}
+
+/// loves it: a page's name opens that page, whatever you did before.
+#[test]
+fn the_sidebar_opens_what_it_says() {
+    gtk_test(|| {
+        let Some(w) = Walk::start("side", 1280) else { return };
+        w.ctx.show_links_of(&Ref::new("John", 1, 5));
+        w.ctx.go("crossrefs");
+        wait(300);
+        let showing = |w: &Walk| w.ctx.stack.get().unwrap().visible_child_name().unwrap().to_string();
+        assert_eq!(showing(&w), "crossrefs");
+        for (title, id) in [("Bible", "bible"), ("Verse map", "versemap"), ("Studies", "studies"), ("Search", "search"), ("Timeline", "timeline"), ("Reading room", "books"), ("Bookmarks", "bookmarks"), ("Downloads", "library"), ("Today", "today")] {
+            w.side(title);
+            assert_eq!(showing(&w), id, "“{title}”");
+            w.look(title);
+        }
+        w.end();
+    });
+}
+
+/// pastor: a study opened again is as it was kept, and nothing's lost.
+#[test]
+fn a_study_kept_changed_and_opened_again() {
+    gtk_test(|| {
+        let Some(w) = Walk::start("study", 1280) else { return };
+        w.ctx.go("bible");
+        w.ctx.move_to(&Ref::new("John", 3, 14));
+        wait(300);
+        button(&w.page(), "Keep These Tabs").expect("in the menu").emit_clicked();
+        wait(300);
+        w.named("study-name").downcast::<gtk::Entry>().unwrap().set_text("Sunday");
+        w.named("study-keep-go").downcast::<gtk::Button>().unwrap().emit_clicked();
+        wait(500);
+        w.look("in a study");
+        w.ctx.move_to(&Ref::new("1John", 4, 9));
+        wait(300);
+        w.side("Studies");
+        w.look("the Studies page");
+        w.press("Open");
+        w.until(|w| w.header().first().is_some_and(|h| h == "John 3"));
+        w.until(|w| button(&w.root(), "Bring Back My Changes").is_some());
+        button(&w.root(), "Bring Back My Changes").unwrap().emit_clicked();
+        w.until(|w| w.header().first().is_some_and(|h| h == "1 John 4"));
+        w.ctx.config.borrow_mut().current_study.clear();
+        w.end();
+    });
+}
+
+/// Every page, in light and dark, wide and at half a screen: in shape.
+#[test]
+fn every_page_is_in_shape() {
+    gtk_test(|| {
+        for width in [1280, 700] {
+            let Some(w) = Walk::start(&format!("shape{width}"), width) else { return };
+            for id in ["today", "bible", "versemap", "library", "books", "studies", "notes", "timeline", "fasting", "search", "bookmarks", "plans", "wordstudy"] {
+                w.ctx.go(id);
+                w.look(&format!("{width} {id}"));
+            }
+            w.end();
+        }
+    });
+}
+
+/// The owner: a passage picked on the drawing, looked at, then read.
+#[test]
+fn from_a_drawing_to_reading_a_linked_verse() {
+    gtk_test(|| {
+        let Some(w) = Walk::start("drawing", 1280) else { return };
+        w.ctx.show_links_of(&Ref::new("Prov", 15, 23));
+        w.ctx.go("crossrefs");
+        w.until(|w| label_texts(&w.page()).iter().any(|t| t.contains("Proverbs 15:23")));
+        w.look("the drawing, a verse's links beside it");
+        assert!(!w.named("xref-preview").is_visible(), "no empty box before one is picked");
+        let list = w.named("links-list").downcast::<gtk::ListBox>().unwrap();
+        w.until(|_| list.row_at_index(0).is_some());
+        let row = list.row_at_index(1).unwrap();
+        list.select_row(Some(&row));
+        w.until(|w| w.named("xref-preview").is_visible());
+        w.look("a linked verse picked");
+        let read = button(&w.named("xref-preview"), "Read").unwrap();
+        let to = read.label().unwrap().trim_start_matches("Read ").to_string();
+        read.emit_clicked();
+        wait(600);
+        let h = w.header();
+        assert_eq!(format!("{}:{}", h[0], h[1].trim_start_matches("v. ")), to);
+        w.end();
+    });
+}
+
+/// The owner: a long list goes on, page by page, to its last verse.
+#[test]
+fn every_link_of_a_chapter_can_be_reached() {
+    gtk_test(|| {
+        let Some(w) = Walk::start("pages", 1280) else { return };
+        w.ctx.show_links_of(&Ref::new("Prov", 15, 0));
+        w.ctx.go("crossrefs");
+        let list = w.named("links-list").downcast::<gtk::ListBox>().unwrap();
+        w.until(|_| list.row_at_index(99).is_some());
+        let rows = || (0..).map_while(|i| list.row_at_index(i)).map(|r| label_texts(r.upcast_ref())[0].clone()).collect::<Vec<_>>();
+        let title = label_texts(&w.page()).into_iter().find(|t| t.starts_with("Proverbs 15 · ")).unwrap();
+        let total: usize = title.trim_start_matches("Proverbs 15 · ").trim_end_matches(" links").parse().unwrap();
+        assert!(total > 400, "{title}");
+        let pager = w.named("links-pager");
+        let mut seen = std::collections::BTreeSet::new();
+        w.look("the first page");
+        for page in 0.. {
+            seen.extend(rows());
+            assert!(has_text(&pager, &format!("{}–", page * 100 + 1)) && has_text(&pager, &format!("of {total}")), "{:?}", label_texts(&pager));
+            let next = button(&pager, "Next").unwrap();
+            if !next.is_sensitive() {
+                break;
+            }
+            next.emit_clicked();
+            wait(150);
+        }
+        assert_eq!(seen.len(), total, "every one of them, once");
+        assert!(!has_text(&w.page(), "zoom in"), "nobody is sent away to narrow it");
+        // another passage starts at its first page
+        w.ctx.show_links_of(&Ref::new("John", 3, 16));
+        w.ctx.go("crossrefs");
+        w.until(|w| label_texts(&w.page()).iter().any(|t| t.starts_with("John 3:16 · ")));
+        assert!(!button(&pager, "Previous").unwrap().is_sensitive() || !pager.is_visible());
+        w.end();
+    });
+}
+
+/// Found by a walk: at 1000 px the window's own buttons were cut off. Every
+/// width, with more and more open, holds what's in it.
+#[test]
+fn the_reader_fits_every_width_with_everything_open() {
+    gtk_test(|| {
+        for width in (660..=1300).step_by(80) {
+            let Some(w) = Walk::start(&format!("w{width}"), width) else { return };
+            w.ctx.go("bible");
+            w.ctx.move_to(&Ref::new("2Thess", 2, 13));
+            w.look(&format!("{width}: as it opens"));
+            let toggles: Vec<gtk::ToggleButton> = descendants(&w.page()).into_iter().filter_map(|x| x.downcast::<gtk::ToggleButton>().ok()).filter(|b| b.tooltip_text().is_some()).collect();
+            for what in ["Side by side", "Original", "Church fathers", "Notes", "Cross-references", "Map"] {
+                let Some(t) = toggles.iter().find(|t| t.tooltip_text().is_some_and(|x| x.starts_with(what)) && t.is_mapped()) else { continue };
+                t.set_active(true);
+                w.look(&format!("{width}: with {what}"));
+            }
+            w.ctx.config.borrow_mut().side_by_side = false;
+            w.end();
+        }
+    });
+}

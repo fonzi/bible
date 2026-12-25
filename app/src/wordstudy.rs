@@ -7,9 +7,15 @@ use bible_core::refs::parse_osis;
 use bible_core::Ref;
 use bible_step::{Interlinear, Occurrence, Pack};
 use gtk::{gio, glib};
+use bible_sword::Module;
+use crate::translations::{self, Put};
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::rc::Rc;
+use std::sync::Arc;
+
+/// How a Bible with Strong's numbers puts a word: the Bible, and each way.
+type Counted = Option<(Arc<Module>, Vec<Put>)>;
 
 const SHOW: usize = 200;
 
@@ -60,6 +66,18 @@ fn bar_row(label: &str, n: usize, max: usize, main: bool) -> gtk::Box {
     r.append(&bar);
     r.append(&c);
     r
+}
+
+/// Ways of putting the word shown before "Show the rarer ones".
+const PUTS: usize = 8;
+
+fn times(n: usize) -> String {
+    if n == 1 { "once".into() } else { format!("{n} times") }
+}
+
+/// "12 of" (the book's uses follow).
+fn of(n: usize) -> String {
+    format!("{n} {}", crate::i18n::t("of"))
 }
 
 /// The Hebrew and Aramaic verb stems a definition may group its senses by.
@@ -215,8 +233,8 @@ pub fn mark(text: &str, gloss: &str) -> String {
 /// Book chips shown before "More books".
 const CHIPS: usize = 12;
 
-/// Every use of a Strong's number in a Bible that carries them, with the
-/// English it has there.
+/// The word's uses by the Strong's numbers in a Bible's own text: where, and
+/// the English for it.
 fn from_bible(m: &bible_sword::Module, strong: &str) -> Vec<Occurrence> {
     m.search(strong, usize::MAX, |_| {})
         .into_iter()
@@ -322,13 +340,15 @@ impl WordStudy {
         self.gen.set(gen);
         let w = self.me.borrow().clone();
         let s2 = strong.clone();
+        let tagged = translations::bible_for(self.ctx.bible(), &self.ctx.lib());
         glib::spawn_future_local(async move {
             let res = gio::spawn_blocking(move || {
                 let il = Interlinear::get(pack)?;
                 // the lexicon keys are zero-padded ("G0025")
                 let padded = format!("{}{:04}", &s2[..1], s2[1..].parse::<u32>().unwrap_or(0));
                 let lex = il.lookup(&s2).or_else(|| il.lookup(&padded)).cloned();
-                Some((lex, il.occurrences(&s2)))
+                let counted: Counted = tagged.filter(|_| cfg!(feature = "lenses")).map(|m| (m.clone(), translations::puts(&m, &s2))).filter(|(_, p)| !p.is_empty());
+                Some((lex, il.occurrences(&s2), counted))
             })
             .await;
             let Some(w) = w.upgrade() else { return };
@@ -337,7 +357,7 @@ impl WordStudy {
             }
             w.clear();
             match res {
-                Ok(Some((lex, occ))) => w.show(&strong, lex, occ),
+                Ok(Some((lex, occ, counted))) => w.show_counted(&strong, lex, occ, counted),
                 _ => w
                     .body
                     .append(&heading("Couldn’t read the interlinear data.")),
@@ -369,7 +389,17 @@ impl WordStudy {
         };
         glib::spawn_future_local(async move {
             let s2 = strong.clone();
-            let occ = gio::spawn_blocking(move || from_bible(&m, &s2)).await.unwrap_or_default();
+            let lens = cfg!(feature = "lenses");
+            let (counted, occ) = gio::spawn_blocking(move || {
+                if lens {
+                    let puts = translations::puts(&m, &s2);
+                    (Some((m, puts)).filter(|(_, p)| !p.is_empty()), vec![])
+                } else {
+                    (None, from_bible(&m, &s2))
+                }
+            })
+            .await
+            .unwrap_or_default();
             let Some(w) = w.upgrade() else { return };
             if w.gen.get() != gen {
                 return;
@@ -398,11 +428,18 @@ impl WordStudy {
                 w.body.append(&heading("What it means"));
                 w.body.append(&d);
             }
-            w.show(&strong, None, occ);
+            w.show_counted(&strong, None, occ, counted);
         });
     }
 
+    #[cfg(test)]
     fn show(&self, strong: &str, lex: Option<bible_step::LexEntry>, occ: Vec<Occurrence>) {
+        self.show_counted(strong, lex, occ, None);
+    }
+
+    fn show_counted(&self, strong: &str, lex: Option<bible_step::LexEntry>, occ: Vec<Occurrence>, counted: Counted) {
+        // (without the download, nothing here is STEP's)
+        let step = lex.is_some() || occ.iter().any(|o| !o.text.is_empty());
         let verses: std::collections::BTreeSet<&str> = occ.iter().map(|o| o.osis.as_str()).collect();
         // the word: large, with its gloss beside it
         let top = gtk::Box::new(gtk::Orientation::Horizontal, 24);
@@ -487,6 +524,13 @@ impl WordStudy {
                 }
                 self.body.append(&row);
             }
+        }
+        // how the Bible you read puts it, with where; without a Bible that
+        // has Strong's numbers, the interlinear's own words for it
+        if let Some((m, puts)) = counted {
+            self.how_translated(strong, m, puts);
+            self.foot(strong, step);
+            return;
         }
         if occ.is_empty() {
             return;
@@ -600,6 +644,11 @@ impl WordStudy {
             first.set_active(true);
         }
 
+        self.foot(strong, step);
+    }
+
+    /// The page's end: a search for the word, and where the data is from.
+    fn foot(&self, strong: &str, step: bool) {
         let search = gtk::Button::with_label("Search your Bible for this word");
         search.add_css_class("pill");
         search.set_halign(gtk::Align::Start);
@@ -608,7 +657,7 @@ impl WordStudy {
         let q = strong.to_string();
         search.connect_clicked(move |_| c.open_search(&q));
         self.body.append(&search);
-        if lex.is_none() && occ.iter().all(|o| o.text.is_empty()) {
+        if !step {
             return; // nothing here is STEP's
         }
         let credit = gtk::Label::new(Some(bible_step::CREDIT));
@@ -617,6 +666,277 @@ impl WordStudy {
         credit.add_css_class("caption");
         credit.add_css_class("dim-label");
         self.body.append(&credit);
+    }
+
+    /// "How it's translated": each way the Bible puts the word, how often;
+    /// pick one to see which books use it, and its verses.
+    fn how_translated(&self, strong: &str, m: Arc<Module>, puts: Vec<Put>) {
+        let t = crate::i18n::t;
+        let total: usize = puts.iter().map(|p| p.uses.len()).sum();
+        let head = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+        head.append(&heading(&t("How it’s translated")));
+        let said = gtk::Label::new(Some(&format!("{} {} {}", times(total), t("in the"), m.description())));
+        said.add_css_class("dim-label");
+        said.set_valign(gtk::Align::End);
+        said.set_wrap(true);
+        said.set_xalign(0.0);
+        head.append(&said);
+        self.body.append(&head);
+
+        let greek = strong.starts_with('G');
+        let max = puts[0].uses.len();
+        let puts = Rc::new(puts);
+        let rows = gtk::Box::new(gtk::Orientation::Vertical, 2);
+        rows.set_widget_name("word-puts");
+        let rest = gtk::Box::new(gtk::Orientation::Vertical, 2);
+        let labels = gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal);
+        let mut group: Option<gtk::ToggleButton> = None;
+        let mut buttons = vec![];
+        for (i, p) in puts.iter().enumerate() {
+            let row = bar_row(&p.word, p.uses.len(), max, i == 0);
+            if let Some(l) = row.first_child() {
+                labels.add_widget(&l);
+            }
+            let b = gtk::ToggleButton::builder().child(&row).css_classes(["flat", "word-put"]).build();
+            b.update_property(&[gtk::accessible::Property::Label(&format!("{}, {}", p.word, times(p.uses.len())))]);
+            match &group {
+                Some(g) => b.set_group(Some(g)),
+                None => group = Some(b.clone()),
+            }
+            if i < PUTS { &rows } else { &rest }.append(&b);
+            buttons.push((b, row));
+        }
+        self.body.append(&rows);
+        if puts.len() > PUTS {
+            let reveal = gtk::Revealer::builder().child(&rest).build();
+            let more = gtk::Button::with_label(&format!("{} ({})", t("Show the rarer ones"), puts.len() - PUTS));
+            more.add_css_class("flat");
+            more.set_halign(gtk::Align::Start);
+            more.set_widget_name("word-puts-more");
+            let r = reveal.clone();
+            more.connect_clicked(move |b| {
+                r.set_reveal_child(true);
+                b.set_visible(false);
+            });
+            self.body.append(&more);
+            self.body.append(&reveal);
+        }
+
+        // which books: a bar each, grey for the word and the accent for the
+        // way picked
+        let caption = gtk::Label::new(None);
+        caption.set_xalign(0.0);
+        caption.set_wrap(true);
+        caption.set_margin_top(6);
+        caption.set_widget_name("word-caption");
+        let chart = gtk::Box::builder().homogeneous(true).spacing(1).build();
+        chart.set_widget_name("word-chart");
+        let ends = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        self.body.append(&caption);
+        self.body.append(&chart);
+        self.body.append(&ends);
+        let pick_book = gtk::DropDown::from_strings(&[]);
+        pick_book.set_halign(gtk::Align::Start);
+        pick_book.set_widget_name("word-book");
+        pick_book.set_tooltip_text(Some(&t("Verses from every book, or from one")));
+        let list = gtk::Box::new(gtk::Orientation::Vertical, 6);
+        list.set_widget_name("word-verses");
+        let bar = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        bar.append(&heading(&t("Verses")));
+        pick_book.set_valign(gtk::Align::End);
+        bar.append(&pick_book);
+        self.body.append(&bar);
+        self.body.append(&list);
+        let from = gtk::Label::new(Some(&format!("{} {}. {}", t("Counted from the Strong’s numbers in your"), m.description(), t("Another Bible with Strong’s numbers gives its own words."))));
+        from.set_wrap(true);
+        from.set_xalign(0.0);
+        from.add_css_class("caption");
+        from.add_css_class("dim-label");
+        self.body.append(&from);
+
+        // the books of the way picked, as the menu lists them
+        let books: Rc<RefCell<Vec<(String, usize, usize)>>> = Rc::default();
+        let picked = Rc::new(Cell::new(0usize));
+        let verses: Rc<dyn Fn(bool)> = {
+            let (me, list, books, picked, puts, m, pick_book) = (self.me.borrow().clone(), list.clone(), books.clone(), picked.clone(), puts.clone(), m.clone(), pick_book.clone());
+            let strong = strong.to_string();
+            Rc::new(move |all| {
+                let Some(me) = me.upgrade() else { return };
+                let book = (pick_book.selected() as usize).checked_sub(1).and_then(|i| books.borrow().get(i).map(|b| b.0.clone()));
+                me.put_verses(&list, &m, &puts[picked.get()], book.as_deref(), &strong, all);
+            })
+        };
+        let draw: Rc<dyn Fn(usize)> = {
+            let (chart, caption, ends, books, picked, puts, m, pick_book, verses) = (chart.clone(), caption.clone(), ends.clone(), books.clone(), picked.clone(), puts.clone(), m.clone(), pick_book.clone(), verses.clone());
+            Rc::new(move |i| {
+                picked.set(i);
+                let per = translations::per_book(&m, &puts, &puts[i], greek);
+                while let Some(c) = chart.first_child() {
+                    chart.remove(&c);
+                }
+                while let Some(c) = ends.first_child() {
+                    ends.remove(&c);
+                }
+                let tall = per.iter().map(|b| b.1).max().unwrap_or(1).max(1);
+                let word = puts[i].word.clone();
+                let say = {
+                    let (caption, word) = (caption.clone(), word.clone());
+                    move |b: &(String, usize, usize)| {
+                        let name = Ref::new(&b.0, 1, 0).book_name();
+                        caption.set_markup(&match b.1 {
+                            0 => format!("<b>{name}</b>: {}", glib::markup_escape_text(&crate::i18n::t("the word isn’t used"))),
+                            n => format!("<b>{name}</b>: “{}” {} {n}", glib::markup_escape_text(&word), of(b.2)),
+                        });
+                    }
+                };
+                // named to begin with: the book that uses this way most
+                if let Some(b) = per.iter().rev().max_by_key(|b| b.2) {
+                    say(b);
+                }
+                let used: Vec<(String, usize, usize)> = per.iter().filter(|b| b.2 > 0).cloned().collect();
+                for b in &per {
+                    let a = gtk::DrawingArea::builder().content_height(84).vexpand(true).build();
+                    let (all, own) = (b.1 as f64 / tall as f64, b.2 as f64 / tall as f64);
+                    a.set_draw_func(move |w, cr, width, height| {
+                        let (width, height) = (width as f64, height as f64);
+                        let c = w.color();
+                        let fill = |r: f32, g: f32, b: f32, al: f64, part: f64| {
+                            // never thinner than a line, when there is one
+                            let h = if part > 0.0 { (part * height).max(2.0) } else { 0.0 };
+                            cr.set_source_rgba(r.into(), g.into(), b.into(), al);
+                            cr.rectangle(0.0, height - h, width, h);
+                            let _ = cr.fill();
+                        };
+                        fill(c.red(), c.green(), c.blue(), 0.22, all);
+                        #[allow(deprecated)] // no other way before libadwaita 1.6
+                        let a = w.style_context().lookup_color("accent_bg_color").unwrap_or(c);
+                        fill(a.red(), a.green(), a.blue(), 1.0, own);
+                    });
+                    let btn = gtk::Button::builder().child(&a).css_classes(["flat", "word-bar"]).build();
+                    let name = Ref::new(&b.0, 1, 0).book_name();
+                    btn.set_tooltip_text(Some(&format!("{name}: {} {} {}", b.2, crate::i18n::t("of"), b.1)));
+                    btn.update_property(&[gtk::accessible::Property::Label(&format!("{name}, {} {} {}", b.2, crate::i18n::t("of"), b.1))]);
+                    let (say, b2, dd, at) = (say.clone(), b.clone(), pick_book.clone(), used.iter().position(|u| u.0 == b.0));
+                    btn.connect_clicked(move |_| {
+                        // its verses too, when it has any
+                        if let Some(i) = at {
+                            dd.set_selected(i as u32 + 1);
+                        }
+                        say(&b2);
+                    });
+                    chart.append(&btn);
+                }
+                for (b, end) in [(per.first(), false), (per.last(), true)] {
+                    let l = gtk::Label::new(b.map(|b| Ref::new(&b.0, 1, 0).book_name()).as_deref());
+                    l.add_css_class("caption");
+                    l.add_css_class("dim-label");
+                    l.set_hexpand(end);
+                    l.set_xalign(if end { 1.0 } else { 0.0 });
+                    ends.append(&l);
+                }
+                let mut names = vec![crate::i18n::t("Every book")];
+                names.extend(used.iter().map(|b| format!("{} ({})", Ref::new(&b.0, 1, 0).book_name(), b.2)));
+                books.borrow_mut().clear(); // while the menu changes under it
+                pick_book.set_model(Some(&gtk::StringList::new(&names.iter().map(String::as_str).collect::<Vec<_>>())));
+                *books.borrow_mut() = used;
+                pick_book.set_selected(0);
+                verses(false);
+            })
+        };
+        let v = verses.clone();
+        pick_book.connect_selected_notify(move |_| v(false));
+        for (i, (b, row)) in buttons.iter().enumerate() {
+            let (d, all) = (draw.clone(), buttons.iter().map(|x| x.1.clone()).collect::<Vec<_>>());
+            let row = row.clone();
+            b.connect_toggled(move |b| {
+                if !b.is_active() {
+                    return;
+                }
+                // the way picked in the accent, the rest grey
+                for r in &all {
+                    let on = *r == row;
+                    let bar = r.first_child().and_then(|l| l.next_sibling());
+                    if let Some(bar) = bar {
+                        if on { bar.remove_css_class("study-bar-other") } else { bar.add_css_class("study-bar-other") }
+                    }
+                }
+                d(i);
+            });
+        }
+        if let Some(b) = group {
+            b.set_active(true);
+        }
+    }
+
+    /// The verses of one way of putting the word: the first from each book,
+    /// then all of them; or one book's.
+    fn put_verses(&self, list: &gtk::Box, m: &Arc<Module>, put: &Put, book: Option<&str>, strong: &str, all: bool) {
+        while let Some(c) = list.first_child() {
+            list.remove(&c);
+        }
+        let of_book: Vec<translations::At> = translations::verses(put).into_iter().filter(|v| book.is_none_or(|b| v.0 == b)).collect();
+        let mut last = String::new();
+        let firsts: Vec<translations::At> = of_book.iter().filter(|v| std::mem::replace(&mut last, v.0.clone()) != v.0).cloned().collect();
+        let shown = if all || book.is_some() { &of_book } else { &firsts };
+        for v in shown.iter().take(SHOW) {
+            let r = Ref::new(&v.0, v.1, v.2);
+            list.append(&self.verse_row(&r, &translations::marked(m, v, strong), None));
+        }
+        if shown.len() > SHOW {
+            let l = gtk::Label::new(Some(&format!("The first {SHOW} of {} verses", shown.len())));
+            l.add_css_class("dim-label");
+            l.set_xalign(0.0);
+            list.append(&l);
+        }
+        if shown.len() < of_book.len() {
+            let b = gtk::Button::with_label(&format!("{} {} {}", crate::i18n::t("Show All"), of_book.len(), crate::i18n::t("Verses")));
+            b.set_halign(gtk::Align::Start);
+            b.set_widget_name("word-all-verses");
+            let (me, l, m, put, strong) = (self.me.borrow().clone(), list.clone(), m.clone(), put.clone(), strong.to_string());
+            b.connect_clicked(move |_| {
+                if let Some(me) = me.upgrade() {
+                    me.put_verses(&l, &m, &put, None, &strong, true);
+                }
+            });
+            list.append(&b);
+        }
+    }
+
+    /// A verse: where, its words (as markup), a line under them, and Read.
+    fn verse_row(&self, r: &Ref, markup: &str, under: Option<&str>) -> gtk::Box {
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 14);
+        row.add_css_class("card");
+        row.add_css_class("word-verse");
+        let at = gtk::Label::new(Some(&r.to_string()));
+        at.add_css_class("heading");
+        at.set_xalign(0.0);
+        at.set_valign(gtk::Align::Start);
+        at.set_width_chars(14);
+        let words = gtk::Box::new(gtk::Orientation::Vertical, 2);
+        words.set_hexpand(true);
+        let verse = gtk::Label::new(None);
+        verse.set_markup(markup);
+        verse.set_wrap(true);
+        verse.set_xalign(0.0);
+        verse.add_css_class("word-verse-text");
+        words.append(&verse);
+        if let Some(u) = under {
+            let orig = gtk::Label::new(Some(u));
+            orig.set_xalign(0.0);
+            orig.add_css_class("caption");
+            orig.add_css_class("dim-label");
+            words.append(&orig);
+        }
+        let read = gtk::Button::with_label("Read");
+        read.add_css_class("flat");
+        read.set_valign(gtk::Align::Start);
+        read.set_tooltip_text(Some(&format!("Open {r}")));
+        let (c, r) = (self.ctx.clone(), r.clone());
+        read.connect_clicked(move |_| c.open_ref(&r));
+        row.append(&at);
+        row.append(&words);
+        row.append(&read);
+        row
     }
 
     /// One book's verses, each once, with the word marked and a Read button.
@@ -630,39 +950,15 @@ impl WordStudy {
         for o in unique.iter().take(SHOW) {
             let Some(r) = parse_osis(&o.osis) else { continue };
             let text = bible.as_ref().and_then(|m| m.verse_plain(&r.book, r.chapter, r.verse)).unwrap_or_default();
-            let row = gtk::Box::new(gtk::Orientation::Horizontal, 14);
-            row.add_css_class("card");
-            row.add_css_class("word-verse");
-            let at = gtk::Label::new(Some(&r.to_string()));
-            at.add_css_class("heading");
-            at.set_xalign(0.0);
-            at.set_valign(gtk::Align::Start);
-            at.set_width_chars(14);
-            let words = gtk::Box::new(gtk::Orientation::Vertical, 2);
-            words.set_hexpand(true);
-            let verse = gtk::Label::new(None);
-            verse.set_markup(&mark(&text, &o.gloss));
-            verse.set_wrap(true);
-            verse.set_xalign(0.0);
-            verse.add_css_class("word-verse-text");
             // each part isolated, so Hebrew beside English keeps its order
-            let orig = gtk::Label::new(Some(&format!("\u{2068}“{}”\u{2069} · \u{2068}{}\u{2069}", clean_gloss(&o.gloss), o.text)));
-            orig.set_xalign(0.0);
-            orig.add_css_class("caption");
-            orig.add_css_class("dim-label");
-            words.append(&verse);
+            let orig = format!("\u{2068}“{}”\u{2069} · \u{2068}{}\u{2069}", clean_gloss(&o.gloss), o.text);
+            let row = self.verse_row(&r, &mark(&text, &o.gloss), Some(&orig));
             // (without the download there's no original beside it)
-            orig.set_visible(!o.text.is_empty());
-            words.append(&orig);
-            let read = gtk::Button::with_label("Read");
-            read.add_css_class("flat");
-            read.set_valign(gtk::Align::Start);
-            read.set_tooltip_text(Some(&format!("Open {r}")));
-            let c = self.ctx.clone();
-            read.connect_clicked(move |_| c.open_ref(&r));
-            row.append(&at);
-            row.append(&words);
-            row.append(&read);
+            if o.text.is_empty() {
+                if let Some(l) = row.first_child().and_then(|x| x.next_sibling()).and_then(|x| x.last_child()) {
+                    l.set_visible(false);
+                }
+            }
             list.append(&row);
         }
         if unique.len() > SHOW {
@@ -937,9 +1233,6 @@ mod tests {
         crate::testutil::gtk_test(|| {
             let ctx = crate::testutil::ctx_with_books();
             let Some(m) = ctx.lib().get("engKJV2006eb") else { return };
-            let occ = from_bible(&m, "G26");
-            assert!(occ.len() > 100, "agape, {} times", occ.len());
-            assert!(occ.iter().any(|o| o.osis == "John.15.13" && o.gloss.to_lowercase().contains("love")));
             let w = WordStudy::new(&ctx);
             w.load_from_bible("G26", m);
             for _ in 0..500 {
@@ -950,8 +1243,50 @@ mod tests {
                 std::thread::sleep(std::time::Duration::from_millis(10));
             }
             assert!(crate::testutil::find_named(w.body.upcast_ref(), "word-from-bible").is_some(), "says where it's from, and how to get the rest");
-            assert!(crate::testutil::find_named(w.body.upcast_ref(), "word-renderings").is_some());
+            assert!(crate::testutil::find_named(w.body.upcast_ref(), if cfg!(feature = "lenses") { "word-puts" } else { "word-renderings" }).is_some());
             assert!(!crate::testutil::has_text(w.body.upcast_ref(), bible_step::CREDIT), "nothing here is STEP's");
+        });
+    }
+
+    #[test]
+    fn the_kjv_s_own_words_for_agape_by_book_and_verse() {
+        crate::testutil::gtk_test(|| {
+            let ctx = crate::testutil::ctx_with_books();
+            let Some(m) = ctx.lib().get("engKJV2006eb") else { return };
+            crate::theme::load_css(&ctx); // the bars' own width
+            let w = WordStudy::new(&ctx);
+            let puts = translations::puts(&m, "G26");
+            w.show_counted("G26", Some(lex()), vec![], Some((m, puts)));
+            let body: &gtk::Widget = w.body.upcast_ref();
+            assert!(crate::testutil::has_text(body, "116 times in the"), "{:?}", crate::testutil::label_texts(body));
+            let rows = crate::testutil::find_named(body, "word-puts").unwrap();
+            let puts: Vec<gtk::ToggleButton> = crate::testutil::descendants(&rows).into_iter().filter_map(|x| x.downcast().ok()).collect();
+            assert_eq!(crate::testutil::label_texts(puts[0].upcast_ref()), ["love", "86"]);
+            assert!(puts[0].is_active(), "the most used to begin with");
+            let caption = || crate::testutil::find_named(body, "word-caption").and_downcast::<gtk::Label>().unwrap().text().to_string();
+            // charity: a bar for each of 27 books, the tallest named
+            puts[1].set_active(true);
+            assert_eq!(caption(), "1 Corinthians: “charity” 12 of 14");
+            let chart = crate::testutil::find_named(body, "word-chart").unwrap();
+            let bars: Vec<gtk::Button> = crate::testutil::descendants(&chart).into_iter().filter_map(|x| x.downcast().ok()).collect();
+            assert_eq!(bars.len(), 27);
+            // the first verse from each book, then all
+            let one_each = verse_refs(&w);
+            assert_eq!(one_each[0], "1 Corinthians 8:1");
+            let more = crate::testutil::find_named(body, "word-all-verses").and_downcast::<gtk::Button>().unwrap();
+            assert!(more.label().unwrap().starts_with("Show All 2"), "{:?}", more.label());
+            more.emit_clicked();
+            assert!(verse_refs(&w).len() > one_each.len());
+            // a bar: that book's verses, each use marked
+            bars[6].emit_clicked();
+            let refs = verse_refs(&w);
+            assert!(refs.iter().all(|r| r.starts_with("1 Corinthians")) && refs.contains(&"1 Corinthians 13:4".to_string()), "{refs:?}");
+            // one with none in it says so, and leaves the verses
+            bars[0].emit_clicked();
+            assert!(caption().starts_with("Matthew: “charity” 0 of"), "{}", caption());
+            assert_eq!(verse_refs(&w), refs);
+            // 640 px holds it
+            assert!(w.root.measure(gtk::Orientation::Horizontal, -1).0 <= 640);
         });
     }
 }

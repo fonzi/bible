@@ -147,6 +147,8 @@ fn navigation(r: &Rc<Reader>, c: &Controls) {
             if t.is_active() {
                 r.panel_toggle.set_active(false);
                 r.fit_width_with(r.text_min());
+            } else if r.squeezed.get().is_some() {
+                r.squeezed.set(Some(0)); // it needs less now: measured again
             }
             r.clamp
                 .set_maximum_size(if t.is_active() { 1200 } else { 760 });
@@ -463,6 +465,9 @@ fn menus(r: &Rc<Reader>, ctx: &Rc<Ctx>, c: &Controls) {
         verse_pop.connect_show(move |_| {
             if let Some(r) = w.upgrade() {
                 r.fill_verses();
+                // the verse the button says, marked
+                let at = r.verse_btn.label().and_then(|l| l.trim_start_matches("v. ").parse().ok()).unwrap_or(0);
+                r.name_verse(at);
             }
         });
     }
@@ -544,24 +549,5 @@ mod tests {
             assert!(r.split.shows_sidebar(), "the Original goes under the text, so the panel needn't step aside");
         });
     }
-
-    #[test]
-    fn the_chapter_name_stays_in_view_once_its_heading_scrolls_away() {
-        assert!(!super::super::build::sticky_shows(0.0));
-        assert!(!super::super::build::sticky_shows(40.0));
-        assert!(super::super::build::sticky_shows(300.0));
-        crate::testutil::gtk_test(|| {
-            let ctx = crate::testutil::ctx_with_books();
-            if ctx.bible().is_none() {
-                return;
-            }
-            let r = Reader::new(&ctx);
-            r.open(&bible_core::refs::Ref { book: "John".into(), chapter: 3, verse: 16, verse_end: 0 });
-            assert_eq!(r.sticky.text(), "John 3");
-            r.open(&bible_core::refs::Ref { book: "Gen".into(), chapter: 1, verse: 1, verse_end: 0 });
-            assert!(r.sticky.text().ends_with(" 1"), "{}", r.sticky.text());
-        });
-    }
-
 }
 

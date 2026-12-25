@@ -44,6 +44,7 @@ fn main_menu_button() -> gtk::MenuButton {
         .primary(true)
         .tooltip_text(crate::i18n::t("Main Menu").as_str())
         .build();
+    crate::ctx::name_menu_items(&b);
     b
 }
 
@@ -147,6 +148,8 @@ fn add_actions(app: &adw::Application, window: &adw::ApplicationWindow, ctx: &Rc
     act("about", "", Box::new(move || c.go("about")));
     let c = ctx.clone();
     act("search", "<Control>f", Box::new(move || c.go("search")));
+    let c = ctx.clone();
+    act("passage", "<Control>l", Box::new(move || c.ask_passage()));
     let w = window.clone();
     act("shortcuts", "<Control>question", Box::new(move || shortcuts_window(&w).present()));
     let c = ctx.clone();
@@ -250,7 +253,9 @@ pub fn build(app: &adw::Application, present: bool) -> Rc<Ctx> {
     }
     list.connect_row_activated(move |_, row| {
         if let Some(id) = ids.get(row.index() as usize) {
-            c.go(id);
+            // named "Verse map", it opens the verse map, whichever drawing
+            // was up last
+            c.go(if *id == "crossrefs" { "versemap" } else { id });
         }
     });
     let side_box = gtk::Box::new(gtk::Orientation::Vertical, 0);

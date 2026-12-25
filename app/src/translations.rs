@@ -108,6 +108,29 @@ pub fn verses(put: &Put) -> Vec<At> {
     put.uses.iter().filter(|u| seen.insert((*u).clone())).cloned().collect()
 }
 
+/// A verse as markup, every word that puts this Strong's number in bold and
+/// underlined (so not by colour alone).
+pub fn marked(m: &Module, at: &At, strong: &str) -> String {
+    let Some(want) = number(strong) else { return String::new() };
+    let mut out = String::new();
+    for s in m.verse_spans(&at.0, at.1, at.2).unwrap_or_default().iter().filter(|s| !s.title && s.note.is_none()) {
+        let hit = s.strong.as_deref().is_some_and(|x| x.split(|c: char| !c.is_ascii_alphanumeric()).filter_map(number).any(|n| n == want));
+        if s.br && !out.is_empty() && !out.ends_with(' ') {
+            out.push(' ');
+        }
+        let words = s.text.trim();
+        if hit && !words.is_empty() {
+            // the spaces round it stay plain
+            let lead = &s.text[..s.text.len() - s.text.trim_start().len()];
+            let tail = &s.text[s.text.trim_end().len()..];
+            out.push_str(&format!("{lead}<b><u>{}</u></b>{tail}", gtk::glib::markup_escape_text(words)));
+        } else {
+            out.push_str(&gtk::glib::markup_escape_text(&s.text));
+        }
+    }
+    out.trim().to_string()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -141,5 +164,8 @@ mod tests {
         assert!(books.iter().take(4).all(|b| b.2 == 0), "no charity in the Gospels");
         assert!(verses(&p[1]).len() < 28, "1 Corinthians 13:4 has it three times, listed once");
         assert!(puts(&m, "nonsense").is_empty());
+        let v = marked(&m, &("1Cor".into(), 13, 4), "G26");
+        assert_eq!(v.matches("<b><u>").count(), 3, "charity, three times: {v}");
+        assert!(gtk::pango::parse_markup(&v, '\0').is_ok());
     }
 }

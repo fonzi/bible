@@ -1,5 +1,34 @@
 # Changelog
 
+## Unreleased
+
+- Search: a result opens in the Bible you searched, and picking another Bible
+  searches again. A Strong's number marks its word in each verse, and Bible
+  says when a version has no such numbers.
+- The reading trail keeps every step you take, verse to verse too, from the
+  first one on. Scrolling adds nothing to it. Back returns to the very verse.
+- A kept trail can be opened again: Open This Trail, on its page in Notes.
+- The verse button, and its menu, go with you as you scroll. The strip that
+  named the chapter a second time is gone.
+- Tabs in the same chapter say which verse each is on.
+- Listening beside a version with no recording, the player offers the one
+  there is (the Berean Standard Bible, read by Bob Souer).
+- Cross-references: a long list goes on in pages, and the verse you pick shows
+  in a card of its own.
+- The reader fits every window width. Between 720 and 1000 pixels its header
+  could push the close button out of sight.
+- The tabs, the player and the trail line up, and round buttons are round.
+- The splash screens are see-through from the first moment.
+- Opening the study you're already in offers to bring your changes back.
+- "Verse map" in the sidebar always opens the verse map.
+- The commentary opens in the right place, names itself beside its title,
+  and says when it has no part of its own on your verse.
+- Bringing notes over: a memory verse's link no longer runs into the next.
+- With a screen reader: the main menu's items have names, search results are
+  read with their words, and Ctrl+L asks for a passage from any page.
+- Fixed two crashes: showing a message where the desktop has no message bus,
+  and a menu opened on a page that had just gone.
+
 ## 0.20.0
 
 - Bring your Bible study over from e-Sword, theWord or MySword

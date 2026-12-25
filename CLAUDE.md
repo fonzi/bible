@@ -26,6 +26,26 @@ When the owner asks for a release:
    `gh api repos/fonzi/bible/releases --jq '.[0].tag_name'`
    should show the new `v<version>` with its files attached.
 
+## The bar for a release
+
+The owner's words, 25 December 2026: "these things cannot fail", "raise the
+bar". 0.20.0 went out with 715 tests passing and the owner found a dozen
+problems in half an hour, because only the parts were tested.
+
+- Every issue the owner or a simulated user reports becomes a walk in
+  `app/src/walks.rs` (the real window, start to finish), seen to fail before
+  the fix.
+- `crooked()` (testutil.rs) checks each page's shape at 1280 and 700 px. A
+  new kind of ugliness becomes a new rule there.
+- A walk that can't run is a failure in CI, not a skip
+  (`BIBLE_WALKS_MUST_RUN`).
+- The six simulated users try the build before the release
+  (docs/USERS.md). Anything that does other than it says blocks it.
+- A big release (new features, or a page that works differently): the owner
+  gets a test build first, and says when it goes out. A small one, fixes
+  only, needs no trial from him: the rest of this list is enough.
+- Fixes and new features don't share a release.
+
 ## Commits
 
 - Author: `Alfonso Vazquez <626330+fonzi@users.noreply.github.com>`.

@@ -21,7 +21,7 @@ const VIEWS: &[&str] = &[
 const HELPERS: &[&str] = &[
     "render", "i18n", "loader", "config", "log", "theme", "wiki", "history", "audio",
     "mpris", "sounds", "splash", "searchprovider", "export", "present", "initial", "update",
-    "map", "xrefflow", "crossrefs_data", "fathers_data", "versemap_data", "trail", "suggest", "sections", "colours", "note_format", "fresh", "speech", "tabs", "studies", "translations", "report", "architecture", "testutil",
+    "map", "xrefflow", "crossrefs_data", "fathers_data", "versemap_data", "trail", "suggest", "sections", "colours", "note_format", "fresh", "speech", "tabs", "studies", "translations", "report", "architecture", "testutil", "walks",
 ];
 
 fn layer(m: &str) -> Option<&'static str> {
@@ -149,6 +149,9 @@ fn uses(text: &str) -> BTreeSet<String> {
 fn crossings() -> BTreeSet<String> {
     let mut bad = BTreeSet::new();
     for (from, text) in modules() {
+        if from == "walks" {
+            continue; // tests of the whole window, from the top
+        }
         let Some(lf) = layer(&from) else { continue };
         for to in uses(&text) {
             let Some(lt) = layer(&to) else { continue }; // a function in main.rs
@@ -197,7 +200,7 @@ fn every_module_is_in_the_diagram() {
         }
         if layer(&name).is_none() {
             missing.push(format!("{name}: not in SHELL, VIEWS or HELPERS"));
-        } else if name != "architecture" && name != "testutil" && name != "main" && !section.contains(&name) {
+        } else if name != "architecture" && name != "testutil" && name != "walks" && name != "main" && !section.contains(&name) {
             missing.push(format!("{name}: not named in docs/ARCHITECTURE.md's diagram"));
         }
     }

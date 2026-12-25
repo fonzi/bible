@@ -24,6 +24,8 @@ pub struct Search {
     /// every verse found, shown a page at a time
     hits: RefCell<Vec<(Ref, String)>>,
     query: RefCell<(String, String)>,
+    /// the Bible (by its module's name) the results are from
+    found_in: RefCell<String>,
     /// nothing had the phrase: these have its words
     by_words: Cell<bool>,
     /// the Bible being read when this page was last shown
@@ -32,6 +34,16 @@ pub struct Search {
     scroll: gtk::ScrolledWindow,
     /// Previous, "Page 2 of 5", Next: above and below the results
     pagers: [(gtk::Box, gtk::Button, gtk::Label, gtk::Button); 2],
+}
+
+/// "H2617", "G26": a Greek or Hebrew word by its Strong's number.
+fn is_strong(q: &str) -> bool {
+    let q = q.trim();
+    q.starts_with(['G', 'H', 'g', 'h']) && q.len() > 1 && q[1..].chars().all(|c| c.is_ascii_digit())
+}
+
+fn no_numbers(abbr: &str, q: &str) -> String {
+    format!("The {abbr} has no Strong’s numbers, so it can’t be searched for {}.", q.trim().to_uppercase())
 }
 
 /// The most verses listed for a phrase's words, closest first.
@@ -187,6 +199,7 @@ impl Search {
             gen: Cell::new(0),
             hits: RefCell::new(vec![]),
             query: RefCell::new(Default::default()),
+            found_in: RefCell::default(),
             by_words: Cell::new(false),
             reading: RefCell::default(),
             page: Cell::new(0),
@@ -232,10 +245,22 @@ impl Search {
                 s.run();
             }
         });
-        let ctx2 = ctx.clone();
+        let (ctx2, w) = (ctx.clone(), Rc::downgrade(&s));
         s.results.connect_row_activated(move |_, row| {
             if let Some(r) = bible_core::refs::parse_osis(&row.widget_name()) {
-                ctx2.open_ref(&r);
+                // the words you clicked are the words you get
+                let from = w.upgrade().map(|s| s.found_in.borrow().clone()).unwrap_or_default();
+                ctx2.open_ref_in(&r, &from);
+            }
+        });
+        // another Bible picked: the same search in it
+        let w = Rc::downgrade(&s);
+        s.dd.connect_selected_notify(move |dd| {
+            let Some(s) = w.upgrade() else { return };
+            let picked = s.names.borrow().get(dd.selected() as usize).cloned();
+            let found = s.found_in.borrow().clone();
+            if !found.is_empty() && picked.is_some_and(|p| p != found) {
+                s.run();
             }
         });
         let w = Rc::downgrade(&s);
@@ -275,6 +300,7 @@ impl Search {
         let Some(m) = self.ctx.lib().get(&name) else {
             return;
         };
+        *self.found_in.borrow_mut() = name.clone();
         let gen = self.gen.get() + 1;
         self.gen.set(gen);
         self.bar.set_visible(true);
@@ -331,15 +357,16 @@ impl Search {
         let none = self.hits.borrow().is_empty();
         let here = self.dd.selected() as usize;
         let mut any = false;
+        // (a Strong's number is only in the ones that have them)
+        let strong = is_strong(&self.query.borrow().0);
+        let lib = self.ctx.lib();
+        let fits = |name: &str| !strong || lib.get(name).is_some_and(|m| crate::translations::has_strongs(&m));
         if none {
-            for (i, name) in self.names.borrow().iter().enumerate().filter(|(i, _)| *i != here).take(6) {
+            for (i, name) in self.names.borrow().iter().enumerate().filter(|(i, n)| *i != here && fits(n)).take(6) {
                 let b = gtk::Button::with_label(&format!("{} {}", crate::i18n::t("Search the"), self.ctx.short_name(name)));
                 b.add_css_class("pill");
-                let (dd, e) = (self.dd.clone(), self.entry.clone());
-                b.connect_clicked(move |_| {
-                    dd.set_selected(i as u32);
-                    e.emit_activate();
-                });
+                let dd = self.dd.clone();
+                b.connect_clicked(move |_| dd.set_selected(i as u32)); // and it searches
                 self.others.insert(&b, -1);
                 any = true;
             }
@@ -358,10 +385,16 @@ impl Search {
         let page = page.min(pages(n) - 1);
         self.page.set(page);
         let near = self.by_words.get().then(|| bible_sword::module::query_roots(&q));
+        // the Bible itself, when it's a Strong's number that was looked up
+        let strong = is_strong(&q).then(|| self.ctx.lib().get(&self.found_in.borrow())).flatten();
         self.status.set_text(&match &near {
+            _ if n == 0 && strong.as_ref().is_some_and(|m| !crate::translations::has_strongs(m)) => {
+                no_numbers(&abbr, &q)
+            }
             Some(_) => format!("No verse in the {abbr} says “{q}” word for word. {} its words, closest first.", if n == 1 { "This one has".into() } else { format!("These {n} have") }),
             None => status_text(n, page, &q, &abbr),
         });
+        self.ctx.say(&self.status.text());
         for (row, prev, label, next) in &self.pagers {
             row.set_visible(n > PER_PAGE);
             prev.set_sensitive(page > 0);
@@ -372,6 +405,8 @@ impl Search {
         for (r, text) in hits.iter().skip(page * PER_PAGE).take(PER_PAGE) {
             let lower = text.to_lowercase();
             let marked = match lower.find(&ql) {
+                // each word that stands for it, whatever the English
+                _ if strong.is_some() => crate::translations::marked(strong.as_ref().unwrap(), &(r.book.clone(), r.chapter, r.verse), q.trim()),
                 _ if near.is_some() => mark_words(text, near.as_deref().unwrap_or_default()),
                 Some(i) if text.is_char_boundary(i) && text.is_char_boundary(i + ql.len()) => {
                     format!(
@@ -391,6 +426,10 @@ impl Search {
                 .build();
             row.set_subtitle_lines(3);
             row.add_css_class("search-hit");
+            // read out with its words, not the reference alone
+            // (the row's own link to its title would win)
+            row.reset_relation(gtk::AccessibleRelation::LabelledBy);
+            row.update_property(&[gtk::accessible::Property::Label(&format!("{r}: {text}"))]);
             let mut osis = format!("{}.{}.{}", r.book, r.chapter, r.verse);
             if r.verse == 0 {
                 osis = format!("{}.{}", r.book, r.chapter);
@@ -425,6 +464,8 @@ impl Section for Search {
             }
         }
         self.entry.grab_focus();
+        // what you searched before gives way to what you type
+        self.entry.select_region(0, -1);
     }
     fn refresh(&self) {
         let lib = self.ctx.lib();
@@ -505,6 +546,57 @@ mod tests {
         let m = mark_words("For God so loved <us>", &bible_sword::module::query_roots("God loves"));
         assert_eq!(m.matches("<span").count(), 2);
         assert!(m.contains("&lt;us&gt;") && m.contains(">loved</span>"), "{m}");
+    }
+
+    #[test]
+    fn picking_another_bible_searches_it() {
+        gtk_test(|| {
+            let ctx = ctx_with_books();
+            let has = |n: &str| ctx.lib().get(n).is_some();
+            if !has("engKJV2006eb") || !has("engWEB2015eb") {
+                return;
+            }
+            ctx.config.borrow_mut().bible = "engKJV2006eb".into();
+            let s = Search::new(&ctx);
+            s.entry.set_text("love is patient");
+            s.run();
+            wait_for(&s, "Searching…");
+            assert!(s.status.text().contains("KJV"), "{}", s.status.text());
+            let web = s.names.borrow().iter().position(|n| n == "engWEB2015eb").unwrap();
+            s.dd.set_selected(web as u32);
+            wait_for(&s, "Searching…");
+            assert!(s.status.text().contains("WEB"), "{}", s.status.text());
+            let opened = Rc::new(RefCell::new(String::new()));
+            let (o, c) = (opened.clone(), Rc::downgrade(&ctx));
+            ctx.set_open_ref(move |r| *o.borrow_mut() = format!("{r} in {}", c.upgrade().and_then(|c| c.bible_wanted.borrow().clone()).unwrap_or_default()));
+            s.results.first_child().and_downcast::<gtk::ListBoxRow>().unwrap().emit_activate();
+            assert_eq!(*opened.borrow(), "1 Corinthians 13:4 in engWEB2015eb");
+        });
+    }
+
+    #[test]
+    fn a_strong_s_number_marks_its_words_and_says_when_a_bible_has_none() {
+        gtk_test(|| {
+            let ctx = ctx_with_books();
+            if ctx.lib().get("engKJV2006eb").is_none() || ctx.lib().get("engWEB2015eb").is_none() {
+                return;
+            }
+            ctx.config.borrow_mut().bible = "engKJV2006eb".into();
+            let s = Search::new(&ctx);
+            s.entry.set_text("H2617");
+            s.run();
+            wait_for(&s, "Searching…");
+            assert_eq!(s.status.text(), "241 verses in the KJV");
+            let first = s.results.first_child().and_downcast::<adw::ActionRow>().unwrap();
+            let drawn: Vec<String> = crate::testutil::descendants(first.upcast_ref()).into_iter().filter_map(|w| w.downcast::<gtk::Label>().ok()).map(|l| l.label().to_string()).collect();
+            assert!(drawn.iter().any(|l| l.contains("<b><u>mercy</u></b>")), "{drawn:?}");
+            let at = |n: &str| s.names.borrow().iter().position(|x| x == n).unwrap() as u32;
+            s.dd.set_selected(at("engWEB2015eb"));
+            wait_for(&s, "Searching…");
+            assert_eq!(s.status.text(), "167 verses in the WEB", "it has them too");
+            assert_eq!(no_numbers("AKJV", " h2617 "), "The AKJV has no Strong’s numbers, so it can’t be searched for H2617.");
+            assert!(!is_strong("Habakkuk") && !is_strong("G") && is_strong("g26"));
+        });
     }
 
     #[test]

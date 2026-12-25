@@ -72,10 +72,15 @@ one who loves the app, one who hates it, one undecided) ran into it.
   and pages, never what you type), and "Save a Problem Report" to look at
   and send yourself. Nothing is sent by the app. A crash writes where it
   happened.
-- [ ] (0.21) **Lens: the fathers on this verse** (mocked; the citation index is
-  written and tested, the panel isn't).
-- [ ] (0.21) **Lens: how a word was translated** (mocked; the counting is written
-  and tested, the page isn't).
+- [x] (0.21) **Lens: the fathers on this verse** (built; `--features lenses`
+  turns it on, off until 0.21).
+- [x] (0.21) **Lens: how a word was translated** (the same).
+- [ ] (0.21) Their changelog, when they're switched on:
+  - How a word is translated: a word's page counts every way your Bible puts
+    it, with a bar for each book. Pick a way or a book to see its verses.
+  - Church fathers, in the side panel: what early Christian writers said on
+    the verse you're on, the sermons on its passage first, each with Read in
+    Context. Download the volumes you want; it suggests the ones on your book.
 - [ ] (0.21) **Lens: places in order** (mocked). The simulated users misread it;
   the owner decides whether it waits for the release after.
 
@@ -86,6 +91,10 @@ one who loves the app, one who hates it, one undecided) ran into it.
 - [x] The same five simulated users again, so the scores compare
   (before: pastor 3, beginner 6, loves it 8, hates it 6, undecided 5).
 - [ ] Coverage: 80% on every file, and raise the CI floor.
+- [ ] A tooltip stays over a menu it has just opened (seen on Keep Trail, the
+  player and ⋮).
+- [ ] Keep Trail and Clear Trail: words few understood. Into ⋮? (asked the
+  owner, 25 December).
 - [ ] (0.21) Faster checks, still free: split the tests over three CI machines
   (GTK tests run one at a time in a process, so threads don't help).
 - [ ] (0.21) Push nothing under .github/workflows while a release builds:

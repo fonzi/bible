@@ -85,7 +85,7 @@ impl Reader {
     /// and had moved on, that one stays as it was kept, with a way to keep
     /// what was open instead.
     pub fn open_study(&self, name: &str) {
-        let left = self.changed_study().filter(|s| s.name != name);
+        let left = self.changed_study();
         let Some(mut s) = studies::load(&self.notes_dir(), name) else { return };
         if s.tabs.is_empty() {
             s.tabs.push(self.snapshot());
@@ -100,13 +100,22 @@ impl Reader {
         self.save_tabs();
         self.fill_tabs();
         self.ctx.refresh_one("studies");
-        // and say where you are now
-        self.ctx.toast(&format!("{} · {}", s.name, s.summary(&|n| self.ctx.short_name(n))));
+        // and say where you are now, unless there's more to say: that would wait
+        if left.is_none() {
+            self.ctx.toast(&format!("{} · {}", s.name, s.summary(&|n| self.ctx.short_name(n))));
+        }
         if let Some(l) = left {
             let w = self.me.borrow().clone();
-            self.ctx.toast_action(&format!("“{}” {}", l.name, crate::i18n::t("stays as you kept it")), &crate::i18n::t("Update It"), move || {
+            // the same one opened again: as it was kept, with the way back to
+            // what you'd changed
+            let again = l.name == name;
+            let (say, act) = if again { ("is open as you kept it", "Bring Back My Changes") } else { ("stays as you kept it", "Update It") };
+            self.ctx.toast_action(&format!("“{}” {}", l.name, crate::i18n::t(say)), &crate::i18n::t(act), move || {
                 if let Some(r) = w.upgrade() {
                     r.put_study(&l);
+                    if again {
+                        r.open_study(&l.name);
+                    }
                 }
             });
         }
@@ -309,7 +318,7 @@ impl Reader {
     pub fn open_keep_dialog(&self, none_yet: bool) {
         let dir = self.notes_dir();
         let t = self.tabs_now();
-        let title = if none_yet { crate::i18n::t("No studies yet") } else { crate::i18n::t("Keep these tabs as a study") };
+        let title = if none_yet { crate::i18n::t("Keep your first study") } else { crate::i18n::t("Keep these tabs as a study") };
         let dialog = adw::Dialog::builder().title(&title).content_width(520).build();
         dialog.set_widget_name("study-keep");
         let col = gtk::Box::new(gtk::Orientation::Vertical, 12);

@@ -4,7 +4,7 @@
 use super::*;
 use crate::studies::{self, Study};
 use crate::tabs::Tab;
-use crate::testutil::{ctx_with_books, descendants, find_named, gtk_test, pump};
+use crate::testutil::{button, ctx_with_books, descendants, in_window, find_named, gtk_test, pump};
 use std::time::Duration;
 
 fn wait(ms: u64) {
@@ -155,7 +155,7 @@ fn switching_tabs_adds_nothing_to_the_trail() {
         r.select_tab(0);
         let t: Vec<String> = c.trail.borrow().items().iter().map(|r| r.to_string()).collect();
         clean(&c);
-        assert_eq!(t, ["John 3"]);
+        assert_eq!(t, ["John 3", "John 3:16", "John 3:18"], "your own steps, once each");
     });
 }
 #[test]
@@ -502,5 +502,104 @@ fn a_passage_opened_before_the_window_shows_is_scrolled_to() {
         win.close();
         clean(&c);
         assert!(at > 200.0, "Colossians 1:16 in sight: {at}");
+    });
+}
+#[test]
+fn back_comes_to_the_verse_you_were_on() {
+    gtk_test(|| {
+        let (c, r) = fresh();
+        c.clear_trail();
+        r.open(&Ref::new("John", 3, 0));
+        r.me.borrow().upgrade().unwrap().verse_clicked_v(16);
+        r.drop_menu();
+        r.open(&Ref::new("1John", 4, 9));
+        let trail = c.trail.borrow().items().iter().map(|r| r.to_string()).collect::<Vec<_>>();
+        c.trail_back();
+        let (book, sel) = (r.state.borrow().book.clone(), r.state.borrow().sel);
+        clean(&c);
+        assert_eq!(trail, ["John 3", "John 3:16", "1 John 4:9"]);
+        assert_eq!((book.as_str(), sel), ("John", 16));
+    });
+}
+#[test]
+fn a_search_result_opens_in_the_bible_it_was_found_in() {
+    gtk_test(|| {
+        let (c, r) = fresh();
+        r.open(&Ref::new("John", 3, 16));
+        c.open_ref_in(&Ref::new("1Cor", 13, 4), "engWEB2015eb");
+        let read = (c.config.borrow().bible.clone(), r.primary().map(|m| m.name.clone()), r.state.borrow().book.clone());
+        // and the picker says so
+        let shown = r.versions.borrow().get(r.version_dd.selected() as usize).cloned();
+        c.open_ref(&Ref::new("John", 1, 1));
+        let after = c.config.borrow().bible.clone();
+        clean(&c);
+        assert_eq!(read, ("engWEB2015eb".into(), Some("engWEB2015eb".into()), "1Cor".into()));
+        assert_eq!(shown.as_deref(), Some("engWEB2015eb"));
+        assert_eq!(after, "engWEB2015eb", "a plain link stays in the Bible you're reading");
+    });
+}
+#[test]
+fn the_panel_says_whose_words_and_when_no_part_is_on_the_verse() {
+    gtk_test(|| {
+        let (c, r) = fresh();
+        if r.commentary().is_none_or(|m| m.name != "MHCC") {
+            clean(&c);
+            return;
+        }
+        r.panel_stack.toggle("commentary").unwrap().set_active(true);
+        let note = |r: &Reader| r.panel_stack.items.iter().find(|i| i.name == "commentary").unwrap().note.text().to_string();
+        r.open(&Ref::new("John", 3, 16)); // his one part here is headed Verses 1-8
+        let none = note(&r);
+        r.open(&Ref::new("John", 3, 5));
+        let named = note(&r);
+        clean(&c);
+        assert_eq!((none.as_str(), named.as_str()), ("MHCC · no part of its own on verse 16", "MHCC"));
+    });
+}
+#[test]
+fn a_study_opened_again_offers_your_changes_back() {
+    gtk_test(|| {
+        let (c, r) = fresh();
+        let said = Rc::new(RefCell::new(vec![]));
+        let toasts = adw::ToastOverlay::new();
+        r.root.unparent();
+        toasts.set_child(Some(&r.root));
+        let win = in_window(&toasts);
+        let _ = c.toasts.set(toasts.clone());
+        r.open(&Ref::new("John", 3, 0));
+        r.keep_study("Sunday", "#e5a50a").unwrap();
+        c.move_to(&Ref::new("1John", 4, 9));
+        r.open_study("Sunday");
+        // (one toast at a time: the study's name shows first)
+        for _ in 0..80 {
+            if button(toasts.upcast_ref(), "Bring Back My Changes").is_some() {
+                break;
+            }
+            wait(100);
+        }
+        said.borrow_mut().push(r.state.borrow().book.clone());
+        // as it was kept, and one press brings back what you had
+        button(toasts.upcast_ref(), "Bring Back My Changes").expect("the way back").emit_clicked();
+        wait(100);
+        said.borrow_mut().push(r.state.borrow().book.clone());
+        let dir = c.config.borrow().notes_dir.clone();
+        let kept = crate::studies::load(&dir, "Sunday").unwrap().tabs[0].book.clone();
+        let _ = crate::studies::remove(&dir, "Sunday");
+        c.config.borrow_mut().current_study.clear();
+        win.close();
+        clean(&c);
+        assert_eq!(*said.borrow(), ["John", "1John"]);
+        assert_eq!(kept, "1John", "and the study has them");
+    });
+}
+#[test]
+fn a_menu_with_no_window_round_it_isn_t_shown() {
+    gtk_test(|| {
+        let (c, r) = fresh();
+        r.open(&Ref::new("John", 3, 0));
+        r.me.borrow().upgrade().unwrap().verse_clicked_v(16); // crashed GTK
+        let none = r.menu.upgrade().is_none();
+        clean(&c);
+        assert!(none);
     });
 }

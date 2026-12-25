@@ -187,9 +187,21 @@ pub fn default_name(items: &[Ref]) -> String {
 
 /// The trail as a verse list: one passage a line, linked by the notes.
 pub fn as_note(name: &str, items: &[Ref]) -> bible_import::TopicNote {
-    let path = items.iter().map(|r| r.to_string()).collect::<Vec<_>>().join(" › ");
     let list = items.iter().map(|r| format!("- {r}")).collect::<Vec<_>>().join("\n");
-    bible_import::TopicNote { title: name.trim().to_string(), text: format!("A reading trail: {path}\n\n{list}") }
+    bible_import::TopicNote { title: name.trim().to_string(), text: format!("{KEPT}\n\n{list}") }
+}
+
+/// What a kept trail's file says it is.
+pub const KEPT: &str = "A reading trail";
+
+/// The passages of a kept trail, or of any list of verses, in order: its
+/// list items that are links.
+pub fn passages_in(text: &str) -> Vec<Ref> {
+    text.lines()
+        .filter_map(|l| l.trim_start().strip_prefix("- ["))
+        .filter_map(|l| l.split_once("](").and_then(|(_, to)| to.split_once(')')).map(|x| x.0))
+        .filter_map(Ref::from_uri)
+        .collect()
 }
 
 /// Keeps the trail under a name, as a verse list in the notes folder.

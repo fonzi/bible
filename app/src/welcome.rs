@@ -61,7 +61,7 @@ fn count(n: usize, one: &str, many: &str) -> String {
 /// notes · 9 Bibles · 2 locked".
 pub fn summary(files: &[Found]) -> String {
     let sum = |k: Kind| files.iter().filter(|f| f.kind == k && !f.locked).map(|f| f.count).sum::<usize>();
-    let n = |k: Kind| files.iter().filter(|f| f.kind == k).count();
+    let n = |k: Kind| files.iter().filter(|f| f.kind == k && !f.locked).count();
     let mut parts = vec![];
     let notes = sum(Kind::StudyNotes);
     if notes > 0 {
@@ -1030,7 +1030,7 @@ mod tests {
             found(Kind::Bible, 0, true, "/d"),
             found(Kind::Commentary, 9, false, "/e"),
         ];
-        assert_eq!(summary(&fs), "notes on 1,248 verses · 23 topic notes · 2 Bibles · 1 commentary · 1 locked");
+        assert_eq!(summary(&fs), "notes on 1,248 verses · 23 topic notes · 1 Bible · 1 commentary · 1 locked", "the locked one isn't counted twice");
         assert_eq!(summary(&[found(Kind::PrayerList, 1, false, "/p")]), "1 prayer request");
         assert_eq!(thousands(1_234_567), "1,234,567");
     }

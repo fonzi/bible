@@ -253,8 +253,8 @@ static REF_RE: Lazy<Regex> = Lazy::new(|| {
     Regex::new(
         r"(?x)
         \b(?P<book>(?:[123]|I{1,3})\s?[A-Za-z]{2,}\.?|Song\sof\s(?:Songs|Solomon)|[A-Z][a-z]{1,}\.?)
-        \s?(?P<ch>\d{1,3})
-        (?:[:.](?P<v>\d{1,3})(?:\s?[-–—]\s?(?P<ve>\d{1,3}))?)?
+        [^\S\n]?(?P<ch>\d{1,3})
+        (?:[:.](?P<v>\d{1,3})(?:[^\S\n]?[-–—][^\S\n]?(?P<ve>\d{1,3}))?)?
         \b",
     )
     .unwrap()
@@ -359,6 +359,9 @@ mod tests {
 
     #[test]
     fn finds_refs_in_prose() {
+        // a list: one reference a line, not a range into the next
+        let f = find_refs("- John 10:28\n- 1 John 5:13: that ye may know");
+        assert_eq!(f.iter().map(|x| x.r.to_string()).collect::<Vec<_>>(), ["John 10:28", "1 John 5:13"]);
         let f = find_refs("Compare Rom 5:8, 1 Jn 4:9–10 and Eph. 2:8. Is it true?");
         let got: Vec<String> = f.iter().map(|x| x.r.to_string()).collect();
         assert_eq!(got, vec!["Romans 5:8", "1 John 4:9–10", "Ephesians 2:8"]);

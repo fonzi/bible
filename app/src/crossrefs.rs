@@ -238,6 +238,12 @@ struct Cached {
     surf: cairo::ImageSurface,
 }
 
+/// The links listed beside the drawing, to a page.
+const LINKS_PAGE: usize = 100;
+
+/// The passage picked, and which set of themes is on.
+type Listed = (Option<(u16, Option<u16>)>, u64);
+
 pub struct CrossRefs {
     ctx: Rc<Ctx>,
     root: adw::ToolbarView,
@@ -327,6 +333,14 @@ pub struct CrossRefs {
     note_edit: gtk::Button,
     links_title: gtk::Label,
     links_list: gtk::ListBox,
+    links_pager: gtk::Box,
+    links_prev: gtk::Button,
+    links_next: gtk::Button,
+    links_at: gtk::Label,
+    links_scroll: gtk::ScrolledWindow,
+    links_page: Cell<usize>,
+    /// what the list was last filled for, to know a new one
+    links_of: Cell<Option<Listed>>,
     preview: gtk::Label,
     preview_read: gtk::Button,
     preview_ref: RefCell<Option<Ref>>,
@@ -529,8 +543,26 @@ impl CrossRefs {
         let links_title = gtk::Label::builder().xalign(0.0).wrap(true).css_classes(["title-3"]).build();
         let links_list = gtk::ListBox::new();
         links_list.add_css_class("navigation-sidebar");
+        links_list.set_widget_name("links-list");
         links_list.set_selection_mode(gtk::SelectionMode::Browse);
         let links_sc = gtk::ScrolledWindow::builder().child(&links_list).hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).build();
+        // a long list comes in pages, as Search's results do
+        let links_pager = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        links_pager.set_widget_name("links-pager");
+        links_pager.set_halign(gtk::Align::Center);
+        links_pager.set_visible(false);
+        let page_button = |icon: &str, what: &str| {
+            let b = gtk::Button::from_icon_name(icon);
+            b.add_css_class("flat");
+            b.set_tooltip_text(Some(&crate::i18n::t(what)));
+            b
+        };
+        let links_prev = page_button("go-previous-symbolic", "Previous");
+        let links_next = page_button("go-next-symbolic", "Next");
+        let links_at = gtk::Label::builder().css_classes(["dim-label", "numeric"]).build();
+        links_pager.append(&links_prev);
+        links_pager.append(&links_at);
+        links_pager.append(&links_next);
         // wraps within the drawer's width: a long verse must never widen the
         // drawer, or the drawing beside it starts over
         let preview = gtk::Label::builder()
@@ -542,10 +574,15 @@ impl CrossRefs {
             .selectable(true)
             .css_classes(["body"])
             .build();
-        let preview_read = gtk::Button::builder().css_classes(["suggested-action", "pill"]).visible(false).build();
+        // (the drawing's own Read is the blue one: one is enough)
+        let preview_read = gtk::Button::builder().css_classes(["pill"]).halign(gtk::Align::Start).visible(false).build();
         let pv = gtk::Box::new(gtk::Orientation::Vertical, 10);
-        pv.add_css_class("view");
+        pv.add_css_class("card");
+        pv.add_css_class("preview-card");
+        pv.set_widget_name("xref-preview");
         pv.set_margin_top(6);
+        // nothing picked, no box
+        preview_read.bind_property("visible", &pv, "visible").sync_create().build();
         for w in [&preview.clone().upcast::<gtk::Widget>(), &preview_read.clone().upcast()] {
             pv.append(w);
         }
@@ -563,6 +600,7 @@ impl CrossRefs {
         faint_row.append(&faint_sw);
         drawer.append(&faint_row);
         drawer.append(&links_sc);
+        drawer.append(&links_pager);
         drawer.append(&pv);
         // the same panel as the reader's: the links are its Cross-references,
         // with the picked verse's Commentary and Notes beside them
@@ -678,6 +716,13 @@ impl CrossRefs {
             note_edit: note_edit.clone(),
             links_title: links_title.clone(),
             links_list: links_list.clone(),
+            links_pager,
+            links_prev: links_prev.clone(),
+            links_next: links_next.clone(),
+            links_at,
+            links_scroll: links_sc.clone(),
+            links_page: Cell::new(0),
+            links_of: Cell::new(None),
             preview: preview.clone(),
             preview_read: preview_read.clone(),
             preview_ref: RefCell::new(None),
@@ -981,6 +1026,15 @@ impl CrossRefs {
                 }
             }
         });
+        for (b, step) in [(links_prev, -1isize), (links_next, 1)] {
+            let w = Rc::downgrade(&x);
+            b.connect_clicked(move |_| {
+                if let Some(x) = w.upgrade() {
+                    x.links_page.set(x.links_page.get().saturating_add_signed(step));
+                    x.fill_links();
+                }
+            });
+        }
         let w = Rc::downgrade(&x);
         x.links_list.connect_row_activated(move |_, row| {
             if let Some(x) = w.upgrade() {
@@ -2207,62 +2261,71 @@ impl CrossRefs {
         self.preview.set_text("");
         self.preview_read.set_visible(false);
         *self.preview_ref.borrow_mut() = None;
-        const MAX_ROWS: usize = 400;
-        // a word's verses come with their text: fewer, so the list stays quick
-        const WORD_ROWS: usize = 150;
         let mut drawer: Vec<Option<(u16, u16)>> = vec![];
         // the picked passage's links stay listed in every view
         let picked = self.selected.get();
         if picked.is_none() && self.themes.borrow().is_empty() {
             *self.drawer_rows.borrow_mut() = drawer;
+            self.links_pager.set_visible(false);
             self.side_stack.set_visible_child_name("help");
             self.side.set_reveal_child(self.help.is_active());
             return;
         }
+        // everything there is to list, a page of it at a time: the picked
+        // passage's links, then each theme's verses
+        let links = if picked.is_some() { self.link_rows() } else { vec![] };
+        let all: Vec<(Option<usize>, usize)> = (0..links.len()).map(|i| (None, i)).chain(self.themes.borrow().iter().enumerate().flat_map(|(t, x)| (0..x.3.len()).map(move |i| (Some(t), i)))).collect();
+        // a new pick or search starts at the first page
+        let what = (picked, self.themes_gen.get());
+        if self.links_of.replace(Some(what)) != Some(what) {
+            self.links_page.set(0);
+        }
+        let page = self.links_page.get().min(all.len().saturating_sub(1) / LINKS_PAGE);
+        self.links_page.set(page);
+        let (from, to) = (page * LINKS_PAGE, ((page + 1) * LINKS_PAGE).min(all.len()));
+        self.links_pager.set_visible(all.len() > LINKS_PAGE);
+        self.links_at.set_text(&format!("{}–{to} {} {}", from + 1, crate::i18n::t("of"), all.len()));
+        self.links_prev.set_sensitive(page > 0);
+        self.links_next.set_sensitive(to < all.len());
+        self.links_scroll.vadjustment().set_value(0.0);
+        let shown = &all[from..to];
         if let Some((ch, v)) = picked {
-        let rows = self.link_rows();
-        let chs = self.chs.borrow();
-        let name = |c: u16, vv: u16| chs.get(c as usize).map(|(b, cc, _)| Ref::new(b, *cc, vv).to_string()).unwrap_or_default();
-        self.links_title.set_text(&format!("{} · {} links", name(ch, v.unwrap_or(0)), rows.len()));
-        let n = chs.len().max(1) as f64;
-        let bible_text = self.ctx.bible();
-        for (c, vv, from) in rows.iter().take(MAX_ROWS) {
-            let row = gtk::Box::new(gtk::Orientation::Horizontal, 10);
-            let (r, g, b) = crate::colours::distance((*c as f64 - ch as f64).abs() / n);
-            let dot = gtk::DrawingArea::builder().content_width(10).content_height(10).valign(gtk::Align::Center).build();
-            dot.set_draw_func(move |_, cr, w, h| {
-                cr.set_source_rgb(r, g, b);
-                cr.arc(w as f64 / 2.0, h as f64 / 2.0, 5.0, 0.0, std::f64::consts::TAU);
-                let _ = cr.fill();
-            });
-            row.append(&dot);
-            // as in the reader's Cross-references: the verse, and its text
-            let l = gtk::Label::builder().label(name(*c, *vv)).xalign(0.0).hexpand(true).css_classes(["heading"]).build();
-            let top = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-            top.append(&l);
-            let src: Vec<String> = from.iter().map(|f| format!("{}", f)).collect();
-            let s = gtk::Label::builder().label(format!("from v. {}", src.join(", "))).css_classes(["dim-label", "caption"]).build();
-            if v.is_none() {
-                top.append(&s);
+            let chs = self.chs.borrow();
+            let name = |c: u16, vv: u16| chs.get(c as usize).map(|(b, cc, _)| Ref::new(b, *cc, vv).to_string()).unwrap_or_default();
+            self.links_title.set_text(&format!("{} · {} links", name(ch, v.unwrap_or(0)), links.len()));
+            let n = chs.len().max(1) as f64;
+            let bible_text = self.ctx.bible();
+            for (c, vv, from) in shown.iter().filter(|x| x.0.is_none()).map(|x| &links[x.1]) {
+                let row = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+                let (r, g, b) = crate::colours::distance((*c as f64 - ch as f64).abs() / n);
+                let dot = gtk::DrawingArea::builder().content_width(10).content_height(10).build();
+                dot.set_draw_func(move |_, cr, w, h| {
+                    cr.set_source_rgb(r, g, b);
+                    cr.arc(w as f64 / 2.0, h as f64 / 2.0, 5.0, 0.0, std::f64::consts::TAU);
+                    let _ = cr.fill();
+                });
+                row.append(&dot);
+                // as in the reader's Cross-references: the verse, and its text
+                let l = gtk::Label::builder().label(name(*c, *vv)).xalign(0.0).hexpand(true).css_classes(["heading"]).build();
+                let top = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+                top.append(&l);
+                let src: Vec<String> = from.iter().map(|f| format!("{}", f)).collect();
+                let s = gtk::Label::builder().label(format!("from v. {}", src.join(", "))).css_classes(["dim-label", "caption"]).build();
+                if v.is_none() {
+                    top.append(&s);
+                }
+                let col = gtk::Box::new(gtk::Orientation::Vertical, 2);
+                col.set_hexpand(true);
+                col.append(&top);
+                if let Some(t) = chs.get(*c as usize).and_then(|(b, cc, _)| bible_text.as_ref().and_then(|m| m.verse_plain(b, *cc, *vv))) {
+                    col.append(&gtk::Label::builder().label(t).xalign(0.0).wrap(true).lines(2).ellipsize(gtk::pango::EllipsizeMode::End).max_width_chars(1).css_classes(["xref-text"]).build());
+                }
+                dot.set_valign(gtk::Align::Start);
+                dot.set_margin_top(5);
+                row.append(&col);
+                self.links_list.append(&row);
+                drawer.push(Some((*c, *vv)));
             }
-            let col = gtk::Box::new(gtk::Orientation::Vertical, 2);
-            col.set_hexpand(true);
-            col.append(&top);
-            if let Some(t) = chs.get(*c as usize).and_then(|(b, cc, _)| bible_text.as_ref().and_then(|m| m.verse_plain(b, *cc, *vv))) {
-                col.append(&gtk::Label::builder().label(t).xalign(0.0).wrap(true).lines(2).ellipsize(gtk::pango::EllipsizeMode::End).max_width_chars(1).css_classes(["xref-text"]).build());
-            }
-            dot.set_valign(gtk::Align::Start);
-            dot.set_margin_top(5);
-            row.append(&col);
-            self.links_list.append(&row);
-            drawer.push(Some((*c, *vv)));
-        }
-        if rows.len() > MAX_ROWS {
-            let more = gtk::Label::new(Some(&format!("and {} more: zoom in and pick a verse to narrow them", rows.len() - MAX_ROWS)));
-            more.add_css_class("dim-label");
-            self.links_list.append(&more);
-            drawer.push(None);
-        }
         }
         // each theme on: its verses, under a heading in its colour
         let chs = self.chs.borrow();
@@ -2280,6 +2343,11 @@ impl CrossRefs {
         let colours = self.theme_colours();
         let bible = self.ctx.bible();
         for (i, (k, src, _, verses)) in self.themes.borrow().iter().enumerate() {
+            let here: Vec<usize> = shown.iter().filter(|x| x.0 == Some(i)).map(|x| x.1).collect();
+            // (a theme with no verses still says so, on the first page)
+            if here.is_empty() && !(verses.is_empty() && page == 0) {
+                continue;
+            }
             let (r, g, b) = colours[i];
             let head = gtk::Label::builder().xalign(0.0).css_classes(["heading"]).margin_top(10).build();
             head.set_markup(&format!("<span foreground=\"#{:02x}{:02x}{:02x}\">●</span> {} · {}", (r * 255.0) as u8, (g * 255.0) as u8, (b * 255.0) as u8, glib::markup_escape_text(k), verses.len()));
@@ -2291,7 +2359,7 @@ impl CrossRefs {
             drawer.push(None);
             // a word's verses show their text, so you can see it in use
             let word = src == WORD_SOURCE;
-            for (c, vv) in verses.iter().take(if word { WORD_ROWS } else { MAX_ROWS }) {
+            for (c, vv) in here.iter().map(|n| &verses[*n]) {
                 let l = gtk::Label::builder().label(name(*c, *vv)).xalign(0.0).margin_start(18).build();
                 if word {
                     l.add_css_class("heading");
@@ -2305,13 +2373,6 @@ impl CrossRefs {
                     self.links_list.append(&l);
                 }
                 drawer.push(Some((*c, *vv)));
-            }
-            if word && verses.len() > WORD_ROWS {
-                let more = gtk::Label::new(Some(&format!("{} {} {}", crate::i18n::t("and"), verses.len() - WORD_ROWS, crate::i18n::t("more: zoom in, or pick one, to narrow them"))));
-                more.add_css_class("dim-label");
-                more.set_wrap(true);
-                self.links_list.append(&more);
-                drawer.push(None);
             }
         }
         drop(chs);
@@ -2391,7 +2452,7 @@ impl CrossRefs {
         let Some((b, cc, _)) = self.chs.borrow().get(*c as usize).cloned() else { return };
         let r = Ref::new(&b, cc, *v);
         let text = self.ctx.bible().and_then(|m| m.verse_plain(&b, cc, *v)).unwrap_or_default();
-        self.preview.set_text(&format!("{}\n{}", r, text.trim()));
+        self.preview.set_markup(&format!("<b>{r}</b>\n{}", glib::markup_escape_text(text.trim())));
         self.preview_read.set_label(&format!("Read {}", r));
         self.preview_read.set_visible(true);
         *self.preview_ref.borrow_mut() = Some(r);
@@ -4368,6 +4429,11 @@ mod tests {
             x.describe();
             let texts = crate::testutil::label_texts(x.links_list.upcast_ref()).join("|");
             assert!(x.links_title.text().contains("Psalms 23"), "{}", x.links_title.text());
+            assert!(!texts.contains("Mine · 3") && x.links_pager.is_visible(), "a psalm's links fill the first pages");
+            while x.links_next.is_sensitive() {
+                x.links_next.emit_clicked();
+            }
+            let texts = crate::testutil::label_texts(x.links_list.upcast_ref()).join("|");
             assert!(texts.contains("Mine · 3"), "the theme follows the links");
             // headings don't preview
             let head = x.drawer_rows.borrow().iter().position(|r| r.is_none()).expect("a heading");

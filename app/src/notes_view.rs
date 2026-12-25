@@ -343,9 +343,27 @@ impl NotesView {
             }
             plain.clear();
         };
+        let trail = crate::trail::passages_in(&text);
+        let mut offered = trail.len() < 2;
         for line in text.lines() {
             let heading = line.trim_start_matches('#');
             let level = line.len() - heading.len();
+            // the way back into it, before the list
+            if !offered && line.trim_start().starts_with("- [") {
+                offered = true;
+                flush(&mut plain);
+                let b = gtk::Button::with_label(&crate::i18n::t("Open This Trail"));
+                b.set_tooltip_text(Some(&crate::i18n::t("Open the Bible with these passages in the reading trail, at the last one")));
+                b.add_css_class("pill");
+                b.add_css_class("suggested-action");
+                b.set_halign(gtk::Align::Start);
+                b.set_widget_name("open-trail");
+                let (c, t) = (self.ctx.clone(), trail.clone());
+                b.connect_clicked(move |_| c.open_trail(t.clone()));
+                self.chapter.append(&b);
+            }
+            // (0.20 wrote the whole path here as well: the list has it)
+            let line = if !trail.is_empty() && line.starts_with(&format!("{}: ", crate::trail::KEPT)) { crate::trail::KEPT } else { line };
             if !(1..=6).contains(&level) && !line.contains("](") {
                 plain.push(line);
                 continue;

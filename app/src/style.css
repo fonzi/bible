@@ -67,11 +67,13 @@ button.word-card.variant { opacity: 0.55; }
 }
 
 /* the row under the reader's header: the trail, and what's playing */
-.under-header { padding: 0 8px 0 0; border-bottom: 1px solid alpha(currentColor, 0.12); }
-.player-pill { padding: 1px 2px 1px 3px; border-radius: 999px; background: @view_bg_color; box-shadow: 0 0 0 1px alpha(currentColor, 0.15); margin: 3px 0; }
-.player-pill button { min-height: 24px; padding-top: 0; padding-bottom: 0; }
-button.pill-play { min-width: 24px; min-height: 24px; padding: 0; background: @accent_bg_color; color: @accent_fg_color; }
-button.player-big { min-width: 44px; min-height: 44px; }
+.under-header { padding: 0; }
+.trail-row { padding-right: 8px; }
+.player-pill { min-height: 36px; padding: 1px 4px; border-radius: 999px; background: @view_bg_color; box-shadow: 0 0 0 1px alpha(currentColor, 0.15); margin: 0; }
+.player-pill button { min-height: 28px; padding-top: 0; padding-bottom: 0; }
+.player-pill button.circular { min-width: 28px; min-height: 28px; padding: 0; }
+button.pill-play { background: @accent_bg_color; color: @accent_fg_color; }
+button.player-big, .player-pill button.player-big { min-width: 44px; min-height: 44px; }
 
 row.plan-next {
   background: alpha(@accent_bg_color, 0.08);
@@ -114,6 +116,11 @@ levelbar.study-bar.study-bar-other block.filled {
 /* word study: the stems, the book chips, the verses */
 .stem-card { padding: 14px 16px; }
 button.book-chip { border-radius: 999px; padding: 4px 12px; }
+.preview-card { padding: 12px 14px; }
+/* the church fathers on a verse */
+.fathers-card { padding: 10px 12px; }
+.fathers-here { background-color: alpha(@accent_bg_color, 0.16); border-radius: 6px; padding: 6px 8px; }
+.word-bar { padding: 0; min-width: 4px; min-height: 0; border-radius: 2px; }
 .word-verse { padding: 10px 12px; }
 .word-verse-text { font-family: "Literata", "Source Serif 4", "Noto Serif", "DejaVu Serif", "Georgia", serif; font-size: 12pt; line-height: 1.5; }
 .word-lemma { font-size: 40pt; }
@@ -165,14 +172,6 @@ window.splash > * {
 .translit { font-style: italic; }
 .xref-tag { padding: 2px 8px; border-radius: 99px; background: alpha(@accent_bg_color, 0.18); color: @accent_color; font-weight: 600; }
 
-/* the chapter's name, kept at the top of the reader while scrolling */
-.sticky-heading {
-  padding: 6px 18px;
-  font-weight: 600;
-  font-size: 0.9em;
-  background: @view_bg_color;
-  border-bottom: 1px solid alpha(currentColor, 0.1);
-}
 
 /* the verse map's zoom level, in its corner */
 .zoom-hint { padding: 4px 10px; border-radius: 999px; font-size: 0.85em; }

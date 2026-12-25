@@ -356,7 +356,7 @@ fn cites_path(id: &str) -> PathBuf {
     dir().join(format!("{id}.v{PARSE_VERSION}.cites.json"))
 }
 
-fn forget(id: &str) {
+pub fn forget(id: &str) {
     CITES.lock().unwrap_or_else(|e| e.into_inner()).remove(id);
 }
 
@@ -418,20 +418,92 @@ pub struct Mention {
     pub at: usize,
 }
 
-/// Where the downloaded volumes cite a verse: each part once, at its closest
-/// citation, in the volumes' order. Slow the first time (off the main loop).
-pub fn mentions(book: &str, chapter: u16, verse: u16) -> Vec<Mention> {
-    let mut out = vec![];
-    for id in VOLUMES.iter().map(|v| v.0).filter(|id| is_installed(id)) {
-        let Some(rows) = cites_of(id) else { continue };
-        let mut best: std::collections::BTreeMap<u32, (u16, u32, u32)> = Default::default();
-        for (_, _, a, z, part, para, at) in rows.iter().filter(|r| r.1 == chapter && r.2 <= verse && verse <= r.3 && r.0 == book) {
-            let this = (z - a, *para, *at);
-            best.entry(*part).and_modify(|b| *b = (*b).min(this)).or_insert(this);
-        }
-        out.extend(best.into_iter().map(|(part, (_, para, at))| Mention { id, part: part as usize, para: para as usize, at: at as usize }));
+/// Where a downloaded volume cites a verse: each part once, at its closest
+/// citation, in the volume's order. Slow the first time (off the main loop).
+pub fn mentions(id: &'static str, book: &str, chapter: u16, verse: u16) -> Vec<Mention> {
+    let Some(rows) = cites_of(id) else { return vec![] };
+    let mut best: std::collections::BTreeMap<u32, (u16, u32, u32)> = Default::default();
+    for (_, _, a, z, part, para, at) in rows.iter().filter(|r| r.1 == chapter && r.2 <= verse && verse <= r.3 && r.0 == book) {
+        let this = (z - a, *para, *at);
+        best.entry(*part).and_modify(|b| *b = (*b).min(this)).or_insert(this);
     }
+    best.into_iter().map(|(part, (_, para, at))| Mention { id, part: part as usize, para: para as usize, at: at as usize }).collect()
+}
+
+/// A line that heads a part rather than belonging to its words.
+const HEADING: usize = 120;
+
+/// The passage a part is on, when its heading gives one that has the verse
+/// ("Chapter III. 6–21" over a sermon): "3:6–21".
+fn heads(p: &Part, book: &str, chapter: u16, verse: u16) -> Option<String> {
+    p.cites
+        .iter()
+        .take_while(|c| c.para < 3)
+        .filter(|c| p.paras.get(c.para as usize).is_some_and(|t| t.chars().count() <= HEADING) && p.paras.len() > c.para as usize + 1)
+        .filter_map(|c| verse_range(&c.osis))
+        .find(|(b, c, a, z)| b == book && *c == chapter && *a <= verse && verse <= *z)
+        .map(|(_, c, a, z)| match z {
+            z if z == a => format!("{c}:{a}"),
+            u16::MAX => format!("{c}:{a} on"),
+            z => format!("{c}:{a}–{z}"),
+        })
+}
+
+/// What a volume says on a verse, ready to show.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Found {
+    pub at: Mention,
+    pub passage: Passage,
+    /// the part is on a passage that has the verse, not only quoting it
+    pub on: Option<String>,
+}
+
+/// A volume's words on a verse: the parts on its passage first.
+pub fn found(id: &'static str, book: &str, chapter: u16, verse: u16) -> Vec<Found> {
+    let ms = mentions(id, book, chapter, verse);
+    if ms.is_empty() {
+        return vec![];
+    }
+    let Some(parts) = load(id) else { return vec![] };
+    let mut out: Vec<Found> = ms
+        .into_iter()
+        .filter_map(|mut m| {
+            let on = parts.get(m.part).and_then(|p| heads(p, book, chapter, verse));
+            let heading = parts.get(m.part)?.paras.get(m.para).is_some_and(|t| t.chars().count() <= HEADING);
+            if on.is_some() && heading {
+                // cited in the heading alone: its first words
+                m.para = parts[m.part].paras.iter().position(|t| t.chars().count() > HEADING)?;
+                m.at = 0;
+            }
+            Some(Found { passage: passage(&parts, &m)?, at: m, on })
+        })
+        .collect();
+    out.sort_by_key(|f| f.on.is_none());
     out
+}
+
+/// The volumes whose title says they're on a book of the Bible.
+pub fn volumes_on(book: &str) -> Vec<&'static str> {
+    const ON: [(&str, &[&str]); 9] = [
+        ("npnf107", &["John", "1John"]),
+        ("npnf114", &["John", "Heb"]),
+        ("anf09", &["John", "Matt"]),
+        ("npnf110", &["Matt"]),
+        ("npnf106", &["Matt", "Mark", "Luke", "John"]),
+        ("npnf108", &["Ps"]),
+        ("npnf111", &["Acts", "Rom"]),
+        ("npnf112", &["1Cor", "2Cor"]),
+        ("npnf113", &["Gal", "Eph", "Phil", "Col", "1Thess", "2Thess", "1Tim", "2Tim", "Titus", "Phlm"]),
+    ];
+    ON.iter().filter(|(_, b)| b.contains(&book)).map(|(id, _)| *id).collect()
+}
+
+/// "Augustine: Homilies on John and First John, Soliloquies", without the
+/// volume's number; and "Nicene and Post-Nicene Fathers, Series I, volume VII".
+pub fn names_of(id: &str) -> (String, String) {
+    let Some((_, series, title)) = VOLUMES.iter().find(|v| v.0 == id) else { return Default::default() };
+    let (n, name) = title.split_once(". ").unwrap_or(("", title));
+    (name.to_string(), format!("{series}, volume {n}"))
 }
 
 /// A mention as it's shown: the work it's in, the part, and its words.
@@ -605,21 +677,50 @@ mod tests {
         let parts = load(id).unwrap();
         assert!(parts.iter().all(|p| p.paras.iter().all(|t| !t.contains(CITE.0) && !t.contains(CITE.1))), "no marks left in the text");
         assert!(!parts[1].paras[1].contains("iii. 16"), "the footnote is still left out");
-        let m: Vec<Mention> = mentions("John", 3, 16).into_iter().filter(|m| m.id == id).collect();
+        let m = mentions(id, "John", 3, 16);
         assert_eq!(m.len(), 1, "one per part: {m:?}");
         assert_eq!(m[0].para, 1, "the verse itself, before a range that has it");
         let p = passage(&parts, &m[0]).unwrap();
         assert_eq!((p.work.as_str(), p.part.as_str()), ("Homilies on John", "Homily XXVII."));
         assert!(p.text.contains("From no other source"), "{}", p.text);
-        assert_eq!(mentions("John", 3, 15).iter().filter(|m| m.id == id).count(), 1, "inside a range");
-        assert_eq!(mentions("Rom", 5, 8).iter().filter(|m| m.id == id).count(), 1, "one of several in a tag");
-        assert_eq!(mentions("Rom", 9, 1).iter().filter(|m| m.id == id).count(), 0, "a whole chapter cites no verse");
+        assert_eq!(mentions(id, "John", 3, 15).len(), 1, "inside a range");
+        assert_eq!(mentions(id, "Rom", 5, 8).len(), 1, "one of several in a tag");
+        assert_eq!(mentions(id, "Rom", 9, 1).len(), 0, "a whole chapter cites no verse");
         forget(id);
-        assert_eq!(mentions("John", 3, 16).iter().filter(|m| m.id == id).count(), 1, "read back from beside the volume");
+        assert_eq!(mentions(id, "John", 3, 16).len(), 1, "read back from beside the volume");
         remove(id);
         assert!(!cites_path(id).exists());
-        assert!(mentions("John", 3, 16).iter().all(|m| m.id != id));
+        assert!(mentions(id, "John", 3, 16).is_empty());
         assert_eq!(verse_range("John.3.35-John.4.2"), Some(("John".into(), 3, 35, u16::MAX)));
+    }
+
+    #[test]
+    fn a_sermon_on_the_passage_comes_before_one_that_quotes_it() {
+        crate::testutil::isolate();
+        let id = "npnf107";
+        std::fs::create_dir_all(dir()).unwrap();
+        let words = "We observe, beloved, that the intimation with which we yesterday excited your attention has brought you together with more alacrity than usual.";
+        std::fs::write(
+            xml_path(id),
+            format!(
+                r#"<ThML><ThML.body><div1 title="Homilies on John"><div2 title="Tractate II."><p>{words} So <scripRef osisRef="Bible:John.3.16">John iii. 16</scripRef> says.</p></div2>
+<div2 title="Tractate XII."><h3>Chapter <scripRef osisRef="Bible:John.3.6-John.3.21">III. 6-21</scripRef>.</h3><p>{words}</p></div2></div1></ThML.body></ThML>"#
+            ),
+        )
+        .unwrap();
+        let f = found(id, "John", 3, 16);
+        assert_eq!(f.iter().map(|x| (x.passage.part.as_str(), x.on.as_deref())).collect::<Vec<_>>(), [("Tractate XII.", Some("3:6–21")), ("Tractate II.", None)]);
+        assert!(f[0].passage.text.starts_with("We observe, beloved"), "its first words, not its heading: {}", f[0].passage.text);
+        assert_eq!(found(id, "John", 3, 7).len(), 1);
+        assert!(found(id, "Gen", 1, 1).is_empty());
+        remove(id);
+        // which volumes to suggest, as their titles say
+        assert_eq!(volumes_on("John")[..2], ["npnf107", "npnf114"]);
+        assert!(volumes_on("Jude").is_empty());
+        assert_eq!(names_of("npnf114"), ("Chrysostom: Homilies on John and Hebrews".into(), "Nicene and Post-Nicene Fathers, Series I, volume XIV".into()));
+        for id in ["Matt", "Ps", "Rom", "2Cor", "Phlm"].iter().flat_map(|b| volumes_on(b)) {
+            assert!(VOLUMES.iter().any(|v| v.0 == id));
+        }
     }
 
     #[test]

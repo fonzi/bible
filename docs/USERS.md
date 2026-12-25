@@ -1,0 +1,54 @@
+# The simulated users, and what they teach us
+
+Six simulated users try each release: **pastor, noob, loves it, hates it,
+middle** and **can't see** (keyboard and screen reader). They aren't real
+people: they find things to check, they don't prove what people think.
+
+## Scores
+
+| | round 1 | round 2 | round 3 | 0.20.0 |
+|---|---|---|---|---|
+| pastor | 3 | | 7 | 6 |
+| noob | 6 | | 7 | 5 |
+| loves it | 8 | | 9 | 8 |
+| hates it | 6 | 4 | 5 | 6 |
+| middle | 5 | | 7 | 6 |
+| can't see | | | 6 | 4 |
+
+One user of each kind, doing different things each time: a point up or down
+means little. What they ran into means more.
+
+## What went wrong in 0.20.0
+
+**1. We fixed the spot, not the journey.** Round 3 said "Search looks in the
+wrong Bible", so Search was made to start in the right one. Nobody then
+clicked a result (it opened in another Bible) or changed the Bible (nothing
+happened). The same with Back (it returned to the chapter, not the verse),
+and the commentary's place (right with a verse picked, wrong for a chapter).
+
+**2. The screen said one thing and did another.** "Verse map" opened the last
+drawing. A panel headed "John 3:14" showed "Verses 1-8". "Everything is as
+you left it" dropped a change without a word.
+
+**3. Our tests check parts.** 529 tests passed with every one of these in the
+app. Each part worked; the steps between them weren't tested.
+
+**4. Part of it was our own set-up.** The test screens had no window manager,
+so menus had black boxes round them (all five who can see said it looked
+broken) and the keyboard went dead after a window closed (can't see's 4). The
+"ear" didn't hear spoken announcements either, so they sounded like silence.
+None of the three is the app. All are fixed in the set-up.
+
+**5. Known gaps, not bugs.** Printing or sending notes, a modern translation,
+their own Bibles from e-Sword. These cap middle and hates it until built.
+
+## What changes
+
+- A fix isn't done until its whole journey is walked: where you came from,
+  the thing, what you do next, and back.
+- Each user's main journey is one test in the real window, run with the
+  others (`app/src/walks.rs`). They also check that what's on screen is in
+  shape: round, lined up, nothing cut off.
+- What a button or heading says is tested, not only that it works.
+- The users run on the build before a release, not after it.
+- The set-up has a window manager, and hears announcements.

@@ -14,7 +14,6 @@ pub(super) struct Text {
     pub scroller: gtk::ScrolledWindow,
     pub empty_btn: gtk::Button,
     pub content_stack: gtk::Stack,
-    pub sticky: gtk::Label,
 }
 
 pub(super) fn text(player: &crate::audio::Player) -> Text {
@@ -72,29 +71,9 @@ pub(super) fn text(player: &crate::audio::Player) -> Text {
     empty.set_child(Some(&empty_btn));
     let content_stack = gtk::Stack::new();
     content_stack.set_transition_type(gtk::StackTransitionType::Crossfade);
-    // once the chapter heading scrolls away, a small one stays at the top
-    let sticky = gtk::Label::builder().xalign(0.0).hexpand(true).css_classes(["sticky-heading"]).build();
-    let sticky_rev = gtk::Revealer::builder()
-        .transition_type(gtk::RevealerTransitionType::Crossfade)
-        .child(&sticky)
-        .valign(gtk::Align::Start)
-        .halign(gtk::Align::Fill)
-        .hexpand(true)
-        .can_target(false)
-        .build();
-    let r = sticky_rev.clone();
-    scroller.vadjustment().connect_value_changed(move |a| r.set_reveal_child(sticky_shows(a.value())));
-    let overlay = gtk::Overlay::new();
-    overlay.set_child(Some(&scroller));
-    overlay.add_overlay(&sticky_rev);
-    content_stack.add_named(&overlay, Some("text"));
+    content_stack.add_named(&scroller, Some("text"));
     content_stack.add_named(&empty, Some("empty"));
-    Text { list, clamp, tip_label, tip_btn, tip_close, tip, scroller, empty_btn, content_stack, sticky }
-}
-
-/// The small heading shows once the page has scrolled past the big one.
-pub(super) fn sticky_shows(scrolled: f64) -> bool {
-    scrolled > 72.0
+    Text { list, clamp, tip_label, tip_btn, tip_close, tip, scroller, empty_btn, content_stack }
 }
 
 /// The book in what's typed so far: "psalm 23" is "psalm", "1 cor 13:4" is
@@ -279,7 +258,9 @@ fn version_picker(version_dd: &gtk::DropDown, version_notes: &Rc<RefCell<Vec<Str
                 .map(|o| o.string().to_string())
                 .unwrap_or_default();
             lab.set_text(&text);
-            btn.set_tooltip_text(Some(&format!("{}: {text}", crate::i18n::t(what))));
+            // the button has the short name: here, the whole one
+            let full = notes.borrow().get(dd.selected() as usize).cloned().filter(|n| !n.is_empty()).unwrap_or(text);
+            btn.set_tooltip_text(Some(&format!("{}: {full}", crate::i18n::t(what))));
             while let Some(c) = list.first_child() {
                 list.remove(&c);
             }
@@ -535,6 +516,7 @@ pub(super) struct StudyPanel {
     pub away_text: gtk::Label,
     pub away_jump: gtk::Button,
     pub panel_stack: Rc<crate::sections::Sections>,
+    pub fathers: Rc<super::fathers::FathersPanel>,
     pub com_dd: gtk::DropDown,
     pub com_ref: gtk::Label,
     pub com_text: gtk::Label,
@@ -815,13 +797,26 @@ pub(super) fn study_panel(ctx: &Rc<Ctx>, parts: PanelParts) -> StudyPanel {
     xref_body.append(&xref_more);
     let xref_scroll = gtk::ScrolledWindow::builder().child(&xref_body).hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).build();
 
+    let fathers = super::fathers::FathersPanel::new(ctx);
     let spec = |name, title, icon, what, body: &gtk::Widget, extra: Option<gtk::Widget>| crate::sections::Spec { name, title, icon, what, body: body.clone(), extra };
-    let sections = crate::sections::Sections::new(vec![
+    let mut specs = vec![
         spec("commentary", "Commentary", "bibleapp-book-symbolic", "What Bible teachers wrote about this verse", com_stack.upcast_ref(), None),
         spec("notes", "Notes", "document-edit-symbolic", "Write your own note on this verse", notes_body.upcast_ref(), None),
         spec("xrefs", "Cross-references", "emblem-shared-symbolic", "Other verses that speak of the same thing", xref_scroll.upcast_ref(), Some(arcs_b.clone().upcast())),
         spec("map", "Map", "mark-location-symbolic", "The places named in this chapter", map.root.upcast_ref(), None),
-    ]);
+    ];
+    if cfg!(feature = "lenses") {
+        specs.insert(1, spec("fathers", "Church fathers", "avatar-default-symbolic", "What early Christian writers said on this verse", fathers.root.upcast_ref(), None));
+    }
+    let sections = crate::sections::Sections::new(specs);
+    {
+        let s = Rc::downgrade(&sections);
+        fathers.on_note(move |t| {
+            if let Some(s) = s.upgrade() {
+                s.note("fathers", t);
+            }
+        });
+    }
     let slot_sep = gtk::Separator::new(gtk::Orientation::Vertical);
     panel_slot.append(&slot_sep);
     panel_slot.append(&sections.switches);
@@ -916,7 +911,7 @@ pub(super) fn study_panel(ctx: &Rc<Ctx>, parts: PanelParts) -> StudyPanel {
         place(split.shows_sidebar());
         split.connect_show_sidebar_notify(move |s| place(s.shows_sidebar()));
     }
-    StudyPanel { panel_stack: sections, xref_list, xref_more, xref_none, panel_ref, away, away_text, away_jump, com_dd, com_ref, com_text, com_get, com_stack, note_ref, hl_box, note_view, note_bar, note_files, note_status, w_lemma, w_sub, w_form, w_gloss, w_def, w_dicts, w_search, w_stack, map, split, under }
+    StudyPanel { panel_stack: sections, fathers, xref_list, xref_more, xref_none, panel_ref, away, away_text, away_jump, com_dd, com_ref, com_text, com_get, com_stack, note_ref, hl_box, note_view, note_bar, note_files, note_status, w_lemma, w_sub, w_form, w_gloss, w_def, w_dicts, w_search, w_stack, map, split, under }
 }
 
 
@@ -997,6 +992,7 @@ pub(super) fn under_header(ctx: &Rc<Ctx>, player: &crate::audio::Player) -> Unde
     // the trail
     let trail_row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     trail_row.set_widget_name("trail-row");
+    trail_row.add_css_class("trail-row");
     let trail = crate::trail::bar(ctx);
     trail.set_hexpand(true);
     trail_row.append(&trail);
