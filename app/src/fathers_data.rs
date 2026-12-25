@@ -100,6 +100,10 @@ pub fn remove(id: &str) {
 
 /// Download one volume. Fails with a reason a person can act on.
 pub fn download(id: &str, progress: &mut dyn FnMut(u64, u64)) -> std::io::Result<()> {
+    // one at a time of each: two would write the same file
+    let Some(_mine) = Fetching::start(id) else {
+        return Err(std::io::Error::new(std::io::ErrorKind::AlreadyExists, "it’s downloading already"));
+    };
     if id == QURAN {
         return download_quran();
     }
@@ -120,6 +124,33 @@ pub fn download(id: &str, progress: &mut dyn FnMut(u64, u64)) -> std::io::Result
     let _ = std::fs::remove_file(cites_path(id));
     forget(id);
     Ok(())
+}
+
+static FETCHING: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(vec![]);
+
+/// A download under way, off the list when it ends however it does.
+struct Fetching(String);
+
+impl Fetching {
+    fn start(id: &str) -> Option<Fetching> {
+        let mut all = FETCHING.lock().unwrap_or_else(|e| e.into_inner());
+        if all.iter().any(|x| x == id) {
+            return None;
+        }
+        all.push(id.to_string());
+        Some(Fetching(id.to_string()))
+    }
+}
+
+impl Drop for Fetching {
+    fn drop(&mut self) {
+        FETCHING.lock().unwrap_or_else(|e| e.into_inner()).retain(|x| *x != self.0);
+    }
+}
+
+/// Is this volume being downloaded now, here or on the Downloads page?
+pub fn is_downloading(id: &str) -> bool {
+    FETCHING.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|x| x == id)
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -660,6 +691,14 @@ mod tests {
 <div2 title="Chapter II.—Congratulations and entreaties." id="v.ii.ii"><p>As to my fellow-servant Burrhus.</p></div2>
 </div1>
 </ThML.body></ThML>"#;
+
+    #[test]
+    fn one_download_of_a_volume_at_a_time() {
+        let mine = Fetching::start("test-volume").expect("the first");
+        assert!(is_downloading("test-volume") && Fetching::start("test-volume").is_none());
+        drop(mine);
+        assert!(!is_downloading("test-volume") && Fetching::start("test-volume").is_some());
+    }
 
     #[test]
     fn a_verse_finds_where_the_volumes_cite_it_footnotes_included() {

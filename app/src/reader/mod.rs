@@ -2435,6 +2435,8 @@ impl Section for Reader {
         if chapter > 0 && self.ctx.notes().load(&book, chapter) != had {
             self.render_in_place();
         }
+        // and a volume of the fathers downloaded or removed
+        self.fill_fathers();
     }
 }
 

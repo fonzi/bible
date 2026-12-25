@@ -209,7 +209,8 @@ textview.note-read, textview.note-read > text { background: transparent; }
 button.note-ref { padding: 2px 0; }
 
 /* half a laptop screen: the header's icons closer together */
-headerbar.tight button.image-button, headerbar.tight menubutton.image-button > button { padding-left: 3px; padding-right: 3px; }
+headerbar.tight button.image-button, headerbar.tight menubutton.image-button > button { padding-left: 2px; padding-right: 2px; }
+headerbar.tight menubutton.text-button > button { padding-left: 5px; padding-right: 5px; }
 
 .journey-text { font-size: 1.08em; line-height: 1.4; }
 

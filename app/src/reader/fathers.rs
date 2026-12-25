@@ -16,6 +16,10 @@ pub struct FathersPanel {
     /// what the panel is on, so an older look's answer is dropped
     at: RefCell<Option<Ref>>,
     turn: Cell<u32>,
+    /// the volumes there were when it was filled
+    with: RefCell<Vec<&'static str>>,
+    /// volumes you asked for here, till they've come
+    asked: RefCell<Vec<&'static str>>,
     /// the count beside the section's title
     note: RefCell<Box<dyn Fn(&str)>>,
     me: Weak<FathersPanel>,
@@ -53,7 +57,7 @@ impl FathersPanel {
         body.set_margin_bottom(14);
         let root = gtk::ScrolledWindow::builder().child(&body).hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).build();
         root.set_widget_name("fathers-panel");
-        Rc::new_cyclic(|me| FathersPanel { root, body, ctx: ctx.clone(), at: RefCell::default(), turn: Cell::new(0), note: RefCell::new(Box::new(|_| {})), me: me.clone() })
+        Rc::new_cyclic(|me| FathersPanel { root, body, ctx: ctx.clone(), at: RefCell::default(), turn: Cell::new(0), with: RefCell::default(), asked: RefCell::default(), note: RefCell::new(Box::new(|_| {})), me: me.clone() })
     }
 
     /// Where to put "in 2 places".
@@ -76,7 +80,8 @@ impl FathersPanel {
 
     /// Shows what they say on a verse; `None` when no verse is picked.
     pub fn show(&self, at: Option<Ref>) {
-        if at.is_some() && *self.at.borrow() == at && self.body.first_child().is_some() {
+        // (a volume may have come or gone since, on the Downloads page)
+        if at.is_some() && *self.at.borrow() == at && self.body.first_child().is_some() && *self.with.borrow() == Self::have() {
             return;
         }
         self.again(at);
@@ -93,6 +98,7 @@ impl FathersPanel {
             return;
         };
         let have = Self::have();
+        *self.with.borrow_mut() = have.clone();
         if have.is_empty() {
             self.offer(&at, 0);
             return;
@@ -256,13 +262,24 @@ impl FathersPanel {
         b.set_valign(gtk::Align::Center);
         b.set_widget_name("fathers-get");
         b.update_property(&[gtk::accessible::Property::Label(&format!("{} {name}", crate::i18n::t("Download")))]);
+        if self.asked.borrow().contains(&id) || fathers_data::is_downloading(id) {
+            b.set_sensitive(false);
+            b.set_label(&crate::i18n::t("Downloading"));
+        }
         let (c, me) = (self.ctx.clone(), self.me.clone());
         b.connect_clicked(move |b| {
             b.set_sensitive(false);
             b.set_label(&crate::i18n::t("Downloading"));
+            if let Some(me) = me.upgrade() {
+                me.asked.borrow_mut().push(id);
+            }
             let (b, c, me) = (b.clone(), c.clone(), me.clone());
             glib::spawn_future_local(async move {
-                match gtk::gio::spawn_blocking(move || fathers_data::download(id, &mut |_, _| {}).map_err(|e| e.to_string())).await {
+                let done = gtk::gio::spawn_blocking(move || fathers_data::download(id, &mut |_, _| {}).map_err(|e| e.to_string())).await;
+                if let Some(me) = me.upgrade() {
+                    me.asked.borrow_mut().retain(|x| *x != id);
+                }
+                match done {
                     Ok(Ok(())) => {
                         c.refresh_one("books");
                         c.refresh_one("library");
@@ -276,6 +293,11 @@ impl FathersPanel {
                         b.set_label(&crate::i18n::t("Try again"));
                         if let Ok(Err(e)) = r {
                             c.toast_download_failed(&e);
+                        }
+                        // another verse's button for it, if you've moved on
+                        if let Some(me) = me.upgrade().filter(|_| b.root().is_none()) {
+                            let at = me.at.borrow().clone();
+                            me.again(at);
                         }
                     }
                 }
@@ -398,6 +420,18 @@ mod tests {
             assert_eq!(descendants(root).iter().filter(|w| w.widget_name() == "fathers-get").count(), fathers_data::volumes_on("John").len());
             button(root, "See All 37 Volumes…").unwrap().emit_clicked();
             assert!(c.volumes_wanted.take(), "Downloads opens at them");
+            // asked for, it's asked for on the next verse too
+            p.asked.borrow_mut().push(fathers_data::volumes_on("John")[0]);
+            p.show(Some(Ref::new("John", 3, 17)));
+            let get = find_named(root, "fathers-get").and_downcast::<gtk::Button>().unwrap();
+            assert!(!get.is_sensitive() && get.label().as_deref() == Some("Downloading"));
+            // downloaded elsewhere meanwhile: the same verse shows it
+            put("npnf107");
+            p.show(Some(Ref::new("John", 3, 16)));
+            assert!(wait_for(&p, "Mentions this verse"));
+            fathers_data::remove("npnf107");
+            p.show(Some(Ref::new("John", 3, 16)));
+            assert!(has_text(root, "See what the church fathers wrote on a verse"), "and gone again");
             // a book no volume is about has the way to all of them, and no empty list
             p.show(Some(Ref::new("Jude", 1, 3)));
             assert!(!has_text(root, "about Jude") && button(root, "See All 37 Volumes…").is_some());

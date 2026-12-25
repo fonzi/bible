@@ -701,10 +701,18 @@ mod tests {
             let tip = format!("{}: {}", crate::i18n::t("Original"), crate::i18n::t("The Greek or Hebrew under the text, word by word"));
             let il = all.iter().find_map(|w| w.clone().downcast::<gtk::ToggleButton>().ok().filter(|b| b.tooltip_text().as_deref() == Some(tip.as_str()))).expect("the Original button");
             il.set_active(true);
-            for _ in 0..60 {
-                crate::testutil::pump();
-            }
             let split = all.iter().find_map(|w| w.clone().downcast::<adw::OverlaySplitView>().ok()).unwrap();
+            // what doesn't fit steps aside, one thing after another: once
+            // that's done, and without the window growing for it meanwhile
+            let had = win.width();
+            for _ in 0..300 {
+                crate::testutil::pump();
+                assert!(win.width() <= had, "the window grew from {had} to {}", win.width());
+                if split.measure(gtk::Orientation::Horizontal, -1).0 <= win.width() {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
             let (min, _, _, _) = split.measure(gtk::Orientation::Horizontal, -1);
             assert!(min <= win.width(), "needs {min} px, has {}:{}", win.width(), widest(split.upcast_ref(), win.width()));
             win.close();

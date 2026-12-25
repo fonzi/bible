@@ -38,6 +38,8 @@ pub(super) fn text(player: &crate::audio::Player) -> Text {
     let tip_close = gtk::Button::from_icon_name("window-close-symbolic");
     tip_close.add_css_class("flat");
     tip_close.add_css_class("circular");
+    tip_close.set_valign(gtk::Align::Center);
+    tip_btn.set_valign(gtk::Align::Center);
     tip_close.set_tooltip_text(Some(crate::i18n::t("Dismiss").as_str()));
     let tip_row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
     tip_row.add_css_class("tip-bar");

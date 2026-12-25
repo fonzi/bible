@@ -870,18 +870,10 @@ impl WordStudy {
         let of_book: Vec<translations::At> = translations::verses(put).into_iter().filter(|v| book.is_none_or(|b| v.0 == b)).collect();
         let mut last = String::new();
         let firsts: Vec<translations::At> = of_book.iter().filter(|v| std::mem::replace(&mut last, v.0.clone()) != v.0).cloned().collect();
-        let shown = if all || book.is_some() { &of_book } else { &firsts };
-        for v in shown.iter().take(SHOW) {
-            let r = Ref::new(&v.0, v.1, v.2);
-            list.append(&self.verse_row(&r, &translations::marked(m, v, strong), None));
-        }
-        if shown.len() > SHOW {
-            let l = gtk::Label::new(Some(&format!("The first {SHOW} of {} verses", shown.len())));
-            l.add_css_class("dim-label");
-            l.set_xalign(0.0);
-            list.append(&l);
-        }
-        if shown.len() < of_book.len() {
+        let shown = if all || book.is_some() { of_book.clone() } else { firsts };
+        let fewer = shown.len() < of_book.len();
+        self.more_verses(list, m, strong, Rc::new(shown), 0);
+        if fewer {
             let b = gtk::Button::with_label(&format!("{} {} {}", crate::i18n::t("Show All"), of_book.len(), crate::i18n::t("Verses")));
             b.set_halign(gtk::Align::Start);
             b.set_widget_name("word-all-verses");
@@ -893,6 +885,33 @@ impl WordStudy {
             });
             list.append(&b);
         }
+    }
+
+    /// The next of these verses, and under them the way to the ones after.
+    fn more_verses(&self, list: &gtk::Box, m: &Arc<Module>, strong: &str, all: Rc<Vec<translations::At>>, from: usize) {
+        for v in all.iter().skip(from).take(SHOW) {
+            let r = Ref::new(&v.0, v.1, v.2);
+            list.append(&self.verse_row(&r, &translations::marked(m, v, strong), None));
+        }
+        let to = from + SHOW;
+        if all.len() <= to {
+            return;
+        }
+        let foot = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+        let l = gtk::Label::new(Some(&format!("{to} {} {} {}", crate::i18n::t("of"), all.len(), crate::i18n::t("verses"))));
+        l.add_css_class("dim-label");
+        let b = gtk::Button::with_label(&format!("{} {} {}", crate::i18n::t("Show"), (all.len() - to).min(SHOW), crate::i18n::t("More")));
+        b.set_widget_name("word-more-verses");
+        foot.append(&l);
+        foot.append(&b);
+        list.append(&foot);
+        let (me, l, m, strong) = (self.me.borrow().clone(), list.downgrade(), m.clone(), strong.to_string());
+        b.connect_clicked(move |b| {
+            if let (Some(me), Some(l), Some(foot)) = (me.upgrade(), l.upgrade(), b.parent()) {
+                l.remove(&foot);
+                me.more_verses(&l, &m, &strong, all.clone(), to);
+            }
+        });
     }
 
     /// A verse: where, its words (as markup), a line under them, and Read.
@@ -1240,6 +1259,26 @@ mod tests {
             let said = crate::testutil::label_texts(w.body.upcast_ref());
             assert!(said.iter().any(|t| t.starts_with("Used 116 times in 1")), "the Bible's own count, not 0: {said:?}");
             assert!(!crate::testutil::has_text(w.body.upcast_ref(), bible_step::CREDIT), "nothing here is STEP's");
+        });
+    }
+
+    #[test]
+    fn show_all_shows_them_all_200_at_a_time() {
+        crate::testutil::gtk_test(|| {
+            let ctx = crate::testutil::ctx_with_books();
+            let Some(m) = ctx.lib().get("engKJV2006eb") else { return };
+            let w = WordStudy::new(&ctx);
+            let puts = translations::puts(&m, "G2316");
+            let list = gtk::Box::new(gtk::Orientation::Vertical, 0);
+            w.put_verses(&list, &m, &puts[0], None, "G2316", true);
+            let n = translations::verses(&puts[0]).len();
+            assert!(n > 2 * SHOW, "{n}");
+            let rows = || crate::testutil::descendants(list.upcast_ref()).iter().filter(|x| x.has_css_class("word-verse")).count();
+            assert_eq!(rows(), SHOW);
+            while let Some(b) = crate::testutil::find_named(list.upcast_ref(), "word-more-verses").and_downcast::<gtk::Button>() {
+                b.emit_clicked();
+            }
+            assert_eq!(rows(), n, "every one, with no end before it");
         });
     }
 

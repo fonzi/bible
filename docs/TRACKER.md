@@ -202,6 +202,16 @@ once its test is in the app's own suite.
 | 163 | The verse map said 0 cross-references when its threads were off | users 5 | low |
 | 164 | A hole under a note's words on a busy computer | users 5 | low |
 | 165 | The verse menu opened without a word to a screen reader, its colours by name only | users 5 | medium |
+| 166 | A word's page said "Used 0 times" without the Greek download | review | high |
+| 167 | A verb's helpers were counted as other translations (146 for 142) | review | medium |
+| 168 | The fathers panel offered a volume you'd already downloaded | hunt 5 | high |
+| 169 | Moving a verse during a download let you start it twice | hunt 5 | medium |
+| 170 | A place spelt another way ("Zeboim") came last in its verse | hunt 5 | medium |
+| 171 | Words in quotes were never found in Chinese | hunt 5 | low |
+| 172 | "Show All" of a word's verses stopped at 200 | hunt 5 | low |
+| 173 | The tip's Dismiss button was an oval | CI | low |
+| 174 | The header didn't fit half a screen with five panel buttons | walks | medium |
+| 175 | The verse menu's bookmark was a star with no word | review | low |
 
 ## Open
 

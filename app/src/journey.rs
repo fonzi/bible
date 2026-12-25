@@ -32,6 +32,46 @@ fn same(a: &Place, b: &Place) -> bool {
     a.lat == b.lat && a.lon == b.lon && a.name == b.name
 }
 
+/// Where a verse names a place, though it may spell it another way
+/// ("Zeboim" for Zeboiim): the word most like it. Past the end when none is.
+fn place_in(words: &str, name: &str) -> usize {
+    let letter = |c: Option<char>| c.is_some_and(char::is_alphanumeric);
+    let whole = words.match_indices(name).map(|(i, _)| i).find(|i| !letter(words[..*i].chars().next_back()) && !letter(words[i + name.len()..].chars().next()));
+    if let Some(i) = whole {
+        return i;
+    }
+    let small = |s: &str| s.chars().filter(|c| c.is_alphabetic()).flat_map(char::to_lowercase).collect::<Vec<char>>();
+    let want = small(name.split(' ').next().unwrap_or(name));
+    let mut best = (usize::MAX, usize::MAX);
+    let mut at = 0;
+    for w in words.split_inclusive(|c: char| c.is_whitespace() || c == '-') {
+        // names are capitalized: "and" is no one's spelling of Ain
+        if w.trim_start_matches(|c: char| !c.is_alphabetic()).starts_with(char::is_uppercase) {
+            let word = small(w);
+            // "the Canaanites" for Canaan
+            let d = if want.len() > 3 && word.starts_with(&want) { 1 } else { apart(&want, &word) };
+            if d < best.0 && d * 5 <= want.len() * 2 {
+                best = (d, at);
+            }
+        }
+        at += w.len();
+    }
+    best.1
+}
+
+/// How many letters to change, add or leave out to make one word the other.
+fn apart(a: &[char], b: &[char]) -> usize {
+    let mut row: Vec<usize> = (0..=b.len()).collect();
+    for (i, x) in a.iter().enumerate() {
+        let mut last = std::mem::replace(&mut row[0], i + 1);
+        for (j, y) in b.iter().enumerate() {
+            let here = (last + usize::from(x != y)).min(row[j] + 1).min(row[j + 1] + 1);
+            last = std::mem::replace(&mut row[j + 1], here);
+        }
+    }
+    row[b.len()]
+}
+
 /// The places named from one chapter to another, in the text's order. A
 /// place named again before another is, is one stop, at its first verse.
 /// `text` is a verse's words, for the order of the places within it.
@@ -43,7 +83,7 @@ pub fn stops(book: &str, from: u16, to: u16, text: impl Fn(u16, u16) -> Option<S
         for one in named.chunk_by_mut(|a, b| a.verse == b.verse) {
             if one.len() > 1 {
                 if let Some(words) = text(chapter, one[0].verse) {
-                    one.sort_by_key(|s| words.find(&s.place.name).unwrap_or(usize::MAX));
+                    one.sort_by_key(|s| place_in(&words, &s.place.name));
                 }
             }
             for s in one.iter() {
@@ -542,6 +582,19 @@ mod tests {
         let turned = stops("Acts", two.chapter, two.chapter, |_, v| (v == two.verse).then(|| back.join(" ")));
         let seen: Vec<String> = turned.iter().filter(|s| s.verse == two.verse).map(|s| s.place.name.clone()).collect();
         assert_eq!(seen, back);
+    }
+
+    #[test]
+    fn a_name_the_bible_spells_another_way_keeps_its_place() {
+        let v = "from Sidon, as thou comest to Gerar, unto Gaza; as thou goest, unto Sodom, and Gomorrah, and Admah, and Zeboim, even unto Lasha.";
+        assert!(place_in(v, "Admah") < place_in(v, "Zeboiim") && place_in(v, "Zeboiim") < place_in(v, "Lasha"));
+        assert_eq!(place_in("Naboth the Jezreelite had a vineyard, which was in Jezreel", "Jezreel"), 51, "not inside another word");
+        assert_eq!(place_in(v, "Damascus"), usize::MAX);
+        let ctx = ctx_with_books();
+        let Some(m) = ctx.lib().get("engKJV2006eb") else { return };
+        let got: Vec<String> = stops("Gen", 10, 10, |_, v| m.verse_plain("Gen", 10, v)).into_iter().filter(|s| s.verse == 19).map(|s| s.place.name.clone()).collect();
+        // (Canaan too, but verse 18 ended there: the same stop)
+        assert_eq!(got, ["Sidon", "Gerar", "Gaza", "Sodom", "Gomorrah", "Admah", "Zeboiim", "Lasha"]);
     }
 
     #[test]

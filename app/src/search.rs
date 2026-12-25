@@ -50,7 +50,9 @@ fn quoted(q: &str) -> Option<&str> {
 
 /// Where `q` stands as whole words in `text` (both in small letters).
 fn whole(text: &str, q: &str) -> Option<usize> {
-    let letter = |c: Option<char>| c.is_some_and(|c| c.is_alphanumeric());
+    // (Chinese, Japanese and Thai put no spaces between words: any place will do)
+    let spaced = |c: char| !matches!(c as u32, 0x0E00..=0x0EFF | 0x1000..=0x109F | 0x1780..=0x17FF | 0x2E80..=0x9FFF | 0xF900..=0xFAFF | 0x20000..=0x3FFFF);
+    let letter = |c: Option<char>| c.is_some_and(|c| c.is_alphanumeric() && spaced(c));
     text.match_indices(q).map(|(i, _)| i).find(|i| !letter(text[..*i].chars().next_back()) && !letter(text[i + q.len()..].chars().next()))
 }
 
@@ -552,6 +554,16 @@ mod tests {
     use super::*;
 
     use crate::testutil::{ctx_with_books, gtk_test, has_text, pump};
+
+    #[test]
+    fn words_in_quotes_are_whole_words() {
+        assert_eq!(quoted("“light”"), Some("light"));
+        assert_eq!((quoted("\"light"), quoted("\"\""), quoted("light")), (None, None, None));
+        assert_eq!(whole("delight in the light", "light"), Some(15));
+        assert_eq!(whole("lightly", "light"), None);
+        // no spaces between words in Chinese
+        assert_eq!(whole("神就是光", "光"), Some("神就是".len()));
+    }
 
     fn wait_for(s: &Search, gone: &str) {
         for _ in 0..2000 {
