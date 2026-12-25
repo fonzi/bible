@@ -381,8 +381,14 @@ impl Prefs {
         p_dl.add(&sources_group);
         p_dl.add(&download_options_group(ctx, &cfg));
 
+        // bringing a study over from Windows
+        page.add(&import_group(ctx));
+
         // updates
         page.add(&updates_group(ctx, &cfg));
+
+        // trying the first start again
+        page.add(&testing_group(ctx));
 
         // About
         page.add(&about_group(ctx));
@@ -829,6 +835,52 @@ fn updates_group(ctx: &Rc<Ctx>, cfg: &crate::config::Config) -> adw::Preferences
     g
 }
 
+/// Import: the move from e-Sword, theWord or MySword.
+fn import_group(ctx: &Rc<Ctx>) -> adw::PreferencesGroup {
+    let g = adw::PreferencesGroup::builder().title(crate::i18n::t("Import")).build();
+    let row = adw::ActionRow::builder()
+        .title(crate::i18n::t("Bring your Bible study over"))
+        .subtitle(crate::i18n::t("Notes, topic notes and verse lists from e-Sword, theWord or MySword, from a Windows partition, Wine or a USB stick. Works on a copy; the originals aren't changed"))
+        .activatable(true)
+        .build();
+    row.set_widget_name("import");
+    row.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
+    let c = ctx.clone();
+    row.connect_activated(move |r| {
+        if let Some(d) = r.ancestor(adw::Dialog::static_type()).and_downcast::<adw::Dialog>() {
+            d.close();
+        }
+        c.open_import();
+    });
+    g.add(&row);
+    g
+}
+
+/// Test mode: each start like a new install. The switch lives in the real
+/// settings folder (see `fresh`), so it isn't a setting of the profile.
+fn testing_group(ctx: &Rc<Ctx>) -> adw::PreferencesGroup {
+    let g = adw::PreferencesGroup::builder().title(crate::i18n::t("For testing")).build();
+    let row = adw::SwitchRow::builder()
+        .title(crate::i18n::t("Start like a new install each time"))
+        .subtitle(crate::i18n::t(
+            "Each start uses an empty profile, with a made-up e-Sword to bring over, so the welcome and the move from Windows can be tried again. Your own Bibles, notes and settings stay as they are",
+        ))
+        .active(crate::fresh::is_on())
+        .build();
+    row.set_widget_name("start-fresh");
+    let c = ctx.clone();
+    row.connect_active_notify(move |r| {
+        let on = r.is_active();
+        match crate::fresh::set(on) {
+            Ok(()) if on => c.toast("Next time Bible opens, it starts like a new install"),
+            Ok(()) => c.toast("Next time Bible opens, it opens with your own Bibles and notes"),
+            Err(e) => c.toast(&format!("Couldn't change it: {e}")),
+        }
+    });
+    g.add(&row);
+    g
+}
+
 /// The About group: version and links.
 fn about_group(ctx: &Rc<Ctx>) -> adw::PreferencesGroup {
     let g = adw::PreferencesGroup::new();
@@ -1006,7 +1058,7 @@ mod tests {
             };
             let titles = |gs: &[adw::PreferencesGroup]| gs.iter().map(|g| g.title().to_string()).collect::<Vec<_>>();
             let general = page("general");
-            assert_eq!(titles(&general)[..5], ["", "Look", "When it opens", "While it works", "Updates"]);
+            assert_eq!(titles(&general)[..5], ["", "Look", "When it opens", "While it works", "Import"]);
             let reading = page("reading");
             assert_eq!(titles(&reading), ["Books", "Text", "Reader", "Notes"]);
             let in_group = |gs: &[adw::PreferencesGroup], t: &str, row: &str| {
@@ -1165,6 +1217,27 @@ mod tests {
             assert!(intro_articles_group().title().contains("introductions"));
             let _ = download_options_group(&ctx, &cfg);
             let _ = about_group(&ctx);
+            assert!(has_text(import_group(&ctx).upcast_ref(), "Bring your Bible study over"));
+        });
+    }
+
+    #[test]
+    fn test_mode_can_be_switched_on_and_off_in_preferences() {
+        gtk_test(|| {
+            let _turn = crate::fresh::SWITCH.lock().unwrap_or_else(|e| e.into_inner());
+            let _ = crate::fresh::set(false);
+            let ctx = crate::testutil::ctx();
+            let g = testing_group(&ctx);
+            assert!(has_text(g.upcast_ref(), "Start like a new install each time"));
+            let row = crate::testutil::descendants(g.upcast_ref())
+                .into_iter()
+                .find_map(|w| w.downcast::<adw::SwitchRow>().ok().filter(|r| r.widget_name() == "start-fresh"))
+                .expect("the switch");
+            assert!(!row.is_active(), "off unless turned on");
+            row.set_active(true);
+            assert!(crate::fresh::is_on(), "on for the next start");
+            row.set_active(false);
+            assert!(!crate::fresh::is_on());
         });
     }
 

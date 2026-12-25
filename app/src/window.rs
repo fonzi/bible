@@ -223,6 +223,9 @@ pub fn build(app: &adw::Application, present: bool) -> Rc<Ctx> {
     let _ = ctx.update_banner.set(update_banner.clone());
     let main = gtk::Box::new(gtk::Orientation::Vertical, 0);
     main.append(&update_banner);
+    if crate::fresh::active() {
+        main.append(&test_mode_banner());
+    }
     stack.set_vexpand(true);
     main.append(&stack);
     let toasts = adw::ToastOverlay::new();
@@ -314,9 +317,40 @@ pub fn build(app: &adw::Application, present: bool) -> Rc<Ctx> {
     ctx
 }
 
+
+/// Says plainly that this is test mode, with a way to turn it off.
+fn test_mode_banner() -> adw::Banner {
+    let b = adw::Banner::builder()
+        .title("Test mode: a new install, with a made-up e-Sword to bring over. Nothing here is kept")
+        .button_label("Turn Off")
+        .revealed(true)
+        .build();
+    b.set_widget_name("test-mode-banner");
+    b.connect_button_clicked(|b| {
+        let _ = crate::fresh::set(false);
+        b.set_title("Test mode is off. Next time Bible opens, it opens with your own Bibles and notes");
+        b.set_button_label(None);
+    });
+    b
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_test_mode_banner_says_so_and_turns_it_off() {
+        crate::testutil::gtk_test(|| {
+            let _turn = crate::fresh::SWITCH.lock().unwrap_or_else(|e| e.into_inner());
+            crate::fresh::set(true).unwrap();
+            let b = test_mode_banner();
+            assert!(b.is_revealed());
+            assert!(b.title().contains("Nothing here is kept"));
+            b.emit_by_name::<()>("button-clicked", &[]);
+            assert!(!crate::fresh::is_on(), "Turn Off turns it off for next time");
+            assert!(b.title().contains("your own Bibles and notes"));
+        });
+    }
 
     #[test]
     fn the_main_menu_offers_preferences_shortcuts_and_about() {

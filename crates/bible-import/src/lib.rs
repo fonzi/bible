@@ -78,6 +78,7 @@ impl Kind {
             Kind::Journal => "Journal",
             Kind::PrayerList => "Prayer list",
             Kind::VerseList => "Verse lists",
+            Kind::MemoryVerses => "Memory verses",
             _ => "Topics",
         }
     }

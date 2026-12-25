@@ -11,6 +11,7 @@ repository = "https://github.com/fonzi/bible"
 bible-core = { path = "../crates/bible-core" }
 bible-sword = { path = "../crates/bible-sword" }
 bible-step = { path = "../crates/bible-step" }
+bible-import = { path = "../crates/bible-import" }
 gtk = { package = "gtk4", version = "0.9", features = ["v4_14"] }
 adw = { package = "libadwaita", version = "0.7", features = ["v1_5"] }
 serde = { version = "1", features = ["derive"] }

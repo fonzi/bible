@@ -58,6 +58,8 @@ pub struct Config {
     pub note_marks: bool,
     pub tradition: String,
     pub legal_notice: bool,
+    /// the welcome has been seen (it shows on a new install's first open)
+    pub welcomed: bool,
     /// look for a new version once a day
     pub check_updates: bool,
     /// never touch the network (the internet kill switch)
@@ -137,6 +139,7 @@ impl Default for Config {
             note_marks: true,
             tradition: "Western".into(),
             legal_notice: true,
+            welcomed: false,
             // the desktop's accent, as GNOME apps use; the church year is a choice
             accent: "system".into(),
             fathers_place: Default::default(),
@@ -177,7 +180,7 @@ impl Default for Config {
     }
 }
 
-const DEFAULTS_VERSION: u32 = 2;
+const DEFAULTS_VERSION: u32 = 3;
 
 fn path() -> PathBuf {
     dirs::config_dir()
@@ -217,10 +220,17 @@ impl Config {
     }
 
     pub fn load() -> Config {
-        let mut c: Config = std::fs::read_to_string(path())
-            .ok()
-            .and_then(|s| serde_json::from_str(&s).ok())
-            .unwrap_or_default();
+        Config::from_text(std::fs::read_to_string(path()).ok())
+    }
+
+    /// The settings in a config file's text, or a new install's with none.
+    fn from_text(text: Option<String>) -> Config {
+        let existed = text.is_some();
+        let mut c: Config = text.and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+        if existed && c.defaults_version < 3 {
+            // the welcome is for new installs, not for people already using it
+            c.welcomed = true;
+        }
         if c.defaults_version < 1 {
             // the legal notice is opt-out: earlier versions turned it off with one click
             c.legal_notice = true;
@@ -296,6 +306,19 @@ mod tests {
             plan: Some(bible_core::plans::PlanState { id: "x".into(), start: "2026-01-01".into(), done: vec![] }),
             ..Config::default()
         }
+    }
+
+    #[test]
+    fn the_welcome_is_for_new_installs_only() {
+        assert!(!Config::from_text(None).welcomed, "a new install sees it");
+        let older = r#"{"bible": "KJV", "defaults_version": 2}"#;
+        assert!(Config::from_text(Some(older.into())).welcomed, "someone already using the app doesn't");
+        // once seen, it stays seen; not yet seen, it waits
+        let mut c = Config::from_text(None);
+        let saved = serde_json::to_string(&c).unwrap();
+        assert!(!Config::from_text(Some(saved)).welcomed);
+        c.welcomed = true;
+        assert!(Config::from_text(Some(serde_json::to_string(&c).unwrap())).welcomed);
     }
 
     #[test]

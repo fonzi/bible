@@ -159,6 +159,11 @@ impl Ctx {
             gtk::gio::AppInfo::launch_default_for_uri(&uri, None::<&gtk::gio::AppLaunchContext>);
     }
 
+    /// The move from e-Sword, theWord or MySword, over the window.
+    pub fn open_import(self: &Rc<Self>) {
+        crate::welcome::open_import(self);
+    }
+
     /// Switch to a section by id, keeping the sidebar selection in step.
     pub fn go(&self, id: &str) {
         // the sidebar's cross-reference entry returns to the view you were in

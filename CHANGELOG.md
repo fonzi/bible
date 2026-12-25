@@ -15,6 +15,25 @@
   Next above and below the results, and says which ones you're looking at
   ("1,234 verses in the KJV · showing 501–1,000"). Before, it stopped at
   the first 500.
+- A welcome on a new install's first open: bring your Bible study from
+  Windows, start with the King James Version, or choose Bibles in
+  Downloads, with a plain note on copyright. Skip opens the app as it is.
+- Bring your Bible study over from e-Sword, theWord or MySword
+  (Preferences › Import, or the welcome). Bible looks on the Windows
+  partition, in Wine, in your home folder and on USB sticks, or in a folder
+  you choose; a Windows partition that isn't open yet can be opened
+  read-only. It copies the files first and reads only the copy, so the
+  originals are never changed, and asks you to keep a backup of your own.
+  Your verse notes join your chapter notes; topic notes, journal entries,
+  prayer requests, memory verses and verse lists become Markdown files in
+  folders of their own, shown on the Notes page. Bringing the same files
+  over twice adds nothing. Locked books are never opened, and Bibles and
+  commentaries stay where they are for now.
+- Test mode, for trying the first start again: "Start like a new install
+  each time" in Preferences (or `bible-app --fresh`) opens Bible in an
+  empty profile that isn't kept, with a made-up e-Sword on a made-up
+  Windows drive to bring over. A banner says so, with Turn Off. Your own
+  Bibles, notes and settings aren't read or touched.
 - Preferences is wider, so each setting's choice shows in full beside its
   explanation ("Easier to tell apart" instead of "Clas…").
 - The Colours setting now covers the rest of the app too. In "Easier to

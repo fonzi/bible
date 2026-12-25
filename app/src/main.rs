@@ -23,6 +23,8 @@ mod loader;
 mod log;
 mod map;
 mod mpris;
+mod fresh;
+mod welcome;
 mod note_format;
 mod notes_view;
 mod plans;
@@ -77,7 +79,16 @@ fn ensure_window(app: &adw::Application) -> Rc<ctx::Ctx> {
     }
     let c = window::build(app, true);
     CTX.with(|cell| *cell.borrow_mut() = Some(c.clone()));
+    welcome_if_new(&c);
     c
+}
+
+/// A new install's first open starts with the welcome.
+fn welcome_if_new(c: &Rc<ctx::Ctx>) {
+    if !c.config.borrow().welcomed {
+        let c = c.clone();
+        gtk::glib::idle_add_local_once(move || welcome::show_welcome(&c));
+    }
 }
 
 /// Inside Bible.app every library and GTK's data are bundled in
@@ -143,11 +154,19 @@ fn main() -> gtk::glib::ExitCode {
     if std::env::args().any(|a| a == "--check-fonts") {
         return check_fonts();
     }
+    // test mode: an empty profile of its own, before anything looks up a folder
+    let args: Vec<String> = std::env::args().collect();
+    if fresh::wanted(&args) {
+        if let Err(e) = fresh::begin() {
+            eprintln!("Couldn't make a fresh profile, so starting as usual: {e}");
+        }
+    }
     log::init();
     // Only Linux desktops have a D-Bus session for single-instance handling;
     // elsewhere GLib warns "win32 session dbus binary not found" and the
     // like, so each launch simply runs on its own.
-    let flags = if cfg!(target_os = "linux") {
+    // (test mode runs on its own too, beside a normal window if one is open)
+    let flags = if cfg!(target_os = "linux") && !fresh::active() {
         gtk::gio::ApplicationFlags::HANDLES_OPEN
     } else {
         gtk::gio::ApplicationFlags::HANDLES_OPEN | gtk::gio::ApplicationFlags::NON_UNIQUE
@@ -156,6 +175,14 @@ fn main() -> gtk::glib::ExitCode {
         .application_id(about::APP_ID)
         .flags(flags)
         .build();
+    app.add_main_option(
+        "fresh",
+        gtk::glib::Char::from(0),
+        gtk::glib::OptionFlags::NONE,
+        gtk::glib::OptionArg::None,
+        "Start like a new install, in an empty profile that isn't kept",
+        None,
+    );
     app.connect_startup(|app| {
         searchprovider::register(app);
         // when running from a source checkout, find the icon next to the binary's data
@@ -186,6 +213,9 @@ fn main() -> gtk::glib::ExitCode {
                         w.present();
                     }
                 });
+                if let Some(c) = CTX.with(|c| c.borrow().clone()) {
+                    welcome_if_new(&c);
+                }
                 let _ = &a;
             });
             let a = app.clone();

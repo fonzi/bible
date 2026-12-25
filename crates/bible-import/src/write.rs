@@ -3,7 +3,7 @@
 //! journal entries as Markdown files of their own. Bringing the same file
 //! over twice adds nothing the second time.
 
-use crate::{TopicNote, VerseNote};
+use crate::{Found, Kind, TopicNote, VerseNote};
 use bible_core::notes::{linkify, NotesStore};
 use std::collections::BTreeMap;
 use std::io;
@@ -16,6 +16,8 @@ pub struct Written {
     pub verse_notes: usize,
     /// notes on whole chapters
     pub chapter_notes: usize,
+    /// topic notes, journal entries and lists written as files of their own
+    pub topic_notes: usize,
     /// already there, so not added again
     pub already: usize,
     pub files: Vec<PathBuf>,
@@ -103,13 +105,31 @@ pub fn topic_notes(dir: &Path, notes: &[TopicNote]) -> io::Result<Written> {
                 Err(_) => {
                     std::fs::write(&p, &content)?;
                     w.files.push(p);
-                    w.verse_notes += 1;
+                    w.topic_notes += 1;
                     break;
                 }
             }
         }
     }
     Ok(w)
+}
+
+
+/// Brings one file's own work over: verse notes into the chapter files under
+/// `store`, the rest as Markdown files in the folder for its kind under
+/// `notes_dir`. Bibles and books aren't brought over (yet), and a locked
+/// file is never opened.
+pub fn bring_over(f: &Found, store: &NotesStore, notes_dir: &Path) -> crate::Result<Written> {
+    if f.locked {
+        return Err(crate::Error::Locked);
+    }
+    let dir = notes_dir.join(f.kind.folder());
+    match f.kind {
+        Kind::StudyNotes => Ok(verse_notes(store, &crate::read_verse_notes(&f.path)?)?),
+        Kind::TopicNotes | Kind::Journal => Ok(topic_notes(&dir, &crate::read_topic_notes(&f.path)?)?),
+        Kind::PrayerList | Kind::MemoryVerses | Kind::VerseList => Ok(topic_notes(&dir, &crate::read_lists(&f.path)?)?),
+        Kind::Bible | Kind::Commentary | Kind::Dictionary | Kind::Other => Err(crate::Error::Unknown),
+    }
 }
 
 #[cfg(test)]
@@ -145,6 +165,37 @@ mod tests {
     }
 
     #[test]
+    fn a_whole_windows_drive_comes_over_and_bibles_stay() {
+        let d = crate::tests_scratch("bring");
+        let drive = crate::sample::windows_partition(&d.join("drive"), "Pat");
+        let found = crate::places::scan(&[drive], 6);
+        let store = NotesStore::new(d.join("notes"));
+        let notes = d.join("notes");
+        let mut verse = 0;
+        let mut files = 0;
+        for f in &found {
+            match bring_over(f, &store, &notes) {
+                Ok(w) => {
+                    assert!(f.kind.is_own_work(), "{f:?}");
+                    verse += w.verse_notes + w.chapter_notes;
+                    files += w.files.len();
+                }
+                Err(crate::Error::Locked) => assert!(f.locked),
+                Err(crate::Error::Unknown) => assert!(!f.kind.is_own_work(), "{f:?}"),
+                Err(e) => panic!("{f:?}: {e}"),
+            }
+        }
+        assert!(verse >= 3, "verse notes came over: {verse}");
+        assert!(files >= 4, "{files}");
+        for folder in ["Topics", "Prayer list", "Memory verses", "Verse lists"] {
+            assert!(notes.join(folder).is_dir(), "{folder}");
+        }
+        // the locked Bible was never opened, and no Bible became a note
+        assert!(found.iter().any(|f| f.locked));
+        assert!(!notes.join("Topics").join("KJV.md").exists());
+    }
+
+    #[test]
     fn topic_notes_become_files_and_keep_what_is_there() {
         let d = crate::tests_scratch("topics");
         let topics = crate::read_topic_notes(&crate::sample::esword_topic_notes(&d)).unwrap();
@@ -152,7 +203,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("Forgiveness.md"), "# Forgiveness\n\nMy own, from before.\n").unwrap();
         let w = topic_notes(&dir, &topics).unwrap();
-        assert_eq!(w.verse_notes, 2);
+        assert_eq!((w.topic_notes, w.verse_notes), (2, 0));
         assert_eq!(std::fs::read_to_string(dir.join("Forgiveness.md")).unwrap(), "# Forgiveness\n\nMy own, from before.\n", "kept");
         let new = std::fs::read_to_string(dir.join("Forgiveness (2).md")).unwrap();
         assert!(new.starts_with("# Forgiveness\n\nSeventy times seven: [Matthew 18:21–22](bible://"), "{new}");
