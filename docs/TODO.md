@@ -13,6 +13,10 @@ Last release: 0.19.1. What's done is in CHANGELOG.md (by release, and under
 
 Moved from 0.19 to keep the release small.
 
+- **Three lenses** (mocked on the canvas "Bible mockups", page Lenses;
+  asked for by the owner for this release): how a word was translated,
+  the fathers on this verse, places in order.
+
 - **Cognitive accessibility fixes:** the findings are in
   docs/ACCESSIBILITY.md; fix them in the order it gives. First the ones
   that need no decision: Undo for removing a bookmark, a highlight or the
@@ -145,6 +149,16 @@ tested or offered.
 
 ## Ideas
 
+- **Add-on: sync with your own server** (asked for by the owner,
+  December 2026; for later, once add-ons exist). An optional add-on that
+  keeps notes, highlights, bookmarks and studies the same on each of your
+  devices, through a server you host yourself: no account with us, nothing
+  sent anywhere unless you set it up. e-Sword users ask on forums how to
+  get their phone's notes onto the computer. To decide: our own small
+  server or one people already run (WebDAV, as in Nextcloud, or
+  Syncthing), encryption, and what happens when the same note changed in
+  two places. Notes are plain Markdown files, so first try sharing the
+  notes folder with one of those and write down how.
 - **Story shapes.** Two parts, both honest about where they come from:
   - Emotional arcs measured from the text: each story's tone scored with an
     open word list, drawn as a shape, and counted ("which shapes the Bible
