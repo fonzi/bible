@@ -1,7 +1,63 @@
 # Changelog
 
-## Unreleased
+## 0.20.0
 
+- Bring your Bible study over from e-Sword, theWord or MySword
+  (Preferences › Import, or the welcome). Bible looks on the Windows
+  partition, in Wine, in your home folder and on USB sticks, or in a folder
+  you choose; a Windows partition that isn't open yet can be opened
+  read-only. It copies the files first and reads only the copy, so the
+  originals are never changed, and asks you to keep a backup of your own.
+  Your verse notes join your chapter notes; topic notes, journal entries,
+  prayer requests, memory verses and verse lists become Markdown files in
+  folders of their own, shown on the Notes page. Bringing the same files
+  over twice adds nothing. Locked books are never opened, and Bibles and
+  commentaries stay where they are for now.
+- Bringing your study over now finds Xiphos's and BibleTime's too, in your
+  home folder:
+  personal commentaries (as notes beside each verse), verse annotations,
+  prayer lists and journals (one note each, their sections as headings),
+  bookmarks from either (a verse list per folder) and StudyPad documents. It works on
+  a copy, like the rest. Personal commentaries also show as commentaries in
+  the reader, since Bible and Xiphos share ~/.sword.
+- Bringing your study over finds more and loses less: folders with accents
+  in their names, OneDrive, MySword's own notes, notes on whole chapters,
+  and Greek, Hebrew, Russian, Korean or emoji in older notes. Doing it
+  again adds nothing twice, even after you've changed a note here. Books
+  you wrote in theWord can be ticked as your own. Empty or damaged files
+  are named, and if something didn't come over it says so, and not to
+  erase Windows yet.
+- Studies: keep your tabs together under a name and a colour ("Sunday:
+  so loved", "Advent, four weeks") and come back to them. ⋮ › Keep These
+  Tabs as a Study… names one; its name then starts the row of tabs. A
+  click on the name, or Ctrl+Shift+S, opens the switcher: the four most
+  recent studies, with what each holds, to find by typing and open with
+  the arrows and Return. The new Studies page lists them all, to open,
+  rename, colour or remove. Each study is a small file in your notes
+  folder, under Studies.
+- Studies stay as you kept them. A search, a link or a bookmark opens in a
+  tab beside the study instead of moving it, and "Update This Study" in the
+  reader's menu keeps the tabs as they are now.
+- Tabs in the reader: Ctrl+T, or New Tab in ⋮, opens the passage in a
+  new tab beside this one. Each tab keeps its own passage, Bibles and
+  reading trail, and the tabs come back when Bible opens. The row of tabs
+  shows once there are two; past five (three while something plays) the
+  rest fold into "N more". Ctrl+W closes a tab (a middle click too),
+  Ctrl+Tab and Ctrl+Page Down go to the next, Ctrl+Shift+Tab and
+  Ctrl+Page Up to the one before.
+- Search finds a verse by its sense: when no verse has your phrase word for
+  word, it lists the ones with its words in any form, closest first. "God
+  loves the world" finds John 3:16.
+- Search shows every verse it finds, 500 to a page, with Previous and
+  Next above and below the results, and says which ones you're looking at
+  ("1,234 verses in the KJV · showing 501–1,000"). Before, it stopped at
+  the first 500.
+- Notes can be formatted without knowing Markdown: a bar above the note
+  editor (in the reader and on the Notes page) has Bold, Italic,
+  Underline, a size, a list, a quote and Link a verse, with Ctrl+B,
+  Ctrl+I and Ctrl+U. The editor shows the formatting as you type, with the
+  Markdown marks faded; a switch hides them but for the line you're on.
+  Notes stay plain Markdown, the same in Obsidian.
 - Notes are safer. What you've just typed is saved when you switch verse,
   chapter, tab or file, or close the app. A highlight no longer replaces a
   note written meanwhile on the Notes page or in Obsidian. With the
@@ -10,6 +66,19 @@
   read is left alone, and it says so; one changed in two places at once is
   kept both ways, and a note the disk wouldn't take is kept and tried again.
   Coming back to Bible from another program shows what changed there.
+- Guide Me: five short steps around the app, each pointing at the real
+  thing on screen (the pages, going to a passage, a verse's menu, the side
+  panel and Downloads). It's offered on the welcome and after bringing
+  your study over, and is in the main menu. Skip Tour or Escape ends it.
+- Easier with a screen reader and the keyboard: Tab leaves the note box, the
+  box says which verse it's for, a verse says when it has your note or a
+  highlight, and "Saved" and failed downloads are spoken.
+- The app can be used from the keyboard alone: Alt+1 to Alt+9 go to the
+  pages in the sidebar, F6 moves between the sidebar and the page,
+  Ctrl+L goes to a passage by typing it, Alt+Page Down and Alt+Page Up
+  turn the chapter, the arrow keys move from verse to verse and Return
+  (or Shift+F10) opens a verse's menu. All are in the Keyboard Shortcuts
+  window. Escape now closes the passage menu from its search box.
 - Writing a note no longer moves the cursor or drops the space you just
   typed, and Bold and Italic work over several lines.
 - Studies: a very long new name no longer loses the study, two with nearly
@@ -43,34 +112,11 @@
 - The website has a page for developers: building and testing, how the
   code is laid out, where Bible keeps its files, the formats you can rely
   on (notes, bible:// links) and the libraries' main methods.
-- Bringing your study over now finds Xiphos's and BibleTime's too, in your
-  home folder:
-  personal commentaries (as notes beside each verse), verse annotations,
-  prayer lists and journals (one note each, their sections as headings),
-  bookmarks from either (a verse list per folder) and StudyPad documents. It works on
-  a copy, like the rest. Personal commentaries also show as commentaries in
-  the reader, since Bible and Xiphos share ~/.sword.
-- Bringing your study over finds more and loses less: folders with accents
-  in their names, OneDrive, MySword's own notes, notes on whole chapters,
-  and Greek, Hebrew, Russian, Korean or emoji in older notes. Doing it
-  again adds nothing twice, even after you've changed a note here. Books
-  you wrote in theWord can be ticked as your own. Empty or damaged files
-  are named, and if something didn't come over it says so, and not to
-  erase Windows yet.
-- Studies stay as you kept them. A search, a link or a bookmark opens in a
-  tab beside the study instead of moving it, and "Update This Study" in the
-  reader's menu keeps the tabs as they are now.
-- Search finds a verse by its sense: when no verse has your phrase word for
-  word, it lists the ones with its words in any form, closest first. "God
-  loves the world" finds John 3:16.
 - Back stays in sight in the reading trail, and the trail and the tabs have
   the whole row.
 - Word study works with the King James alone, from the Strong's numbers in
   its own text. The Greek and Hebrew downloads add the original words.
 - Cross-references show the verse you're on as soon as you open them.
-- Easier with a screen reader and the keyboard: Tab leaves the note box, the
-  box says which verse it's for, a verse says when it has your note or a
-  highlight, and "Saved" and failed downloads are spoken.
 - With two Bibles side by side, clicking a verse no longer jumps to the top
   of the chapter.
 - Topic notes, verse lists and kept trails read as pages with links to open,
@@ -95,22 +141,6 @@
   steps in pictures, what comes over, what to back up, and where your
   program's habits are in Bible. Studies have their own section, every
   picture is new, and every page keeps its links on a phone.
-- Guide Me: five short steps around the app, each pointing at the real
-  thing on screen (the pages, going to a passage, a verse's menu, the side
-  panel and Downloads). It's offered on the welcome and after bringing
-  your study over, and is in the main menu. Skip Tour or Escape ends it.
-- The app can be used from the keyboard alone: Alt+1 to Alt+9 go to the
-  pages in the sidebar, F6 moves between the sidebar and the page,
-  Ctrl+L goes to a passage by typing it, Alt+Page Down and Alt+Page Up
-  turn the chapter, the arrow keys move from verse to verse and Return
-  (or Shift+F10) opens a verse's menu. All are in the Keyboard Shortcuts
-  window. Escape now closes the passage menu from its search box.
-- Notes can be formatted without knowing Markdown: a bar above the note
-  editor (in the reader and on the Notes page) has Bold, Italic,
-  Underline, a size, a list, a quote and Link a verse, with Ctrl+B,
-  Ctrl+I and Ctrl+U. The editor shows the formatting as you type, with the
-  Markdown marks faded; a switch hides them but for the line you're on.
-  Notes stay plain Markdown, the same in Obsidian.
 - "Show in Files" beside where a note is saved opens the file manager at
   its chapter's file.
 - The Notes page shows notes as prose, not code.
@@ -120,25 +150,6 @@
   drive's Users folder twice.
 - The Notes page fits half a screen again on computers whose fonts come
   out a little wider: Open in Bible gives way to its icon.
-- Search shows every verse it finds, 500 to a page, with Previous and
-  Next above and below the results, and says which ones you're looking at
-  ("1,234 verses in the KJV · showing 501–1,000"). Before, it stopped at
-  the first 500.
-- Studies: keep your tabs together under a name and a colour ("Sunday:
-  so loved", "Advent, four weeks") and come back to them. ⋮ › Keep These
-  Tabs as a Study… names one; its name then starts the row of tabs. A
-  click on the name, or Ctrl+Shift+S, opens the switcher: the four most
-  recent studies, with what each holds, to find by typing and open with
-  the arrows and Return. The new Studies page lists them all, to open,
-  rename, colour or remove. Each study is a small file in your notes
-  folder, under Studies.
-- Tabs in the reader: Ctrl+T, or New Tab in ⋮, opens the passage in a
-  new tab beside this one. Each tab keeps its own passage, Bibles and
-  reading trail, and the tabs come back when Bible opens. The row of tabs
-  shows once there are two; past five (three while something plays) the
-  rest fold into "N more". Ctrl+W closes a tab (a middle click too),
-  Ctrl+Tab and Ctrl+Page Down go to the next, Ctrl+Shift+Tab and
-  Ctrl+Page Up to the one before.
 - A greeting at Christmas: on Christmas Eve and Christmas Day in your
   church calendar (the Nativity of Christ in the Orthodox one), Bible
   opens once with the star over Bethlehem and Luke 2:11, splash screen or
@@ -164,17 +175,6 @@
 - A welcome on a new install's first open: bring your Bible study from
   Windows, start with the King James Version, or choose Bibles in
   Downloads, with a plain note on copyright. Skip opens the app as it is.
-- Bring your Bible study over from e-Sword, theWord or MySword
-  (Preferences › Import, or the welcome). Bible looks on the Windows
-  partition, in Wine, in your home folder and on USB sticks, or in a folder
-  you choose; a Windows partition that isn't open yet can be opened
-  read-only. It copies the files first and reads only the copy, so the
-  originals are never changed, and asks you to keep a backup of your own.
-  Your verse notes join your chapter notes; topic notes, journal entries,
-  prayer requests, memory verses and verse lists become Markdown files in
-  folders of their own, shown on the Notes page. Bringing the same files
-  over twice adds nothing. Locked books are never opened, and Bibles and
-  commentaries stay where they are for now.
 - Test mode, for trying the first start again: "Start like a new install
   each time" in Preferences (or `bible-app --fresh`) opens Bible in an
   empty profile that isn't kept, with a made-up e-Sword on a made-up

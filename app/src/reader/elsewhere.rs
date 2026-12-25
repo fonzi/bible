@@ -213,7 +213,14 @@ fn a_verse_menu_is_freed_when_closed() {
             drop(p);
             wait(300);
         }
-        let left = weak.iter().filter(|w| w.upgrade().is_some()).count();
+        let left = || weak.iter().filter(|w| w.upgrade().is_some()).count();
+        for _ in 0..50 {
+            if left() == 0 {
+                break;
+            }
+            wait(100); // a busy computer takes its time
+        }
+        let left = left();
         win.close();
         clean(&c);
         assert_eq!(left, 0, "of 5 closed menus still in memory");

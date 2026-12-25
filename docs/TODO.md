@@ -6,12 +6,12 @@ source that will last (Wikimedia Commons, Wikipedia, CrossWire, public
 archives), even if the user has to click Download. We don't invent data:
 anything shown as fact comes from a named source.
 
-Last release: 0.19.1. What's done is in CHANGELOG.md (by release, and under
+Last release: 0.20.0. What's done is in CHANGELOG.md (by release, and under
 "Unreleased" for what's waiting); this file lists only what's left.
 
-## Next: 0.20.0
+## Next: 0.21, and what 0.20.0 did
 
-Everything here is to be done before 0.20.0 is released. "Found by" says
+0.20.0 is out; what's still open here is for 0.21. "Found by" says
 which of the five simulated users (December 2026: a pastor, a beginner,
 one who loves the app, one who hates it, one undecided) ran into it.
 
@@ -81,12 +81,12 @@ one who loves the app, one who hates it, one undecided) ran into it.
 
 **Then, in this order** (the owner's)
 
-- [ ] The QA bug hunt on the fixed app, with a unit test for every bug,
+- [x] The QA bug hunt on the fixed app, with a unit test for every bug,
   and fix what it finds.
-- [ ] The same five simulated users again, so the scores compare
+- [x] The same five simulated users again, so the scores compare
   (before: pastor 3, beginner 6, loves it 8, hates it 6, undecided 5).
 - [ ] Coverage: 80% on every file, and raise the CI floor.
-- [ ] The final check at 1280 and 640 px, and the release notes agreed.
+- [x] The final check at 1280 and 640 px, and the release notes agreed.
 
 Also moved here from 0.19:
 
