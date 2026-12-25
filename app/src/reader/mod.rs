@@ -1117,6 +1117,22 @@ impl Reader {
         }
     }
 
+    /// The verse being read aloud, marked and kept in view (0: none).
+    fn mark_reading(&self, v: u16) {
+        let mut child = self.list.first_child();
+        while let Some(c) = child {
+            if v > 0 && c.widget_name() == v.to_string() {
+                c.add_css_class("verse-reading");
+            } else {
+                c.remove_css_class("verse-reading");
+            }
+            child = c.next_sibling();
+        }
+        if v > 0 {
+            self.scroll_to_verse(v);
+        }
+    }
+
     fn scroll_to_verse(&self, v: u16) {
         let list = self.list.clone();
         let scroller = self.scroller.clone();

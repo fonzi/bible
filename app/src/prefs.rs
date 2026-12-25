@@ -85,6 +85,8 @@ impl Prefs {
         page.add(&gg);
         let look = adw::PreferencesGroup::builder().title(crate::i18n::t("Look")).build();
         page.add(&look);
+        // beside the colours: another way to take the text in
+        page.add(&read_aloud_group(ctx, &cfg));
         let opens = adw::PreferencesGroup::builder().title(crate::i18n::t("When it opens")).build();
         page.add(&opens);
         let works = adw::PreferencesGroup::builder().title(crate::i18n::t("While it works")).build();
@@ -835,6 +837,75 @@ fn updates_group(ctx: &Rc<Ctx>, cfg: &crate::config::Config) -> adw::Preferences
     g
 }
 
+/// Read aloud: the desktop's voice for any translation, and recordings.
+fn read_aloud_group(ctx: &Rc<Ctx>, cfg: &crate::config::Config) -> adw::PreferencesGroup {
+    let g = adw::PreferencesGroup::builder().title(crate::i18n::t("Read aloud")).build();
+    let have = crate::speech::available();
+    let on = adw::SwitchRow::builder()
+        .title(crate::i18n::t("Read the Bible aloud"))
+        .subtitle(if have {
+            crate::i18n::t("A button in the player reads any translation, verse by verse, and follows along")
+        } else {
+            crate::i18n::t("Needs the desktop's speech (speech-dispatcher), which isn't installed here")
+        })
+        .active(cfg.read_aloud && have)
+        .sensitive(have)
+        .build();
+    on.set_widget_name("read-aloud");
+    let c = ctx.clone();
+    on.connect_active_notify(move |r| {
+        c.config.borrow_mut().read_aloud = r.is_active();
+        c.save_config();
+    });
+    g.add(&on);
+    // voices: the language's own first, then each one there is
+    let voices = if have { crate::speech::voices() } else { vec![] };
+    let mut names = vec![crate::i18n::t("Chosen for each Bible's language")];
+    names.extend(voices.iter().map(|v| v.label()));
+    let refs: Vec<&str> = names.iter().map(String::as_str).collect();
+    let voice = adw::ComboRow::builder().title(crate::i18n::t("Voice")).model(&gtk::StringList::new(&refs)).build();
+    voice.set_widget_name("voice");
+    voice.set_selected(voices.iter().position(|v| v.name == cfg.voice).map_or(0, |i| i as u32 + 1));
+    voice.set_sensitive(have && !voices.is_empty());
+    let c = ctx.clone();
+    voice.connect_selected_notify(move |r| {
+        let i = r.selected() as usize;
+        c.config.borrow_mut().voice = if i == 0 { String::new() } else { voices.get(i - 1).map(|v| v.name.clone()).unwrap_or_default() };
+        c.save_config();
+    });
+    g.add(&voice);
+    let speed = adw::ActionRow::builder().title(crate::i18n::t("Speed")).build();
+    let scale = gtk::Scale::with_range(gtk::Orientation::Horizontal, -60.0, 60.0, 10.0);
+    scale.set_value(f64::from(cfg.speech_rate));
+    scale.set_draw_value(false);
+    scale.set_width_request(220);
+    scale.set_valign(gtk::Align::Center);
+    scale.add_mark(0.0, gtk::PositionType::Bottom, None);
+    scale.update_property(&[gtk::accessible::Property::Label(&crate::i18n::t("Speed"))]);
+    let slower = gtk::Label::new(Some(&crate::i18n::t("Slower")));
+    slower.add_css_class("caption");
+    let faster = gtk::Label::new(Some(&crate::i18n::t("Faster")));
+    faster.add_css_class("caption");
+    speed.add_suffix(&slower);
+    speed.add_suffix(&scale);
+    speed.add_suffix(&faster);
+    speed.set_sensitive(have);
+    let c = ctx.clone();
+    scale.connect_value_changed(move |s| {
+        c.config.borrow_mut().speech_rate = s.value().round() as i32;
+        c.save_config();
+    });
+    g.add(&speed);
+    g.add(&switch(
+        ctx,
+        &crate::i18n::t("Use recordings when there are some"),
+        &crate::i18n::t("A real reader's voice for the Berean Standard Bible, downloaded a chapter at a time"),
+        cfg.use_recordings,
+        Box::new(|c, v| c.config.borrow_mut().use_recordings = v),
+    ));
+    g
+}
+
 /// Import: the move from e-Sword, theWord or MySword.
 fn import_group(ctx: &Rc<Ctx>) -> adw::PreferencesGroup {
     let g = adw::PreferencesGroup::builder().title(crate::i18n::t("Import")).build();
@@ -1058,7 +1129,7 @@ mod tests {
             };
             let titles = |gs: &[adw::PreferencesGroup]| gs.iter().map(|g| g.title().to_string()).collect::<Vec<_>>();
             let general = page("general");
-            assert_eq!(titles(&general)[..5], ["", "Look", "When it opens", "While it works", "Import"]);
+            assert_eq!(titles(&general)[..5], ["", "Look", "Read aloud", "When it opens", "While it works"]);
             let reading = page("reading");
             assert_eq!(titles(&reading), ["Books", "Text", "Reader", "Notes"]);
             let in_group = |gs: &[adw::PreferencesGroup], t: &str, row: &str| {

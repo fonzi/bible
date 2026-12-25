@@ -319,6 +319,24 @@ fn menus(r: &Rc<Reader>, ctx: &Rc<Ctx>, c: &Controls) {
                 r.step_chapter(-1);
             }
         });
+        // the voice reads the chapter on screen, and follows along in it
+        let w = Rc::downgrade(r);
+        r.player.set_verses(move || {
+            let Some(r) = w.upgrade() else { return (vec![], String::new()) };
+            let Some(m) = r.primary() else { return (vec![], String::new()) };
+            let (bk, c) = {
+                let st = r.state.borrow();
+                (st.book.clone(), st.chapter.max(1))
+            };
+            let verses = m.chapter(&bk, c).into_iter().filter_map(|(v, _)| m.verse_plain(&bk, c, v).map(|t| (v, t))).collect();
+            (verses, m.lang())
+        });
+        let w = Rc::downgrade(r);
+        r.player.set_on_verse(move |v| {
+            if let Some(r) = w.upgrade() {
+                r.mark_reading(v);
+            }
+        });
         let w = Rc::downgrade(r);
         ctx.set_play_audio(move |book, chapter| {
             if let Some(r) = w.upgrade() {

@@ -58,6 +58,14 @@ pub struct Config {
     pub note_marks: bool,
     pub tradition: String,
     pub legal_notice: bool,
+    /// a button in the player reads any translation aloud
+    pub read_aloud: bool,
+    /// a speech-dispatcher voice by name; empty: the text's language picks
+    pub voice: String,
+    /// -100 (slowest) to 100 (fastest)
+    pub speech_rate: i32,
+    /// a recording plays instead of the voice where there is one
+    pub use_recordings: bool,
     /// the welcome has been seen (it shows on a new install's first open)
     pub welcomed: bool,
     /// look for a new version once a day
@@ -140,6 +148,10 @@ impl Default for Config {
             tradition: "Western".into(),
             legal_notice: true,
             welcomed: false,
+            read_aloud: true,
+            voice: String::new(),
+            speech_rate: 0,
+            use_recordings: true,
             // the desktop's accent, as GNOME apps use; the church year is a choice
             accent: "system".into(),
             fathers_place: Default::default(),

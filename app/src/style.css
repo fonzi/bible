@@ -3,6 +3,8 @@
 .verses > row { padding: 3px 10px; border-radius: 8px; }
 .verses > row.verse-row:hover { background-color: alpha(currentColor, 0.04); }
 .verses > row.verse-selected { background-color: alpha(@accent_bg_color, 0.12); }
+/* the verse being read aloud */
+.verses > row.verse-reading { background-color: alpha(@accent_bg_color, 0.2); box-shadow: inset 3px 0 @accent_bg_color; }
 .scripture { font-family: "Literata", "Source Serif 4", "Noto Serif", "DejaVu Serif", "Cambria", "Iowan Old Style", "Georgia", serif; line-height: 1.45; }
 .chapter-heading { font-family: "Literata", "Noto Serif", "Cambria", "Iowan Old Style", "Georgia", serif; font-size: 26pt; font-weight: 600; margin: 4px 0 14px 0; }
 .verse-title { font-weight: 700; margin-top: 14px; opacity: 0.85; }

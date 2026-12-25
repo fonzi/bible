@@ -150,6 +150,24 @@ pub struct Player {
     on_next: RefCell<Option<Box<dyn Fn()>>>,
     on_prev: RefCell<Option<Box<dyn Fn()>>>,
     me: RefCell<std::rc::Weak<Player>>,
+    /// reading aloud with the desktop's voice, where no recording reads
+    /// this translation (or recordings are off)
+    voice: Cell<bool>,
+    /// back and forward 15 seconds: for recordings only
+    skips: [gtk::Button; 2],
+    speaker: crate::speech::Speaker,
+    /// the chapter's verses and their language, for the voice
+    verses: RefCell<Option<Box<dyn Fn() -> (Vec<(u16, String)>, String)>>>,
+    /// hears each verse as it's read, then 0 at the end
+    on_verse: RefCell<Option<Box<dyn Fn(u16)>>>,
+    /// the module being read
+    module: RefCell<String>,
+}
+
+/// Whether the desktop's voice reads `module`: reading aloud is on and
+/// there's a voice, and no recording reads it (or recordings are off).
+pub fn reads_with_voice(read_aloud: bool, have_voice: bool, use_recordings: bool, recording_reads_it: bool) -> bool {
+    read_aloud && have_voice && (!use_recordings || !recording_reads_it)
 }
 
 fn clock(us: i64) -> String {
@@ -302,6 +320,12 @@ impl Player {
             on_next: RefCell::new(None),
             on_prev: RefCell::new(None),
             me: RefCell::new(std::rc::Weak::new()),
+            voice: Cell::new(false),
+            skips: [back.clone(), fwd.clone()],
+            speaker: crate::speech::Speaker::new(),
+            verses: RefCell::new(None),
+            on_verse: RefCell::new(None),
+            module: RefCell::new(String::new()),
         });
         *p.me.borrow_mut() = Rc::downgrade(&p);
         p.register_mpris();
@@ -377,6 +401,55 @@ impl Player {
         *self.on_prev.borrow_mut() = Some(Box::new(f));
     }
 
+    /// Where the voice gets the chapter's verses and their language.
+    pub fn set_verses(&self, f: impl Fn() -> (Vec<(u16, String)>, String) + 'static) {
+        *self.verses.borrow_mut() = Some(Box::new(f));
+    }
+
+    /// Told each verse as the voice starts it, and 0 when it stops.
+    pub fn set_on_verse(&self, f: impl Fn(u16) + 'static) {
+        *self.on_verse.borrow_mut() = Some(Box::new(f));
+    }
+
+    /// Reads the chapter aloud from its first verse.
+    fn speak(&self) {
+        let Some((verses, lang)) = self.verses.borrow().as_ref().map(|f| f()) else { return };
+        if verses.is_empty() {
+            return;
+        }
+        let cfg = self.ctx.config.borrow();
+        let way = crate::speech::Way { rate: cfg.speech_rate, voice: cfg.voice.clone(), language: lang };
+        drop(cfg);
+        let w = self.me.borrow().clone();
+        self.speaker.speak(verses, way, move |v| {
+            let Some(p) = w.upgrade() else { return };
+            if let Some(f) = p.on_verse.borrow().as_ref() {
+                f(v);
+            }
+            if v == 0 {
+                p.set_playing_icon(false);
+                // the chapter's done: on into the next, if that's wanted
+                if p.continuous.is_active() {
+                    p.autoplay.set(true);
+                    if let Some(f) = p.on_next.borrow().as_ref() {
+                        f();
+                    }
+                }
+            }
+        });
+        self.set_playing_icon(true);
+    }
+
+    fn stop_voice(&self) {
+        if self.speaker.is_speaking() {
+            self.speaker.stop();
+            if let Some(f) = self.on_verse.borrow().as_ref() {
+                f(0);
+            }
+        }
+        self.set_playing_icon(false);
+    }
+
     /// Hook up GNOME's media controls (MPRIS) once the app is on the bus.
     fn register_mpris(self: &Rc<Self>) {
         let Some(app) = gio::Application::default().and_downcast::<adw::Application>() else { return };
@@ -423,6 +496,7 @@ impl Player {
     }
 
     pub fn hide(&self) {
+        self.stop_voice();
         let m = self.media.borrow().clone();
         if let Some(m) = m {
             m.pause();
@@ -460,6 +534,22 @@ impl Player {
         };
         *self.current.borrow_mut() = (src.id.to_string(), book.to_string(), chapter, chapters);
         let available = src.url(book, chapter).is_some();
+        let moved = *self.module.borrow() != module || !same;
+        *self.module.borrow_mut() = module.to_string();
+        let voice = {
+            let c = self.ctx.config.borrow();
+            reads_with_voice(c.read_aloud, crate::speech::available(), c.use_recordings, src.reads(module) && available)
+        };
+        self.voice.set(voice);
+        if voice {
+            self.set_voice_chapter(module, book, chapter, moved);
+            return;
+        }
+        self.stop_voice();
+        self.play.set_visible(true);
+        for b in &self.skips {
+            b.set_visible(true);
+        }
         let cfg = self.ctx.config.borrow();
         let show_tip = tip_allowed
             && available
@@ -481,6 +571,40 @@ impl Player {
             return;
         }
         self.load(available);
+    }
+
+    /// The bar for a chapter the voice reads: Play, and what reads it.
+    fn set_voice_chapter(&self, module: &str, book: &str, chapter: u16, moved: bool) {
+        self.tip.set_reveal_child(false);
+        if let Some(m) = self.media.borrow_mut().take() {
+            m.pause();
+        }
+        *self.pending.borrow_mut() = None;
+        let name = bible_core::Ref::new(book, chapter, 0).book_name();
+        self.title.set_text(&format!("{name} {chapter}"));
+        self.sub.set_text(&format!("The {module}, read by your computer's voice"));
+        self.controls.set_visible(false);
+        for b in &self.skips {
+            b.set_visible(false);
+        }
+        self.dl.set_visible(false);
+        self.dl_book.set_visible(false);
+        self.play.set_visible(true);
+        self.play.set_sensitive(true);
+        if moved {
+            self.speaker.stop();
+            if self.autoplay.replace(false) {
+                // into the next chapter: read on once it's on screen
+                let w = self.me.borrow().clone();
+                glib::idle_add_local_once(move || {
+                    if let Some(p) = w.upgrade() {
+                        p.speak();
+                    }
+                });
+            } else {
+                self.stop_voice();
+            }
+        }
     }
 
     /// Show the current chapter's state: ready to play, or offer to download it.
@@ -567,6 +691,12 @@ impl Player {
     }
 
     fn start(&self) {
+        if self.voice.get() {
+            if !self.speaker.is_speaking() {
+                self.speak();
+            }
+            return;
+        }
         if let Some(m) = self.media() {
             if m.is_ended() {
                 m.seek(0);
@@ -599,6 +729,14 @@ impl Player {
     }
 
     pub fn toggle(&self) {
+        if self.voice.get() {
+            if self.speaker.is_speaking() {
+                self.stop_voice();
+            } else {
+                self.speak();
+            }
+            return;
+        }
         let playing = self.media.borrow().as_ref().is_some_and(|m| m.is_playing());
         if playing {
             if let Some(m) = self.media.borrow().clone() {
@@ -728,6 +866,40 @@ mod tests {
                 assert!(b.label().is_none() && b.icon_name().is_some());
                 assert!(b.tooltip_text().is_some_and(|t| t.starts_with("Download")));
             }
+        });
+    }
+
+    #[test]
+    fn the_voice_reads_where_no_recording_does() {
+        use super::reads_with_voice as v;
+        assert!(v(true, true, true, false), "the KJV: no recording reads it");
+        assert!(!v(true, true, true, true), "the BSB: its recording does");
+        assert!(v(true, true, false, true), "recordings off: the voice reads the BSB too");
+        assert!(!v(false, true, false, false), "reading aloud off");
+        assert!(!v(true, false, false, false), "no voice on this computer");
+    }
+
+    #[test]
+    fn a_chapter_for_the_voice_shows_play_and_who_reads_it() {
+        crate::testutil::gtk_test(|| {
+            let ctx = crate::testutil::ctx();
+            let p = super::Player::new(&ctx);
+            p.set_verses(|| (vec![(1, "In the beginning".into())], "en".into()));
+            let heard = std::rc::Rc::new(std::cell::Cell::new(99));
+            let h = heard.clone();
+            p.set_on_verse(move |v| h.set(v));
+            p.voice.set(true);
+            p.set_voice_chapter("KJV", "Gen", 1, true);
+            assert!(p.voice.get());
+            assert_eq!(p.sub.text(), "The KJV, read by your computer's voice");
+            assert!(!p.controls.is_visible() && !p.dl.is_visible(), "no recording to scrub or download");
+            assert!(p.skips.iter().all(|b| !b.is_visible()));
+            assert!(p.play.is_visible() && p.play.is_sensitive());
+            // stopping when nothing is read leaves Play ready
+            p.stop_voice();
+            assert!(p.play.icon_name().is_some_and(|i| i.contains("start")), "Play again after Stop");
+            p.hide();
+            let _ = heard.get();
         });
     }
 }

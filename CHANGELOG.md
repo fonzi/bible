@@ -15,6 +15,13 @@
   Next above and below the results, and says which ones you're looking at
   ("1,234 verses in the KJV · showing 501–1,000"). Before, it stopped at
   the first 500.
+- Read aloud: the player reads any translation with your computer's own
+  voice (speech-dispatcher), verse by verse, marking the verse being read
+  and keeping it in view; on into the next chapter if you like. Where a
+  recording reads the translation (the BSB) it plays instead, unless you
+  turn recordings off. Preferences › General › Read aloud, beside
+  Colours, has the voice, the speed and the recordings switch. Nothing
+  leaves your computer.
 - A welcome on a new install's first open: bring your Bible study from
   Windows, start with the King James Version, or choose Bibles in
   Downloads, with a plain note on copyright. Skip opens the app as it is.

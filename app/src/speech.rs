@@ -1,0 +1,268 @@
+//! Reading aloud with the desktop's own voices (speech-dispatcher, through
+//! its `spd-say` command), for any translation, verse by verse.
+//!
+//! Nothing is sent anywhere: speech-dispatcher speaks on this computer.
+//! When it isn't installed, Bible says so and the button stays away.
+
+use std::io::Write;
+use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+
+/// A voice speech-dispatcher offers.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Voice {
+    pub name: String,
+    /// "en", "en-US", "es"
+    pub language: String,
+    pub variant: String,
+}
+
+impl Voice {
+    /// "English (en-US), female1"
+    pub fn label(&self) -> String {
+        let v = if self.variant.is_empty() || self.variant == "none" { String::new() } else { format!(", {}", self.variant) };
+        format!("{} ({}){v}", self.name, self.language)
+    }
+}
+
+/// How to read: speed (-100 slowest to 100 fastest, 0 as is), a voice by
+/// name or none for the language's own, and the text's language.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Way {
+    pub rate: i32,
+    pub voice: String,
+    pub language: String,
+}
+
+/// Whether the desktop can read aloud here.
+pub fn available() -> bool {
+    gtk::glib::find_program_in_path("spd-say").is_some()
+}
+
+/// The voices in `spd-say -L` output: a heading line, then
+/// "NAME LANGUAGE VARIANT" a line.
+pub fn parse_voices(text: &str) -> Vec<Voice> {
+    text.lines()
+        .filter(|l| !l.trim().is_empty() && !l.trim_start().starts_with("NAME"))
+        .filter_map(|l| {
+            let mut parts = l.split_whitespace().collect::<Vec<_>>();
+            if parts.len() < 2 {
+                return None;
+            }
+            // names can have spaces; the language and variant are the last two
+            let variant = if parts.len() >= 3 { parts.pop().unwrap_or_default().to_string() } else { String::new() };
+            let language = parts.pop()?.to_string();
+            Some(Voice { name: parts.join(" "), language, variant })
+        })
+        .collect()
+}
+
+/// The voices this computer has.
+pub fn voices() -> Vec<Voice> {
+    match Command::new("spd-say").arg("-L").output() {
+        Ok(o) if o.status.success() => parse_voices(&String::from_utf8_lossy(&o.stdout)),
+        _ => vec![],
+    }
+}
+
+/// The arguments for one verse: wait until it's spoken, read the text from
+/// standard input (so a verse can never pass as an option).
+pub fn args(way: &Way) -> Vec<String> {
+    let mut a = vec!["-w".to_string(), "-e".into(), "-r".into(), way.rate.clamp(-100, 100).to_string()];
+    if !way.language.is_empty() {
+        a.push("-l".into());
+        a.push(way.language.clone());
+    }
+    if !way.voice.is_empty() {
+        a.push("-y".into());
+        a.push(way.voice.clone());
+    }
+    a
+}
+
+/// A verse as it should be heard: one line, no notes in brackets, no
+/// pilcrows or stray marks.
+pub fn speakable(text: &str) -> String {
+    let mut out = String::new();
+    let mut depth = 0;
+    for c in text.chars() {
+        match c {
+            '[' => depth += 1,
+            ']' if depth > 0 => depth -= 1,
+            '¶' | '*' | '†' => {}
+            _ if depth == 0 => out.push(c),
+            _ => {}
+        }
+    }
+    out.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// The longest a verse can take to be read, even slowly: a second for every
+/// six letters, and never under twenty seconds.
+pub fn longest(text: &str) -> std::time::Duration {
+    std::time::Duration::from_secs((text.chars().count() as u64 / 6).max(20))
+}
+
+/// Reads verses one after another, on a thread of its own.
+#[derive(Default)]
+pub struct Speaker {
+    /// the reading now: set to stop it (each reading has its own)
+    stop: std::cell::RefCell<Arc<AtomicBool>>,
+    child: Arc<Mutex<Option<Child>>>,
+    busy: Arc<AtomicBool>,
+}
+
+impl Speaker {
+    pub fn new() -> Speaker {
+        Speaker::default()
+    }
+
+    pub fn is_speaking(&self) -> bool {
+        self.busy.load(Ordering::Relaxed)
+    }
+
+    /// Reads `verses` in order. `on` hears each verse number as it starts,
+    /// then 0 when the reading ends, on the main loop.
+    pub fn speak(&self, verses: Vec<(u16, String)>, way: Way, on: impl Fn(u16) + 'static) {
+        self.stop();
+        let (stop, child, busy) = (Arc::new(AtomicBool::new(false)), self.child.clone(), self.busy.clone());
+        *self.stop.borrow_mut() = stop.clone();
+        busy.store(true, Ordering::Relaxed);
+        let (tx, rx) = std::sync::mpsc::channel::<u16>();
+        gtk::glib::timeout_add_local(std::time::Duration::from_millis(100), move || {
+            loop {
+                match rx.try_recv() {
+                    Ok(0) => {
+                        on(0);
+                        return gtk::glib::ControlFlow::Break;
+                    }
+                    Ok(v) => on(v),
+                    Err(std::sync::mpsc::TryRecvError::Empty) => return gtk::glib::ControlFlow::Continue,
+                    // stopped: the thread has gone without a word
+                    Err(std::sync::mpsc::TryRecvError::Disconnected) => return gtk::glib::ControlFlow::Break,
+                }
+            }
+        });
+        std::thread::spawn(move || {
+            for (v, text) in verses {
+                if stop.load(Ordering::Relaxed) {
+                    break;
+                }
+                let text = speakable(&text);
+                if text.is_empty() {
+                    continue;
+                }
+                let _ = tx.send(v);
+                let Ok(mut c) = Command::new("spd-say").args(args(&way)).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).spawn() else {
+                    break;
+                };
+                if let Some(mut i) = c.stdin.take() {
+                    let _ = i.write_all(text.as_bytes());
+                }
+                *child.lock().unwrap_or_else(|e| e.into_inner()) = Some(c);
+                // wait, a little at a time, so Stop is quick; a voice that
+                // never finishes (no sound on this computer) ends the reading
+                let started = std::time::Instant::now();
+                let cap = longest(&text);
+                let mut stuck = false;
+                loop {
+                    if started.elapsed() > cap {
+                        if let Some(mut c) = child.lock().unwrap_or_else(|e| e.into_inner()).take() {
+                            let _ = c.kill();
+                            let _ = c.wait();
+                        }
+                        stuck = true;
+                        break;
+                    }
+                    let mut g = child.lock().unwrap_or_else(|e| e.into_inner());
+                    match g.as_mut().map(|c| c.try_wait()) {
+                        Some(Ok(None)) => {}
+                        _ => {
+                            *g = None;
+                            break;
+                        }
+                    }
+                    drop(g);
+                    std::thread::sleep(std::time::Duration::from_millis(50));
+                }
+                if stuck {
+                    break;
+                }
+            }
+            // the end of the reading, unless it was stopped
+            if !stop.load(Ordering::Relaxed) {
+                busy.store(false, Ordering::Relaxed);
+                let _ = tx.send(0);
+            }
+        });
+    }
+
+    /// Stops reading, mid-verse.
+    pub fn stop(&self) {
+        let was = self.busy.swap(false, Ordering::Relaxed);
+        self.stop.borrow().store(true, Ordering::Relaxed);
+        if let Some(mut c) = self.child.lock().unwrap_or_else(|e| e.into_inner()).take() {
+            let _ = c.kill();
+            let _ = c.wait();
+        }
+        if was {
+            // the voice may still be finishing the words it was given
+            // (on its own thread: never keep the window waiting on it)
+            std::thread::spawn(|| {
+                let _ = Command::new("spd-say").arg("-S").stdout(Stdio::null()).stderr(Stdio::null()).status();
+            });
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn voices_are_read_from_the_list() {
+        let out = "     NAME                LANGUAGE          VARIANT\n     English (America)   en-US             none\n  Spanish   es    female1\n\n";
+        let v = parse_voices(out);
+        assert_eq!(v.len(), 2);
+        assert_eq!(v[0], Voice { name: "English (America)".into(), language: "en-US".into(), variant: "none".into() });
+        assert_eq!(v[0].label(), "English (America) (en-US)");
+        assert_eq!(v[1].label(), "Spanish (es), female1");
+    }
+
+    #[test]
+    fn a_verse_is_read_from_standard_input_at_the_chosen_speed() {
+        let a = args(&Way { rate: 250, voice: "Spanish".into(), language: "es".into() });
+        assert_eq!(a, ["-w", "-e", "-r", "100", "-l", "es", "-y", "Spanish"]);
+        assert_eq!(args(&Way::default()), ["-w", "-e", "-r", "0"]);
+    }
+
+    #[test]
+    fn verses_are_spoken_without_their_marks() {
+        assert_eq!(speakable("¶ In the beginning [Or, at first] God  created\nthe heaven."), "In the beginning God created the heaven.");
+        assert_eq!(speakable("Jesus wept.*"), "Jesus wept.");
+    }
+
+    #[test]
+    fn a_verse_that_never_ends_is_given_up_on() {
+        assert_eq!(longest("Jesus wept.").as_secs(), 20);
+        assert_eq!(longest(&"a".repeat(600)).as_secs(), 100);
+    }
+
+    #[test]
+    fn the_real_list_reads_too() {
+        // spd-say 0.12's own output
+        let out = "                     NAME                 LANGUAGE                  VARIANT\n                Afrikaans                       af                     none\n           Afrikaans+Adam                       af                     Adam\n";
+        let v = parse_voices(out);
+        assert_eq!(v.iter().map(|v| v.name.as_str()).collect::<Vec<_>>(), ["Afrikaans", "Afrikaans+Adam"]);
+        assert_eq!(v[1].variant, "Adam");
+    }
+
+    #[test]
+    fn stopping_when_nothing_is_read_is_fine() {
+        let s = Speaker::new();
+        assert!(!s.is_speaking());
+        s.stop();
+        assert!(!s.is_speaking());
+    }
+}

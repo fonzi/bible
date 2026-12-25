@@ -42,36 +42,22 @@ The mockups are on the design canvas "Moving from e-Sword: the migration
 flow". The app stays Linux-only: the Windows build exists but isn't
 tested or offered.
 
-- **Welcome on first open:** bring my study from Windows, start with one
-  Bible, or choose Bibles myself; a plain note on copyright (we bring over
-  only what people are free to use, never unlock bought books).
-- **Import from e-Sword, theWord and MySword:** finds them on an old
-  Windows drive, in Wine or on a USB stick; works only on a copy it makes
-  first and never changes the originals; asks people to keep their own
-  backup until they've checked their notes. Brings over verse notes,
-  topic notes and the Bibles and books people made themselves; offers free
-  copies of locked ones (KJV, ASV, Matthew Henry and the like) and says
-  plainly why some (the NIV) can't come. Read the files' tables by their
-  column names, since the formats aren't published.
-- **Topic notes:** notes for a topic, sermon or study, not tied to a verse,
-  as Markdown files with their verse links.
+- **The move, next steps** (the welcome, the import and test mode are in):
+  Bibles and commentaries people made themselves, as a library source or
+  converted; free copies of locked ones offered by name in Downloads; a
+  progress page for big moves; the sermons in .docx/.odt/.rtf files
+  (bible-import reads them already).
 - **Guide me:** a short tour of the reader for newcomers, saying where
   each familiar thing from e-Sword is; again from Help.
 - **Read aloud** (Preferences › General, beside Colours): any translation,
   verse by verse, following along, on the desktop's speech engine
   (speech-dispatcher); recordings first where there are some (the BSB).
-- **Test mode:** "Start like a new install each time" in Preferences, so
-  the welcome and import can be tried again and again; each launch uses
-  an empty profile, with a banner to turn it off; real data untouched.
 - **A "Coming from e-Sword" page on the website.**
 - **What e-Sword lists that we don't have yet** (its features page,
   December 2026): Compare (one verse in every Bible you have), Scripture
   tooltips (hover a reference in a note or commentary to read it),
   Strong's tooltips (hover a word for its entry), and printing (a chapter,
   or notes rendered from their Markdown, rather than a WYSIWYG editor).
-- **Test mode's sample study:** in test mode, the import finds a Windows
-  partition made from bible-import's samples, so the whole move can be
-  tried with nothing real on the computer.
 - **Workspaces** (mockups on the design canvas "Workspaces"). Two steps:
   tabs in the reader first (Ctrl+T; each tab its own passage, Bibles side
   by side, commentary and notes; tabs come back when the app opens), then
