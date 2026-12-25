@@ -261,7 +261,8 @@ mod tests {
         crate::sample::xiphos(&home);
         let found = scan_all(&home, &search_roots(&home, &[]), 2);
         let xi: Vec<_> = found.iter().filter(|f| f.program == Program::Xiphos).collect();
-        assert_eq!(xi.len(), 6, "the StudyPad file in Documents is found once: {xi:?}");
+        assert_eq!(xi.len(), 5, "the StudyPad file in Documents is found once: {xi:?}");
+        assert_eq!(found.iter().filter(|f| matches!(f.program, Program::BibleTime | Program::Sword)).count(), 2);
     }
 
     #[test]

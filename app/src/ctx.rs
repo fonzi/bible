@@ -165,7 +165,7 @@ impl Ctx {
             gtk::gio::AppInfo::launch_default_for_uri(&uri, None::<&gtk::gio::AppLaunchContext>);
     }
 
-    /// The move from e-Sword, theWord, MySword or Xiphos, over the window.
+    /// The move from e-Sword, theWord, MySword, Xiphos or BibleTime, over the window.
     pub fn open_import(self: &Rc<Self>) {
         crate::welcome::open_import(self);
     }

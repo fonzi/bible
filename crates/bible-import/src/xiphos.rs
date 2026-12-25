@@ -1,4 +1,5 @@
-//! Xiphos, the other GNOME Bible app built on SWORD. What people wrote in it:
+//! Xiphos and BibleTime, the Linux Bible apps built on SWORD. What people
+//! wrote in them:
 //!
 //! - personal commentaries: SWORD modules of their own (ModDrv=RawFiles),
 //!   one note per verse, in ~/.sword;
@@ -6,7 +7,8 @@
 //!   GSType=PrayerList), in ~/.sword;
 //! - verse annotations: `<markedverse label="KJV Gen.1.1" list="…"/>` in
 //!   ~/.config/xiphos/settings.xml (~/.xiphos before Xiphos 4.1);
-//! - bookmarks in folders: ~/.config/xiphos/bookmarks/bookmarks.xml;
+//! - bookmarks in folders: ~/.config/xiphos/bookmarks/bookmarks.xml, and
+//!   BibleTime's in ~/.bibletime/bookmarks.xml (the same "SwordBookmarks");
 //! - StudyPad documents: HTML ".pad" files, in the folder its settings name
 //!   (the home folder unless changed).
 //!
@@ -23,8 +25,9 @@ pub fn by_name(path: &Path) -> Option<(Kind, bool)> {
     let name = path.file_name()?.to_str()?;
     let low = name.to_ascii_lowercase();
     Some(match low.as_str() {
-        "settings.xml" => (Kind::StudyNotes, false),
-        "bookmarks.xml" => (Kind::VerseList, false),
+        // (a second copy of the same name is "bookmarks (2).xml")
+        _ if low.starts_with("settings") && low.ends_with(".xml") => (Kind::StudyNotes, false),
+        _ if low.starts_with("bookmarks") && low.ends_with(".xml") => (Kind::VerseList, false),
         _ if low.ends_with(".pad") && low != "template.pad" => (Kind::TopicNotes, false),
         _ if low.ends_with(".conf") => (Kind::Other, false),
         _ => return None,
@@ -40,6 +43,7 @@ pub fn folders(home: &Path) -> Vec<PathBuf> {
             out.push(d);
         }
     }
+    out.push(home.join(".bibletime"));
     out.retain(|d| d.is_dir());
     out
 }
@@ -60,9 +64,12 @@ pub fn find(home: &Path) -> Vec<Found> {
     files.into_iter().filter(|p| seen.insert(p.clone())).filter_map(|p| identify(&p)).collect()
 }
 
+/// BibleTime starts its file with a <!DOCTYPE>.
+const XML: roxmltree::ParsingOptions = roxmltree::ParsingOptions { allow_dtd: true, nodes_limit: 2_000_000 };
+
 fn studypad_folder(settings: &Path) -> Option<PathBuf> {
     let text = std::fs::read_to_string(settings).ok()?;
-    let doc = roxmltree::Document::parse(&text).ok()?;
+    let doc = roxmltree::Document::parse_with_options(&text, XML).ok()?;
     let dir = doc.descendants().find(|n| n.has_tag_name("studypad"))?.children().find(|n| n.has_tag_name("directory"))?.text()?.trim().to_string();
     let p = PathBuf::from(dir);
     p.is_dir().then_some(p)
@@ -94,7 +101,10 @@ fn own_kind(conf: &Conf) -> Option<Kind> {
 pub fn identify(path: &Path) -> Option<Found> {
     let (kind, _) = by_name(path)?;
     let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("").to_string();
-    let mut f = Found { path: path.to_path_buf(), program: Program::Xiphos, kind, title: stem, locked: false, count: 0 };
+    // BibleTime keeps its bookmarks in ~/.bibletime
+    let bibletime = path.parent().and_then(|p| p.file_name()).is_some_and(|n| n == ".bibletime" || n == "Bibletime");
+    let program = if bibletime { Program::BibleTime } else { Program::Xiphos };
+    let mut f = Found { path: path.to_path_buf(), program, kind, title: stem, locked: false, count: 0 };
     match kind {
         Kind::StudyNotes => {
             f.title = "Verse annotations".into();
@@ -115,6 +125,10 @@ pub fn identify(path: &Path) -> Option<Found> {
             let (conf, root) = module(path)?;
             f.kind = own_kind(&conf)?;
             f.title = conf.get("Description").filter(|d| !d.trim().is_empty()).unwrap_or(&conf.name).to_string();
+            if f.kind == Kind::StudyNotes {
+                // a personal commentary: Xiphos's or BibleTime's, they share ~/.sword
+                f.program = Program::Sword;
+            }
             let m = bible_sword::Module::open(conf, &root, true);
             f.count = match f.kind {
                 Kind::StudyNotes => commentary(&m).len(),
@@ -151,7 +165,7 @@ fn commentary(m: &bible_sword::Module) -> Vec<VerseNote> {
 /// note ("user content") has nothing to bring over and is left out.
 fn annotations(settings: &Path) -> Result<Vec<VerseNote>> {
     let text = std::fs::read_to_string(settings)?;
-    let doc = roxmltree::Document::parse(&text).map_err(|_| Error::Unknown)?;
+    let doc = roxmltree::Document::parse_with_options(&text, XML).map_err(|_| Error::Unknown)?;
     if !doc.root_element().has_tag_name("Xiphos") {
         return Err(Error::Unknown);
     }
@@ -175,7 +189,7 @@ type Folder = (String, Vec<(String, String)>);
 /// The bookmarks, by folder.
 fn bookmarks(path: &Path) -> Result<Vec<Folder>> {
     let text = std::fs::read_to_string(path)?;
-    let doc = roxmltree::Document::parse(&text).map_err(|_| Error::Unknown)?;
+    let doc = roxmltree::Document::parse_with_options(&text, XML).map_err(|_| Error::Unknown)?;
     if !doc.root_element().has_tag_name("SwordBookmarks") {
         return Err(Error::Unknown);
     }
@@ -186,7 +200,8 @@ fn bookmarks(path: &Path) -> Result<Vec<Folder>> {
             .filter(|c| c.has_tag_name("Bookmark"))
             .filter_map(|b| {
                 let key = b.attribute("key")?.trim().to_string();
-                let said = b.attribute("description").unwrap_or("").trim().to_string();
+                // BibleTime may give a bookmark a title of its own
+                let said = b.attribute("title").filter(|t| !t.trim().is_empty()).or(b.attribute("description")).unwrap_or("").trim().to_string();
                 (!key.is_empty()).then_some((key, said))
             })
             .collect();
@@ -348,8 +363,14 @@ mod tests {
         assert!(got.contains(&(Kind::Journal, "My journal", 1)), "{got:?}");
         assert!(got.contains(&(Kind::VerseList, "Bookmarks", 4)), "{got:?}");
         assert!(got.contains(&(Kind::TopicNotes, "Romans study", 1)), "a StudyPad file in its folder: {got:?}");
-        assert_eq!(found.len(), 6, "an installed Bible and the StudyPad template aren't the person's: {got:?}");
-        assert!(found.iter().all(|f| f.program == Program::Xiphos && !f.locked));
+        assert!(got.contains(&(Kind::VerseList, "Bookmarks", 2)), "BibleTime's: {got:?}");
+        assert_eq!(found.len(), 7, "an installed Bible and the StudyPad template aren't the person's: {got:?}");
+        assert!(found.iter().all(|f| !f.locked));
+        let program = |t: &str, n: usize| found.iter().find(|f| f.title == t && f.count == n).unwrap().program;
+        assert_eq!(program("Personal Commentary", 3), Program::Sword);
+        assert_eq!(program("Bookmarks", 2), Program::BibleTime);
+        assert_eq!(program("Bookmarks", 4), Program::Xiphos);
+        assert_eq!(program("Family prayers", 3), Program::Xiphos);
     }
 
     #[test]
@@ -358,7 +379,7 @@ mod tests {
         let home = d.join("home");
         crate::sample::xiphos(&home);
         let found = find(&home);
-        let by = |t: &str| found.iter().find(|f| f.title == t).unwrap().path.clone();
+        let by = |t: &str| found.iter().find(|f| f.title == t && f.program != Program::BibleTime).unwrap().path.clone();
         let personal = read_verse_notes(&by("Personal Commentary")).unwrap();
         assert_eq!(personal.len(), 3);
         let j316 = personal.iter().find(|n| n.book == "John" && n.chapter == 3 && n.verse == 16).unwrap();
@@ -374,6 +395,10 @@ mod tests {
         let lists = read_lists(&by("Bookmarks")).unwrap();
         assert_eq!(lists.iter().map(|l| l.title.as_str()).collect::<Vec<_>>(), ["Bookmarks", "Personal", "Personal › What must I do to be saved?"]);
         assert_eq!(lists[2].text, "- Acts 16:31\n- Rom 10:9: Confess with thy mouth");
+        let bt = found.iter().find(|f| f.program == Program::BibleTime).unwrap();
+        let bt = read_lists(&bt.path).unwrap();
+        assert_eq!(bt[0].title, "Sermon on the mount");
+        assert_eq!(bt[0].text, "- Matthew 5:3: Poor in spirit\n- Matthew 6:9");
         let pad = read_topic_notes(&by("Romans study")).unwrap();
         assert!(pad[0].text.contains("**Justified** by faith"), "{}", pad[0].text);
     }

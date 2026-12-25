@@ -33,6 +33,9 @@ pub enum Program {
     TheWord,
     MySword,
     Xiphos,
+    BibleTime,
+    /// a SWORD module either Xiphos or BibleTime writes (a personal commentary)
+    Sword,
 }
 
 impl Program {
@@ -42,6 +45,8 @@ impl Program {
             Program::TheWord => "theWord",
             Program::MySword => "MySword",
             Program::Xiphos => "Xiphos",
+            Program::BibleTime => "BibleTime",
+            Program::Sword => "Xiphos or BibleTime",
         }
     }
 }
