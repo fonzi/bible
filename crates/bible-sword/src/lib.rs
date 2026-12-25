@@ -9,6 +9,7 @@ pub mod install;
 pub mod ld;
 pub mod markup;
 pub mod module;
+pub mod write;
 
 pub use install::{RemoteModule, Source};
 pub use markup::Span;

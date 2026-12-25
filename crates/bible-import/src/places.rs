@@ -160,6 +160,19 @@ pub fn scan(roots: &[PathBuf], depth: usize) -> Vec<Found> {
     found
 }
 
+/// `scan`, and Xiphos's things in the home folder (kept in hidden folders
+/// the scan doesn't look in), each once.
+pub fn scan_all(home: &Path, roots: &[PathBuf], depth: usize) -> Vec<Found> {
+    let mut found = scan(roots, depth);
+    for x in crate::xiphos::find(home) {
+        if !found.iter().any(|f| f.path == x.path) {
+            found.push(x);
+        }
+    }
+    found.sort_by(|a, b| (!a.kind.is_own_work(), a.program, a.kind, &a.title).cmp(&(!b.kind.is_own_work(), b.program, b.kind, &b.title)));
+    found
+}
+
 fn walk(dir: &Path, depth: usize, found: &mut Vec<Found>, seen: &mut std::collections::HashSet<String>) {
     let Ok(rd) = std::fs::read_dir(dir) else { return };
     for e in rd.flatten() {
@@ -239,6 +252,16 @@ mod tests {
         let found = scan(&[a, b], 1);
         assert_eq!(found.iter().filter(|f| f.kind == Kind::StudyNotes).count(), 1, "{found:?}");
         assert_eq!(found.len(), 2);
+    }
+
+    #[test]
+    fn xiphos_is_looked_for_in_the_home_folder_too() {
+        let d = crate::tests_scratch("places-xiphos");
+        let home = d.join("home");
+        crate::sample::xiphos(&home);
+        let found = scan_all(&home, &search_roots(&home, &[]), 2);
+        let xi: Vec<_> = found.iter().filter(|f| f.program == Program::Xiphos).collect();
+        assert_eq!(xi.len(), 6, "the StudyPad file in Documents is found once: {xi:?}");
     }
 
     #[test]

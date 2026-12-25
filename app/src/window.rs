@@ -394,7 +394,7 @@ pub fn build(app: &adw::Application, present: bool) -> Rc<Ctx> {
 /// Says plainly that this is test mode, with a way to turn it off.
 fn test_mode_banner() -> adw::Banner {
     let b = adw::Banner::builder()
-        .title("Test mode: a new install, with a made-up e-Sword to bring over. Nothing here is kept")
+        .title("Test mode: a new install, with a made-up e-Sword and Xiphos to bring over. Nothing here is kept")
         .button_label("Turn Off")
         .revealed(true)
         .build();

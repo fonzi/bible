@@ -93,6 +93,8 @@ pub fn make(root: &Path) -> std::io::Result<()> {
     }
     std::fs::write(root.join(".bible-fresh"), "A test profile for Bible, made new at each launch.\n")?;
     bible_import::sample::windows_partition(&root.join("Windows drive"), SAMPLE_USER);
+    // and a made-up Xiphos in the home folder
+    bible_import::sample::xiphos(&h);
     Ok(())
 }
 

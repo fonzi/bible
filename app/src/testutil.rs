@@ -250,32 +250,6 @@ pub fn in_window(child: &impl IsA<gtk::Widget>) -> gtk::Window {
     w
 }
 
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn earlier_runs_test_folders_are_cleared_but_not_live_ones() {
-        let tmp = std::env::temp_dir().join(format!("bible-app-sweep-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&tmp);
-        std::fs::create_dir_all(&tmp).unwrap();
-        let me = std::process::id();
-        // a run that has ended (no such process), this run, a live process,
-        // and a folder that isn't a test folder
-        let dead = (4_000_000..4_100_000).find(|p| !std::path::Path::new(&format!("/proc/{p}")).exists()).unwrap();
-        for n in [format!("bible-app-test-{dead}"), format!("bible-app-test-{me}"), "bible-app-test-1".to_string(), "something-else".to_string()] {
-            std::fs::create_dir_all(tmp.join(&n).join("Documents")).unwrap();
-        }
-        super::sweep_stale(&tmp, me);
-        let left = |n: &str| tmp.join(n).exists();
-        if std::path::Path::new("/proc/self").exists() {
-            assert!(!left(&format!("bible-app-test-{dead}")), "an ended run's folder goes");
-            assert!(left("bible-app-test-1"), "a live process's folder stays");
-        }
-        assert!(left(&format!("bible-app-test-{me}")), "this run's own folder stays");
-        assert!(left("something-else"), "other folders are left alone");
-        let _ = std::fs::remove_dir_all(&tmp);
-    }
-}
-
 /// A D-Bus of the test's own (a dbus-daemon it starts), and two connections
 /// to it: one to export on, one to call with. None when there's no
 /// dbus-daemon. The daemon stops when the returned guard is dropped.
@@ -302,5 +276,31 @@ impl Drop for BusGuard {
     fn drop(&mut self) {
         let _ = self.0.kill();
         let _ = self.0.wait();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn earlier_runs_test_folders_are_cleared_but_not_live_ones() {
+        let tmp = std::env::temp_dir().join(format!("bible-app-sweep-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp).unwrap();
+        let me = std::process::id();
+        // a run that has ended (no such process), this run, a live process,
+        // and a folder that isn't a test folder
+        let dead = (4_000_000..4_100_000).find(|p| !std::path::Path::new(&format!("/proc/{p}")).exists()).unwrap();
+        for n in [format!("bible-app-test-{dead}"), format!("bible-app-test-{me}"), "bible-app-test-1".to_string(), "something-else".to_string()] {
+            std::fs::create_dir_all(tmp.join(&n).join("Documents")).unwrap();
+        }
+        super::sweep_stale(&tmp, me);
+        let left = |n: &str| tmp.join(n).exists();
+        if std::path::Path::new("/proc/self").exists() {
+            assert!(!left(&format!("bible-app-test-{dead}")), "an ended run's folder goes");
+            assert!(left("bible-app-test-1"), "a live process's folder stays");
+        }
+        assert!(left(&format!("bible-app-test-{me}")), "this run's own folder stays");
+        assert!(left("something-else"), "other folders are left alone");
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 }

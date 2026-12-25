@@ -1,5 +1,5 @@
 //! The welcome on a new install's first open, and bringing a Bible study
-//! over from e-Sword, theWord or MySword.
+//! over from e-Sword, theWord, MySword or Xiphos.
 //!
 //! The move works only on a copy: it copies the files it found into a
 //! folder of its own, reads that copy, and never changes the originals.
@@ -222,7 +222,7 @@ pub fn show_welcome(ctx: &Rc<Ctx>) {
     f.dialog.present(ctx.window.get());
 }
 
-/// Opens the move from e-Sword, theWord or MySword (Preferences › Import).
+/// Opens the move from e-Sword, theWord, MySword or Xiphos (Preferences › Import).
 pub fn open_import(ctx: &Rc<Ctx>) {
     let f = flow(ctx);
     f.nav.add(&find_page(&f));
@@ -358,8 +358,8 @@ fn welcome_page(f: &Rc<Flow>) -> adw::NavigationPage {
     list.add_css_class("boxed-list");
     list.set_selection_mode(gtk::SelectionMode::None);
     let bring = adw::ActionRow::builder()
-        .title("Bring my Bible study from Windows")
-        .subtitle("Your notes, topic notes and verse lists from e-Sword, theWord or MySword")
+        .title("Bring my Bible study over")
+        .subtitle("Your notes, topic notes and verse lists from e-Sword, theWord, MySword or Xiphos")
         .activatable(true)
         .build();
     bring.set_widget_name("welcome-bring");
@@ -551,7 +551,7 @@ fn find_page(f: &Rc<Flow>) -> adw::NavigationPage {
                         rs.push(e.clone());
                         pl.push(Place { root: e.clone(), said: format!("In {}", e.display()) });
                     }
-                    let found = bible_import::places::scan(&rs, DEPTH);
+                    let found = bible_import::places::scan_all(&h, &rs, DEPTH);
                     (groups(&found, &pl), parts)
                 })
                 .await;
@@ -927,9 +927,12 @@ mod tests {
         let home = d.join("home");
         std::fs::create_dir_all(&home).unwrap();
         let drive = bible_import::sample::windows_partition(&d.join("drive"), "Pat");
-        let found = bible_import::places::scan(&roots(&home, &[], Some(&drive)), DEPTH);
+        bible_import::sample::xiphos(&home);
+        let found = bible_import::places::scan_all(&home, &roots(&home, &[], Some(&drive)), DEPTH);
         let gs = groups(&found, &places(&home, &[], Some(&drive)));
-        assert!(gs.iter().all(|g| g.place == "On the made-up Windows partition (test mode)"), "{gs:?}");
+        assert!(gs.iter().filter(|g| g.program != Program::Xiphos).all(|g| g.place == "On the made-up Windows partition (test mode)"), "{gs:?}");
+        let xi = gs.iter().find(|g| g.program == Program::Xiphos).expect("Xiphos, in the home folder");
+        assert_eq!((xi.place.as_str(), xi.files.len()), ("In your home folder", 6));
         assert!(gs.iter().any(|g| g.program == Program::ESword) && gs.iter().any(|g| g.program == Program::TheWord));
         // the copy, then the notes from it
         let files: Vec<PathBuf> = found.iter().map(|f| f.path.clone()).collect();

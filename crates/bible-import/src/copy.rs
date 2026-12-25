@@ -7,7 +7,15 @@ use std::path::{Path, PathBuf};
 
 /// How much the copy will take.
 pub fn total_bytes(files: &[PathBuf]) -> u64 {
-    files.iter().filter_map(|f| std::fs::metadata(f).ok()).map(|m| m.len()).sum()
+    files
+        .iter()
+        .map(|f| if is_module(f) { crate::xiphos::module_bytes(f) } else { std::fs::metadata(f).map(|m| m.len()).unwrap_or(0) })
+        .sum()
+}
+
+/// A SWORD module of the person's own, by its ".conf": copied with its data.
+fn is_module(f: &Path) -> bool {
+    f.extension().is_some_and(|e| e == "conf") && crate::by_name(f).is_some_and(|(p, _, _)| p == crate::Program::Xiphos)
 }
 
 /// Copy `files` into `dest/<program>/`, keeping their names (a second file
@@ -19,6 +27,10 @@ pub fn make_copy(files: &[PathBuf], dest: &Path) -> io::Result<Vec<(PathBuf, Pat
         let program = crate::by_name(f).map(|(p, _, _)| p.name()).unwrap_or("Other");
         let dir = dest.join(program);
         std::fs::create_dir_all(&dir)?;
+        if is_module(f) {
+            out.push((f.clone(), crate::xiphos::copy_module(f, &dir)?));
+            continue;
+        }
         let name = f.file_name().ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "no file name"))?;
         let mut to = dir.join(name);
         let mut n = 2;

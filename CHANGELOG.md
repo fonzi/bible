@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Bringing your study over now finds Xiphos's too, in your home folder:
+  personal commentaries (as notes beside each verse), verse annotations,
+  prayer lists and journals (one note each, their sections as headings),
+  bookmarks (a verse list per folder) and StudyPad documents. It works on
+  a copy, like the rest. Personal commentaries also show as commentaries in
+  the reader, since Bible and Xiphos share ~/.sword.
 - The website has a "Coming from e-Sword" page: how bringing your study
   over works, step by step with pictures, what comes over and where
   e-Sword's habits are in Bible.

@@ -21,6 +21,7 @@ pub mod rtf;
 pub mod sample;
 pub mod tags;
 pub mod write;
+pub mod xiphos;
 
 use rusqlite::{Connection, OpenFlags};
 use std::path::{Path, PathBuf};
@@ -31,6 +32,7 @@ pub enum Program {
     ESword,
     TheWord,
     MySword,
+    Xiphos,
 }
 
 impl Program {
@@ -39,6 +41,7 @@ impl Program {
             Program::ESword => "e-Sword",
             Program::TheWord => "theWord",
             Program::MySword => "MySword",
+            Program::Xiphos => "Xiphos",
         }
     }
 }
@@ -201,7 +204,7 @@ pub fn by_name(path: &Path) -> Option<(Program, Kind, bool)> {
         _ if ends(".dct.mybible") => (MySword, Dictionary, false),
         _ if ends(".jor.mybible") => (MySword, Journal, false),
         _ if ends(".bok.mybible") || ends(".devot.mybible") => (MySword, Other, false),
-        _ => return None,
+        _ => return xiphos::by_name(path).map(|(k, locked)| (Xiphos, k, locked)),
     })
 }
 
@@ -300,6 +303,9 @@ pub fn book_osis(n: i64) -> Option<&'static str> {
 /// Look at one file: what it is, and whether it's locked.
 pub fn identify(path: &Path) -> Option<Found> {
     let (program, kind, locked_by_name) = by_name(path)?;
+    if program == Program::Xiphos {
+        return xiphos::identify(path);
+    }
     let file_title = || {
         let n = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
         n.split('.').next().unwrap_or(n).to_string()
@@ -580,7 +586,10 @@ fn verse_list_of(c: &Connection) -> Result<Vec<String>> {
 /// Prayer requests, memory verses and verse lists, as topic notes: what
 /// comes over from them.
 pub fn read_lists(path: &Path) -> Result<Vec<TopicNote>> {
-    let (_, kind, locked) = by_name(path).ok_or(Error::Unknown)?;
+    let (program, kind, locked) = by_name(path).ok_or(Error::Unknown)?;
+    if program == Program::Xiphos {
+        return xiphos::read_lists(path);
+    }
     if locked {
         return Err(Error::Locked);
     }
@@ -673,6 +682,9 @@ fn theword_bible(path: &Path) -> Result<(Vec<Verse>, Option<String>)> {
 /// The notes on verses in a study-notes file or commentary.
 pub fn read_verse_notes(path: &Path) -> Result<Vec<VerseNote>> {
     let (program, _, locked) = by_name(path).ok_or(Error::Unknown)?;
+    if program == Program::Xiphos {
+        return xiphos::read_verse_notes(path);
+    }
     if locked {
         return Err(Error::Locked);
     }
@@ -682,7 +694,10 @@ pub fn read_verse_notes(path: &Path) -> Result<Vec<VerseNote>> {
 /// The notes by topic, journal entries or dictionary entries in a file.
 pub fn read_topic_notes(path: &Path) -> Result<Vec<TopicNote>> {
     // (by name, a ".refx" is a book; identify() tells when it's topics)
-    let (_, _, locked) = by_name(path).ok_or(Error::Unknown)?;
+    let (program, _, locked) = by_name(path).ok_or(Error::Unknown)?;
+    if program == Program::Xiphos {
+        return xiphos::read_topic_notes(path);
+    }
     if locked {
         return Err(Error::Locked);
     }

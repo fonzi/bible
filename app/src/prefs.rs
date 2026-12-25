@@ -913,12 +913,12 @@ fn read_aloud_group(ctx: &Rc<Ctx>, cfg: &crate::config::Config) -> adw::Preferen
     g
 }
 
-/// Import: the move from e-Sword, theWord or MySword.
+/// Import: the move from e-Sword, theWord, MySword or Xiphos.
 fn import_group(ctx: &Rc<Ctx>) -> adw::PreferencesGroup {
     let g = adw::PreferencesGroup::builder().title(crate::i18n::t("Import")).build();
     let row = adw::ActionRow::builder()
         .title(crate::i18n::t("Bring your Bible study over"))
-        .subtitle(crate::i18n::t("Notes, topic notes and verse lists from e-Sword, theWord or MySword, from a Windows partition, Wine or a USB stick. Works on a copy; the originals aren't changed"))
+        .subtitle(crate::i18n::t("Notes, topic notes and verse lists from e-Sword, theWord, MySword or Xiphos, from a Windows partition, Wine, your home folder or a USB stick. Works on a copy; the originals aren't changed"))
         .activatable(true)
         .build();
     row.set_widget_name("import");
@@ -941,7 +941,7 @@ fn testing_group(ctx: &Rc<Ctx>) -> adw::PreferencesGroup {
     let row = adw::SwitchRow::builder()
         .title(crate::i18n::t("Start like a new install each time"))
         .subtitle(crate::i18n::t(
-            "Each start uses an empty profile, with a made-up e-Sword to bring over, so the welcome and the move from Windows can be tried again. Your own Bibles, notes and settings stay as they are",
+            "Each start uses an empty profile, with a made-up e-Sword and Xiphos to bring over, so the welcome and the move from Windows can be tried again. Your own Bibles, notes and settings stay as they are",
         ))
         .active(crate::fresh::is_on())
         .build();

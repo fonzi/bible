@@ -39,7 +39,8 @@ impl Kind {
         }
         if drv.contains("text") {
             Kind::Bible
-        } else if drv.contains("com") {
+        } else if drv.contains("com") || drv == "rawfiles" {
+            // RawFiles: a personal commentary, one file per verse (Xiphos's)
             Kind::Commentary
         } else if drv.contains("ld") {
             Kind::Lexicon
@@ -65,6 +66,9 @@ impl Kind {
 enum Driver {
     ZText { size4: bool },
     Raw { size4: bool },
+    /// RawFiles: a RawCom index whose entries name the file holding each
+    /// verse's text (a personal commentary)
+    Files,
     Ld(crate::ld::LdKind),
     GenBook,
     Unsupported,
@@ -121,6 +125,7 @@ impl Module {
             "ztext4" | "zcom4" if compress_ok => Driver::ZText { size4: true },
             "rawtext" | "rawcom" => Driver::Raw { size4: false },
             "rawtext4" | "rawcom4" => Driver::Raw { size4: true },
+            "rawfiles" => Driver::Files,
             "rawld" => Driver::Ld(crate::ld::LdKind::Raw { size4: false }),
             "rawld4" => Driver::Ld(crate::ld::LdKind::Raw { size4: true }),
             "zld" if compress_ok => Driver::Ld(crate::ld::LdKind::Z),
@@ -231,7 +236,7 @@ impl Module {
     pub fn is_readable(&self) -> bool {
         match self.driver {
             Driver::Unsupported => false,
-            Driver::ZText { .. } | Driver::Raw { .. } => {
+            Driver::ZText { .. } | Driver::Raw { .. } | Driver::Files => {
                 matches!(self.kind, Kind::Bible | Kind::Commentary)
             }
             Driver::Ld(_) | Driver::GenBook => true,
@@ -314,7 +319,8 @@ impl Module {
                     })
                     .collect();
             }
-            Driver::Raw { size4 } => {
+            Driver::Raw { .. } | Driver::Files => {
+                let size4 = matches!(self.driver, Driver::Raw { size4: true });
                 let vss = fs::read(self.data_dir.join(format!("{pre}.vss")))?;
                 let width = if size4 { 8 } else { 6 };
                 slot.entries = vss
@@ -384,6 +390,19 @@ impl Module {
                 let mut buf = vec![0u8; e.size as usize];
                 f.read_exact(&mut buf).ok()?;
                 buf
+            }
+            Driver::Files => {
+                let pre = if slot.testament == 1 { "ot" } else { "nt" };
+                let mut f = File::open(self.data_dir.join(pre)).ok()?;
+                f.seek(SeekFrom::Start(e.offset as u64)).ok()?;
+                let mut name = vec![0u8; e.size as usize];
+                f.read_exact(&mut name).ok()?;
+                let name = String::from_utf8_lossy(&name).trim_end_matches(['\0', '\r', '\n']).to_string();
+                // only a plain file name in the module's own folder
+                if name.is_empty() || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '.') || name.starts_with('.') {
+                    return None;
+                }
+                fs::read(self.data_dir.join(name)).ok()?
             }
             _ => return None,
         };

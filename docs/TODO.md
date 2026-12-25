@@ -63,10 +63,11 @@ tested or offered.
   users are the nearest to bring over. Bible already shares ~/.sword
   with it (outside the Flatpak), so their installed Bibles appear here.
   Missing:
-  - **Bringing their own work over:** the personal commentary (a SWORD
-    module of their notes), StudyPad files, journals and prayer lists
-    (their own modules), and bookmarks with their folders. Check where
-    each is kept on a real install before writing the importer.
+  - **Bringing their own work over:** done (personal commentaries,
+    annotations, prayer lists and journals, bookmarks, StudyPad files),
+    from where Xiphos 4.x keeps them. Left: verses marked with no note
+    (Xiphos highlights them; they could become highlights here), the
+    bookmark folders' colours, and a check on a real install.
   - **Search:** indexed search (near-instant after indexing), wildcards,
     a range (Old Testament, a book, from–to), searching commentaries,
     dictionaries and books (several at once), and saved sets of books to

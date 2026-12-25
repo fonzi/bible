@@ -221,3 +221,56 @@ pub fn windows_partition(root: &Path, user: &str) -> PathBuf {
     theword_commentary_file(&tw);
     root.to_path_buf()
 }
+
+/// A made-up Xiphos in a home folder: a personal commentary, a prayer list
+/// and a journal (SWORD modules of the person's own in ~/.sword), verse
+/// annotations, bookmarks in folders, a StudyPad document, and things that
+/// aren't the person's (an installed Bible's settings, StudyPad's template).
+pub fn xiphos(home: &Path) {
+    let cfg = home.join(".config/xiphos");
+    std::fs::create_dir_all(cfg.join("bookmarks")).unwrap();
+    std::fs::create_dir_all(home.join("Documents")).unwrap();
+    std::fs::write(
+        cfg.join("settings.xml"),
+        format!(
+            "<?xml version=\"1.0\"?>\n<Xiphos Version=\"4.2.1\">\n  <studypad><directory>{}</directory><lastfile></lastfile></studypad>\n  <osisrefmarkedverses>\n    <markedverse label=\"KJV Ps.23.1\" list=\"Read at Gran's funeral.\"/>\n    <markedverse label=\"KJV Rom.8.28\" list=\"All things, even this.\"/>\n    <markedverse label=\"KJV John.1.1\" list=\"user content\"/>\n  </osisrefmarkedverses>\n</Xiphos>\n",
+            home.join("Documents").display()
+        ),
+    )
+    .unwrap();
+    std::fs::write(cfg.join("template.pad"), "<html><body></body></html>").unwrap();
+    std::fs::write(
+        cfg.join("bookmarks/bookmarks.xml"),
+        "<?xml version=\"1.0\"?>\n<SwordBookmarks syntaxVersion=\"1.0\">\n  <Bookmark modulename=\"KJV\" key=\"John 3:16\" moduledescription=\"King James\" description=\"John 3:16\"/>\n  <Folder caption=\"Personal\">\n    <Bookmark modulename=\"KJV\" key=\"Ps 46:1\" moduledescription=\"King James\" description=\"Our refuge\"/>\n    <Folder caption=\"What must I do to be saved?\" color=\"#378ADD\">\n      <Bookmark modulename=\"KJV\" key=\"Acts 16:31\" moduledescription=\"King James\" description=\"Acts 16:31\"/>\n      <Bookmark modulename=\"KJV\" key=\"Rom 10:9\" moduledescription=\"King James\" description=\"Confess with thy mouth\"/>\n    </Folder>\n  </Folder>\n</SwordBookmarks>\n",
+    )
+    .unwrap();
+    std::fs::write(home.join("Documents/Romans study.pad"), "<html><body><p><b>Justified</b> by faith, we have peace with God (Romans 5:1).</p></body></html>").unwrap();
+
+    let sword = home.join(".sword");
+    std::fs::create_dir_all(sword.join("mods.d")).unwrap();
+    std::fs::write(
+        sword.join("mods.d/personal.conf"),
+        "[Personal]\nDataPath=./modules/comments/rawfiles/personal/\nModDrv=RawFiles\nSourceType=ThML\nEncoding=UTF-8\nDescription=Personal Commentary\nEditable=true\n",
+    )
+    .unwrap();
+    bible_sword::write::personal(
+        &sword.join("modules/comments/rawfiles/personal"),
+        bible_core::v11n::kjv(),
+        &[("Gen", 1, 1, "<b>In the beginning</b>: before anything else, God."), ("John", 3, 16, "Love <i>first</i>, then the gift."), ("John", 3, 17, "Not to condemn: to save.")],
+    )
+    .unwrap();
+    for (name, said, sections) in [
+        ("FamilyPrayers", "Family prayers", &[("/Growth", "<b>For Growth</b><br/>Patience with the children."), ("/Salvation", ""), ("/Health", "Mum's knee."), ("/Health/Sam", "Sam's exams in June.")][..]),
+        ("MyJournal", "My journal", &[("/December", "Advent began. Read Isaiah 9 with the family.")][..]),
+    ] {
+        let low = name.to_lowercase();
+        std::fs::write(
+            sword.join(format!("mods.d/{low}.conf")),
+            format!("[{name}]\nDataPath=./modules/genbook/rawgenbook/{low}/{low}\nModDrv=RawGenBook\nGSType=PrayerList\nEncoding=UTF-8\nSourceType=ThML\nDescription={said}\n"),
+        )
+        .unwrap();
+        bible_sword::write::genbook(&sword.join(format!("modules/genbook/rawgenbook/{low}/{low}")), sections).unwrap();
+    }
+    // an installed Bible isn't the person's own
+    std::fs::write(sword.join("mods.d/kjv.conf"), "[KJV]\nDataPath=./modules/texts/ztext/kjv/\nModDrv=zText\nDescription=King James Version\n").unwrap();
+}

@@ -196,6 +196,37 @@ mod tests {
     }
 
     #[test]
+    fn xiphos_comes_over_from_its_copy() {
+        let d = crate::tests_scratch("bring-xiphos");
+        let home = d.join("home");
+        crate::sample::xiphos(&home);
+        let found = crate::xiphos::find(&home);
+        let files: Vec<PathBuf> = found.iter().map(|f| f.path.clone()).collect();
+        assert!(crate::copy::total_bytes(&files) > 1000);
+        let copies = crate::copy::make_copy(&files, &d.join("import")).unwrap();
+        let notes = d.join("notes");
+        let store = NotesStore::new(&notes);
+        let mut verse = 0;
+        for (_, c) in &copies {
+            let f = crate::identify(c).unwrap_or_else(|| panic!("{} reads again", c.display()));
+            let w = bring_over(&f, &store, &notes).unwrap();
+            verse += w.verse_notes;
+        }
+        assert_eq!(verse, 5, "three commentary notes and two annotations");
+        assert_eq!(store.load("John", 3).notes[&16], "Love *first*, then the gift.");
+        assert_eq!(store.load("Ps", 23).notes[&1], "Read at Gran's funeral.");
+        let prayers = std::fs::read_to_string(notes.join("Prayer list/Family prayers.md")).unwrap();
+        assert!(prayers.contains("Mum's knee."), "{prayers}");
+        assert!(notes.join("Journal/My journal.md").exists());
+        let list = std::fs::read_to_string(notes.join("Verse lists/Personal › What must I do to be saved-.md")).unwrap();
+        assert!(list.contains("- [Rom 10:9](bible://Rom.10.9): Confess with thy mouth"), "{list}");
+        assert!(!prayers.contains("\\#"), "no escaped headings: {prayers}");
+        assert!(std::fs::read_to_string(notes.join("Topics/Romans study.md")).unwrap().contains("Justified"));
+        // the originals are as they were
+        assert!(home.join(".sword/modules/comments/rawfiles/personal/nt.vss").exists());
+    }
+
+    #[test]
     fn topic_notes_become_files_and_keep_what_is_there() {
         let d = crate::tests_scratch("topics");
         let topics = crate::read_topic_notes(&crate::sample::esword_topic_notes(&d)).unwrap();
