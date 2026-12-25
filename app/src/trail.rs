@@ -149,9 +149,26 @@ fn fill(outer: &gtk::Box, ctx: &Rc<Ctx>) {
     outer.append(&keep_button(ctx, trail.items(), compact));
     if !compact {
         let clear = gtk::Button::builder().label(crate::i18n::t("Clear Trail").as_str()).css_classes(["flat"]).build();
+        clear.set_widget_name("trail-clear");
         let c = ctx.clone();
         clear.connect_clicked(move |_| c.clear_trail());
         outer.append(&clear);
+        // in a narrow window it gives its room to the passage you're on
+        if let Some(here) = root.last_child() {
+            let (here, clear) = (here.downgrade(), clear.downgrade());
+            strip.hadjustment().connect_changed(move |a| {
+                let (a, here, clear) = (a.clone(), here.clone(), clear.clone());
+                gtk::glib::idle_add_local_once(move || {
+                    let (Some(here), Some(clear)) = (here.upgrade(), clear.upgrade()) else { return };
+                    let (room, needs) = (a.page_size() as i32, here.measure(gtk::Orientation::Horizontal, -1).1);
+                    if clear.is_visible() && room > 1 && room < needs {
+                        clear.set_visible(false);
+                    } else if !clear.is_visible() && room >= needs + clear.measure(gtk::Orientation::Horizontal, -1).1.max(110) + 8 {
+                        clear.set_visible(true);
+                    }
+                });
+            });
+        }
     }
 }
 
@@ -333,7 +350,11 @@ mod tests {
     #[test]
     fn the_current_chip_stays_in_sight_in_a_narrow_window() {
         crate::testutil::gtk_test(|| {
-            for width in [480, 720] {
+            let settings = gtk::Settings::default().unwrap();
+            let font = settings.gtk_font_name();
+            // (some systems' fonts are wider than others')
+            for (width, size) in [(480, 11), (480, 14), (720, 11)] {
+                settings.set_gtk_font_name(Some(&format!("Sans {size}")));
                 let ctx = crate::testutil::ctx();
                 let b = bar(&ctx);
                 let win = gtk::Window::new();
@@ -350,10 +371,13 @@ mod tests {
                 let current = crate::testutil::button(b.upcast_ref(), "Revelation 22:21").expect("the current chip");
                 let strip = crate::ctx::find_type::<gtk::ScrolledWindow>(b.upcast_ref()).expect("the chip strip");
                 let back = crate::testutil::find_named(b.upcast_ref(), "trail-back").expect("Back").compute_bounds(&b).expect("laid out");
+                let clear = crate::testutil::find_named(b.upcast_ref(), "trail-clear").expect("Clear Trail");
+                assert!(width < 700 || clear.is_visible(), "with room, Clear Trail is there");
+                settings.set_gtk_font_name(font.as_deref());
                 assert!(back.x() >= 0.0 && back.width() > 40.0, "{width} px: Back is all in sight, {back:?}");
                 let bounds = current.compute_bounds(&strip).expect("laid out");
                 let (left, right) = (bounds.x(), bounds.x() + bounds.width());
-                assert!(left >= 0.0 && right <= strip.width() as f32 + 0.5, "{width} px: the current chip at {left}..{right} in a strip {} wide", strip.width());
+                assert!(left >= 0.0 && right <= strip.width() as f32 + 0.5, "{width} px, size {size}: the current chip at {left}..{right} in a strip {} wide", strip.width());
                 win.close();
             }
         });

@@ -22,6 +22,7 @@
 - Opening a passage keeps the verse you asked for. "Follow my reading"
   could move it a few verses on, so the side panel, and a note you wrote
   there, belonged to another verse.
+- In a narrow window the reading trail keeps the passage you're on whole.
 - A passage opened from a link while Bible is starting is scrolled to.
 - Notes and highlights shows each verse with its colour and your note,
   instead of the file's own text. The pencil opens the file to edit.

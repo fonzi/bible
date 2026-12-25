@@ -160,6 +160,7 @@ once its test is in the app's own suite.
 | 121 | Strong's entries showed beta code ("A)/NWQEN") | users 3 | low |
 | 122 | Today quoted a note with its raw marks | users 3 | low |
 | 123 | A passage opened from a link at start wasn't scrolled to | pictures | medium |
+| 124 | With wide fonts, a narrow window cut the trail's current passage | CI | low |
 
 ## Open
 
