@@ -146,23 +146,27 @@ fn fill(outer: &gtk::Box, ctx: &Rc<Ctx>) {
     // while something plays its pill has this room: Keep Trail becomes
     // its icon, and Clear Trail waits
     let compact = outer.has_css_class("compact");
-    outer.append(&keep_button(ctx, trail.items(), compact));
+    let keep = keep_button(ctx, trail.items(), compact);
+    outer.append(&keep);
     if !compact {
         let clear = gtk::Button::builder().label(crate::i18n::t("Clear Trail").as_str()).css_classes(["flat"]).build();
         clear.set_widget_name("trail-clear");
         let c = ctx.clone();
         clear.connect_clicked(move |_| c.clear_trail());
         outer.append(&clear);
-        // in a narrow window it gives its room to the passage you're on
+        // in a narrow window it gives its room to the passage you're on, and
+        // then Keep Trail's words do
         if let Some(here) = root.last_child() {
-            let (here, clear) = (here.downgrade(), clear.downgrade());
+            let (here, clear, keep) = (here.downgrade(), clear.downgrade(), keep.downgrade());
             strip.hadjustment().connect_changed(move |a| {
-                let (a, here, clear) = (a.clone(), here.clone(), clear.clone());
+                let (a, here, clear, keep) = (a.clone(), here.clone(), clear.clone(), keep.clone());
                 gtk::glib::idle_add_local_once(move || {
-                    let (Some(here), Some(clear)) = (here.upgrade(), clear.upgrade()) else { return };
+                    let (Some(here), Some(clear), Some(keep)) = (here.upgrade(), clear.upgrade(), keep.upgrade()) else { return };
                     let (room, needs) = (a.page_size() as i32, here.measure(gtk::Orientation::Horizontal, -1).1);
                     if clear.is_visible() && room > 1 && room < needs {
                         clear.set_visible(false);
+                    } else if room > 1 && room < needs && keep.icon_name().is_none() {
+                        keep_as_icon(&keep);
                     } else if !clear.is_visible() && room >= needs + clear.measure(gtk::Orientation::Horizontal, -1).1.max(110) + 8 {
                         clear.set_visible(true);
                     }
@@ -192,6 +196,12 @@ pub fn as_note(name: &str, items: &[Ref]) -> bible_import::TopicNote {
 pub fn keep(notes_dir: &std::path::Path, name: &str, items: &[Ref]) -> std::io::Result<std::path::PathBuf> {
     let w = bible_import::write::topic_notes(&notes_dir.join("Verse lists"), &[as_note(name, items)])?;
     Ok(w.files.into_iter().next().unwrap_or_else(|| notes_dir.join("Verse lists").join(bible_import::write::file_name(name) + ".md")))
+}
+
+/// Keep Trail with its icon in place of its words, where room is short.
+fn keep_as_icon(b: &gtk::MenuButton) {
+    b.set_icon_name("bookmark-new-symbolic");
+    b.update_property(&[gtk::accessible::Property::Label(&crate::i18n::t("Keep Trail"))]);
 }
 
 /// "Keep Trail…": name the trail and keep it.
@@ -230,8 +240,7 @@ fn keep_button(ctx: &Rc<Ctx>, items: &[Ref], compact: bool) -> gtk::MenuButton {
         .css_classes(["flat"])
         .build();
     if compact {
-        b.set_icon_name("bookmark-new-symbolic");
-        b.update_property(&[gtk::accessible::Property::Label(&crate::i18n::t("Keep Trail"))]);
+        keep_as_icon(&b);
     } else {
         b.set_label(&crate::i18n::t("Keep Trail…"));
     }
@@ -353,8 +362,8 @@ mod tests {
             let settings = gtk::Settings::default().unwrap();
             let font = settings.gtk_font_name();
             // (some systems' fonts are wider than others')
-            for (width, size) in [(480, 11), (480, 14), (720, 11)] {
-                settings.set_gtk_font_name(Some(&format!("Sans {size}")));
+            for (width, size) in [(480, "Sans 11"), (480, "Sans 14"), (480, "DejaVu Sans 11"), (480, "DejaVu Sans 14"), (720, "Sans 11")] {
+                settings.set_gtk_font_name(Some(size));
                 let ctx = crate::testutil::ctx();
                 let b = bar(&ctx);
                 let win = gtk::Window::new();
