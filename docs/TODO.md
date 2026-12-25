@@ -58,6 +58,35 @@ tested or offered.
   tooltips (hover a reference in a note or commentary to read it),
   Strong's tooltips (hover a word for its entry), and printing (a chapter,
   or notes rendered from their Markdown, rather than a WYSIWYG editor).
+- **What Xiphos has that we don't yet** (xiphos.org/about and its
+  manual, December 2026). Xiphos is the other GNOME SWORD app, so its
+  users are the nearest to bring over. Bible already shares ~/.sword
+  with it (outside the Flatpak), so their installed Bibles appear here.
+  Missing:
+  - **Bringing their own work over:** the personal commentary (a SWORD
+    module of their notes), StudyPad files, journals and prayer lists
+    (their own modules), and bookmarks with their folders. Check where
+    each is kept on a real install before writing the importer.
+  - **Search:** indexed search (near-instant after indexing), wildcards,
+    a range (Old Testament, a book, from–to), searching commentaries,
+    dictionaries and books (several at once), and saved sets of books to
+    search.
+  - **Bookmarks in folders,** with a colour per folder that highlights
+    their verses; importing AndBible's bookmarks.
+  - **Parallel view of many versions,** one verse in each (like e-Sword's
+    Compare), and saving sets of versions.
+  - **Images in modules** shown fitted, opened full size on a click
+    (the Reading room shows a book's images; check commentaries and
+    dictionaries).
+  - **Spellcheck in the note editor.**
+  - **Detached windows** (a second window for a Bible or the commentary).
+  - **BibleSync** (following a leader's passage over the network, for a
+    class or a church's screens).
+  - **Printing,** and the interface in more languages (Xiphos has 30,
+    with right-to-left ones; we have Spanish started).
+  - Already alike: tabs that come back, a module manager with CrossWire's
+    and Xiphos's sources, Strong's search, read aloud, the interlinear
+    with morphology, journals and prayer lists (as notes).
 - **Workspaces** (mockups on the design canvas "Workspaces"). Two steps:
   tabs in the reader first (Ctrl+T; each tab its own passage, Bibles side
   by side, commentary and notes; tabs come back when the app opens), then

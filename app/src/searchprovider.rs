@@ -91,6 +91,37 @@ fn meta(id: &str) -> Variant {
     d.end()
 }
 
+/// The answer to one of the shell's calls; None for a method it doesn't have.
+fn answer(method: &str, params: &Variant, open: &dyn Fn(&str), search: &dyn Fn(&str)) -> Option<Option<Variant>> {
+    Some(match method {
+        "GetInitialResultSet" => {
+            let terms: Vec<String> = params.child_value(0).get().unwrap_or_default();
+            Some((results(&terms),).to_variant())
+        }
+        "GetSubsearchResultSet" => {
+            let terms: Vec<String> = params.child_value(1).get().unwrap_or_default();
+            Some((results(&terms),).to_variant())
+        }
+        "GetResultMetas" => {
+            let ids: Vec<String> = params.child_value(0).get().unwrap_or_default();
+            let metas: Vec<Variant> = ids.iter().map(|i| meta(i)).collect();
+            let arr = Variant::array_from_iter_with_type(glib::VariantTy::VARDICT, metas);
+            Some(Variant::tuple_from_iter([arr]))
+        }
+        "ActivateResult" => {
+            let id: String = params.child_value(0).get().unwrap_or_default();
+            open(&id);
+            None
+        }
+        "LaunchSearch" => {
+            let terms: Vec<String> = params.child_value(0).get().unwrap_or_default();
+            search(&terms.join(" "));
+            None
+        }
+        _ => return None,
+    })
+}
+
 /// Export the provider on the app's bus connection.
 pub fn register(app: &adw::Application) {
     let Some(conn) = gio::prelude::ApplicationExt::dbus_connection(app) else {
@@ -102,38 +133,20 @@ pub fn register(app: &adw::Application) {
     let Some(iface) = node.lookup_interface("org.gnome.Shell.SearchProvider2") else {
         return;
     };
-    let app = app.clone();
+    let (a1, a2) = (app.clone(), app.clone());
+    let open = move |id: &str| {
+        let file = gio::File::for_uri(&format!("bible://{id}"));
+        gio::prelude::ApplicationExt::open(&a1, &[file], "");
+    };
+    let search = move |q: &str| {
+        gio::prelude::ApplicationExt::activate(&a2);
+        crate::with_ctx(|c| c.open_search(q));
+    };
     let res = conn
         .register_object(OBJECT_PATH, &iface)
-        .method_call(move |_, _, _, _, method, params, invocation| match method {
-            "GetInitialResultSet" => {
-                let terms: Vec<String> = params.child_value(0).get().unwrap_or_default();
-                invocation.return_value(Some(&(results(&terms),).to_variant()));
-            }
-            "GetSubsearchResultSet" => {
-                let terms: Vec<String> = params.child_value(1).get().unwrap_or_default();
-                invocation.return_value(Some(&(results(&terms),).to_variant()));
-            }
-            "GetResultMetas" => {
-                let ids: Vec<String> = params.child_value(0).get().unwrap_or_default();
-                let metas: Vec<Variant> = ids.iter().map(|i| meta(i)).collect();
-                let arr = Variant::array_from_iter_with_type(glib::VariantTy::VARDICT, metas);
-                invocation.return_value(Some(&Variant::tuple_from_iter([arr])));
-            }
-            "ActivateResult" => {
-                let id: String = params.child_value(0).get().unwrap_or_default();
-                let file = gio::File::for_uri(&format!("bible://{id}"));
-                gio::prelude::ApplicationExt::open(&app, &[file], "");
-                invocation.return_value(None);
-            }
-            "LaunchSearch" => {
-                let terms: Vec<String> = params.child_value(0).get().unwrap_or_default();
-                let q = terms.join(" ");
-                gio::prelude::ApplicationExt::activate(&app);
-                crate::with_ctx(|c| c.open_search(&q));
-                invocation.return_value(None);
-            }
-            _ => invocation.return_error(gio::IOErrorEnum::NotSupported, "unknown method"),
+        .method_call(move |_, _, _, _, method, params, invocation| match answer(method, &params, &open, &search) {
+            Some(v) => invocation.return_value(v.as_ref()),
+            None => invocation.return_error(gio::IOErrorEnum::NotSupported, "unknown method"),
         })
         .build();
     if let Err(e) = res {
@@ -150,5 +163,37 @@ mod tests {
         assert_eq!(results(&["john".into(), "3:16".into()]), vec!["John.3.16"]);
         assert_eq!(results(&["Rom".into(), "8".into()]), vec!["Rom.8.1"]);
         assert!(results(&["jo".into()]).is_empty());
+    }
+
+    #[test]
+    fn the_shell_s_calls_are_answered() {
+        crate::testutil::ctx_with_books();
+        let opened = RefCell::new(vec![]);
+        let searched = RefCell::new(vec![]);
+        let open = |id: &str| opened.borrow_mut().push(id.to_string());
+        let search = |q: &str| searched.borrow_mut().push(q.to_string());
+        let terms = vec!["John".to_string(), "3:16".to_string()];
+        let first = answer("GetInitialResultSet", &(terms.clone(),).to_variant(), &open, &search).unwrap().unwrap();
+        assert_eq!(first.child_value(0).get::<Vec<String>>().unwrap(), ["John.3.16"]);
+        let sub = answer("GetSubsearchResultSet", &(vec!["John.3.1".to_string()], terms.clone()).to_variant(), &open, &search).unwrap().unwrap();
+        assert_eq!(sub.child_value(0).get::<Vec<String>>().unwrap(), ["John.3.16"]);
+        let metas = answer("GetResultMetas", &(vec!["John.3.16".to_string()],).to_variant(), &open, &search).unwrap().unwrap();
+        let m = VariantDict::new(Some(&metas.child_value(0).child_value(0)));
+        assert_eq!(m.lookup::<String>("id").unwrap().as_deref(), Some("John.3.16"));
+        assert!(m.lookup::<String>("name").unwrap().unwrap().starts_with("John 3:16"));
+        if bible().is_some() {
+            assert!(m.lookup::<String>("description").unwrap().unwrap().contains("God"));
+        }
+        assert_eq!(answer("ActivateResult", &("John.3.16".to_string(), terms.clone(), 0u32).to_variant(), &open, &search), Some(None));
+        assert_eq!(*opened.borrow(), ["John.3.16"]);
+        assert_eq!(answer("LaunchSearch", &(vec!["living".to_string(), "water".to_string()], 0u32).to_variant(), &open, &search), Some(None));
+        assert_eq!(*searched.borrow(), ["living water"]);
+        assert_eq!(answer("Nope", &().to_variant(), &open, &search), None);
+        // a phrase is searched in the Bible
+        if bible().is_some() {
+            assert!(!results(&["only".into(), "begotten".into()]).is_empty());
+        }
+        // the XML the provider is exported with is valid
+        assert!(gio::DBusNodeInfo::for_xml(XML).unwrap().lookup_interface("org.gnome.Shell.SearchProvider2").is_some());
     }
 }
