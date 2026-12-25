@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- The app can be used from the keyboard alone: Alt+1 to Alt+9 go to the
+  pages in the sidebar, F6 moves between the sidebar and the page,
+  Ctrl+L goes to a passage by typing it, Alt+Page Down and Alt+Page Up
+  turn the chapter, the arrow keys move from verse to verse and Return
+  (or Shift+F10) opens a verse's menu. All are in the Keyboard Shortcuts
+  window. Escape now closes the passage menu from its search box.
 - Notes can be formatted without knowing Markdown: a bar above the note
   editor (in the reader and on the Notes page) has Bold, Italic,
   Underline, a size, a list, a quote and Link a verse, with Ctrl+B,

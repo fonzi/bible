@@ -270,6 +270,35 @@ impl Reader {
         b
     }
 
+    /// F6 into the text: the verse being read, or the first one in sight.
+    pub(super) fn focus_text(&self) -> bool {
+        let verse = self.state.borrow().sel;
+        let mut first_seen = None;
+        let top = self.scroller.vadjustment().value();
+        let mut ch = self.list.first_child();
+        while let Some(w) = ch {
+            if let Ok(n) = w.widget_name().parse::<u16>() {
+                if n == verse && verse > 0 {
+                    return w.grab_focus();
+                }
+                let y = w.compute_point(&self.scroller, &gtk::graphene::Point::new(0.0, 0.0)).map(|p| p.y() as f64);
+                if first_seen.is_none() && y.is_some_and(|y| y >= 0.0 || top == 0.0) {
+                    first_seen = Some(w.clone());
+                }
+            }
+            ch = w.next_sibling();
+        }
+        first_seen.is_some_and(|w| w.grab_focus())
+    }
+
+    /// Ctrl+L: the passage menu, ready to type "John 3:16".
+    pub(super) fn go_to_passage(&self) {
+        self.passage_btn.popup();
+        if let Some(e) = self.passage_btn.popover().and_then(|p| crate::ctx::find_type::<gtk::SearchEntry>(p.upcast_ref())) {
+            e.grab_focus();
+        }
+    }
+
     /// The box inside the header's ⋮ menu.
     pub(super) fn more_box(&self) -> Option<gtk::Box> {
         fn find(w: &gtk::Widget) -> Option<gtk::MenuButton> {
@@ -308,6 +337,12 @@ impl Reader {
             ));
         };
         add("<Control>t", Box::new(|r| r.new_tab()));
+        // reading by keyboard
+        add("<Control>l", Box::new(|r| r.go_to_passage()));
+        let w = Rc::downgrade(self);
+        self.ctx.set_focus_text(move || w.upgrade().is_some_and(|r| r.focus_text()));
+        add("<Alt>Page_Down", Box::new(|r| r.step_chapter(1)));
+        add("<Alt>Page_Up", Box::new(|r| r.step_chapter(-1)));
         add("<Control>w", Box::new(|r| {
             let a = r.tabs.borrow().active;
             if r.tabs.borrow().len() > 1 {
@@ -386,6 +421,57 @@ mod tests {
             assert!(!r.under.tabs_row.is_visible());
             assert_eq!(r.state.borrow().book, "John");
             assert!(c.config.borrow().tabs.is_empty());
+        });
+    }
+
+    #[test]
+    fn the_text_can_be_read_by_keyboard() {
+        gtk_test(|| {
+            // in a window, with a Bible, as the menus need
+            let c = crate::testutil::ctx_with_books();
+            c.config.borrow_mut().tabs.clear();
+            if c.bible().is_none() {
+                return;
+            }
+            let r = Reader::new(&c);
+            let win = gtk::Window::builder().default_width(1280).default_height(800).child(&r.root).build();
+            win.present();
+            r.open(&Ref::new("John", 3, 0));
+            for _ in 0..20 {
+                pump();
+            }
+            // verse to verse with the arrows: each verse takes the focus
+            let mut rows = 0;
+            let mut ch = r.list.first_child();
+            while let Some(w) = ch {
+                if w.widget_name().parse::<u16>().is_ok() {
+                    assert!(w.is_focusable(), "verse {} takes the focus", w.widget_name());
+                    rows += 1;
+                }
+                ch = w.next_sibling();
+            }
+            assert!(rows > 0, "the chapter's verses");
+            // F6 puts the focus on a verse
+            assert!(r.focus_text(), "a verse takes the focus");
+            let f = gtk::prelude::GtkWindowExt::focus(&win).expect("something has the focus");
+            assert!(f.widget_name().parse::<u16>().is_ok(), "the focus is on a verse, not {}", f.type_().name());
+            // Return or the Menu key: the verse's menu
+            use gtk::gdk::{Key, ModifierType as M};
+            assert!(super::signals::opens_verse_menu(Key::Return, M::empty()));
+            assert!(super::signals::opens_verse_menu(Key::F10, M::SHIFT_MASK));
+            assert!(!super::signals::opens_verse_menu(Key::F10, M::empty()));
+            assert!(!super::signals::opens_verse_menu(Key::Down, M::empty()));
+            // Ctrl+L: the passage menu, ready to type in
+            r.go_to_passage();
+            assert!(r.passage_btn.popover().is_some_and(|p| p.is_visible()));
+            // Escape in the box closes it
+            let entry = crate::ctx::find_type::<gtk::SearchEntry>(r.passage_popover.upcast_ref()).unwrap();
+            entry.emit_by_name::<()>("stop-search", &[]);
+            assert!(!r.passage_popover.is_visible(), "Escape closes the passage menu");
+            // Alt+Page Down: the next chapter
+            r.step_chapter(1);
+            assert_eq!(r.state.borrow().chapter, 4);
+            win.close();
         });
     }
 

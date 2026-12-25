@@ -52,10 +52,16 @@ pub(crate) const SHORTCUTS: &[(&str, &str, &str)] = &[
     ("General", "Preferences", "<Control>comma"),
     ("General", "Keyboard shortcuts", "<Control>question"),
     ("General", "Show or hide the sidebar", "F9"),
+    ("General", "Between the sidebar and the page", "F6"),
+    ("General", "Go to a page in the sidebar (Today, Bible, …)", "<Alt>1 <Alt>2 <Alt>3"),
     ("General", "Quit", "<Control>q"),
     ("Reading", "Larger text", "<Control>plus"),
     ("Reading", "Smaller text", "<Control>minus"),
     ("Reading", "Text size back to normal", "<Control>0"),
+    ("Reading", "Go to a passage", "<Control>l"),
+    ("Reading", "Next and previous chapter", "<Alt>Page_Down <Alt>Page_Up"),
+    ("Reading", "Verse to verse", "Down Up"),
+    ("Reading", "The verse's menu", "Return <Shift>F10"),
     ("Reading", "Back along the reading trail", "<Alt>Left"),
     ("Tabs", "Switch study", "<Control><Shift>s"),
     ("Tabs", "New tab", "<Control>t"),
@@ -67,6 +73,43 @@ pub(crate) const SHORTCUTS: &[(&str, &str, &str)] = &[
     ("Presentation", "First and last verse", "Home End"),
     ("Presentation", "Leave", "Escape"),
 ];
+
+/// 1 to 9 from a number key (or the keypad's).
+fn digit(key: gdk::Key) -> Option<usize> {
+    let c = key.to_unicode()?;
+    let n = c.to_digit(10)? as usize;
+    (1..=9).contains(&n).then_some(n)
+}
+
+/// The pages in the sidebar, in order.
+pub(crate) fn sidebar_ids(c: &Ctx) -> Vec<&'static str> {
+    c.sections.borrow().iter().filter(|s| s.in_sidebar()).map(|s| s.id()).collect()
+}
+
+/// F6: focus moves from the sidebar to the page, or from the page to the
+/// sidebar (opening it when the window is narrow).
+fn next_region(c: &Ctx) {
+    let (Some(list), Some(stack), Some(win)) = (c.sidebar.get(), c.stack.get(), c.window.get()) else { return };
+    let in_sidebar = gtk::prelude::GtkWindowExt::focus(win).is_some_and(|f| f.is_ancestor(list) || &f == list.upcast_ref::<gtk::Widget>());
+    if in_sidebar {
+        let text = stack.visible_child_name().as_deref() == Some("bible") && c.focus_text();
+        if !text {
+            if let Some(page) = stack.visible_child() {
+                page.child_focus(gtk::DirectionType::TabForward);
+            }
+        }
+    } else {
+        c.set_sidebar(true);
+        match list.selected_row() {
+            Some(r) => {
+                r.grab_focus();
+            }
+            None => {
+                list.child_focus(gtk::DirectionType::TabForward);
+            }
+        }
+    }
+}
 
 /// The keyboard shortcuts window, built from SHORTCUTS.
 pub(crate) fn shortcuts_window(parent: &impl IsA<gtk::Window>) -> gtk::ShortcutsWindow {
@@ -294,6 +337,20 @@ pub fn build(app: &adw::Application, present: bool) -> Rc<Ctx> {
         if state.contains(gdk::ModifierType::ALT_MASK) && key == gdk::Key::Left && c.stack.get().and_then(|s| s.visible_child_name()).as_deref() == Some("bible") && c.trail_back().is_some() {
             return gtk::glib::Propagation::Stop;
         }
+        // Alt+1 to Alt+9: the pages in the sidebar, in order
+        if state.contains(gdk::ModifierType::ALT_MASK) && !state.intersects(gdk::ModifierType::CONTROL_MASK | gdk::ModifierType::SHIFT_MASK) {
+            if let Some(n) = digit(key) {
+                if let Some(id) = sidebar_ids(&c).get(n - 1) {
+                    c.go(id);
+                    return gtk::glib::Propagation::Stop;
+                }
+            }
+        }
+        // F6: between the sidebar and the page (Shift+F6 back)
+        if key == gdk::Key::F6 {
+            next_region(&c);
+            return gtk::glib::Propagation::Stop;
+        }
         if key == gdk::Key::F9 {
             c.toggle_sidebar();
             return gtk::glib::Propagation::Stop;
@@ -360,6 +417,26 @@ mod tests {
             b.emit_by_name::<()>("button-clicked", &[]);
             assert!(!crate::fresh::is_on(), "Turn Off turns it off for next time");
             assert!(b.title().contains("your own Bibles and notes"));
+        });
+    }
+
+    #[test]
+    fn number_keys_pick_the_pages_in_the_sidebar() {
+        assert_eq!(digit(gdk::Key::_1), Some(1));
+        assert_eq!(digit(gdk::Key::KP_9), Some(9));
+        assert_eq!(digit(gdk::Key::_0), None);
+        assert_eq!(digit(gdk::Key::a), None);
+        crate::testutil::gtk_test(|| {
+            let app = adw::Application::builder().application_id("org.test.keys").build();
+            let ctx = build(&app, false);
+            let ids = sidebar_ids(&ctx);
+            assert_eq!(&ids[..2], ["today", "bible"], "Alt+1 Today, Alt+2 the Bible");
+            assert!(ids.contains(&"studies") && ids.contains(&"notes"));
+            assert!(!ids.contains(&"prefs"), "only what the sidebar lists");
+            // F6 from nowhere goes to the sidebar, and from there to the page
+            next_region(&ctx);
+            next_region(&ctx);
+            ctx.window.get().unwrap().close();
         });
     }
 

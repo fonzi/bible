@@ -184,6 +184,24 @@ fn navigation(r: &Rc<Reader>, c: &Controls) {
             r.verse_clicked(row);
         }
     });
+    // Return (or the Menu key) on a verse: its menu, as a click does
+    let keys = gtk::EventControllerKey::new();
+    let w = Rc::downgrade(r);
+    keys.connect_key_pressed(move |_, key, _, state| {
+        let menu = opens_verse_menu(key, state);
+        let Some(r) = w.upgrade() else { return gtk::glib::Propagation::Proceed };
+        if !menu {
+            return gtk::glib::Propagation::Proceed;
+        }
+        match r.list.focus_child().and_then(|c| c.downcast::<gtk::ListBoxRow>().ok()) {
+            Some(row) if row.widget_name().parse::<u16>().is_ok() => {
+                r.verse_clicked(&row);
+                gtk::glib::Propagation::Stop
+            }
+            _ => gtk::glib::Propagation::Proceed,
+        }
+    });
+    r.list.add_controller(keys);
     let w = Rc::downgrade(r);
     r.book_list.connect_row_activated(move |_, row| {
         if let Some(r) = w.upgrade() {
@@ -209,6 +227,20 @@ fn navigation(r: &Rc<Reader>, c: &Controls) {
             }
         }
     });
+    // Escape in the box closes the menu, as it does everywhere else
+    let w = Rc::downgrade(r);
+    go_entry.connect_stop_search(move |e| {
+        if let Some(r) = w.upgrade() {
+            e.set_text("");
+            r.passage_popover.popdown();
+        }
+    });
+}
+
+/// Return, Enter, the Menu key or Shift+F10 open a verse's menu.
+pub(super) fn opens_verse_menu(key: gtk::gdk::Key, state: gtk::gdk::ModifierType) -> bool {
+    use gtk::gdk::Key;
+    matches!(key, Key::Return | Key::KP_Enter | Key::Menu) || (key == Key::F10 && state.contains(gtk::gdk::ModifierType::SHIFT_MASK))
 }
 
 /// The study panel's links and notes, the tip bar, and opening references from other pages.

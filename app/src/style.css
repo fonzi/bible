@@ -2,6 +2,7 @@
 .verses { background: transparent; }
 .verses > row { padding: 3px 10px; border-radius: 8px; }
 .verses > row.verse-row:hover { background-color: alpha(currentColor, 0.04); }
+.verses > row.verse-row:focus-visible { outline: 2px solid alpha(@accent_color, 0.6); outline-offset: -2px; }
 .verses > row.verse-selected { background-color: alpha(@accent_bg_color, 0.12); }
 /* the verse being read aloud */
 .verses > row.verse-reading { background-color: alpha(@accent_bg_color, 0.2); box-shadow: inset 3px 0 @accent_bg_color; }

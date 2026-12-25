@@ -53,6 +53,7 @@ pub struct Ctx {
     open_book_cb: RefCell<Option<Box<dyn Fn(&str, Option<&str>)>>>,
     open_volume_cb: RefCell<Option<Box<dyn Fn(&str)>>>,
     open_study_cb: RefCell<Option<Box<dyn Fn(&str)>>>,
+    focus_text_cb: RefCell<Option<Box<dyn Fn() -> bool>>>,
     keep_study_cb: RefCell<Option<Box<dyn Fn()>>>,
     xref_view_cb: RefCell<Option<Box<dyn Fn(Option<u32>)>>>,
     /// whether the verse map page was the last of the cross-reference views,
@@ -88,6 +89,7 @@ impl Ctx {
             open_book_cb: RefCell::new(None),
             open_volume_cb: RefCell::new(None),
             open_study_cb: RefCell::new(None),
+            focus_text_cb: RefCell::new(None),
             keep_study_cb: RefCell::new(None),
             xref_view_cb: RefCell::new(None),
             // the verse map is the first view the cross-references entry opens
@@ -344,6 +346,16 @@ impl Ctx {
         if let Some(f) = self.xref_view_cb.borrow().as_ref() {
             f(view);
         }
+    }
+
+    /// How the Bible page puts the focus in its text (F6).
+    pub fn set_focus_text(&self, f: impl Fn() -> bool + 'static) {
+        *self.focus_text_cb.borrow_mut() = Some(Box::new(f));
+    }
+
+    /// Put the focus in the Bible's text; false when there is none.
+    pub fn focus_text(&self) -> bool {
+        self.focus_text_cb.borrow().as_ref().is_some_and(|f| f())
     }
 
     pub fn set_open_study(&self, f: impl Fn(&str) + 'static) {
