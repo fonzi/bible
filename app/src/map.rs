@@ -199,10 +199,11 @@ impl MapView {
         order.connect_clicked(open.clone());
         m.order_icon.connect_clicked(open);
         // nothing to put in order in a chapter that names no place, or one
-        let (o, l) = (order.downgrade(), m.list.downgrade());
-        m.list.connect_visible_notify(move |_| {
-            if let (Some(o), Some(l)) = (o.upgrade(), l.upgrade()) {
+        let (o, i) = (order.downgrade(), m.order_icon.downgrade());
+        m.list.connect_visible_notify(move |l| {
+            if let (Some(o), Some(i)) = (o.upgrade(), i.upgrade()) {
                 o.set_visible(l.get_visible());
+                i.set_sensitive(l.get_visible());
             }
         });
 
@@ -884,6 +885,7 @@ mod tests {
             // a chapter with no places
             m.set_chapter("Ps", 117, 0);
             assert!(m.caption.text().starts_with("No places are named in this chapter"));
+            assert!(!m.order_icon.is_sensitive(), "nothing to put in order");
             assert!(!m.list.is_visible());
             draw_both(&m);
             m.focus(5);

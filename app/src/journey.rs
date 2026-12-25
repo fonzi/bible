@@ -514,6 +514,10 @@ impl Section for Journey {
     fn in_sidebar(&self) -> bool {
         false
     }
+    fn shown(&self) {
+        // the verse in the Bible you read now
+        self.show_stop(false);
+    }
     fn set_narrow(&self, on: bool) {
         self.split.set_orientation(if on { gtk::Orientation::Vertical } else { gtk::Orientation::Horizontal });
         self.side.set_size_request(if on { -1 } else { 330 }, if on { 220 } else { -1 });
