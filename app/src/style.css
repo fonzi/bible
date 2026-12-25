@@ -1,4 +1,9 @@
 /* Bible app styles, on top of libadwaita */
+/* libadwaita's quiet text (55%) falls under 4.5:1 at small sizes */
+.dim-label, row .subtitle { opacity: 0.75; }
+/* every button of the formatting bar fits the side panel */
+.note-format-bar button { padding: 4px 6px; min-width: 18px; }
+.note-format-bar { padding-left: 2px; padding-right: 2px; }
 .verses { background: transparent; }
 .verses > row { padding: 3px 10px; border-radius: 8px; }
 .verses > row.verse-row:hover { background-color: alpha(currentColor, 0.04); }
@@ -199,3 +204,7 @@ button.study-switch-card.picked { box-shadow: 0 0 0 2px @accent_bg_color; }
 button.study-colour { min-width: 30px; min-height: 30px; padding: 4px; }
 button.study-colour:checked { box-shadow: 0 0 0 2px @window_fg_color; }
 .scripture-snippet { font-family: Literata, serif; }
+
+/* a note to read, on its card */
+textview.note-read, textview.note-read > text { background: transparent; }
+button.note-ref { padding: 2px 0; }

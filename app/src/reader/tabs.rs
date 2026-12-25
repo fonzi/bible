@@ -233,6 +233,7 @@ impl Reader {
         if let Some(l) = go.child().and_downcast::<gtk::Label>() {
             l.set_ellipsize(gtk::pango::EllipsizeMode::End);
             l.set_max_width_chars(16);
+            l.set_width_chars(label.chars().count().min(12) as i32);
         }
         go.set_tooltip_text(Some(&label));
         go.update_property(&[gtk::accessible::Property::Label(&label)]);

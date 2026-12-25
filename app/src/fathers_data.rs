@@ -67,7 +67,7 @@ fn xml_path(id: &str) -> PathBuf {
     dir().join(format!("{id}.xml"))
 }
 /// Bump the number when parsing changes, so volumes are read again.
-const PARSE_VERSION: u32 = 2;
+const PARSE_VERSION: u32 = 3;
 
 fn cache_path(id: &str) -> PathBuf {
     dir().join(format!("{id}.v{PARSE_VERSION}.json"))
@@ -85,6 +85,7 @@ pub fn installed() -> Vec<&'static str> {
 }
 
 pub fn remove(id: &str) {
+    forget(id);
     let _ = std::fs::remove_file(xml_path(id));
     // parsed copies of any version
     if let Ok(rd) = std::fs::read_dir(dir()) {
@@ -116,6 +117,8 @@ pub fn download(id: &str, progress: &mut dyn FnMut(u64, u64)) -> std::io::Result
     }
     std::fs::rename(&tmp, xml_path(id))?;
     let _ = std::fs::remove_file(cache_path(id));
+    let _ = std::fs::remove_file(cites_path(id));
+    forget(id);
     Ok(())
 }
 
@@ -125,6 +128,19 @@ pub struct Part {
     /// 1 for a book's main divisions, deeper for chapters inside them
     pub depth: u8,
     pub paras: Vec<String>,
+    /// the Bible passages it cites, footnotes included
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cites: Vec<Cite>,
+}
+
+/// A Bible reference in a part's text, as CCEL marked it.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct Cite {
+    /// OSIS, "John.3.14-John.3.16"
+    pub osis: String,
+    pub para: u32,
+    /// where in the paragraph, in bytes
+    pub at: u32,
 }
 
 /// Remove self-closing tags (<pb n="1"/>, <br/>) that an HTML parser would
@@ -172,7 +188,10 @@ fn strip_notes(xml: &str) -> String {
         }
         out.push_str(&rest[..i]);
         match rest[i..].find("</note>") {
-            Some(j) => rest = &rest[i + j + "</note>".len()..],
+            Some(j) => {
+                out.push_str(&only_marks(&rest[i..i + j]));
+                rest = &rest[i + j + "</note>".len()..];
+            }
             None => {
                 rest = "";
             }
@@ -182,13 +201,81 @@ fn strip_notes(xml: &str) -> String {
     out
 }
 
+/// Around a reference's OSIS while a volume is read (private-use characters,
+/// which no text has).
+const CITE: (char, char) = ('\u{E000}', '\u{E001}');
+
+/// Each `<scripRef osisRef="Bible:John.3.16">` as a mark in the text, so the
+/// reference keeps its place when the tags go.
+fn mark_cites(xml: &str) -> String {
+    let mut out = String::with_capacity(xml.len());
+    let mut rest = xml;
+    while let Some(i) = rest.find("<scripRef") {
+        out.push_str(&rest[..i]);
+        let Some(j) = rest[i..].find('>') else {
+            rest = &rest[i..];
+            break;
+        };
+        let tag = &rest[i..i + j];
+        if let Some(refs) = tag.split_once("osisRef=\"").and_then(|(_, r)| r.split_once('"')).map(|r| r.0) {
+            for r in refs.split_whitespace() {
+                let r = r.trim_start_matches("Bible:");
+                if !r.is_empty() {
+                    out.push(CITE.0);
+                    out.push_str(r);
+                    out.push(CITE.1);
+                }
+            }
+        }
+        rest = &rest[i + j + 1..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// The marks in a piece of text, for a footnote that's left out: what it
+/// cites belongs to the words it hangs from.
+fn only_marks(s: &str) -> String {
+    let mut out = String::new();
+    let mut inside = false;
+    for c in s.chars() {
+        inside |= c == CITE.0;
+        if inside {
+            out.push(c);
+        }
+        inside &= c != CITE.1;
+    }
+    out
+}
+
+/// A paragraph without its marks, and what they cite with where.
+fn take_cites(t: &str, para: usize) -> (String, Vec<Cite>) {
+    let mut out = String::with_capacity(t.len());
+    let mut cites = vec![];
+    let mut osis: Option<String> = None;
+    for c in t.chars() {
+        if c == CITE.0 {
+            osis = Some(String::new());
+        } else if c == CITE.1 {
+            if let Some(o) = osis.take() {
+                cites.push(Cite { osis: o, para: para as u32, at: out.len() as u32 });
+            }
+        } else if let Some(o) = &mut osis {
+            o.push(c);
+        } else {
+            out.push(c);
+        }
+    }
+    (out.trim().to_string(), cites)
+}
+
 /// Read a ThML volume into its parts, in order. Footnotes are left out.
 pub fn parse(xml: &str) -> Vec<Part> {
     let body = match xml.find("<ThML.body") {
         Some(i) => &xml[i..],
         None => xml,
     };
-    let doc = scraper::Html::parse_fragment(&strip_empty_tags(&strip_notes(body)));
+    let doc = scraper::Html::parse_fragment(&strip_empty_tags(&strip_notes(&mark_cites(body))));
     let mut parts: Vec<Part> = Vec::new();
     fn text_of(n: ego_tree::NodeRef<scraper::Node>, out: &mut String) {
         for c in n.children() {
@@ -210,17 +297,19 @@ pub fn parse(xml: &str) -> Vec<Part> {
                     title: if title.is_empty() { "Untitled".into() } else { title },
                     depth: d,
                     paras: vec![],
+                    cites: vec![],
                 });
                 walk(c, parts);
             } else if name == "p" || name.len() == 2 && name.starts_with('h') {
                 let mut t = String::new();
                 text_of(c, &mut t);
-                let t = clean(&t);
+                let (t, cites) = take_cites(&clean(&t), parts.last().map(|p| p.paras.len()).unwrap_or(0));
                 if !t.is_empty() {
                     if parts.is_empty() {
-                        parts.push(Part { title: "Front matter".into(), depth: 1, paras: vec![] });
+                        parts.push(Part { title: "Front matter".into(), depth: 1, paras: vec![], cites: vec![] });
                     }
                     let last = parts.last_mut().unwrap();
+                    last.cites.extend(cites);
                     // a heading that repeats the part's title adds nothing
                     if !(name.starts_with('h') && t.eq_ignore_ascii_case(&last.title)) {
                         last.paras.push(t);
@@ -253,6 +342,143 @@ pub fn load(id: &str) -> Option<Vec<Part>> {
         let _ = std::fs::write(cache_path(id), b);
     }
     Some(parts)
+}
+
+// ----- which volumes cite a verse -------------------------------------------
+
+/// One citation in a volume: (book, chapter, first verse, last verse, part,
+/// paragraph, byte).
+type Row = (String, u16, u16, u16, u32, u32, u32);
+
+static CITES: std::sync::Mutex<std::collections::BTreeMap<String, std::sync::Arc<Vec<Row>>>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
+
+fn cites_path(id: &str) -> PathBuf {
+    dir().join(format!("{id}.v{PARSE_VERSION}.cites.json"))
+}
+
+fn forget(id: &str) {
+    CITES.lock().unwrap_or_else(|e| e.into_inner()).remove(id);
+}
+
+/// "John.3.14-John.3.16" as (John, 3, 14, 16). A range into another chapter
+/// ends with its first chapter; a whole chapter cites no verse.
+fn verse_range(osis: &str) -> Option<(String, u16, u16, u16)> {
+    let one = |s: &str| -> Option<(String, u16, u16)> {
+        let mut p = s.split('.');
+        Some((p.next()?.to_string(), p.next()?.parse().ok()?, p.next()?.parse().ok()?))
+    };
+    let (a, b) = osis.split_once('-').map(|(a, b)| (a, Some(b))).unwrap_or((osis, None));
+    let (book, ch, v1) = one(a)?;
+    if v1 == 0 {
+        return None;
+    }
+    let book = bible_core::refs::canonical_book(&book).unwrap_or(book);
+    let v2 = match b.map(one) {
+        None => v1,
+        Some(Some((_, c, v))) if c == ch => v.max(v1),
+        Some(_) => u16::MAX,
+    };
+    Some((book, ch, v1, v2))
+}
+
+/// A volume's citations, made once and kept beside it.
+fn cites_of(id: &str) -> Option<std::sync::Arc<Vec<Row>>> {
+    if let Some(r) = CITES.lock().unwrap_or_else(|e| e.into_inner()).get(id) {
+        return Some(r.clone());
+    }
+    let kept = std::fs::read(cites_path(id)).ok().and_then(|b| serde_json::from_slice::<Vec<Row>>(&b).ok());
+    let rows = match kept {
+        Some(r) => r,
+        None => {
+            let mut rows = vec![];
+            for (i, p) in load(id)?.iter().enumerate() {
+                for c in &p.cites {
+                    if let Some((b, ch, a, z)) = verse_range(&c.osis) {
+                        rows.push((b, ch, a, z, i as u32, c.para, c.at));
+                    }
+                }
+            }
+            if let Ok(b) = serde_json::to_vec(&rows) {
+                let _ = std::fs::write(cites_path(id), b);
+            }
+            rows
+        }
+    };
+    let rows = std::sync::Arc::new(rows);
+    CITES.lock().unwrap_or_else(|e| e.into_inner()).insert(id.to_string(), rows.clone());
+    Some(rows)
+}
+
+/// A place in a volume that cites a verse.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Mention {
+    pub id: &'static str,
+    pub part: usize,
+    pub para: usize,
+    pub at: usize,
+}
+
+/// Where the downloaded volumes cite a verse: each part once, at its closest
+/// citation, in the volumes' order. Slow the first time (off the main loop).
+pub fn mentions(book: &str, chapter: u16, verse: u16) -> Vec<Mention> {
+    let mut out = vec![];
+    for id in VOLUMES.iter().map(|v| v.0).filter(|id| is_installed(id)) {
+        let Some(rows) = cites_of(id) else { continue };
+        let mut best: std::collections::BTreeMap<u32, (u16, u32, u32)> = Default::default();
+        for (_, _, a, z, part, para, at) in rows.iter().filter(|r| r.1 == chapter && r.2 <= verse && verse <= r.3 && r.0 == book) {
+            let this = (z - a, *para, *at);
+            best.entry(*part).and_modify(|b| *b = (*b).min(this)).or_insert(this);
+        }
+        out.extend(best.into_iter().map(|(part, (_, para, at))| Mention { id, part: part as usize, para: para as usize, at: at as usize }));
+    }
+    out
+}
+
+/// A mention as it's shown: the work it's in, the part, and its words.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Passage {
+    pub work: String,
+    pub part: String,
+    pub text: String,
+}
+
+/// The words round a citation, from its sentence on; None when the part has
+/// no such paragraph (a citation in a heading alone).
+pub fn passage(parts: &[Part], m: &Mention) -> Option<Passage> {
+    let p = parts.get(m.part)?;
+    let para = p.paras.get(m.para)?;
+    let mut depth = p.depth;
+    let mut work = p.title.clone();
+    for up in parts[..m.part].iter().rev() {
+        if up.depth < depth {
+            depth = up.depth;
+            work = up.title.clone();
+        }
+    }
+    let at = (0..=m.at.min(para.len())).rev().find(|i| para.is_char_boundary(*i)).unwrap_or(0);
+    // the citation usually ends its sentence: start with that sentence, and
+    // the one before when it's short
+    let ends: Vec<usize> = para.match_indices(['.', '?', '!']).map(|(i, c)| i + c.len()).filter(|i| para[*i..].starts_with([' ', '”', '’', '"'])).map(|i| i + para[i..].chars().take_while(|c| !c.is_whitespace()).map(char::len_utf8).sum::<usize>()).collect();
+    let mut start = 0;
+    for e in ends.iter().rev().filter(|e| **e < at) {
+        start = *e;
+        if at - e >= 80 {
+            break;
+        }
+    }
+    let rest = para[start..].trim_start();
+    let long = rest.chars().count() > 360;
+    let mut text: String = rest.chars().take(360).collect();
+    if long {
+        if let Some(i) = text.rfind(' ') {
+            text.truncate(i);
+        }
+        text.push('…');
+    }
+    if start > 0 {
+        text.insert(0, '…');
+    }
+    Some(Passage { work, part: p.title.clone(), text })
 }
 
 /// Id of the Quran among the downloadable books.
@@ -308,7 +534,7 @@ pub fn quran_parts(arabic: &str, sound: &str, english: &str) -> Vec<Part> {
     let mut parts: Vec<Part> = SURAHS
         .iter()
         .enumerate()
-        .map(|(i, n)| Part { title: format!("{}. {n}", i + 1), depth: 1, paras: vec![] })
+        .map(|(i, n)| Part { title: format!("{}. {n}", i + 1), depth: 1, paras: vec![], cites: vec![] })
         .collect();
     for ((s, a), text) in &ar {
         let Some(p) = parts.get_mut(*s as usize - 1) else { continue };
@@ -362,6 +588,39 @@ mod tests {
 <div2 title="Chapter II.—Congratulations and entreaties." id="v.ii.ii"><p>As to my fellow-servant Burrhus.</p></div2>
 </div1>
 </ThML.body></ThML>"#;
+
+    #[test]
+    fn a_verse_finds_where_the_volumes_cite_it_footnotes_included() {
+        crate::testutil::isolate();
+        let id = "npnf114";
+        std::fs::create_dir_all(dir()).unwrap();
+        std::fs::write(
+            xml_path(id),
+            r#"<ThML><ThML.body><div1 title="Homilies on John"><div2 title="Homily XXVII."><h2>John iii. 12, 13</h2>
+<p>The first words, about something else entirely and quite long enough to stand alone here. And whence did God “so love the world”?<note n="1"><p><scripRef passage="John iii. 16" parsed="|John|3|16|0|0" osisRef="Bible:John.3.16">John iii. 16</scripRef>.</p></note> From no other source but only from his goodness.</p>
+<p>Again he saith <scripRef passage="John iii. 14-16" osisRef="Bible:John.3.14-John.3.16">John iii. 14-16</scripRef>.</p></div2>
+<div2 title="Homily XXVIII."><p>See <scripRef osisRef="Bible:Rom.5.8 Bible:Rom.9">the Apostle</scripRef>.</p></div2></div1></ThML.body></ThML>"#,
+        )
+        .unwrap();
+        let parts = load(id).unwrap();
+        assert!(parts.iter().all(|p| p.paras.iter().all(|t| !t.contains(CITE.0) && !t.contains(CITE.1))), "no marks left in the text");
+        assert!(!parts[1].paras[1].contains("iii. 16"), "the footnote is still left out");
+        let m: Vec<Mention> = mentions("John", 3, 16).into_iter().filter(|m| m.id == id).collect();
+        assert_eq!(m.len(), 1, "one per part: {m:?}");
+        assert_eq!(m[0].para, 1, "the verse itself, before a range that has it");
+        let p = passage(&parts, &m[0]).unwrap();
+        assert_eq!((p.work.as_str(), p.part.as_str()), ("Homilies on John", "Homily XXVII."));
+        assert!(p.text.contains("From no other source"), "{}", p.text);
+        assert_eq!(mentions("John", 3, 15).iter().filter(|m| m.id == id).count(), 1, "inside a range");
+        assert_eq!(mentions("Rom", 5, 8).iter().filter(|m| m.id == id).count(), 1, "one of several in a tag");
+        assert_eq!(mentions("Rom", 9, 1).iter().filter(|m| m.id == id).count(), 0, "a whole chapter cites no verse");
+        forget(id);
+        assert_eq!(mentions("John", 3, 16).iter().filter(|m| m.id == id).count(), 1, "read back from beside the volume");
+        remove(id);
+        assert!(!cites_path(id).exists());
+        assert!(mentions("John", 3, 16).iter().all(|m| m.id != id));
+        assert_eq!(verse_range("John.3.35-John.4.2"), Some(("John".into(), 3, 35, u16::MAX)));
+    }
 
     #[test]
     fn a_volume_is_installed_read_once_and_removed() {

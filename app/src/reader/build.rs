@@ -97,6 +97,24 @@ pub(super) fn sticky_shows(scrolled: f64) -> bool {
     scrolled > 72.0
 }
 
+/// The book in what's typed so far: "psalm 23" is "psalm", "1 cor 13:4" is
+/// "1 cor", "1 " is "1".
+fn book_part(typed: &str) -> String {
+    let t = typed.trim().to_lowercase();
+    let words: Vec<&str> = t.split_whitespace().collect();
+    let end = words.iter().enumerate().skip(1).find(|(_, w)| w.starts_with(|c: char| c.is_ascii_digit())).map(|(i, _)| i).unwrap_or(words.len());
+    words[..end].join(" ")
+}
+
+/// Whether a book's name fits: its start, a word of it, or a short form
+/// people use ("jn", "1cor").
+fn book_matches(name: &str, q: &str) -> bool {
+    let n = name.to_lowercase();
+    n.starts_with(q)
+        || n.split_whitespace().any(|w| w.starts_with(q))
+        || bible_core::refs::canonical_book(q).is_some_and(|b| Ref::new(&b, 1, 0).book_name().to_lowercase() == n)
+}
+
 /// The passage picker: type a reference, or pick a book and then a chapter.
 pub(super) struct Picker {
     pub picker_stack: gtk::Stack,
@@ -121,6 +139,28 @@ pub(super) fn picker(passage_popover: &gtk::Popover) -> Picker {
         .propagate_natural_height(true)
         .hscrollbar_policy(gtk::PolicyType::Never)
         .build();
+    // typing "psalm 23" leaves the books it could be
+    let typed = Rc::new(RefCell::new(String::new()));
+    let t = typed.clone();
+    book_list.set_filter_func(move |row| {
+        let q = t.borrow();
+        let name = row.child().and_downcast::<gtk::Label>().map(|l| l.text().to_string()).unwrap_or_default();
+        q.is_empty() || (row.is_activatable() && book_matches(&name, &q))
+    });
+    let (l, t) = (book_list.clone(), typed);
+    go_entry.connect_search_changed(move |e| {
+        let q = book_part(&e.text());
+        // nothing by that name: the whole list, rather than an empty one
+        let mut any = false;
+        let mut i = 0;
+        while let Some(row) = l.row_at_index(i) {
+            let name = row.child().and_downcast::<gtk::Label>().map(|l| l.text().to_string()).unwrap_or_default();
+            any |= row.is_activatable() && book_matches(&name, &q);
+            i += 1;
+        }
+        *t.borrow_mut() = if any { q } else { String::new() };
+        l.invalidate_filter();
+    });
     let books_page = gtk::Box::new(gtk::Orientation::Vertical, 8);
     books_page.append(&go_entry);
     books_page.append(&books_scroll);
@@ -363,7 +403,7 @@ pub(super) fn header(ctx: &Rc<Ctx>) -> Header {
     let par_toggle = gtk::ToggleButton::new();
     par_toggle.set_icon_name("view-dual-symbolic");
     par_toggle.add_css_class("flat");
-    tip(par_toggle.upcast_ref(), "Side by side", "A second Bible beside this one, verse by verse");
+    tip(par_toggle.upcast_ref(), "Side by side", "Read a second Bible next to this one, verse by verse");
     // the side-by-side version: the same picker as the first; par_dd holds
     // its list and choice, and its visibility shows or hides the button
     let par_dd = gtk::DropDown::from_strings(&[]);
@@ -394,10 +434,10 @@ pub(super) fn header(ctx: &Rc<Ctx>) -> Header {
     );
     let listen_toggle = gtk::ToggleButton::new();
     listen_toggle.set_icon_name("audio-headphones-symbolic");
-    listen_toggle.set_tooltip_text(Some(crate::i18n::t("Listen to this chapter").as_str()));
+    tip(listen_toggle.upcast_ref(), "Listen", "Hear this chapter read aloud");
     let more = gtk::MenuButton::new();
     more.set_icon_name("view-more-symbolic");
-    more.set_tooltip_text(Some(crate::i18n::t("More").as_str()));
+    tip(more.upcast_ref(), "More", "Show it full screen, copy it or save it as a file");
     let more_box = gtk::Box::new(gtk::Orientation::Vertical, 2);
     more_box.set_margin_top(6);
     more_box.set_margin_bottom(6);
@@ -775,8 +815,8 @@ pub(super) fn study_panel(ctx: &Rc<Ctx>, parts: PanelParts) -> StudyPanel {
 
     let spec = |name, title, icon, what, body: &gtk::Widget, extra: Option<gtk::Widget>| crate::sections::Spec { name, title, icon, what, body: body.clone(), extra };
     let sections = crate::sections::Sections::new(vec![
-        spec("commentary", "Commentary", "bibleapp-book-symbolic", "What an installed commentary says on this verse", com_stack.upcast_ref(), None),
-        spec("notes", "Notes", "document-edit-symbolic", "Your own notes on this verse", notes_body.upcast_ref(), None),
+        spec("commentary", "Commentary", "bibleapp-book-symbolic", "What Bible teachers wrote about this verse", com_stack.upcast_ref(), None),
+        spec("notes", "Notes", "document-edit-symbolic", "Write your own note on this verse", notes_body.upcast_ref(), None),
         spec("xrefs", "Cross-references", "emblem-shared-symbolic", "Other verses that speak of the same thing", xref_scroll.upcast_ref(), Some(arcs_b.clone().upcast())),
         spec("map", "Map", "mark-location-symbolic", "The places named in this chapter", map.root.upcast_ref(), None),
     ]);
@@ -1057,6 +1097,31 @@ mod tests {
             assert!(!p.il_revealer.reveals_child());
             assert!(!p.il_progress.is_visible());
             assert_eq!((p.il_box.width_request(), p.il_box.height_request()), (-1, 260), "under the text, across its width");
+        });
+    }
+
+    #[test]
+    fn typing_a_passage_narrows_the_books() {
+        assert_eq!(book_part("psalm 23"), "psalm");
+        assert_eq!(book_part("1 Cor 13:4"), "1 cor");
+        assert_eq!(book_part("1 "), "1");
+        assert!(book_matches("Psalms", "psalm") && book_matches("1 Corinthians", "1 cor") && book_matches("1 Corinthians", "cor"));
+        assert!(book_matches("John", "jn") && !book_matches("Genesis", "psalm"));
+        crate::testutil::gtk_test(|| {
+            let p = picker(&gtk::Popover::new());
+            for (n, a) in [("Old Testament", false), ("Genesis", true), ("Psalms", true)] {
+                let r = gtk::ListBoxRow::new();
+                r.set_child(Some(&gtk::Label::new(Some(n))));
+                r.set_activatable(a);
+                p.book_list.append(&r);
+            }
+            let shown = |p: &Picker| (0..3).filter(|i| p.book_list.row_at_index(*i).unwrap().is_child_visible()).count();
+            p.go_entry.set_text("psalm 23");
+            p.go_entry.emit_by_name::<()>("search-changed", &[]);
+            assert_eq!(shown(&p), 1, "only Psalms");
+            p.go_entry.set_text("zzz");
+            p.go_entry.emit_by_name::<()>("search-changed", &[]);
+            assert_eq!(shown(&p), 3, "no such book: all of them");
         });
     }
 }

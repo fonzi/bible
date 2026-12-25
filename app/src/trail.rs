@@ -100,7 +100,24 @@ fn fill(outer: &gtk::Box, ctx: &Rc<Ctx>) {
     });
     let icon = gtk::Image::from_icon_name("document-open-recent-symbolic");
     icon.set_tooltip_text(Some(crate::i18n::t("Reading trail: passages opened this time").as_str()));
-    root.append(&icon);
+    match trail.items().iter().rev().nth(1) {
+        Some(before) => {
+            let back = gtk::Button::new();
+            let words = crate::i18n::t("Back");
+            back.set_child(Some(&adw::ButtonContent::builder().icon_name("edit-undo-symbolic").label(words.as_str()).can_shrink(true).build()));
+            back.add_css_class("flat");
+            back.set_widget_name("trail-back");
+            let tip = format!("{} {before} (Alt+←)", crate::i18n::t("Back to"));
+            back.set_tooltip_text(Some(&tip));
+            back.update_property(&[gtk::accessible::Property::Label(&tip)]);
+            let c = ctx.clone();
+            back.connect_clicked(move |_| {
+                c.trail_back();
+            });
+            root.append(&back);
+        }
+        None => root.append(&icon),
+    }
     let (earlier, shown) = trail.split();
     if !earlier.is_empty() {
         let list = gtk::Box::new(gtk::Orientation::Vertical, 2);

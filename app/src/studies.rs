@@ -26,16 +26,17 @@ pub struct Study {
 
 impl Study {
     /// "3 tabs · KJV · Matthew Henry": what it holds, in a line.
-    pub fn summary(&self) -> String {
+    /// `short` gives a module's short name ("KJV" for "engKJV2006eb").
+    pub fn summary(&self, short: &dyn Fn(&str) -> String) -> String {
         let n = self.tabs.len().max(1);
         let mut parts = vec![if n == 1 { "1 tab".to_string() } else { format!("{n} tabs") }];
         let mut bibles: Vec<&str> = self.tabs.iter().map(|t| t.bible.as_str()).filter(|b| !b.is_empty()).collect();
         bibles.dedup();
         if let Some(b) = bibles.first() {
-            parts.push(b.to_string());
+            parts.push(short(b));
         }
         if let Some(c) = self.tabs.iter().map(|t| t.commentary.as_str()).find(|c| !c.is_empty()) {
-            parts.push(c.to_string());
+            parts.push(short(c));
         }
         parts.join(" · ")
     }
@@ -245,7 +246,7 @@ mod tests {
         let p = save(&d, &s).unwrap();
         assert!(p.starts_with(d.join("Studies")) && p.extension().is_some_and(|x| x == "json"), "{p:?}");
         assert_eq!(load(&d, "Sunday: so loved"), Some(s.clone()));
-        assert_eq!(s.summary(), "2 tabs · KJV · MHC");
+        assert_eq!(s.summary(&|n| n.to_string()), "2 tabs · KJV · MHC");
         assert_eq!(s.passages(), ["John 3", "Numbers 21"]);
         assert!(taken(&d, "sunday: SO loved"));
         assert!(rename(&d, "Sunday: so loved", "Christmas Day").unwrap());

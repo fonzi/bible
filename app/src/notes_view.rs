@@ -25,6 +25,9 @@ pub struct NotesView {
     /// styles the editor as you type, and its formatting bar
     bar: Rc<crate::note_format::Bar>,
     files_btn: gtk::Button,
+    /// a chapter's notes to read, and the switch to its text
+    chapter: gtk::Box,
+    text_btn: gtk::ToggleButton,
     current: RefCell<Option<PathBuf>>,
     loading: Cell<bool>,
     gen: Cell<u64>,
@@ -77,6 +80,20 @@ impl NotesView {
         let stack = gtk::Stack::new();
         stack.add_named(&editor, Some("file"));
         stack.add_named(&empty, Some("empty"));
+        // a chapter's file, read: its verses with their highlights and notes
+        let chapter = gtk::Box::new(gtk::Orientation::Vertical, 12);
+        chapter.set_widget_name("notes-chapter");
+        chapter.set_margin_top(18);
+        chapter.set_margin_bottom(24);
+        chapter.set_margin_start(18);
+        chapter.set_margin_end(18);
+        let clamp = adw::Clamp::builder().maximum_size(720).child(&chapter).build();
+        let chapter_scroll = gtk::ScrolledWindow::builder().child(&clamp).hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).build();
+        stack.add_named(&chapter_scroll, Some("chapter"));
+        let text_btn = gtk::ToggleButton::new();
+        text_btn.set_icon_name("document-edit-symbolic");
+        text_btn.set_widget_name("notes-as-text");
+        text_btn.set_tooltip_text(Some(crate::i18n::t("Edit the file as text (Markdown)").as_str()));
         let title = adw::WindowTitle::new("Notes", "");
         // its word gives way before the page would need more than half a
         // screen (fonts differ a little from one computer to the next)
@@ -91,6 +108,7 @@ impl NotesView {
         main_header.pack_end(&open_btn);
         let files_btn = crate::note_format::show_in_files_icon();
         main_header.pack_end(&files_btn);
+        main_header.pack_end(&text_btn);
         let main = adw::ToolbarView::new();
         main.add_top_bar(&main_header);
         main.set_content(Some(&stack));
@@ -118,6 +136,8 @@ impl NotesView {
             main_sb,
             bar,
             files_btn,
+            chapter,
+            text_btn,
             current: RefCell::new(None),
             loading: Cell::new(false),
             gen: Cell::new(0),
@@ -129,6 +149,21 @@ impl NotesView {
                 if let Some(p) = p {
                     n.open_file(&p);
                 }
+            }
+        });
+        let w = Rc::downgrade(&n);
+        n.text_btn.connect_toggled(move |b| {
+            let Some(n) = w.upgrade() else { return };
+            if n.loading.get() {
+                return;
+            }
+            if b.is_active() {
+                n.stack.set_visible_child_name("file");
+                n.view.grab_focus();
+            } else {
+                // what was typed, saved now, is what's shown
+                n.save_now();
+                n.show_chapter();
             }
         });
         let c = ctx.clone();
@@ -149,7 +184,10 @@ impl NotesView {
         let w = Rc::downgrade(&n);
         n.open_btn.connect_clicked(move |_| {
             if let Some(n) = w.upgrade() {
-                if let Some(r) = n.current_ref() {
+                if let Some(mut r) = n.current_ref() {
+                    // at the first verse marked, not the top of the chapter
+                    let notes = n.ctx.notes().load(&r.book, r.chapter);
+                    r.verse = notes.highlights.keys().chain(notes.notes.keys()).chain(notes.ranges.iter().map(|h| &h.verse)).min().copied().unwrap_or(0);
                     n.ctx.open_ref(&r);
                 }
             }
@@ -192,9 +230,113 @@ impl NotesView {
                 .unwrap_or_default(),
         );
         self.title.set_subtitle(&rel);
-        self.open_btn.set_visible(self.current_ref().is_some());
-        self.stack.set_visible_child_name("file");
+        let chapter = self.current_ref();
+        self.open_btn.set_visible(chapter.is_some());
+        // a chapter's notes are shown to read; other notes are text already
+        self.text_btn.set_visible(chapter.is_some());
+        self.text_btn.set_active(false);
+        match chapter {
+            Some(_) => self.show_chapter(),
+            None => self.stack.set_visible_child_name("file"),
+        }
         self.loading.set(false);
+    }
+
+    /// The chapter's highlights and notes, verse by verse, instead of the
+    /// file's own text.
+    fn show_chapter(&self) {
+        let Some(at) = self.current_ref() else { return };
+        while let Some(c) = self.chapter.first_child() {
+            self.chapter.remove(&c);
+        }
+        self.title.set_title(&at.to_string());
+        self.title.set_subtitle("");
+        let notes = self.ctx.notes().load(&at.book, at.chapter);
+        let bible = self.ctx.bible();
+        let mut verses: std::collections::BTreeSet<u16> = notes.highlights.keys().chain(notes.notes.keys()).copied().collect();
+        verses.extend(notes.ranges.iter().map(|r| r.verse));
+        let text = |t: &str, css: &[&str]| {
+            let l = gtk::Label::new(Some(t));
+            l.set_wrap(true);
+            l.set_xalign(0.0);
+            l.set_selectable(true);
+            for c in css {
+                l.add_css_class(c);
+            }
+            l
+        };
+        let colour = |id: &str, words: Option<&str>| {
+            let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+            let c = self.ctx.config.borrow().colour(id).cloned();
+            let dot = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+            dot.add_css_class("swatch-dot");
+            dot.add_css_class(&format!("swatch-{id}"));
+            dot.set_valign(gtk::Align::Center);
+            row.append(&dot);
+            let name = c.map(|c| c.name).unwrap_or_else(|| id.to_string());
+            let l = text(&match words {
+                Some(w) if !w.is_empty() => format!("{} “{name}”: {w}", crate::i18n::t("Highlighted as")),
+                _ => format!("{} “{name}”", crate::i18n::t("Highlighted as")),
+            }, &["caption", "dim-label"]);
+            row.append(&l);
+            row
+        };
+        if !notes.preamble.trim().is_empty() {
+            self.chapter.append(&self.note_text(&notes.preamble));
+        }
+        for v in &verses {
+            let r = bible_core::Ref::new(&at.book, at.chapter, *v);
+            let card = gtk::Box::new(gtk::Orientation::Vertical, 8);
+            card.add_css_class("card");
+            card.add_css_class("today-card");
+            let go = gtk::Button::with_label(&r.to_string());
+            go.add_css_class("flat");
+            go.add_css_class("heading");
+            go.add_css_class("note-ref");
+            go.set_halign(gtk::Align::Start);
+            go.set_tooltip_text(Some(&format!("{} {r}", crate::i18n::t("Open"))));
+            let (c, r2) = (self.ctx.clone(), r.clone());
+            go.connect_clicked(move |_| c.open_ref(&r2));
+            card.append(&go);
+            if let Some(t) = bible.as_ref().and_then(|m| m.verse_plain(&r.book, r.chapter, *v)) {
+                card.append(&text(t.trim(), &["scripture"]));
+            }
+            if let Some(id) = notes.highlights.get(v) {
+                card.append(&colour(id, None));
+            }
+            for h in notes.ranges_for(*v) {
+                card.append(&colour(&h.color, Some(&h.text)));
+            }
+            if let Some(n) = notes.notes.get(v) {
+                card.append(&self.note_text(n));
+            }
+            self.chapter.append(&card);
+        }
+        self.stack.set_visible_child_name("chapter");
+    }
+
+    /// A note to read, formatted, without its Markdown marks.
+    fn note_text(&self, note: &str) -> gtk::TextView {
+        let v = gtk::TextView::builder().editable(false).cursor_visible(false).wrap_mode(gtk::WrapMode::WordChar).build();
+        v.add_css_class("note-read");
+        // the marks show on the cursor's line, so it waits on an empty last one
+        v.buffer().set_text(&format!("{}\n", bible_core::notes::unlink(note.trim())));
+        v.buffer().place_cursor(&v.buffer().end_iter());
+        crate::note_format::restyle(&v, false);
+        v
+    }
+
+    fn save_now(&self) {
+        let cur = self.current.borrow().clone();
+        // nothing waits to be saved any more
+        self.gen.set(self.gen.get() + 1);
+        if let Some(p) = cur {
+            let b = self.view.buffer();
+            let t = b.text(&b.start_iter(), &b.end_iter(), false);
+            if let Err(e) = std::fs::write(&p, t.as_str()) {
+                self.ctx.toast(&format!("Couldn’t save: {e}"));
+            }
+        }
     }
 
     fn schedule_save(self: &Rc<Self>) {
@@ -209,14 +351,7 @@ impl NotesView {
             if n.gen.get() != gen {
                 return;
             }
-            let cur = n.current.borrow().clone();
-            if let Some(p) = cur {
-                let b = n.view.buffer();
-                let t = b.text(&b.start_iter(), &b.end_iter(), false);
-                if let Err(e) = std::fs::write(&p, t.as_str()) {
-                    n.ctx.toast(&format!("Couldn’t save: {e}"));
-                }
-            }
+            n.save_now();
         });
     }
 }
@@ -248,6 +383,9 @@ impl Section for NotesView {
                 .file_stem()
                 .map(|s| s.to_string_lossy().to_string())
                 .unwrap_or_default();
+            // "Psalms 23" for a chapter, not the file's "Psalms 023"
+            let chapter = name.rsplit_once(' ').and_then(|(b, c)| Some((bible_core::refs::canonical_book(b)?, c.parse::<u16>().ok()?)));
+            let name = chapter.map(|(b, c)| bible_core::Ref::new(&b, c, 0).to_string()).unwrap_or(name);
             let folder = f
                 .parent()
                 .and_then(|p| p.strip_prefix(&root).ok())
@@ -331,6 +469,54 @@ mod tests {
             let (min, _, _, _) = n.root.measure(gtk::Orientation::Horizontal, -1);
             // with room to spare: CI's fonts come out about 15 px wider than ours
             assert!(min <= 605, "the Notes page needs {min} px");
+            ctx.config.borrow_mut().notes_dir = was;
+            let _ = std::fs::remove_dir_all(&dir);
+        });
+    }
+
+    #[test]
+    fn a_chapter_s_notes_read_as_verses_not_as_the_file_s_code() {
+        crate::testutil::gtk_test(|| {
+            let ctx = crate::testutil::ctx();
+            let dir = std::env::temp_dir().join(format!("bible-notes-read-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            let was = std::mem::replace(&mut ctx.config.borrow_mut().notes_dir, dir.clone());
+            let id = ctx.config.borrow().palette[0].id.clone();
+            let name = ctx.config.borrow().palette[0].name.clone();
+            let mut c = bible_core::notes::ChapterNotes::default();
+            c.highlights.insert(4, id.clone());
+            c.notes.insert(1, "**He** leads, see John 10:11".into());
+            ctx.notes().save("Ps", 23, &c).unwrap();
+            let opened = Rc::new(RefCell::new(None));
+            let o = opened.clone();
+            ctx.set_open_ref(move |r| *o.borrow_mut() = Some(r.to_string()));
+            let n = NotesView::new(&ctx);
+            n.refresh();
+            assert_eq!(n.stack.visible_child_name().as_deref(), Some("chapter"));
+            assert_eq!(n.title.title(), "Psalms 23");
+            let w: &gtk::Widget = n.chapter.upcast_ref();
+            assert!(crate::testutil::has_text(w, "Highlighted as") && crate::testutil::has_text(w, &name));
+            let all = crate::testutil::label_texts(w).join("|");
+            assert!(!all.contains("---") && !all.contains("color:"), "{all}");
+            let views: Vec<gtk::TextView> = crate::testutil::descendants(w).into_iter().filter_map(|x| x.downcast().ok()).collect();
+            let b = views[0].buffer();
+            let t = b.text(&b.start_iter(), &b.end_iter(), true).to_string();
+            assert!(t.contains("see John 10:11") && !t.contains("bible://"), "{t}");
+            assert!(!b.text(&b.start_iter(), &b.end_iter(), false).contains("**"), "the marks are hidden");
+            crate::testutil::button(w, "Psalms 23:4").unwrap().emit_clicked();
+            assert_eq!(opened.borrow().as_deref(), Some("Psalms 23:4"));
+            n.open_btn.emit_clicked();
+            assert_eq!(opened.borrow().as_deref(), Some("Psalms 23:1"), "at the first verse marked");
+            // the file is there to edit, and what's typed shows
+            n.text_btn.set_active(true);
+            assert_eq!(n.stack.visible_child_name().as_deref(), Some("file"));
+            let b = n.view.buffer();
+            let t = b.text(&b.start_iter(), &b.end_iter(), false).replace("leads", "guides");
+            assert!(t.starts_with("---"), "the whole file: {t}");
+            b.set_text(&t);
+            n.text_btn.set_active(false);
+            assert_eq!(n.stack.visible_child_name().as_deref(), Some("chapter"));
+            assert!(ctx.notes().load("Ps", 23).notes[&1].contains("guides"));
             ctx.config.borrow_mut().notes_dir = was;
             let _ = std::fs::remove_dir_all(&dir);
         });

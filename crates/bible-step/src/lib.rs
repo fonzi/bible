@@ -45,8 +45,8 @@ impl Pack {
     }
     pub fn description(&self) -> &'static str {
         match self {
-            Pack::GreekNt => "Every word with its English gloss, grammar and Strong’s number, plus a brief Greek lexicon (STEP Bible TAGNT and TBESG, CC BY 4.0). About 35 MB to download.",
-            Pack::HebrewOt => "The Leningrad Codex word by word with glosses, grammar and Strong’s numbers, plus a brief Hebrew lexicon (STEP Bible TAHOT and TBESH, CC BY 4.0). About 75 MB to download.",
+            Pack::GreekNt => "Every Greek word with its meaning in English, its grammar and its Strong’s number, and a short Greek dictionary. From STEP Bible, free to use. About 35 MB to download.",
+            Pack::HebrewOt => "Every Hebrew word (from the Leningrad Codex) with its meaning in English, its grammar and its Strong’s number, and a short Hebrew dictionary. From STEP Bible, free to use. About 75 MB to download.",
         }
     }
     fn sources(&self) -> Vec<&'static str> {
@@ -524,7 +524,8 @@ impl Interlinear {
                 translit: c[3].into(),
                 morph: c[4].into(),
                 gloss: c[5].into(),
-                definition: c[6].replace("\\n", "\n"),
+                // "__" opens an indented sense in STEP's text
+                definition: c[6].replace("\\n", "\n").replace("\n__", "\n\u{2003}").trim_start_matches("__").to_string(),
             };
             lexicon.entry(c[1].to_string()).or_insert_with(|| e.clone());
             lexicon.insert(c[0].to_string(), e);

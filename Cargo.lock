@@ -75,6 +75,7 @@ dependencies = [
  "gstreamer",
  "gtk4",
  "libadwaita",
+ "libc",
  "pangocairo",
  "scraper",
  "serde",

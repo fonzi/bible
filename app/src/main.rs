@@ -27,6 +27,8 @@ mod fresh;
 mod studies;
 mod studies_view;
 mod tour;
+mod translations;
+mod report;
 mod tabs;
 mod speech;
 mod welcome;
@@ -66,6 +68,8 @@ use std::rc::Rc;
 
 thread_local! {
     static CTX: RefCell<Option<Rc<ctx::Ctx>>> = const { RefCell::new(None) };
+    /// the last run ended in a crash, and its report wasn't offered yet
+    static CRASHED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 /// Run something with the window's context, if the window exists.
@@ -88,8 +92,13 @@ fn ensure_window(app: &adw::Application) -> Rc<ctx::Ctx> {
     c
 }
 
-/// A new install's first open starts with the welcome.
+/// A new install's first open starts with the welcome; the first after a
+/// crash offers its report.
 fn welcome_if_new(c: &Rc<ctx::Ctx>) {
+    if c.config.borrow().welcomed && CRASHED.with(|x| x.replace(false)) {
+        let c = c.clone();
+        gtk::glib::idle_add_local_once(move || report::offer(&c));
+    }
     if !c.config.borrow().welcomed {
         let c = c.clone();
         gtk::glib::idle_add_local_once(move || welcome::show_welcome(&c));
@@ -166,7 +175,10 @@ fn main() -> gtk::glib::ExitCode {
             eprintln!("Couldn't make a fresh profile, so starting as usual: {e}");
         }
     }
+    let crashed = std::fs::read_to_string(log::path()).is_ok_and(|t| report::crashed(&t));
+    CRASHED.with(|c| c.set(crashed));
     log::init();
+    report::catch_crashes();
     // Only Linux desktops have a D-Bus session for single-instance handling;
     // elsewhere GLib warns "win32 session dbus binary not found" and the
     // like, so each launch simply runs on its own.

@@ -11,11 +11,81 @@ Last release: 0.19.1. What's done is in CHANGELOG.md (by release, and under
 
 ## Next: 0.20.0
 
-Moved from 0.19 to keep the release small.
+Everything here is to be done before 0.20.0 is released. "Found by" says
+which of the five simulated users (December 2026: a pastor, a beginner,
+one who loves the app, one who hates it, one undecided) ran into it.
 
-- **Three lenses** (mocked on the canvas "Bible mockups", page Lenses;
-  asked for by the owner for this release): how a word was translated,
-  the fathers on this verse, places in order.
+**Bugs**
+
+- [x] Opening a passage landed on a later verse, so a note could go on the
+  wrong one (three users; in every release since 0.18.1).
+- [ ] A crash: GTK shows a pop-up while the app removes it
+  (gdk_surface_request_motion on no surface, from the popover's present).
+  Seen once: Original open, a verse clicked, Escape. Repeat it, then fix.
+- [x] A study moved down its chapter each time it was opened: the same
+  cause. Its Genesis 22 tab had followed the cross-reference to Hebrews 11,
+  as tabs do; its trail still leads back.
+- [x] Notes and highlights shows the file's own code ("book: Ps ...
+  color: promises"). Show the verse, its colour and the note; the file
+  stays as it is, and can still be edited as text.
+- [x] Psalm headings stack one word per line in the KJV.
+- [x] The panel said Hebrews 10:39 while the page was at 10:1 (seen once).
+- [x] Tabs shrink to "Ho..." with the side panel open, though there's room.
+- [x] The note toolbar's last button is cut off in the side panel.
+- [ ] The window asked for 1319 px where 1270 were free (once): find which
+  page, and test it.
+- [x] Stray underscores in Greek dictionary entries ("__I.").
+- [x] "Downloaded the greek new testament": keep the capitals.
+- [x] The book list doesn't filter while you type "psalm 23" (tried once).
+- [ ] "Next" in Guide Me needed two clicks (seen once).
+
+**Confusing**
+
+- [x] The welcome suggests a daily devotional. No advice on how or where
+  to read the Bible, and no reading plan of our own for beginners (the
+  owner's decision).
+- [x] A plain line under each version in the version menu, from facts
+  (its full name and date), so KJV and WEB aren't just letters.
+- [x] "Pick up where you left off" before anything was read: "Start
+  reading" instead.
+- [x] A search with no results says the Bible may word it differently, and
+  offers your other Bibles.
+- [x] Offline: "You're not connected to the internet", not proxies and web
+  addresses; the detail goes to the log.
+- [x] "Get commentaries" opens Downloads at the commentaries; the same for
+  "Browse" devotionals.
+- [x] Say a highlight's name when it's picked (yellow is "Promises").
+- [x] The trail starts with a plain "Back to Genesis 22"; "<" is the
+  previous chapter and says so.
+- [x] The sidebar stays when the Original opens, if there's room.
+- [x] Plain names: no "engKJV2006eb", "gloss", "TAGNT"; sources in the
+  credits.
+- [x] Icons stay without words (the owner's decision): clearer tooltips.
+- [x] Small grey print: check its contrast.
+
+**New**
+
+- [x] A record of what you did, kept in the log on your computer (buttons
+  and pages, never what you type), and "Save a Problem Report" to look at
+  and send yourself. Nothing is sent by the app. A crash writes where it
+  happened.
+- [ ] **Lens: the fathers on this verse** (mocked; the citation index is
+  written and tested, the panel isn't).
+- [ ] **Lens: how a word was translated** (mocked; the counting is written
+  and tested, the page isn't).
+- [ ] **Lens: places in order** (mocked). The simulated users misread it;
+  the owner decides whether it waits for the release after.
+
+**Then, in this order** (the owner's)
+
+- [ ] The QA bug hunt on the fixed app, with a unit test for every bug,
+  and fix what it finds.
+- [ ] The same five simulated users again, so the scores compare
+  (before: pastor 3, beginner 6, loves it 8, hates it 6, undecided 5).
+- [ ] Coverage: 80% on every file, and raise the CI floor.
+- [ ] The final check at 1280 and 640 px, and the release notes agreed.
+
+Also moved here from 0.19:
 
 - **Cognitive accessibility fixes:** the findings are in
   docs/ACCESSIBILITY.md; fix them in the order it gives. First the ones

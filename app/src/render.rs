@@ -34,17 +34,22 @@ fn bg(hex: &str, dark: bool) -> String {
 pub fn spans_to_markup(spans: &[Span], st: &Style) -> (String, Vec<String>, String) {
     let mut body = String::new();
     let mut plain = String::new();
-    let mut titles = Vec::new();
+    let mut titles: Vec<String> = Vec::new();
     let red = if st.dark { RED_DARK } else { RED_LIGHT };
     let body_spans: Vec<&Span> = spans.iter().filter(|s| !s.title).collect();
     let mut note_i = 0;
     let mut after_note = false;
-    for s in spans.iter().filter(|s| s.title) {
-        let t = s.text.trim();
-        if !t.is_empty() {
-            titles.push(t.to_string());
+    // a heading comes in pieces when each word has its Strong's number: only
+    // a break starts another ("br" is set where a title opens)
+    let mut last_title: Option<usize> = None;
+    for (i, s) in spans.iter().enumerate().filter(|(_, s)| s.title && s.note.is_none()) {
+        match titles.last_mut() {
+            Some(t) if !s.br && last_title == Some(i.wrapping_sub(1)) => t.push_str(&s.text),
+            _ => titles.push(s.text.clone()),
         }
+        last_title = Some(i);
     }
+    let titles: Vec<String> = titles.iter().map(|t: &String| t.trim().to_string()).filter(|t| !t.is_empty()).collect();
     let last = body_spans.len().saturating_sub(1);
     for (i, s) in body_spans.iter().enumerate() {
         if s.note.is_some() {
@@ -367,4 +372,19 @@ mod tests {
         assert!(d[1] > 0x70 && d[2] > 0x70, "green and blue lifted: {RED_DARK}");
     }
 
+
+    #[test]
+    fn a_heading_tagged_word_by_word_is_one_heading() {
+        // the KJV's Psalm 23, each word with its Strong's number
+        let raw = r#"<title canonical="true" type="psalm"><w lemma="strong:H04210">A Psalm</w> of <w lemma="strong:H01732">David</w>.</title> <w lemma="strong:H03068">The LORD</w> is my shepherd"#;
+        let spans = bible_sword::markup::osis(raw);
+        let (_, titles, plain) = spans_to_markup(&spans, &Style { red_letters: false, highlight: None, dark: false, ranges: &[], module: "KJV" });
+        assert_eq!(titles, ["A Psalm of David."]);
+        assert!(plain.starts_with("The LORD"));
+        // two headings stay two
+        let raw = "<title>BOOK II</title><title>To the chief Musician</title> As the hart";
+        let spans = bible_sword::markup::osis(raw);
+        let (_, titles, _) = spans_to_markup(&spans, &Style { red_letters: false, highlight: None, dark: false, ranges: &[], module: "KJV" });
+        assert_eq!(titles, ["BOOK II", "To the chief Musician"]);
+    }
 }

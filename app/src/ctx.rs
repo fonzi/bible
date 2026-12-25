@@ -50,6 +50,8 @@ pub struct Ctx {
     /// the side panel section the next opened passage should show (the
     /// cross-reference page asks for its links to come along)
     pub open_with: std::cell::Cell<Option<&'static str>>,
+    /// the kind of work Downloads opens at, when asked for one
+    pub downloads_at: std::cell::Cell<Option<bible_sword::Kind>>,
     open_book_cb: RefCell<Option<Box<dyn Fn(&str, Option<&str>)>>>,
     open_volume_cb: RefCell<Option<Box<dyn Fn(&str)>>>,
     open_study_cb: RefCell<Option<Box<dyn Fn(&str)>>>,
@@ -86,6 +88,7 @@ impl Ctx {
             update_banner: OnceCell::new(),
             open_ref_cb: RefCell::new(None),
             open_with: std::cell::Cell::new(None),
+            downloads_at: std::cell::Cell::new(None),
             open_book_cb: RefCell::new(None),
             open_volume_cb: RefCell::new(None),
             open_study_cb: RefCell::new(None),
@@ -142,6 +145,11 @@ impl Ctx {
         self.config.borrow().save();
     }
 
+    /// Why a download failed, in plain words; the details go to the log.
+    pub fn toast_download_failed(&self, e: &str) {
+        self.toast(&download_error(e));
+    }
+
     pub fn toast(&self, msg: &str) {
         if let Some(t) = self.toasts.get() {
             t.add_toast(adw::Toast::new(msg));
@@ -172,6 +180,7 @@ impl Ctx {
 
     /// Switch to a section by id, keeping the sidebar selection in step.
     pub fn go(&self, id: &str) {
+        crate::report::did(&format!("page {id}"));
         // the sidebar's cross-reference entry returns to the view you were in
         let id = match id {
             "versemap" => {
@@ -380,6 +389,17 @@ impl Ctx {
         if let Some(f) = self.keep_study_cb.borrow().as_ref() {
             f();
         }
+    }
+
+    /// A module's short name, for people: "KJV", not "engKJV2006eb".
+    pub fn short_name(&self, module: &str) -> String {
+        self.lib().get(module).map(|m| m.abbreviation()).unwrap_or_else(|| module.to_string())
+    }
+
+    /// Downloads, at one kind of work: commentaries, devotionals.
+    pub fn open_downloads(&self, kind: bible_sword::Kind) {
+        self.downloads_at.set(Some(kind));
+        self.go("library");
     }
 
     pub fn set_open_volume(&self, f: impl Fn(&str) + 'static) {
@@ -653,6 +673,26 @@ pub fn heavy_drawing_banner(ctx: &Rc<Ctx>) -> adw::Banner {
     b
 }
 
+/// A download's error for people: no web addresses, proxies or numbers
+/// without a meaning. The error as it came is kept in the log.
+pub fn download_error(e: &str) -> String {
+    crate::log::error(&format!("download: {e}"));
+    let l = e.to_lowercase();
+    if l.contains("work offline") {
+        return e.to_string();
+    }
+    let code = l.split("status code ").nth(1).and_then(|r| r.get(..3)).and_then(|c| c.parse::<u16>().ok());
+    match code {
+        Some(404 | 410) => "It isn’t there any more. Refresh the catalogue, or try another source.".into(),
+        Some(_) => "The site turned the download down. Try again later.".into(),
+        None if ["dns", "proxy", "connect", "network", "timed out", "timeout", "unreachable", "resolve", "tls", "transport"].iter().any(|w| l.contains(w)) => {
+            "You’re not connected to the internet, or the site can’t be reached. Try again when you’re online.".into()
+        }
+        None if l.contains("://") => "The download didn’t work. Try again later.".into(),
+        None => format!("The download didn’t work: {e}"),
+    }
+}
+
 pub fn page(
     ctx: &Rc<Ctx>,
     title: &str,
@@ -828,4 +868,20 @@ mod tests {
         });
     }
 
+
+    #[test]
+    fn a_failed_download_says_why_in_plain_words() {
+        for e in [
+            "https://crosswire.org/x/mods.d.tar.gz: Connection Failed: Connect error: Connection refused (os error 111)",
+            "http://ftp.xiphos.org/x: Proxy failed to connect",
+            "https://ebible.org/sword: Dns Failed: resolve dns name",
+        ] {
+            assert!(download_error(e).starts_with("You’re not connected"), "{e}");
+        }
+        let m = download_error("http://ftp.xiphos.org/sword/mods.d.tar.gz: status code 405");
+        assert!(m.contains("turned the download down") && !m.contains("http") && !m.contains("405"), "{m}");
+        assert!(download_error("https://x/y: status code 404").contains("isn’t there"));
+        assert!(download_error("No space left on device").contains("No space left"), "a reason people can use stays");
+        assert_eq!(download_error("Work offline is on"), "Work offline is on");
+    }
 }

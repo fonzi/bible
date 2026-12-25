@@ -73,7 +73,7 @@ impl Reader {
         self.fill_tabs();
         self.ctx.refresh_one("studies");
         // and say where you are now
-        self.ctx.toast(&format!("{} · {}", s.name, s.summary()));
+        self.ctx.toast(&format!("{} · {}", s.name, s.summary(&|n| self.ctx.short_name(n))));
     }
 
     /// The study's name, first in the row of tabs.
@@ -83,7 +83,9 @@ impl Reader {
         row.append(&studies::swatch(&s.colour, 14));
         let l = gtk::Label::new(Some(&s.name));
         l.set_ellipsize(gtk::pango::EllipsizeMode::End);
-        l.set_max_width_chars(if self.narrow.get() { 8 } else { 22 });
+        let most = if self.narrow.get() { 8 } else { 22 };
+        l.set_max_width_chars(most);
+        l.set_width_chars((s.name.chars().count() as i32).min(most.min(14)));
         row.append(&l);
         b.set_child(Some(&row));
         b.add_css_class("study-chip");
@@ -414,7 +416,9 @@ fn study_card(s: &Study, current: &str, r: Option<&Reader>) -> gtk::Button {
     when.add_css_class("caption");
     head.append(&when);
     col.append(&head);
-    let sum = gtk::Label::new(Some(&s.summary()));
+    let short = |n: &str| r.map(|r| r.ctx.short_name(n)).unwrap_or_else(|| n.to_string());
+    let summary = s.summary(&short);
+    let sum = gtk::Label::new(Some(&summary));
     sum.set_xalign(0.0);
     sum.add_css_class("caption");
     col.append(&sum);
@@ -436,7 +440,7 @@ fn study_card(s: &Study, current: &str, r: Option<&Reader>) -> gtk::Button {
         }
     }
     b.set_child(Some(&col));
-    b.update_property(&[gtk::accessible::Property::Label(&format!("{}, {}", s.name, s.summary()))]);
+    b.update_property(&[gtk::accessible::Property::Label(&format!("{}, {summary}", s.name))]);
     b
 }
 

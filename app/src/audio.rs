@@ -953,7 +953,7 @@ impl Player {
                 }
                 Ok(Err(e)) => {
                     crate::log::error(&format!("audio: download failed: {e}"));
-                    p.ctx.toast(&format!("Download failed: {e}"));
+                    p.ctx.toast_download_failed(&e.to_string());
                     p.load(true);
                 }
                 Err(_) => p.load(true),

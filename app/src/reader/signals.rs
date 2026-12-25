@@ -48,8 +48,10 @@ fn original_pane(r: &Rc<Reader>, ctx: &Rc<Ctx>, c: &Controls) {
         r.keep_place();
         if t.is_active() {
             // make room first, so the window never has to grow
-            r.side_was.set(r.ctx.set_sidebar(false));
+            let shown = r.ctx.split.get().is_some_and(|s| s.shows_sidebar() && !s.is_collapsed());
             r.fit_width_with(380); // the Original pane's width (interlinear::pane)
+            let still = r.ctx.split.get().is_some_and(|s| s.shows_sidebar());
+            r.side_was.set(shown && !still);
             r.il_revealer.set_visible(true);
             r.il_revealer.set_reveal_child(true);
             r.update_interlinear();
@@ -249,7 +251,7 @@ fn panel_and_tips(r: &Rc<Reader>, ctx: &Rc<Ctx>, c: &Controls) {
     let c = ctx.clone();
     empty_btn.connect_clicked(move |_| c.go("library"));
     let c = ctx.clone();
-    com_get.connect_clicked(move |_| c.go("library"));
+    com_get.connect_clicked(move |_| c.open_downloads(bible_sword::Kind::Commentary));
     let c = ctx.clone();
     let tipr = r.tip.clone();
     tip_btn.connect_clicked(move |_| {

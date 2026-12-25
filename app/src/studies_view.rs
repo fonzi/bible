@@ -105,7 +105,7 @@ impl StudiesView {
         text.append(&head);
         // the passages, outlined; then the Bible and the commentary, grey
         let mut chips: Vec<(String, &str)> = s.passages().into_iter().map(|p| (p, "study-passage")).collect();
-        chips.extend(s.summary().split(" · ").skip(1).map(|r| (r.to_string(), "study-resource")));
+        chips.extend(s.summary(&|n| self.ctx.short_name(n)).split(" · ").skip(1).map(|r| (r.to_string(), "study-resource")));
         text.append(&studies::chip_rows(&chips, 7));
         card.append(&text);
         let open = gtk::Button::with_label(&crate::i18n::t("Open"));

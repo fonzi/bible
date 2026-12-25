@@ -596,7 +596,9 @@ impl Section for Today {
             c.append(&b);
         } else {
             let r = Ref::new(&cfg.book, cfg.chapter.max(1), 0);
-            c.append(&label(&crate::i18n::t("Pick up where you left off"),
+            // a new install hasn't left off anywhere
+            let begun = cfg.reading_begun;
+            c.append(&label(&crate::i18n::t(if begun { "Pick up where you left off" } else { "Start reading" }),
                 &["caption-heading", "dim-label"],
             ));
             c.append(&label(&r.to_string(), &["title-3", "serif"]));
@@ -611,7 +613,7 @@ impl Section for Today {
                     &["dim-label"],
                 ));
             }
-            let b = gtk::Button::with_label(&crate::i18n::t("Continue reading"));
+            let b = gtk::Button::with_label(&crate::i18n::t(if begun { "Continue reading" } else { "Open the Bible" }));
             b.add_css_class("suggested-action");
             b.add_css_class("pill");
             b.set_halign(gtk::Align::Start);
@@ -719,7 +721,7 @@ impl Section for Today {
                     b.add_css_class("flat");
                     b.set_valign(gtk::Align::Center);
                     let ctx = self.ctx.clone();
-                    b.connect_clicked(move |_| ctx.go("library"));
+                    b.connect_clicked(move |_| ctx.open_downloads(Kind::Devotional));
                     row.append(&b);
                     c.append(&row);
                 }

@@ -98,6 +98,8 @@ pub struct Reader {
     /// set when you scroll (not when the app does): only then does the
     /// panel follow the page
     user_scrolled: Cell<bool>,
+    /// when you last flicked the page
+    flick: Cell<Option<std::time::Instant>>,
     /// whether the side panel's opening state has been set from the library yet
     panel_decided: Cell<bool>,
     listen_toggle: gtk::ToggleButton,
@@ -271,6 +273,7 @@ impl Reader {
             passage_names: RefCell::default(),
             arrows: [prev.clone(), next.clone()],
             user_scrolled: Cell::new(false),
+            flick: Cell::new(None),
             panel_decided: Cell::new(false),
             w_stack,
             w_lemma,
@@ -1147,6 +1150,9 @@ impl Reader {
     }
 
     fn scroll_to_verse(&self, v: u16) {
+        // the app moves the page now: what you scrolled before is over
+        self.user_scrolled.set(false);
+        self.flick.set(None);
         let list = self.list.clone();
         let scroller = self.scroller.clone();
         glib::idle_add_local_once(move || {
@@ -1523,7 +1529,13 @@ impl Reader {
             b.connect_clicked(move |_| {
                 close_popover(&p);
                 let (me, id) = (me.clone(), id.clone());
-                glib::idle_add_local_once(move || me.set_highlight(v, &id));
+                glib::idle_add_local_once(move || {
+                    me.set_highlight(v, &id);
+                    let name = me.ctx.config.borrow().colour(&id).map(|c| c.name.clone());
+                    if let Some(n) = name {
+                        me.ctx.toast(&format!("{} “{n}”", crate::i18n::t("Highlighted as")));
+                    }
+                });
             });
             colours.append(&b);
         }
@@ -1848,6 +1860,10 @@ impl Reader {
     }
 
     fn update_panel(&self) {
+        {
+            let st = self.state.borrow();
+            crate::report::did(&format!("passage {} {}:{} in {}", st.book, st.chapter, st.sel, self.ctx.config.borrow().bible));
+        }
         self.fill_xrefs();
         self.update_commentary();
         {
@@ -2013,6 +2029,10 @@ impl Section for Reader {
     /// views' version menu): catch up when shown.
     fn shown(&self) {
         self.hook_fit();
+        if !self.ctx.config.borrow().reading_begun {
+            self.ctx.config.borrow_mut().reading_begun = true;
+            self.ctx.save_config();
+        }
         // and Follow my reading may have been switched in Preferences
         let follow = self.ctx.config.borrow().follow_verse;
         if self.study_btn.is_active() != follow {

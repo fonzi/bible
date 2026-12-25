@@ -970,6 +970,29 @@ fn about_group(ctx: &Rc<Ctx>) -> adw::PreferencesGroup {
     logs.add_suffix(&gtk::Image::from_icon_name("folder-open-symbolic"));
     let c = ctx.clone();
     logs.connect_activated(move |_| c.launch(&crate::log::dir()));
+    let report = adw::ActionRow::builder()
+        .title(crate::i18n::t("Problem report…"))
+        .subtitle(crate::i18n::t("What happened before a problem, to read, then save or copy and send yourself"))
+        .activatable(true)
+        .build();
+    report.set_widget_name("problem-report-row");
+    report.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
+    let c = ctx.clone();
+    report.connect_activated(move |_| {
+        crate::report::open(&c);
+    });
+    let keep = adw::SwitchRow::builder()
+        .title(crate::i18n::t("Keep a record for problem reports"))
+        .subtitle(crate::i18n::t("The buttons you press and the pages and passages you open, in the log on this computer. Never what you type, and never sent"))
+        .active(ctx.config.borrow().record_actions)
+        .build();
+    keep.set_widget_name("record-actions");
+    let c = ctx.clone();
+    keep.connect_active_notify(move |r| {
+        c.config.borrow_mut().record_actions = r.is_active();
+        c.save_config();
+        crate::report::set_on(r.is_active());
+    });
     let about = adw::ActionRow::builder()
         .title(crate::i18n::t("About Bible"))
         .subtitle(concat!(
@@ -983,6 +1006,8 @@ fn about_group(ctx: &Rc<Ctx>) -> adw::PreferencesGroup {
     let c = ctx.clone();
     about.connect_activated(move |_| c.go("about"));
     g.add(&about);
+    g.add(&report);
+    g.add(&keep);
     g.add(&logs);
     g
 }

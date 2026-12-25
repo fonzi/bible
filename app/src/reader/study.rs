@@ -14,6 +14,9 @@ pub(super) fn verse_at(rows: &[(u16, f64, f64)], line: f64) -> Option<u16> {
     rows.iter().find(|(_, _, bottom)| *bottom > line).or(rows.last()).map(|(v, _, _)| *v)
 }
 
+/// How long the page may glide after a flick.
+const FLICK: std::time::Duration = std::time::Duration::from_millis(1500);
+
 impl Reader {
     /// Each verse row's number, top and bottom, in page coordinates (the
     /// top of the chapter is 0), so they don't wait for a redraw to move.
@@ -124,7 +127,13 @@ impl Reader {
                 }
             }
         };
-        let wheel = gtk::EventControllerScroll::new(gtk::EventControllerScrollFlags::VERTICAL);
+        let wheel = gtk::EventControllerScroll::new(gtk::EventControllerScrollFlags::VERTICAL | gtk::EventControllerScrollFlags::KINETIC);
+        let w = Rc::downgrade(self);
+        wheel.connect_decelerate(move |_, _, _| {
+            if let Some(r) = w.upgrade() {
+                r.flick.set(Some(std::time::Instant::now()));
+            }
+        });
         let m = mark.clone();
         wheel.connect_scroll(move |_, _, _| {
             m();
@@ -157,8 +166,11 @@ impl Reader {
             glib::timeout_add_local_once(std::time::Duration::from_millis(120), move || {
                 if let Some(r) = w.upgrade() {
                     r.follow_pending.set(false);
-                    r.user_scrolled.set(true); // as your scrolling does
-            r.follow_reading();
+                    // a flick of the touchpad goes on after your fingers leave
+                    if r.flick.get().is_some_and(|t| t.elapsed() < FLICK) {
+                        r.user_scrolled.set(true);
+                    }
+                    r.follow_reading();
                 }
             });
         });
@@ -221,14 +233,35 @@ mod tests {
             r.state.borrow_mut().sel = 16;
             let adj = r.scroller.vadjustment();
             adj.set_value((adj.upper() - adj.page_size()) / 3.0); // the app scrolling, as opening a passage does
+            // past the short wait before the panel follows a scroll
             for _ in 0..30 {
                 crate::testutil::pump();
+                std::thread::sleep(std::time::Duration::from_millis(10));
             }
+            assert_eq!(r.state.borrow().sel, 16, "the app's own scrolling doesn't move you");
             r.follow_reading();
             assert_eq!(r.state.borrow().sel, 16, "the verse you opened stays picked");
             r.user_scrolled.set(true); // you scrolling
             r.follow_reading();
             assert_eq!(Some(r.state.borrow().sel), r.reading_verse(), "then it follows");
+            win.close();
+        });
+    }
+
+    #[test]
+    fn a_passage_opened_after_you_scrolled_keeps_its_verse() {
+        crate::testutil::gtk_test(|| {
+            let Some((ctx, r, win)) = reader_in_window() else { return };
+            r.study_btn.set_active(true);
+            // the wheel turned where the page can't move, or a flick just before
+            r.user_scrolled.set(true);
+            r.flick.set(Some(std::time::Instant::now()));
+            ctx.open_ref(&bible_core::Ref::new("Heb", 11, 17));
+            for _ in 0..60 {
+                crate::testutil::pump();
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            assert_eq!((r.state.borrow().book.clone(), r.state.borrow().sel), ("Heb".to_string(), 17));
             win.close();
         });
     }

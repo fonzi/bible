@@ -17,6 +17,8 @@ pub struct Search {
     names: RefCell<Vec<String>>,
     results: gtk::ListBox,
     status: gtk::Label,
+    /// with nothing found: the other Bibles to look in
+    others: gtk::FlowBox,
     bar: gtk::ProgressBar,
     gen: Cell<u64>,
     /// every verse found, shown a page at a time
@@ -52,7 +54,7 @@ pub fn pages(n: usize) -> usize {
 /// What the status line says for `n` results on page `page` (from 0).
 pub fn status_text(n: usize, page: usize, q: &str, abbr: &str) -> String {
     match n {
-        0 => format!("No verses in the {abbr} contain “{q}”."),
+        0 => format!("No verses in the {abbr} contain “{q}”. It may put it in other words."),
         1 => format!("1 verse in the {abbr}"),
         n if n <= PER_PAGE => format!("{} verses in the {abbr}", thousands(n)),
         n => {
@@ -118,6 +120,10 @@ impl Search {
         body.append(&top);
         body.append(&bar);
         body.append(&status);
+        let others = gtk::FlowBox::builder().selection_mode(gtk::SelectionMode::None).max_children_per_line(4).column_spacing(8).row_spacing(8).build();
+        others.set_widget_name("search-others");
+        others.set_visible(false);
+        body.append(&others);
         body.append(&tips);
         body.append(&pagers[0].0);
         body.append(&results);
@@ -140,6 +146,7 @@ impl Search {
             names: RefCell::new(vec![]),
             results,
             status,
+            others,
             tips: tips.clone(),
             bar,
             gen: Cell::new(0),
@@ -269,6 +276,31 @@ impl Search {
         *self.hits.borrow_mut() = hits;
         *self.query.borrow_mut() = (q.to_string(), abbr.to_string());
         self.show_page(0);
+        self.offer_others();
+    }
+
+    /// Nothing in this Bible: a button for each of the others.
+    fn offer_others(&self) {
+        while let Some(c) = self.others.first_child() {
+            self.others.remove(&c);
+        }
+        let none = self.hits.borrow().is_empty();
+        let here = self.dd.selected() as usize;
+        let mut any = false;
+        if none {
+            for (i, name) in self.names.borrow().iter().enumerate().filter(|(i, _)| *i != here).take(6) {
+                let b = gtk::Button::with_label(&format!("{} {}", crate::i18n::t("Search the"), self.ctx.short_name(name)));
+                b.add_css_class("pill");
+                let (dd, e) = (self.dd.clone(), self.entry.clone());
+                b.connect_clicked(move |_| {
+                    dd.set_selected(i as u32);
+                    e.emit_activate();
+                });
+                self.others.insert(&b, -1);
+                any = true;
+            }
+        }
+        self.others.set_visible(any);
     }
 
     /// Show page `page` (from 0) of the results.

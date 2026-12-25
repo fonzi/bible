@@ -77,6 +77,13 @@ pub struct Config {
     pub current_study: String,
     /// the welcome has been seen (it shows on a new install's first open)
     pub welcomed: bool,
+    /// keep what was pressed and opened in the log, for problem reports
+    #[serde(default = "yes")]
+    pub record_actions: bool,
+    /// the Bible has been opened at least once ("Pick up where you left off");
+    /// true for settings from before this was kept
+    #[serde(default = "yes")]
+    pub reading_begun: bool,
     /// look for a new version once a day
     pub check_updates: bool,
     /// never touch the network (the internet kill switch)
@@ -135,6 +142,10 @@ pub struct Bookmark {
     pub added: String,
 }
 
+fn yes() -> bool {
+    true
+}
+
 impl Default for Config {
     fn default() -> Self {
         let notes = dirs::document_dir()
@@ -157,6 +168,8 @@ impl Default for Config {
             tradition: "Western".into(),
             legal_notice: true,
             welcomed: false,
+            reading_begun: false,
+            record_actions: true,
             tabs: vec![],
             active_tab: 0,
             current_study: String::new(),

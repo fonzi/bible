@@ -383,9 +383,18 @@ fn welcome_page(f: &Rc<Flow>) -> adw::NavigationPage {
     choose.set_widget_name("welcome-choose");
     choose.add_prefix(&gtk::Image::from_icon_name("view-list-bullet-symbolic"));
     choose.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
+    let daily = adw::ActionRow::builder()
+        .title("Add a daily devotional")
+        .subtitle("A short reading for each day: Spurgeon's Morning and Evening, Daily Light and others, free")
+        .activatable(true)
+        .build();
+    daily.set_widget_name("welcome-daily");
+    daily.add_prefix(&gtk::Image::from_icon_name("x-office-calendar-symbolic"));
+    daily.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
     list.append(&bring);
     list.append(&one);
     list.append(&choose);
+    list.append(&daily);
     let have = f.ctx.lib().get(FIRST_BIBLE).is_some();
     if have {
         one.set_subtitle("The King James Version is here already: start reading");
@@ -420,6 +429,11 @@ fn welcome_page(f: &Rc<Flow>) -> adw::NavigationPage {
         c.go("library");
     });
     let (c, d) = (f.ctx.clone(), f.dialog.clone());
+    daily.connect_activated(move |_| {
+        d.close();
+        c.open_downloads(bible_sword::Kind::Devotional);
+    });
+    let (c, d) = (f.ctx.clone(), f.dialog.clone());
     one.connect_activated(move |row| {
         if have {
             c.config.borrow_mut().bible = FIRST_BIBLE.into();
@@ -447,7 +461,7 @@ fn welcome_page(f: &Rc<Flow>) -> adw::NavigationPage {
                 }
                 Ok(Err(e)) => {
                     row.set_sensitive(true);
-                    row.set_subtitle(&format!("Couldn't download it: {e}. Try again, or choose in Downloads"));
+                    row.set_subtitle(&crate::ctx::download_error(&e.to_string()));
                 }
                 Err(_) => {
                     row.set_sensitive(true);

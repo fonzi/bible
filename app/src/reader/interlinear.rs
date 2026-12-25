@@ -274,14 +274,14 @@ impl Reader {
             match res {
                 Ok(Ok(())) => {
                     me.ctx
-                        .toast(&format!("Downloaded the {}", pack.title().to_lowercase()));
+                        .toast(&format!("Downloaded: {}", pack.title()));
                     me.ctx.refresh_all();
                     me.update_interlinear();
                 }
                 Ok(Err(e)) => {
                     me.il_dl_btn.set_sensitive(true);
                     me.il_dl_btn.set_label(crate::i18n::t("Try again").as_str());
-                    me.ctx.toast(&format!("Download failed: {e}"));
+                    me.ctx.toast_download_failed(&e);
                 }
                 Err(_) => {
                     me.il_dl_btn.set_sensitive(true);

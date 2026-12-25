@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+- Opening a passage keeps the verse you asked for. "Follow my reading"
+  could move it a few verses on, so the side panel, and a note you wrote
+  there, belonged to another verse.
+- Notes and highlights shows each verse with its colour and your note,
+  instead of the file's own text. The pencil opens the file to edit.
+- Problem reports: Bible keeps a record on your computer of the buttons you
+  press and the pages and passages you open, never what you type. After a
+  crash, or from Preferences, you can read it, then save or copy it and
+  send it yourself. The app sends nothing, and the record can be turned off.
+- The welcome suggests a daily devotional, and "Get commentaries" and
+  "Browse" open Downloads at what you asked for.
+- A search that finds nothing offers your other Bibles.
+- When a download fails, the message says why in plain words.
+- The passage menu narrows its books as you type.
+- The reading trail starts with a Back button; tabs keep their names
+  readable; picking a highlight says its name.
+- The sidebar stays beside the Greek or Hebrew when there's room.
+- Psalm headings are one line in Bibles with Strong's numbers, the Greek
+  dictionary's senses are indented, and quiet text is darker.
 - The website has a page for developers: building and testing, how the
   code is laid out, where Bible keeps its files, the formats you can rely
   on (notes, bible:// links) and the libraries' main methods.

@@ -1,0 +1,145 @@
+//! How a Bible puts one Greek or Hebrew word: every English word it uses for
+//! it, with where. From the Strong's numbers in the Bible itself.
+
+use bible_sword::{Kind, Library, Module};
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
+
+/// (book, chapter, verse)
+pub type At = (String, u16, u16);
+
+/// One way of putting the word, and each use of it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Put {
+    pub word: String,
+    pub uses: Vec<At>,
+}
+
+/// Words a translation adds round the one it's putting ("the love").
+const SMALL: &[&str] = &["the", "a", "an", "of", "to", "in", "and", "his", "my", "their", "your", "thy", "our", "her", "is", "be", "shall", "will", "with", "for", "unto", "that", "it", "he", "they"];
+
+pub fn has_strongs(m: &Module) -> bool {
+    m.conf.all("Feature").contains(&"StrongsNumbers") || m.conf.all("GlobalOptionFilter").iter().any(|f| f.contains("Strongs"))
+}
+
+/// The Bible to count in: the one being read if it has Strong's numbers,
+/// else the first that does.
+pub fn bible_for(reading: Option<Arc<Module>>, lib: &Library) -> Option<Arc<Module>> {
+    let fits = |m: &Arc<Module>| m.is_readable() && has_strongs(m);
+    reading.filter(fits).or_else(|| lib.of_kind(Kind::Bible).into_iter().find(fits))
+}
+
+/// "G0026" and "G26" and "H7225G" by letter and number.
+fn number(s: &str) -> Option<(char, u32)> {
+    let mut c = s.chars();
+    let l = c.next()?.to_ascii_uppercase();
+    let digits: String = c.take_while(char::is_ascii_digit).collect();
+    matches!(l, 'G' | 'H').then_some(())?;
+    Some((l, digits.parse().ok()?))
+}
+
+/// The word as counted: small letters, no punctuation or possessive, without
+/// the small words before it. True when only small words are left.
+fn tidy(text: &str) -> (String, bool) {
+    let t = text.to_lowercase().replace(['’', '\''], "'");
+    let words: Vec<&str> = t.split_whitespace().map(|w| w.trim_matches(|c: char| !c.is_alphanumeric())).map(|w| w.strip_suffix("'s").unwrap_or(w)).filter(|w| !w.is_empty()).collect();
+    let first = words.iter().position(|w| !SMALL.contains(w));
+    match first {
+        Some(i) => (words[i..].join(" "), false),
+        None => (words.join(" "), true),
+    }
+}
+
+/// Every way `m` puts a Strong's number, most used first. Reads the whole
+/// testament: run it off the main loop.
+pub fn puts(m: &Module, strong: &str) -> Vec<Put> {
+    let Some(want) = number(strong) else { return vec![] };
+    let digits = want.1.to_string();
+    let mut by: BTreeMap<String, Vec<At>> = BTreeMap::new();
+    for (bi, b) in m.versification().books.iter().enumerate() {
+        // Greek words are in the New Testament, Hebrew in the Old
+        let slot = m.versification().slot(bi, 1, 1).map(|s| s.testament);
+        if slot != Some(if want.0 == 'G' { 2 } else { 1 }) {
+            continue;
+        }
+        for c in 1..=b.chapters() {
+            for v in 1..=b.verse_count(c) {
+                let Some(raw) = m.raw_entry(&b.osis, c, v).filter(|r| r.contains(&digits)) else { continue };
+                let hits: Vec<(String, bool)> = m
+                    .render(&raw)
+                    .iter()
+                    .filter(|s| s.strong.as_deref().is_some_and(|x| x.split(|c: char| !c.is_ascii_alphanumeric()).filter_map(number).any(|n| n == want)))
+                    .map(|s| tidy(&s.text))
+                    .filter(|(w, _)| !w.is_empty())
+                    .collect();
+                // "the same love" is one word in two pieces: "the" isn't another
+                let real = hits.iter().any(|h| !h.1);
+                for (w, small) in hits {
+                    if !(small && real) {
+                        by.entry(w).or_default().push((b.osis.clone(), c, v));
+                    }
+                }
+            }
+        }
+    }
+    let mut out: Vec<Put> = by.into_iter().map(|(word, uses)| Put { word, uses }).collect();
+    out.sort_by(|a, b| b.uses.len().cmp(&a.uses.len()).then(a.word.cmp(&b.word)));
+    out
+}
+
+/// The testament's books in Bible order, with every use in each and how many
+/// of them are `put`'s.
+pub fn per_book(m: &Module, all: &[Put], put: &Put, greek: bool) -> Vec<(String, usize, usize)> {
+    let v = m.versification();
+    v.books
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| v.slot(*i, 1, 1).map(|s| s.testament) == Some(if greek { 2 } else { 1 }))
+        .map(|(_, b)| {
+            let n = |p: &Put| p.uses.iter().filter(|u| u.0 == b.osis).count();
+            (b.osis.clone(), all.iter().map(n).sum(), n(put))
+        })
+        .collect()
+}
+
+/// The verses of a rendering, each once.
+pub fn verses(put: &Put) -> Vec<At> {
+    let mut seen = BTreeSet::new();
+    put.uses.iter().filter(|u| seen.insert((*u).clone())).cloned().collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn words_are_counted_without_the_small_ones_round_them() {
+        assert_eq!(tidy("the love"), ("love".into(), false));
+        assert_eq!(tidy("love’s"), ("love".into(), false));
+        assert_eq!(tidy("feasts of charity,"), ("feasts of charity".into(), false));
+        assert_eq!(tidy("the"), ("the".into(), true));
+        assert_eq!(number("G0026"), number("G26"));
+        assert_eq!(number("H7225G"), Some(('H', 7225)));
+        assert_eq!(number("robinson"), None);
+    }
+
+    #[test]
+    fn the_kjv_puts_agape_as_love_and_charity() {
+        let ctx = crate::testutil::ctx_with_books();
+        let Some(m) = bible_for(ctx.library.borrow().get("engKJV2006eb"), &ctx.library.borrow()) else { return };
+        if m.name != "engKJV2006eb" {
+            return;
+        }
+        let p = puts(&m, "G26");
+        let n = |w: &str| p.iter().find(|x| x.word == w).map(|x| x.uses.len()).unwrap_or(0);
+        assert_eq!((n("love"), n("charity"), n("charitably"), n("dear")), (86, 28, 1, 1), "{:?}", p.iter().map(|x| (&x.word, x.uses.len())).collect::<Vec<_>>());
+        assert_eq!(p.iter().map(|x| x.uses.len()).sum::<usize>(), 116);
+        assert_eq!(p[0].word, "love", "most used first");
+        let books = per_book(&m, &p, &p[1], true);
+        assert_eq!(books.len(), 27);
+        assert_eq!(books.iter().find(|b| b.0 == "1Cor"), Some(&("1Cor".into(), 14, 12)));
+        assert!(books.iter().take(4).all(|b| b.2 == 0), "no charity in the Gospels");
+        assert!(verses(&p[1]).len() < 28, "1 Corinthians 13:4 has it three times, listed once");
+        assert!(puts(&m, "nonsense").is_empty());
+    }
+}

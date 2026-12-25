@@ -315,6 +315,8 @@ pub fn build(app: &adw::Application, present: bool) -> Rc<Ctx> {
     narrow.connect_unapply(move |_| secs.iter().for_each(|s| s.set_narrow(false)));
     window.add_breakpoint(narrow);
 
+    crate::report::set_on(ctx.config.borrow().record_actions);
+    crate::report::watch(window.upcast_ref());
     add_actions(app, &window, &ctx);
 
     // keyboard shortcuts (the app's actions carry the rest)

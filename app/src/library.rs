@@ -32,6 +32,7 @@ pub struct LibraryView {
     legal: gtk::Revealer,
     legal_seen: std::cell::Cell<bool>,
     errors: RefCell<Vec<String>>,
+    me: RefCell<std::rc::Weak<LibraryView>>,
 }
 
 /// Widely used free works, in the order we show them. Only those a source offers appear.
@@ -458,7 +459,9 @@ impl LibraryView {
             legal,
             legal_seen: std::cell::Cell::new(false),
             errors: RefCell::new(vec![]),
+            me: RefCell::new(std::rc::Weak::new()),
         });
+        *v.me.borrow_mut() = Rc::downgrade(&v);
         let w = Rc::downgrade(&v);
         fetch.connect_clicked(move |_| {
             if let Some(v) = w.upgrade() {
@@ -661,7 +664,7 @@ impl LibraryView {
                         return;
                     }
                     let _ = bible_step::remove(pack);
-                    ctx.toast(&format!("Removed the {}", pack.title().to_lowercase()));
+                    ctx.toast(&format!("Removed: {}", pack.title()));
                     ctx.refresh_all();
                     return;
                 }
@@ -691,13 +694,13 @@ impl LibraryView {
                     tick.remove();
                     match res {
                         Ok(Ok(())) => {
-                            ctx.toast(&format!("Downloaded the {}", pack.title().to_lowercase()));
+                            ctx.toast(&format!("Downloaded: {}", pack.title()));
                             ctx.refresh_all();
                         }
                         Ok(Err(e)) => {
                             b.set_sensitive(true);
                             b.set_label(crate::i18n::t("Try again").as_str());
-                            ctx.toast(&format!("Download failed: {e}"));
+                            ctx.toast_download_failed(&e.to_string());
                         }
                         Err(_) => {
                             b.set_sensitive(true);
@@ -924,10 +927,10 @@ impl LibraryView {
     fn show_catalogue(self: &Rc<Self>, all: Vec<RemoteModule>, errs: Vec<String>) {
         if all.is_empty() {
             self.browse_status.set_title(crate::i18n::t("Couldn’t load the catalogue").as_str());
-            self.browse_status.set_description(Some(&format!(
-                "Check your connection or your sources in Preferences.\n{}",
-                errs.join("\n")
-            )));
+            // every source failed: one plain reason, the rest in the log
+            let why: Vec<String> = errs.iter().map(|e| crate::ctx::download_error(e)).collect();
+            let why = why.first().cloned().unwrap_or_else(|| crate::i18n::t("None of your sources has a catalogue. Look at them in Preferences."));
+            self.browse_status.set_description(Some(&why));
             self.browse_stack.set_visible_child_name("status");
             return;
         }
@@ -1073,7 +1076,7 @@ impl LibraryView {
                     Ok(Err(e)) => {
                         b.set_label(crate::i18n::t("Try again").as_str());
                         b.set_sensitive(true);
-                        ctx.toast(&format!("Download failed: {e}"));
+                        ctx.toast_download_failed(&e.to_string());
                     }
                     Err(_) => {
                         b.set_label(crate::i18n::t("Try again").as_str());
@@ -1151,7 +1154,7 @@ impl LibraryView {
                         Ok(Err(e)) => {
                             b.set_sensitive(true);
                             b.set_label(crate::i18n::t("Try again").as_str());
-                            ctx.toast(&format!("Download failed: {e}"));
+                            ctx.toast_download_failed(&e.to_string());
                         }
                         Err(_) => {
                             b.set_sensitive(true);
@@ -1479,6 +1482,19 @@ impl Section for LibraryView {
     }
     fn shown(&self) {
         self.legal.set_reveal_child(self.legal_due());
+        // asked for a kind of work ("Get commentaries"): straight to it
+        if let Some(k) = self.ctx.downloads_at.take() {
+            self.tabs.set_visible_child_name("browse");
+            self.category.set(Some(kind_order(k)));
+            if let Some(v) = self.me.borrow().upgrade() {
+                if self.catalogue.borrow().is_empty() {
+                    v.load_catalogue();
+                } else {
+                    v.render_browse();
+                }
+            }
+            return;
+        }
         // with no Bible yet, start where the recommended one is
         if self.ctx.lib().of_kind(Kind::Bible).is_empty() {
             self.tabs.set_visible_child_name("browse");
@@ -1691,7 +1707,8 @@ mod page_tests {
             let v = LibraryView::new(&crate::testutil::ctx());
             v.show_catalogue(vec![], vec!["CrossWire: timed out".into()]);
             assert_eq!(v.browse_stack.visible_child_name().as_deref(), Some("status"));
-            assert!(v.browse_status.description().is_some_and(|d| d.contains("timed out")));
+            let d = v.browse_status.description().unwrap_or_default();
+            assert!(d.contains("not connected") && !d.contains("CrossWire: "), "in plain words: {d}");
         });
     }
 
