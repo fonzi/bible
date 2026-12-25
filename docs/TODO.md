@@ -72,14 +72,20 @@ tested or offered.
 - **Test mode's sample study:** in test mode, the import finds a Windows
   partition made from bible-import's samples, so the whole move can be
   tried with nothing real on the computer.
-- **Formatting notes without knowing Markdown** (mockups on the design
-  canvas "Formatting notes"): a bar above both note editors with Bold,
-  Italic, Underline (`<u>`, which Obsidian reads), a size (Normal, Large
-  `####`, Larger `###`; never `##`, which marks a verse), a list, a quote
-  and Link a verse; the editor shows the formatting as you type, with the
-  marks faded, or hidden by a switch; Ctrl+B, Ctrl+I, Ctrl+U. A "Show in
-  Files" button beside "Saved as Markdown in…" opens the file manager at
-  the chapter's file.
+- **Workspaces** (mockups on the design canvas "Workspaces"). Two steps:
+  tabs in the reader first (Ctrl+T; each tab its own passage, Bibles side
+  by side, commentary and notes; tabs come back when the app opens), then
+  Studies: "Keep these tabs as a study…" saves the set under a name
+  ("Sunday: so loved") as a small file in the notes folder, under
+  Studies, listed on a Studies page with what each holds. esword4linux
+  has the tabs; nobody we've seen keeps them as a study.
+- **From esword4linux** (a Linux e-Sword reader, GPL-3.0-only; we read its
+  format notes for facts, never its code, and never decrypt as it does):
+  four search modes (all words, any word, phrase, pattern) with filters
+  for a book, a testament or a range, and the verse shown on hover in the
+  results; a dictionary's A–Z index; separate fonts for the app and for
+  Scripture; reading e-Sword, theWord and MySword Bibles where they are,
+  as a library source, rather than only importing them.
 - **The mockups' look, for Preferences and these pages:** sections with a
   bold small heading, rows with a title and a plain line under it, one
   control on the right; the owner prefers it to the current thin menu.

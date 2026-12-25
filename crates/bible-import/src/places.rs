@@ -128,6 +128,19 @@ pub fn search_roots(home: &Path, partitions: &[PathBuf]) -> Vec<PathBuf> {
     out
 }
 
+/// A file's size and a hash of its contents (its first megabyte: enough to
+/// tell copies of a module or notes file apart from different ones).
+fn fingerprint(p: &Path) -> Option<String> {
+    use std::hash::{Hash, Hasher};
+    use std::io::Read;
+    let len = std::fs::metadata(p).ok()?.len();
+    let mut buf = vec![0; 1 << 20];
+    let n = std::fs::File::open(p).ok()?.read(&mut buf).ok()?;
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    buf[..n].hash(&mut h);
+    Some(format!("{len}:{:x}", h.finish()))
+}
+
 /// The files in these folders (and their folders, `depth` deep), each
 /// identified; the person's own work first.
 pub fn scan(roots: &[PathBuf], depth: usize) -> Vec<Found> {
@@ -140,7 +153,7 @@ pub fn scan(roots: &[PathBuf], depth: usize) -> Vec<Found> {
     found
 }
 
-fn walk(dir: &Path, depth: usize, found: &mut Vec<Found>, seen: &mut std::collections::HashSet<PathBuf>) {
+fn walk(dir: &Path, depth: usize, found: &mut Vec<Found>, seen: &mut std::collections::HashSet<String>) {
     let Ok(rd) = std::fs::read_dir(dir) else { return };
     for e in rd.flatten() {
         let p = e.path();
@@ -154,7 +167,8 @@ fn walk(dir: &Path, depth: usize, found: &mut Vec<Found>, seen: &mut std::collec
                 walk(&p, depth - 1, found, seen);
             }
         } else if ft.is_file() && crate::by_name(&p).is_some() {
-            let key = p.canonicalize().unwrap_or_else(|_| p.clone());
+            // the same file twice (a backup copy in another folder) counts once
+            let key = fingerprint(&p).unwrap_or_else(|| p.to_string_lossy().into_owned());
             if seen.insert(key) {
                 if let Some(f) = identify(&p) {
                     found.push(f);
@@ -203,6 +217,21 @@ mod tests {
         assert_eq!(es.len(), 8, "notes, topics, prayers, memory verses, a verse list, a commentary and two Bibles");
         assert_eq!(es.iter().filter(|f| f.locked).count(), 1, "the locked Bible is found, and marked");
         assert!(found.iter().any(|f| f.program == Program::TheWord && f.kind == Kind::Bible && f.count == 7957));
+    }
+
+    #[test]
+    fn a_backup_copy_of_the_same_file_is_found_once() {
+        let d = crate::tests_scratch("dupes");
+        let a = d.join("e-Sword");
+        let b = d.join("e-Sword backup");
+        std::fs::create_dir_all(&a).unwrap();
+        std::fs::create_dir_all(&b).unwrap();
+        let notes = crate::sample::esword_study_notes(&a);
+        std::fs::copy(&notes, b.join("study.notx")).unwrap();
+        crate::sample::esword_topic_notes(&b);
+        let found = scan(&[a, b], 1);
+        assert_eq!(found.iter().filter(|f| f.kind == Kind::StudyNotes).count(), 1, "{found:?}");
+        assert_eq!(found.len(), 2);
     }
 
     #[test]

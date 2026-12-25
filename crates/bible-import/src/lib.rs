@@ -178,7 +178,7 @@ pub fn by_name(path: &Path) -> Option<(Program, Kind, bool)> {
     Some(match () {
         _ if ends(".bblx") || ends(".bbli") => (ESword, Bible, false),
         _ if ends(".cmtx") || ends(".cmti") => (ESword, Commentary, false),
-        _ if ends(".dctx") || ends(".dcti") || ends(".lexi") => (ESword, Dictionary, false),
+        _ if ends(".dctx") || ends(".dcti") || ends(".lexi") || ends(".lexx") => (ESword, Dictionary, false),
         _ if ends(".notx") || ends(".noti") => (ESword, StudyNotes, false),
         _ if ends(".topx") || ends(".topi") => (ESword, TopicNotes, false),
         _ if ends(".jnlx") || ends(".jnli") => (ESword, Journal, false),
@@ -331,6 +331,10 @@ pub fn identify(path: &Path) -> Option<Found> {
     if let Some(t) = module_title(&c) {
         f.title = t;
     }
+    // the extension isn't always the truth: a ".refx" with a Topics table
+    // holds topic notes
+    let kind = if kind == Kind::Other && program == Program::ESword && find_table(&c, &["title", "notes"]).is_some() { Kind::TopicNotes } else { kind };
+    f.kind = kind;
     let counted = match kind {
         Kind::StudyNotes => verse_notes_of(&c, program).map(|n| n.len()),
         Kind::TopicNotes | Kind::Journal => topic_notes_of(&c).map(|n| n.len()),
@@ -676,6 +680,7 @@ pub fn read_verse_notes(path: &Path) -> Result<Vec<VerseNote>> {
 
 /// The notes by topic, journal entries or dictionary entries in a file.
 pub fn read_topic_notes(path: &Path) -> Result<Vec<TopicNote>> {
+    // (by name, a ".refx" is a book; identify() tells when it's topics)
     let (_, _, locked) = by_name(path).ok_or(Error::Unknown)?;
     if locked {
         return Err(Error::Locked);
@@ -856,6 +861,18 @@ mod tests {
         assert_eq!(vl[0].text, "- Romans 3:23\n- Romans 6:23\n- Romans 10:9", "in the person's order");
         assert_eq!(Kind::VerseList.folder(), "Verse lists");
         assert_eq!(by_name(Path::new("x.ovlx")).map(|t| t.1), Some(Kind::Other), "highlights are listed, not brought over");
+    }
+
+    #[test]
+    fn a_refx_holding_topics_is_topic_notes_and_lexicons_are_dictionaries() {
+        let d = Scratch::new("refx");
+        let topics = esword_topic_notes(&d.0);
+        let refx = d.0.join("Sermons.refx");
+        std::fs::copy(&topics, &refx).unwrap();
+        let f = identify(&refx).unwrap();
+        assert_eq!((f.kind, f.count), (Kind::TopicNotes, 2));
+        assert_eq!(read_topic_notes(&refx).unwrap()[0].title, "Forgiveness");
+        assert_eq!(by_name(Path::new("Strong.lexx")).map(|t| t.1), Some(Kind::Dictionary));
     }
 
     #[test]
