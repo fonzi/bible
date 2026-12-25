@@ -79,6 +79,9 @@ pub struct Reader {
     com_stack: gtk::Stack,
     note_ref: gtk::Label,
     note_view: gtk::TextView,
+    /// styles the editor as you type
+    note_bar: Rc<crate::note_format::Bar>,
+    note_files: gtk::Button,
     note_status: gtk::Label,
     hl_box: gtk::Box,
     // interlinear
@@ -183,7 +186,7 @@ impl Reader {
         main_area.append(&content_stack);
         main_area.append(&il_revealer);
 
-        let build::StudyPanel { panel_stack, xref_list, xref_more, xref_none, panel_ref, away, away_text, away_jump, com_dd, com_ref, com_text, com_get, com_stack, note_ref, hl_box, note_view, note_status, w_lemma, w_sub, w_form, w_gloss, w_def, w_dicts, w_search, w_stack, map, split } = build::study_panel(ctx, build::PanelParts { header: header.clone(), il_box: il_box.clone(), il_stack: il_stack.clone(), il_toggle: il_toggle.clone(), panel_toggle: panel_toggle.clone(), study_btn: study_btn.clone(), panel_slot, arcs_b: arcs_b.clone(), main_area: main_area.clone(), player: player.clone() });
+        let build::StudyPanel { panel_stack, xref_list, xref_more, xref_none, panel_ref, away, away_text, away_jump, com_dd, com_ref, com_text, com_get, com_stack, note_ref, hl_box, note_view, note_bar, note_files, note_status, w_lemma, w_sub, w_form, w_gloss, w_def, w_dicts, w_search, w_stack, map, split } = build::study_panel(ctx, build::PanelParts { header: header.clone(), il_box: il_box.clone(), il_stack: il_stack.clone(), il_toggle: il_toggle.clone(), panel_toggle: panel_toggle.clone(), study_btn: study_btn.clone(), panel_slot, arcs_b: arcs_b.clone(), main_area: main_area.clone(), player: player.clone() });
         let root = split.clone();
 
         let cfg = ctx.config.borrow();
@@ -240,6 +243,8 @@ impl Reader {
             com_stack,
             note_ref,
             note_view,
+            note_bar,
+            note_files: note_files.clone(),
             note_status,
             hl_box,
             il_toggle: il_toggle.clone(),
@@ -1842,6 +1847,7 @@ impl Reader {
             self.note_ref
                 .set_text(&Ref::new(&book, chapter, sel).to_string());
             self.note_view.set_sensitive(true);
+            self.note_bar.set_marks(self.ctx.config.borrow().note_marks);
             self.note_view.buffer().set_text(&note);
             let path = self.ctx.notes().chapter_path(&book, chapter);
             let shown = path
@@ -1850,11 +1856,13 @@ impl Reader {
                 .unwrap_or_else(|_| path.display().to_string());
             self.note_status
                 .set_text(&format!("Saved as Markdown in {shown}"));
+            self.note_files.set_visible(true);
         } else {
             self.note_ref.set_text("Select a verse to write a note");
             self.note_view.buffer().set_text("");
             self.note_view.set_sensitive(false);
             self.note_status.set_text("Notes are plain Markdown files, one per chapter. Point Obsidian at the folder and they appear there too.");
+            self.note_files.set_visible(false);
         }
         while let Some(c) = self.hl_box.first_child() {
             self.hl_box.remove(&c);

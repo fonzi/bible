@@ -19,6 +19,63 @@ pub struct Search {
     status: gtk::Label,
     bar: gtk::ProgressBar,
     gen: Cell<u64>,
+    /// every verse found, shown a page at a time
+    hits: RefCell<Vec<(Ref, String)>>,
+    query: RefCell<(String, String)>,
+    page: Cell<usize>,
+    scroll: gtk::ScrolledWindow,
+    /// Previous, "Page 2 of 5", Next: above and below the results
+    pagers: [(gtk::Box, gtk::Button, gtk::Label, gtk::Button); 2],
+}
+
+/// Verses on one page of results.
+pub const PER_PAGE: usize = 500;
+
+/// "1,234".
+fn thousands(n: usize) -> String {
+    let s = n.to_string();
+    let mut out = String::new();
+    for (i, c) in s.chars().enumerate() {
+        if i > 0 && (s.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    out
+}
+
+/// The page count for `n` results.
+pub fn pages(n: usize) -> usize {
+    n.div_ceil(PER_PAGE).max(1)
+}
+
+/// What the status line says for `n` results on page `page` (from 0).
+pub fn status_text(n: usize, page: usize, q: &str, abbr: &str) -> String {
+    match n {
+        0 => format!("No verses in the {abbr} contain “{q}”."),
+        1 => format!("1 verse in the {abbr}"),
+        n if n <= PER_PAGE => format!("{} verses in the {abbr}", thousands(n)),
+        n => {
+            let from = page * PER_PAGE + 1;
+            let to = ((page + 1) * PER_PAGE).min(n);
+            format!("{} verses in the {abbr} · showing {}–{}", thousands(n), thousands(from), thousands(to))
+        }
+    }
+}
+
+fn pager() -> (gtk::Box, gtk::Button, gtk::Label, gtk::Button) {
+    let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+    row.set_halign(gtk::Align::Center);
+    let prev = gtk::Button::with_label(&crate::i18n::t("Previous"));
+    let next = gtk::Button::with_label(&crate::i18n::t("Next"));
+    let label = gtk::Label::new(None);
+    label.add_css_class("dim-label");
+    label.add_css_class("numeric");
+    row.append(&prev);
+    row.append(&label);
+    row.append(&next);
+    row.set_visible(false);
+    (row, prev, label, next)
 }
 
 impl Search {
@@ -52,6 +109,7 @@ impl Search {
         tips.append(&flow);
         let bar = gtk::ProgressBar::new();
         bar.set_visible(false);
+        let pagers = [pager(), pager()];
         let results = gtk::ListBox::new();
         results.add_css_class("boxed-list");
         results.set_selection_mode(gtk::SelectionMode::None);
@@ -61,7 +119,9 @@ impl Search {
         body.append(&bar);
         body.append(&status);
         body.append(&tips);
+        body.append(&pagers[0].0);
         body.append(&results);
+        body.append(&pagers[1].0);
         let clamp = adw::Clamp::builder().maximum_size(860).child(&body).build();
         clamp.set_margin_top(18);
         clamp.set_margin_bottom(24);
@@ -83,7 +143,23 @@ impl Search {
             tips: tips.clone(),
             bar,
             gen: Cell::new(0),
+            hits: RefCell::new(vec![]),
+            query: RefCell::new(Default::default()),
+            page: Cell::new(0),
+            scroll: scroll.clone(),
+            pagers,
         });
+        for (_, prev, _, next) in &s.pagers {
+            for (b, step) in [(prev, -1isize), (next, 1)] {
+                let w = Rc::downgrade(&s);
+                b.connect_clicked(move |_| {
+                    if let Some(s) = w.upgrade() {
+                        let p = (s.page.get() as isize + step).clamp(0, pages(s.hits.borrow().len()) as isize - 1) as usize;
+                        s.show_page(p);
+                    }
+                });
+            }
+        }
         for (label, q, what) in [
             ("John 3:16", "John 3:16", "Opens the verse"),
             ("Psalm 23", "Psalm 23", "Opens the chapter"),
@@ -173,7 +249,7 @@ impl Search {
         glib::spawn_future_local(async move {
             let qq = q.clone();
             let hits = gio::spawn_blocking(move || {
-                m.search(&qq, 500, |f| {
+                m.search(&qq, usize::MAX, |f| {
                     let _ = tx.send(f);
                 })
             })
@@ -190,18 +266,30 @@ impl Search {
     }
 
     fn show(&self, q: &str, abbr: &str, hits: Vec<(Ref, String)>) {
+        *self.hits.borrow_mut() = hits;
+        *self.query.borrow_mut() = (q.to_string(), abbr.to_string());
+        self.show_page(0);
+    }
+
+    /// Show page `page` (from 0) of the results.
+    fn show_page(&self, page: usize) {
         while let Some(c) = self.results.first_child() {
             self.results.remove(&c);
         }
+        let hits = self.hits.borrow();
+        let (q, abbr) = self.query.borrow().clone();
         let n = hits.len();
-        self.status.set_text(&match n {
-            0 => format!("No verses in the {abbr} contain “{q}”."),
-            1 => format!("1 verse in the {abbr}"),
-            500 => format!("Showing the first 500 verses in the {abbr}"),
-            _ => format!("{n} verses in the {abbr}"),
-        });
+        let page = page.min(pages(n) - 1);
+        self.page.set(page);
+        self.status.set_text(&status_text(n, page, &q, &abbr));
+        for (row, prev, label, next) in &self.pagers {
+            row.set_visible(n > PER_PAGE);
+            prev.set_sensitive(page > 0);
+            next.set_sensitive(page + 1 < pages(n));
+            label.set_text(&format!("Page {} of {}", page + 1, pages(n)));
+        }
         let ql = q.to_lowercase();
-        for (r, text) in hits {
+        for (r, text) in hits.iter().skip(page * PER_PAGE).take(PER_PAGE) {
             let lower = text.to_lowercase();
             let marked = match lower.find(&ql) {
                 Some(i) if text.is_char_boundary(i) && text.is_char_boundary(i + ql.len()) => {
@@ -213,7 +301,7 @@ impl Search {
                         glib::markup_escape_text(&text[i + ql.len()..])
                     )
                 }
-                _ => glib::markup_escape_text(&text).to_string(),
+                _ => glib::markup_escape_text(text).to_string(),
             };
             let row = adw::ActionRow::builder()
                 .title(r.to_string())
@@ -231,6 +319,8 @@ impl Search {
             self.results.append(&row);
         }
         self.results.set_visible(n > 0);
+        // a new page starts at its top
+        self.scroll.vadjustment().set_value(0.0);
     }
 }
 
@@ -317,6 +407,44 @@ mod tests {
             s.run();
             assert!(s.tips.is_visible());
         });
+    }
+
+    #[test]
+    fn many_results_come_in_pages_of_500() {
+        gtk_test(|| {
+            let ctx = ctx_with_books();
+            let s = Search::new(&ctx);
+            let hits: Vec<_> = (0..1234u16).map(|i| (bible_core::refs::Ref::new("Ps", 119, i % 176 + 1), format!("love {i}"))).collect();
+            s.show("love", "KJV", hits);
+            let rows = |s: &Search| crate::testutil::descendants(s.results.upcast_ref()).into_iter().filter(|w| w.has_css_class("search-hit")).count();
+            assert_eq!(rows(&s), 500);
+            assert_eq!(s.status.text(), "1,234 verses in the KJV · showing 1–500");
+            let (row, prev, label, next) = &s.pagers[0];
+            assert!(row.is_visible() && s.pagers[1].0.is_visible(), "above and below the results");
+            assert!(!prev.is_sensitive() && next.is_sensitive());
+            assert_eq!(label.text(), "Page 1 of 3");
+            next.emit_clicked();
+            assert_eq!(s.status.text(), "1,234 verses in the KJV · showing 501–1,000");
+            s.pagers[1].3.emit_clicked();
+            assert_eq!(rows(&s), 234, "the last page has the rest");
+            assert_eq!(s.status.text(), "1,234 verses in the KJV · showing 1,001–1,234");
+            assert!(!s.pagers[0].3.is_sensitive(), "no page after the last");
+            assert!(has_text(s.results.upcast_ref(), "love 1233"));
+            s.pagers[0].1.emit_clicked();
+            assert_eq!(s.page.get(), 1);
+            // a new search starts on its first page; a short one has no pager
+            s.show("grace", "KJV", vec![(bible_core::refs::Ref::new("Eph", 2, 8), "by grace".into())]);
+            assert_eq!(s.page.get(), 0);
+            assert!(!s.pagers[0].0.is_visible());
+        });
+    }
+
+    #[test]
+    fn counting_pages_and_saying_where_you_are() {
+        assert_eq!((pages(0), pages(500), pages(501), pages(1500)), (1, 1, 2, 3));
+        assert_eq!(status_text(500, 0, "x", "KJV"), "500 verses in the KJV");
+        assert_eq!(status_text(31102, 62, "x", "KJV"), "31,102 verses in the KJV · showing 31,001–31,102");
+        assert_eq!(thousands(1000000), "1,000,000");
     }
 
     #[test]

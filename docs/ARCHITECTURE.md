@@ -65,7 +65,7 @@ flowchart TB
     render; i18n; loader; config; log; theme; trail
     wiki; history; fathers_data; crossrefs_data; versemap_data
     audio; mpris; sounds; map; xrefflow
-    splash; searchprovider; export; present; initial; update; suggest; sections; colours
+    splash; searchprovider; export; present; initial; update; suggest; sections; colours; note_format
   end
   Helpers --> core["bible-core: references, calendars, plans"]
   Helpers --> sword["bible-sword: SWORD modules, markup, installs"]

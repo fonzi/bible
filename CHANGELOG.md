@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- Notes can be formatted without knowing Markdown: a bar above the note
+  editor (in the reader and on the Notes page) has Bold, Italic,
+  Underline, a size, a list, a quote and Link a verse, with Ctrl+B,
+  Ctrl+I and Ctrl+U. The editor shows the formatting as you type, with the
+  Markdown marks faded; a switch hides them but for the line you're on.
+  Notes stay plain Markdown, the same in Obsidian.
+- "Show in Files" beside where a note is saved opens the file manager at
+  its chapter's file.
+- The Notes page shows notes as prose, not code.
+- Search shows every verse it finds, 500 to a page, with Previous and
+  Next above and below the results, and says which ones you're looking at
+  ("1,234 verses in the KJV · showing 501–1,000"). Before, it stopped at
+  the first 500.
 - Preferences is wider, so each setting's choice shows in full beside its
   explanation ("Easier to tell apart" instead of "Clas…").
 - The Colours setting now covers the rest of the app too. In "Easier to

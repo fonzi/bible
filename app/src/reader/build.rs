@@ -497,6 +497,8 @@ pub(super) struct StudyPanel {
     pub note_ref: gtk::Label,
     pub hl_box: gtk::Box,
     pub note_view: gtk::TextView,
+    pub note_bar: std::rc::Rc<crate::note_format::Bar>,
+    pub note_files: gtk::Button,
     pub note_status: gtk::Label,
     pub w_lemma: gtk::Label,
     pub w_sub: gtk::Label,
@@ -585,13 +587,38 @@ pub(super) fn study_panel(ctx: &Rc<Ctx>, parts: PanelParts) -> StudyPanel {
     note_view.set_bottom_margin(10);
     note_view.set_left_margin(12);
     note_view.set_right_margin(12);
+    let note_bar = crate::note_format::Bar::new(&note_view, ctx.config.borrow().note_marks);
+    let note_inner = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    note_inner.append(&note_bar.outer);
+    note_inner.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+    note_inner.append(&note_view);
     let note_frame = gtk::Frame::new(None);
-    note_frame.set_child(Some(&note_view));
+    note_frame.set_child(Some(&note_inner));
     let note_status = gtk::Label::new(None);
     note_status.add_css_class("dim-label");
     note_status.add_css_class("caption");
     note_status.set_xalign(0.0);
     note_status.set_wrap(true);
+    note_status.set_hexpand(true);
+    let note_files = crate::note_format::show_in_files_button();
+    let note_status_row = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+    note_status_row.append(&note_status);
+    note_status_row.append(&note_files);
+    let note_marks = adw::SwitchRow::builder().title(crate::i18n::t("Show the Markdown marks").as_str()).active(ctx.config.borrow().note_marks).build();
+    note_marks.set_widget_name("note-marks");
+    let marks_list = gtk::ListBox::new();
+    marks_list.add_css_class("boxed-list");
+    marks_list.set_selection_mode(gtk::SelectionMode::None);
+    marks_list.append(&note_marks);
+    {
+        let bar = note_bar.clone();
+        let c = ctx.clone();
+        note_marks.connect_active_notify(move |s| {
+            bar.set_marks(s.is_active());
+            c.config.borrow_mut().note_marks = s.is_active();
+            c.save_config();
+        });
+    }
     let notes_body = gtk::Box::new(gtk::Orientation::Vertical, 10);
     notes_body.set_margin_start(16);
     notes_body.set_margin_end(16);
@@ -600,7 +627,8 @@ pub(super) fn study_panel(ctx: &Rc<Ctx>, parts: PanelParts) -> StudyPanel {
     notes_body.append(&note_ref);
     notes_body.append(&hl_box);
     notes_body.append(&note_frame);
-    notes_body.append(&note_status);
+    notes_body.append(&marks_list);
+    notes_body.append(&note_status_row);
 
     let w_lemma = gtk::Label::new(None);
     w_lemma.add_css_class("orig-lemma");
@@ -840,7 +868,7 @@ pub(super) fn study_panel(ctx: &Rc<Ctx>, parts: PanelParts) -> StudyPanel {
         place(split.shows_sidebar());
         split.connect_show_sidebar_notify(move |s| place(s.shows_sidebar()));
     }
-    StudyPanel { panel_stack: sections, xref_list, xref_more, xref_none, panel_ref, away, away_text, away_jump, com_dd, com_ref, com_text, com_get, com_stack, note_ref, hl_box, note_view, note_status, w_lemma, w_sub, w_form, w_gloss, w_def, w_dicts, w_search, w_stack, map, split }
+    StudyPanel { panel_stack: sections, xref_list, xref_more, xref_none, panel_ref, away, away_text, away_jump, com_dd, com_ref, com_text, com_get, com_stack, note_ref, hl_box, note_view, note_bar, note_files, note_status, w_lemma, w_sub, w_form, w_gloss, w_def, w_dicts, w_search, w_stack, map, split }
 }
 
 #[cfg(test)]

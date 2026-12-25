@@ -23,6 +23,7 @@ mod loader;
 mod log;
 mod map;
 mod mpris;
+mod note_format;
 mod notes_view;
 mod plans;
 mod prefs;

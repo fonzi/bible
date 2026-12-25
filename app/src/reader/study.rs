@@ -453,6 +453,36 @@ mod tests {
         });
     }
 
+    #[test]
+    fn a_note_can_be_formatted_without_knowing_markdown() {
+        crate::testutil::gtk_test(|| {
+            let Some((ctx, r, win)) = reader_in_window() else { return };
+            r.open(&Ref { book: "John".into(), chapter: 3, verse: 16, verse_end: 0 });
+            for _ in 0..10 {
+                crate::testutil::pump();
+            }
+            r.panel_stack.set_visible_child_name("notes");
+            let page: gtk::Widget = r.split.sidebar().unwrap();
+            let bar = crate::ctx::find_named(&page, "note-format-bar").expect("a formatting bar above the note");
+            let bold: gtk::Button = crate::ctx::find_named(&bar, "note-bold").and_downcast().unwrap();
+            let buf = r.note_view.buffer();
+            buf.set_text("so loved");
+            buf.select_range(&buf.start_iter(), &buf.end_iter());
+            bold.emit_clicked();
+            assert_eq!(buf.text(&buf.start_iter(), &buf.end_iter(), false), "**so loved**");
+            assert!(r.note_files.is_visible(), "Show in Files, beside where it's saved");
+            let marks: adw::SwitchRow = crate::ctx::find_named(&page, "note-marks").and_downcast().expect("a switch for the marks");
+            marks.set_active(false);
+            assert!(!ctx.config.borrow().note_marks, "saved");
+            marks.set_active(true);
+            buf.set_text("");
+            for _ in 0..10 {
+                crate::testutil::pump();
+            }
+            win.close();
+        });
+    }
+
 
     #[test]
     fn narrow_with_the_original_and_the_panel_open_still_fits() {

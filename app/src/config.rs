@@ -53,6 +53,9 @@ pub struct Config {
     pub right_click_panel: bool,
     pub notes_dir: PathBuf,
     pub obsidian_links: bool,
+    /// the note editors show the Markdown marks (faded); off, they show
+    /// only on the line being edited
+    pub note_marks: bool,
     pub tradition: String,
     pub legal_notice: bool,
     /// look for a new version once a day
@@ -131,6 +134,7 @@ impl Default for Config {
             right_click_panel: true,
             notes_dir: notes,
             obsidian_links: true,
+            note_marks: true,
             tradition: "Western".into(),
             legal_notice: true,
             // the desktop's accent, as GNOME apps use; the church year is a choice

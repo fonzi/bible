@@ -241,6 +241,18 @@ fn panel_and_tips(r: &Rc<Reader>, ctx: &Rc<Ctx>, c: &Controls) {
     });
     tip_label.set_markup("<b>Commentaries can sit beside the text.</b> Download Calvin, Matthew Henry and others from Downloads when you want them.");
     let w = Rc::downgrade(r);
+    r.note_files.connect_clicked(move |b| {
+        let Some(r) = w.upgrade() else { return };
+        let (book, chapter) = {
+            let st = r.state.borrow();
+            (st.book.clone(), st.chapter)
+        };
+        let path = r.ctx.notes().chapter_path(&book, chapter);
+        // a chapter with no note yet has no file: show its folder
+        let shown = if path.exists() { path } else { path.parent().map(|p| p.to_path_buf()).unwrap_or(path) };
+        crate::note_format::show_in_files(&shown, b.root().and_downcast_ref::<gtk::Window>());
+    });
+    let w = Rc::downgrade(r);
     r.note_view.buffer().connect_changed(move |_| {
         if let Some(r) = w.upgrade() {
             r.schedule_note_save();
