@@ -367,4 +367,31 @@ mod tests {
         });
     }
 
+
+    #[test]
+    fn the_bookmarks_shown_are_exported_as_markdown() {
+        crate::testutil::gtk_test(|| {
+            let ctx = crate::testutil::ctx_with_books();
+            let dir = std::env::temp_dir().join(format!("bible-bookmarks-export-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            ctx.config.borrow_mut().notes_dir = dir.clone();
+            ctx.config.borrow_mut().bookmarks = vec![mark("John.3.16", &["love"]), mark("Gen.1.1", &[])];
+            let v = BookmarksView::new(&ctx);
+            v.refresh();
+            v.export();
+            let all = std::fs::read_to_string(dir.join("Exports/Bookmarks.md")).unwrap();
+            assert!(all.contains("Untagged") && all.contains("love"), "{all}");
+            *v.filter.borrow_mut() = Some("love".into());
+            v.export();
+            assert!(dir.join("Exports/Bookmarks #love.md").exists());
+            // nothing shown: nothing written
+            *v.filter.borrow_mut() = Some("nobody".into());
+            v.export();
+            assert!(!dir.join("Exports/Bookmarks #nobody.md").exists());
+            assert!(to_markdown(&ctx, &[]).starts_with("# Bookmarks"));
+            assert_eq!(verse_text(&ctx, "not a verse"), "");
+            let _ = std::fs::remove_dir_all(&dir);
+            ctx.config.borrow_mut().bookmarks.clear();
+        });
+    }
 }

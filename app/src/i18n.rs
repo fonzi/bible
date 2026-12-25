@@ -160,4 +160,14 @@ mod tests {
     fn picks_language_from_environment_shape() {
         assert_eq!(pick("es"), "es");
     }
+
+    #[test]
+    fn the_catalog_is_loaded_once_and_strings_come_back_translated_or_as_they_are() {
+        // English: no catalog, so the tests' strings stay as written
+        init("en");
+        assert_eq!(t("Today"), "Today");
+        assert_eq!(t("A string nobody translated"), "A string nobody translated");
+        assert_eq!(ts("Today"), ts("Today"), "kept, so it can be borrowed for good");
+        assert_eq!(parse("msgid \"a\\tb\"\nmsgstr \"x\\ty\\\"\n")["a\tb"], "x\ty");
+    }
 }

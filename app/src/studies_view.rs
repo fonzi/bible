@@ -292,4 +292,26 @@ mod tests {
             let _ = std::fs::remove_dir_all(&dir);
         });
     }
+
+    #[test]
+    fn removing_a_study_clears_it_if_it_was_open() {
+        gtk_test(|| {
+            let ctx = crate::testutil::ctx();
+            let dir = std::env::temp_dir().join(format!("bible-studies-remove-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            ctx.config.borrow_mut().notes_dir = dir.clone();
+            let s = studies::Study { name: "Advent".into(), colour: "#CC79A7".into(), tabs: vec![crate::tabs::Tab { book: "Isa".into(), chapter: 9, ..Default::default() }], active: 0, opened: "2026-12-01".into() };
+            studies::save(&dir, &s).unwrap();
+            ctx.config.borrow_mut().current_study = "Advent".into();
+            let v = StudiesView::new(&ctx);
+            v.refresh();
+            assert_eq!((v.id(), v.title()), ("studies", "Studies"));
+            v.remove("Advent");
+            assert!(studies::list(&dir).is_empty());
+            assert!(ctx.config.borrow().current_study.is_empty(), "the open study is closed with it");
+            // one that isn't there: said, not a crash
+            v.remove("Nothing");
+            let _ = std::fs::remove_dir_all(&dir);
+        });
+    }
 }

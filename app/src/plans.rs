@@ -205,3 +205,55 @@ impl Section for PlansView {
         self.render();
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testutil::{button, descendants, gtk_test, has_text, pump};
+
+    #[test]
+    fn a_plan_is_started_ticked_off_and_stopped_in_two_steps() {
+        gtk_test(|| {
+            let ctx = crate::testutil::ctx();
+            ctx.config.borrow_mut().plan = None;
+            let v = PlansView::new(&ctx);
+            assert_eq!(v.id(), "plans");
+            assert!(!v.title().is_empty() && !v.icon().is_empty());
+            assert!(has_text(v.root.upcast_ref(), "Choose a plan"));
+            button(v.root.upcast_ref(), "Start").expect("a Start button").emit_clicked();
+            v.refresh();
+            let st = ctx.config.borrow().plan.clone().expect("a plan started today");
+            assert_eq!(st.start, today().format("%Y-%m-%d").to_string());
+            assert!(descendants(v.root.upcast_ref()).iter().any(|w| w.downcast_ref::<adw::PreferencesGroup>().and_then(|g| g.description()).is_some_and(|d| d.contains("on track"))));
+            // the first day ticked
+            let check = descendants(v.root.upcast_ref()).into_iter().find_map(|w| w.downcast::<gtk::CheckButton>().ok()).unwrap();
+            check.set_active(true);
+            pump();
+            assert_eq!(ctx.config.borrow().plan.as_ref().unwrap().done, [0]);
+            // Read opens the day's first passage
+            let opened = std::rc::Rc::new(std::cell::RefCell::new(None));
+            let o = opened.clone();
+            ctx.set_open_ref(move |r| *o.borrow_mut() = Some(r.book.clone()));
+            button(v.root.upcast_ref(), "Read").unwrap().emit_clicked();
+            assert!(opened.borrow().is_some());
+            // started a week ago with one day done: behind, without fuss
+            ctx.config.borrow_mut().plan.as_mut().unwrap().start = (today() - chrono::Duration::days(7)).format("%Y-%m-%d").to_string();
+            v.refresh();
+            assert!(descendants(v.root.upcast_ref()).iter().any(|w| w.downcast_ref::<adw::PreferencesGroup>().and_then(|g| g.description()).is_some_and(|d| d.contains("days behind, no rush"))));
+            // every day done
+            let n = plans::days(&st.id).len();
+            ctx.config.borrow_mut().plan.as_mut().unwrap().done = (0..n as u16).collect();
+            v.refresh();
+            assert!(descendants(v.root.upcast_ref()).iter().any(|w| w.downcast_ref::<adw::PreferencesGroup>().and_then(|g| g.description()).is_some_and(|d| d == "Finished. Well done!")));
+            assert!(button(v.root.upcast_ref(), "Switch").is_some(), "other plans can be switched to");
+            // stopping asks once more
+            let stop = button(v.root.upcast_ref(), "Stop plan").unwrap();
+            stop.emit_clicked();
+            assert_eq!(stop.label().as_deref(), Some("Stop and clear progress"));
+            assert!(ctx.config.borrow().plan.is_some());
+            stop.emit_clicked();
+            assert!(ctx.config.borrow().plan.is_none());
+            ctx.save_config();
+        });
+    }
+}

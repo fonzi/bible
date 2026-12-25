@@ -133,4 +133,16 @@ mod tests {
             assert!(!thanked.iter().any(|n| ["regex", "serde", "Rust", "GTK 4"].iter().any(|lib| n.starts_with(lib))));
         });
     }
+
+    #[test]
+    fn about_opens_once_over_the_window() {
+        crate::testutil::gtk_test(|| {
+            let v = About::new(&crate::testutil::ctx());
+            assert_eq!((v.title(), v.icon()), ("About", "help-about-symbolic"));
+            let w = crate::testutil::in_window(&gtk::Box::new(gtk::Orientation::Vertical, 0));
+            assert!(v.present(w.upcast_ref()));
+            assert!(v.present(w.upcast_ref()), "a second time, it's already open");
+            w.close();
+        });
+    }
 }

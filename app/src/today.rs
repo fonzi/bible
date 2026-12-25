@@ -867,4 +867,29 @@ mod tests {
             assert!(has_text(s.upcast_ref(), "AD"), "the date shows");
         });
     }
+
+    #[test]
+    fn a_plan_behind_or_finished_says_so_kindly() {
+        gtk_test(|| {
+            let t = page();
+            let mut cfg = t.ctx.config.borrow().clone();
+            let id = bible_core::plans::PLANS[0].id;
+            let n = bible_core::plans::days(id).len();
+            let week_ago = (chrono::Local::now() - chrono::Duration::days(7)).format("%Y-%m-%d").to_string();
+            cfg.plan = Some(bible_core::plans::PlanState { id: id.to_string(), start: week_ago.clone(), done: vec![0] });
+            let card = t.plan_card(&cfg);
+            assert!(crate::testutil::has_text(card.upcast_ref(), "behind"), "behind, with no fuss");
+            let opened = std::rc::Rc::new(std::cell::RefCell::new(false));
+            let o = opened.clone();
+            t.ctx.set_open_ref(move |_| *o.borrow_mut() = true);
+            if let Some(b) = button(card.upcast_ref(), "Read") {
+                b.emit_clicked();
+                assert!(*opened.borrow());
+            }
+            cfg.plan = Some(bible_core::plans::PlanState { id: id.to_string(), start: week_ago, done: (0..n as u16).collect() });
+            let card = t.plan_card(&cfg);
+            assert!(crate::testutil::has_text(card.upcast_ref(), "You finished the plan!"));
+            assert!(button(card.upcast_ref(), "Choose another").is_some());
+        });
+    }
 }
