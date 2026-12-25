@@ -16,7 +16,11 @@ pub struct Put {
 }
 
 /// Words a translation adds round the one it's putting ("the love").
-const SMALL: &[&str] = &["the", "a", "an", "of", "to", "in", "and", "his", "my", "their", "your", "thy", "our", "her", "is", "be", "shall", "will", "with", "for", "unto", "that", "it", "he", "they"];
+const SMALL: &[&str] = &[
+    "the", "a", "an", "of", "to", "in", "and", "his", "my", "their", "your", "thy", "our", "her", "is", "be", "shall", "will", "with", "for", "unto", "that", "it", "he", "they",
+    // who does it, and the verb's helpers: "ye love", "thou shalt love", "doth … love"
+    "i", "ye", "you", "thou", "we", "she", "him", "them", "me", "us", "thee", "have", "hath", "hast", "had", "shalt", "should", "would", "may", "might", "do", "doth", "dost", "did", "didst", "let", "am", "are", "art", "was", "were", "been",
+];
 
 pub fn has_strongs(m: &Module) -> bool {
     m.conf.all("Feature").contains(&"StrongsNumbers") || m.conf.all("GlobalOptionFilter").iter().any(|f| f.contains("Strongs"))
@@ -43,10 +47,10 @@ fn number(s: &str) -> Option<(char, u32)> {
 fn tidy(text: &str) -> (String, bool) {
     let t = text.to_lowercase().replace(['’', '\''], "'");
     let words: Vec<&str> = t.split_whitespace().map(|w| w.trim_matches(|c: char| !c.is_alphanumeric())).map(|w| w.strip_suffix("'s").unwrap_or(w)).filter(|w| !w.is_empty()).collect();
-    let first = words.iter().position(|w| !SMALL.contains(w));
-    match first {
-        Some(i) => (words[i..].join(" "), false),
-        None => (words.join(" "), true),
+    let big = |w: &&str| !SMALL.contains(w);
+    match (words.iter().position(|w| big(&w)), words.iter().rposition(|w| big(&w))) {
+        (Some(i), Some(j)) => (words[i..=j].join(" "), false),
+        _ => (words.join(" "), true),
     }
 }
 
@@ -56,6 +60,8 @@ pub fn puts(m: &Module, strong: &str) -> Vec<Put> {
     let Some(want) = number(strong) else { return vec![] };
     let digits = want.1.to_string();
     let mut by: BTreeMap<String, Vec<At>> = BTreeMap::new();
+    // the small words of a verse that has the word itself too
+    let mut pieces: Vec<(String, At)> = vec![];
     for (bi, b) in m.versification().books.iter().enumerate() {
         // Greek words are in the New Testament, Hebrew in the Old
         let slot = m.versification().slot(bi, 1, 1).map(|s| s.testament);
@@ -75,11 +81,25 @@ pub fn puts(m: &Module, strong: &str) -> Vec<Put> {
                 // "the same love" is one word in two pieces: "the" isn't another
                 let real = hits.iter().any(|h| !h.1);
                 for (w, small) in hits {
-                    if !(small && real) {
-                        by.entry(w).or_default().push((b.osis.clone(), c, v));
+                    let at = (b.osis.clone(), c, v);
+                    if small && real {
+                        pieces.push((w, at));
+                    } else {
+                        by.entry(w).or_default().push(at);
                     }
                 }
             }
+        }
+    }
+    // a word that is itself one of them ("have", "do", "I"): they're its uses
+    let small: usize = by.iter().filter(|(w, _)| w.split(' ').all(|w| SMALL.contains(&w))).map(|(_, u)| u.len()).sum();
+    if small > by.values().map(Vec::len).sum::<usize>() / 2 {
+        for (w, at) in pieces {
+            by.entry(w).or_default().push(at);
+        }
+        for u in by.values_mut() {
+            let order = |at: &At| (m.versification().books.iter().position(|b| b.osis == at.0), at.1, at.2);
+            u.sort_by_key(order);
         }
     }
     let mut out: Vec<Put> = by.into_iter().map(|(word, uses)| Put { word, uses }).collect();
@@ -141,6 +161,9 @@ mod tests {
         assert_eq!(tidy("love’s"), ("love".into(), false));
         assert_eq!(tidy("feasts of charity,"), ("feasts of charity".into(), false));
         assert_eq!(tidy("the"), ("the".into(), true));
+        assert_eq!(tidy("Thou shalt love"), ("love".into(), false));
+        assert_eq!(tidy("lovest thou"), ("lovest".into(), false));
+        assert_eq!(tidy("doth"), ("doth".into(), true), "a piece of “doth … love”");
         assert_eq!(number("G0026"), number("G26"));
         assert_eq!(number("H7225G"), Some(('H', 7225)));
         assert_eq!(number("robinson"), None);
@@ -164,6 +187,13 @@ mod tests {
         assert!(books.iter().take(4).all(|b| b.2 == 0), "no charity in the Gospels");
         assert!(verses(&p[1]).len() < 28, "1 Corinthians 13:4 has it three times, listed once");
         assert!(puts(&m, "nonsense").is_empty());
+        // the verb: its helpers aren't other translations of it
+        let p = puts(&m, "G25");
+        let words: Vec<&str> = p.iter().map(|x| x.word.as_str()).collect();
+        assert!(!words.iter().any(|w| ["doth", "ye love", "thou shalt love", "i have loved"].contains(w)), "{words:?}");
+        // and a word that is one of them keeps every use
+        let p = puts(&m, "G2192");
+        assert_eq!(p[0].word, "have");
         let v = marked(&m, &("1Cor".into(), 13, 4), "G26");
         assert_eq!(v.matches("<b><u>").count(), 3, "charity, three times: {v}");
         assert!(gtk::pango::parse_markup(&v, '\0').is_ok());

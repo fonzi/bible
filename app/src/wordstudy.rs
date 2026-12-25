@@ -230,6 +230,16 @@ pub fn mark(text: &str, gloss: &str) -> String {
     }
 }
 
+/// A dictionary's text without the Greek it repeats in letters and marks for
+/// old computers ("A)GAPA/W"), beside the word itself.
+fn without_beta(t: &str) -> String {
+    let beta = |w: &str| {
+        let w = w.trim_end_matches([',', ';', '.']);
+        w.len() > 1 && w.chars().any(|c| c.is_ascii_uppercase()) && w.contains([')', '(', '/', '\\', '=']) && !w.starts_with(['(', '[']) && w.chars().all(|c| c.is_ascii_uppercase() || ")(/\\=|+*'".contains(c))
+    };
+    t.split('\n').map(|l| l.split(' ').filter(|w| !beta(w) && !w.is_empty()).collect::<Vec<_>>().join(" ")).collect::<Vec<_>>().join("\n")
+}
+
 /// Book chips shown before "More books".
 const CHIPS: usize = 12;
 
@@ -399,7 +409,7 @@ impl WordStudy {
             row.append(&b);
             w.body.append(&row);
             if let Some(e) = entry.filter(|e| !e.trim().is_empty()) {
-                let d = gtk::Label::new(Some(e.trim()));
+                let d = gtk::Label::new(Some(&without_beta(e.trim())));
                 d.set_wrap(true);
                 d.set_xalign(0.0);
                 d.set_selectable(true);
@@ -443,7 +453,12 @@ impl WordStudy {
             facts.append(&sub);
         }
         let stat = gtk::Label::new(None);
-        stat.set_markup(&format!("Used <b>{} times</b> in {} verses", occ.len(), verses.len()));
+        // without the download, by this Bible's own count
+        let (times, places) = match &counted {
+            Some((_, puts)) if occ.is_empty() => (puts.iter().map(|p| p.uses.len()).sum(), puts.iter().flat_map(|p| p.uses.iter()).collect::<std::collections::BTreeSet<_>>().len()),
+            _ => (occ.len(), verses.len()),
+        };
+        stat.set_markup(&format!("Used <b>{times} time{}</b> in {places} verse{}", if times == 1 { "" } else { "s" }, if places == 1 { "" } else { "s" }));
         stat.set_xalign(0.0);
         stat.set_margin_top(4);
         facts.append(&stat);
@@ -1222,8 +1237,16 @@ mod tests {
             }
             assert!(crate::testutil::find_named(w.body.upcast_ref(), "word-from-bible").is_some(), "says where it's from, and how to get the rest");
             assert!(crate::testutil::find_named(w.body.upcast_ref(), "word-puts").is_some());
+            let said = crate::testutil::label_texts(w.body.upcast_ref());
+            assert!(said.iter().any(|t| t.starts_with("Used 116 times in 1")), "the Bible's own count, not 0: {said:?}");
             assert!(!crate::testutil::has_text(w.body.upcast_ref(), bible_step::CREDIT), "nothing here is STEP's");
         });
+    }
+
+    #[test]
+    fn a_dictionary_s_greek_for_old_computers_is_left_out() {
+        assert_eq!(without_beta("ἀγαπάω A)GAPA/W agapáō ag-ap-ah'-o  perhaps from ἄγαν A)/GAN ágan (much) [or compare H5689]"), "ἀγαπάω agapáō ag-ap-ah'-o perhaps from ἄγαν ágan (much) [or compare H5689]");
+        assert_eq!(without_beta("the LORD (YHWH) and/or GOD"), "the LORD (YHWH) and/or GOD");
     }
 
     #[test]

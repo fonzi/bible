@@ -1912,7 +1912,13 @@ impl Reader {
         let note = item(crate::i18n::t("Add note"));
         body.append(&self.bookmark_button(&pop, &book, chapter, v));
         if let Some(b) = body.last_child().and_downcast::<gtk::Button>() {
+            // in words, as the rest of this menu
+            b.set_label(b.tooltip_text().as_deref().unwrap_or_default());
+            b.set_has_tooltip(false);
             b.add_css_class("flat");
+            if let Some(l) = b.child().and_downcast::<gtk::Label>() {
+                l.set_xalign(0.0);
+            }
         }
         body.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
         let xrefs = item(crate::i18n::t("Cross-references"));

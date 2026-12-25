@@ -302,7 +302,7 @@ mod tests {
                 .filter_map(|w| w.downcast::<gtk::Button>().ok())
                 .filter_map(|b| b.label().map(|l| l.to_string()))
                 .collect();
-            for want in ["Copy with reference", "Copy the text", "Highlight…", "Add note", "Cross-references", "Commentary", "Word study: “loved”", "Search the Bible for “loved”"] {
+            for want in ["Copy with reference", "Copy the text", "Highlight…", "Add note", "Bookmark", "Cross-references", "Commentary", "Word study: “loved”", "Search the Bible for “loved”"] {
                 assert!(labels.iter().any(|l| l == want), "{want} in {labels:?}");
             }
             assert!(!labels.iter().any(|l| ["Cut", "Paste", "Delete"].contains(&l.as_str())), "no text-editing items");
