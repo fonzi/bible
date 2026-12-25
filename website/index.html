@@ -71,12 +71,22 @@ footer{border-top:1px solid var(--rule);padding:32px 0 48px;color:var(--muted);f
   nav .links{margin-left:0;width:100%;flex-wrap:wrap;gap:6px 18px}
   .pair{grid-template-columns:1fr}
 }
+/* Import's two pages open under it: by pointing, by Tab, or on touch */
+nav .menu{position:relative}
+nav .menu ul{position:absolute;top:100%;left:-14px;z-index:5;margin:0;padding:8px;list-style:none;min-width:250px;background:var(--panel);border:1px solid var(--rule);border-radius:10px;box-shadow:0 18px 40px -18px rgba(40,30,10,.5);visibility:hidden;opacity:0;transition:opacity .12s}
+nav .menu:hover ul,nav .menu:focus-within ul{visibility:visible;opacity:1}
+nav .menu.shut ul{visibility:hidden;opacity:0}
+nav .menu li a{display:block;padding:9px 12px;border-radius:6px}
+nav .menu li a:hover{background:var(--paper)}
+nav .menu li small{display:block;color:var(--muted);font-weight:400;font-size:14px}
+@media (prefers-reduced-motion:reduce){nav .menu ul{transition:none}}
+@media (max-width:860px){nav .links{position:relative}nav .menu{position:static}nav .menu ul{left:0;max-width:calc(100vw - 56px)}}
 </style>
 </head>
 <body>
 <div class="wrap">
 <nav><img src="icon.svg" alt="">Bible
-<span class="links"><a href="#features">Features</a><a href="import.html">Import</a><a href="#install">Install</a><a href="docs.html">For developers</a><a href="https://github.com/fonzi/bible">GitHub</a></span>
+<span class="links"><a href="#features">Features</a><span class="menu"><a href="import.html">Import</a><ul><li><a href="import.html">How it works<small>The four steps, with pictures</small></a></li><li><a href="coming-from.html">What comes over<small>From e-Sword, theWord, MySword, Xiphos or BibleTime</small></a></li></ul></span><a href="#install">Install</a><a href="docs.html">For developers</a><a href="https://github.com/fonzi/bible">GitHub</a></span>
 </nav>
 
 <section class="hero">
@@ -87,7 +97,7 @@ footer{border-top:1px solid var(--rule);padding:32px 0 48px;color:var(--muted);f
 <a class="btn" href="https://github.com/fonzi/bible/releases/latest">Download for Linux</a>
 <a class="quiet" href="https://github.com/fonzi/bible">View the source →</a>
 </div>
-<p class="note">Free software, GPL-3.0. No account, no tracking. Coming from e-Sword, theWord, MySword, Xiphos or BibleTime? <a href="import.html">Bring your notes with you</a>.</p>
+<p class="note">Free software, GPL-3.0. No account, no tracking. Coming from <a href="coming-from.html#esword">e-Sword</a>, <a href="coming-from.html#theword">theWord</a>, <a href="coming-from.html#mysword">MySword</a>, <a href="coming-from.html#xiphos">Xiphos</a> or <a href="coming-from.html#bibletime">BibleTime</a>? Bring your notes with you.</p>
 </div>
 <picture>
 <source srcset="screenshots/today-dark.png" media="(prefers-color-scheme: dark)">
@@ -274,5 +284,15 @@ footer{border-top:1px solid var(--rule);padding:32px 0 48px;color:var(--muted);f
 <footer><div class="wrap">
 Free software under the <a href="https://github.com/fonzi/bible/blob/main/LICENSE">GPL-3.0-or-later</a>. Data from STEP Bible (Tyndale House), OpenBible.info, Wikipedia and Wikimedia Commons, Natural Earth, <a href="https://crosswire.org/">CrossWire</a> and <a href="https://ebible.org/">eBible.org</a>. Full credits are on the About page in the app.
 </div></footer>
+<script>
+// Escape closes the menu under Import
+document.addEventListener("keydown", function (e) {
+  var m = document.querySelector("nav .menu");
+  if (e.key === "Escape") m.classList.add("shut");
+});
+["mouseleave", "focusout"].forEach(function (t) {
+  document.querySelector("nav .menu").addEventListener(t, function () { this.classList.remove("shut"); });
+});
+</script>
 </body>
 </html>

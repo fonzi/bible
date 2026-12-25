@@ -344,6 +344,20 @@ pub fn build(app: &adw::Application, present: bool) -> Rc<Ctx> {
     let secs = sections.clone();
     app.connect_shutdown(move |_| secs.iter().for_each(|s| s.keep()));
 
+    // back from another program (Obsidian, say): what it changed in the
+    // notes shows
+    let (secs, st) = (sections.clone(), stack.clone());
+    window.connect_is_active_notify(move |w| {
+        let at = st.visible_child_name();
+        if let Some(s) = secs.iter().find(|s| matches!(s.id(), "bible" | "notes") && Some(s.id()) == at.as_deref()) {
+            if w.is_active() {
+                s.shown();
+            } else {
+                s.keep();
+            }
+        }
+    });
+
     // keyboard shortcuts (the app's actions carry the rest)
     let c = ctx.clone();
     let keys = gtk::EventControllerKey::new();
@@ -572,6 +586,45 @@ mod tests {
                 // and back: nothing lost when it widens again
                 p.set_narrow(false);
             }
+        });
+    }
+
+    /// Every page with the sidebar beside it, as on a small laptop, a reading
+    /// plan started. BIBLE_TEST_LANG=es checks another language's words.
+    #[test]
+    fn every_page_fits_1270_beside_the_sidebar() {
+        crate::testutil::gtk_test(|| {
+            crate::testutil::ctx_with_books();
+            if let Ok(l) = std::env::var("BIBLE_TEST_LANG") {
+                crate::i18n::init(&l);
+            }
+            let app = adw::Application::builder().application_id("org.test.wide").build();
+            let ctx = build(&app, false);
+            crate::plans::start(&ctx, bible_core::plans::PLANS[0].id);
+            let win = ctx.window.get().unwrap().clone();
+            win.set_default_size(1270, 810);
+            win.present();
+            let split = crate::testutil::descendants(win.upcast_ref()).into_iter().find_map(|w| w.downcast::<adw::OverlaySplitView>().ok()).unwrap();
+            let mut bad = vec![];
+            for id in ["today", "bible", "crossrefs", "versemap", "library", "books", "studies", "notes", "timeline", "fasting", "search", "bookmarks", "plans", "fathers", "wordstudy"] {
+                if id == "crossrefs" {
+                    ctx.show_xref_view(None);
+                } else {
+                    ctx.go(id);
+                }
+                for _ in 0..30 {
+                    crate::testutil::pump();
+                    std::thread::sleep(std::time::Duration::from_millis(5));
+                }
+                let (min, _, _, _) = split.measure(gtk::Orientation::Horizontal, -1);
+                eprintln!("{id}: {min}");
+                if min > 1270 {
+                    bad.push(format!("{id} needs {min}:{}", widest(split.upcast_ref(), 1000)));
+                }
+            }
+            ctx.config.borrow_mut().plan = None;
+            win.close();
+            assert!(bad.is_empty(), "{bad:#?}");
         });
     }
 

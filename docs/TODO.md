@@ -72,11 +72,11 @@ one who loves the app, one who hates it, one undecided) ran into it.
   and pages, never what you type), and "Save a Problem Report" to look at
   and send yourself. Nothing is sent by the app. A crash writes where it
   happened.
-- [ ] **Lens: the fathers on this verse** (mocked; the citation index is
+- [ ] (0.21) **Lens: the fathers on this verse** (mocked; the citation index is
   written and tested, the panel isn't).
-- [ ] **Lens: how a word was translated** (mocked; the counting is written
+- [ ] (0.21) **Lens: how a word was translated** (mocked; the counting is written
   and tested, the page isn't).
-- [ ] **Lens: places in order** (mocked). The simulated users misread it;
+- [ ] (0.21) **Lens: places in order** (mocked). The simulated users misread it;
   the owner decides whether it waits for the release after.
 
 **Then, in this order** (the owner's)
@@ -275,6 +275,12 @@ tested or offered.
   the Bible module's language where possible), dates in the local format,
   and the website. To add a language, copy po/es.po to po/xx.po and add it
   to CATALOGS in app/src/i18n.rs.
+
+- **Security, left after the 0.20 review.** Pin the GitHub Actions to
+  commits; sign the .deb; give the PKGBUILD a real checksum; warn that
+  Xiphos's own repository is http only; an overall time limit for downloads.
+- **Reader's height.** With every panel on, the page asks for 829 px where
+  a 1366x768 laptop has about 810.
 
 ## On hold
 

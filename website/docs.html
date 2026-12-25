@@ -86,12 +86,22 @@ th{font-weight:600}
 td code{white-space:nowrap}
 nav .links a[aria-current]{color:var(--gold)}
 @media (max-width:860px){.doc{grid-template-columns:1fr}.toc{position:static}}
+/* Import's two pages open under it: by pointing, by Tab, or on touch */
+nav .menu{position:relative}
+nav .menu ul{position:absolute;top:100%;left:-14px;z-index:5;margin:0;padding:8px;list-style:none;min-width:250px;background:var(--panel);border:1px solid var(--rule);border-radius:10px;box-shadow:0 18px 40px -18px rgba(40,30,10,.5);visibility:hidden;opacity:0;transition:opacity .12s}
+nav .menu:hover ul,nav .menu:focus-within ul{visibility:visible;opacity:1}
+nav .menu.shut ul{visibility:hidden;opacity:0}
+nav .menu li a{display:block;padding:9px 12px;border-radius:6px}
+nav .menu li a:hover{background:var(--paper)}
+nav .menu li small{display:block;color:var(--muted);font-weight:400;font-size:14px}
+@media (prefers-reduced-motion:reduce){nav .menu ul{transition:none}}
+@media (max-width:860px){nav .links{position:relative}nav .menu{position:static}nav .menu ul{left:0;max-width:calc(100vw - 56px)}}
 </style>
 </head>
 <body>
 <div class="wrap">
 <nav><a href="index.html" style="display:flex;align-items:center;gap:10px;color:inherit;text-decoration:none"><img src="icon.svg" alt="">Bible</a>
-<span class="links"><a href="index.html#features">Features</a><a href="import.html">Import</a><a href="index.html#install">Install</a><a href="docs.html" aria-current="page">For developers</a><a href="https://github.com/fonzi/bible">GitHub</a></span>
+<span class="links"><a href="index.html#features">Features</a><span class="menu"><a href="import.html">Import</a><ul><li><a href="import.html">How it works<small>The four steps, with pictures</small></a></li><li><a href="coming-from.html">What comes over<small>From e-Sword, theWord, MySword, Xiphos or BibleTime</small></a></li></ul></span><a href="index.html#install">Install</a><a href="docs.html" aria-current="page">For developers</a><a href="https://github.com/fonzi/bible">GitHub</a></span>
 </nav>
 
 <section class="hero">
@@ -241,5 +251,15 @@ The gift comes before the response: compare [Eph 2:8](bible://Eph.2.8).</code></
 <footer><div class="wrap">
 Free software under the <a href="https://github.com/fonzi/bible/blob/main/LICENSE">GPL-3.0-or-later</a>. <a href="index.html">Back to Bible</a>.
 </div></footer>
+<script>
+// Escape closes the menu under Import
+document.addEventListener("keydown", function (e) {
+  var m = document.querySelector("nav .menu");
+  if (e.key === "Escape") m.classList.add("shut");
+});
+["mouseleave", "focusout"].forEach(function (t) {
+  document.querySelector("nav .menu").addEventListener(t, function () { this.classList.remove("shut"); });
+});
+</script>
 </body>
 </html>

@@ -24,7 +24,20 @@ pub fn write(level: &str, msg: &str) {
     eprint!("{line}");
     if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path()) {
         let _ = f.write_all(line.as_bytes());
+        static ONCE: std::sync::Once = std::sync::Once::new();
+        ONCE.call_once(|| only_mine(&path()));
     }
+}
+
+/// Other accounts on the computer can't read this file.
+pub fn only_mine(p: &std::path::Path) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o600));
+    }
+    #[cfg(not(unix))]
+    let _ = p; // in the user's own folder there, which is closed to others
 }
 
 pub fn info(msg: &str) {
@@ -149,6 +162,17 @@ mod tests {
         // the way GTK writes its own
         gtk::glib::log_structured!("Gtk", gtk::glib::LogLevel::Warning, { "MESSAGE" => format!("{tag} from GTK"); });
         assert!(std::fs::read_to_string(path()).unwrap().contains(&format!("WARN    [Gtk] {tag} from GTK")));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_private_file_is_only_its_owners() {
+        use std::os::unix::fs::PermissionsExt;
+        let p = std::env::temp_dir().join(format!("bible-mine-{}", std::process::id()));
+        std::fs::write(&p, "x").unwrap();
+        only_mine(&p);
+        assert_eq!(std::fs::metadata(&p).unwrap().permissions().mode() & 0o777, 0o600);
+        let _ = std::fs::remove_file(&p);
     }
 
     #[test]

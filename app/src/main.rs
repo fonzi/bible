@@ -79,6 +79,15 @@ pub fn with_ctx(f: impl FnOnce(&Rc<ctx::Ctx>)) {
     }
 }
 
+/// What the settings say before there's a window: the language, the loader,
+/// and above all "Work offline".
+fn set_up(cfg: &config::Config) {
+    i18n::init(&i18n::pick(&cfg.language));
+    loader::set_style(&cfg.loader);
+    bible_sword::install::set_offline(cfg.offline);
+    bible_step::set_offline(cfg.offline);
+}
+
 fn ensure_window(app: &adw::Application) -> Rc<ctx::Ctx> {
     if let Some(c) = CTX.with(|c| c.borrow().clone()) {
         if let Some(w) = c.window.get() {
@@ -203,6 +212,8 @@ fn main() -> gtk::glib::ExitCode {
         None,
     );
     app.connect_startup(|app| {
+        // however the app is started: its icon, a bible:// link, a search
+        set_up(&config::Config::load());
         searchprovider::register(app);
         // when running from a source checkout, find the icon next to the binary's data
         if let Some(display) = gtk::gdk::Display::default() {
@@ -215,10 +226,7 @@ fn main() -> gtk::glib::ExitCode {
     app.connect_activate(|app| {
         let first = CTX.with(|c| c.borrow().is_none());
         let cfg = config::Config::load();
-        i18n::init(&i18n::pick(&cfg.language));
-        loader::set_style(&cfg.loader);
-        bible_sword::install::set_offline(cfg.offline);
-        bible_step::set_offline(cfg.offline);
+        set_up(&cfg);
         if first {
             sounds::play(&cfg.startup_sound);
         }

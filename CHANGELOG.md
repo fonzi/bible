@@ -8,7 +8,8 @@
   Markdown marks hidden, saving keeps them in the file. Obsidian's own
   additions (tags, highlights written its way) stay. A file Bible can't
   read is left alone, and it says so; one changed in two places at once is
-  kept both ways.
+  kept both ways, and a note the disk wouldn't take is kept and tried again.
+  Coming back to Bible from another program shows what changed there.
 - Writing a note no longer moves the cursor or drops the space you just
   typed, and Bold and Italic work over several lines.
 - Studies: a very long new name no longer loses the study, two with nearly
@@ -54,10 +55,24 @@
   you wrote in theWord can be ticked as your own. Empty or damaged files
   are named, and if something didn't come over it says so, and not to
   erase Windows yet.
+- Fixed crashes: pressing a media key, or play in GNOME's own controls,
+  while Bible reads aloud, and opening another chapter while Guide Me
+  points at a verse.
+- Reading aloud: Pause and Stop in the media controls stop the voice, a
+  voice that can't speak says so instead of racing through the Bible, and
+  the last chapter ends the reading.
+- Stopping a reading plan, or switching to another, always asks before it
+  clears your progress.
+- Two themes of your own with nearly the same name are both kept.
+- Safer downloads: an update is checked against the release before it's
+  installed, downloads stay on secure connections, "Work offline" also
+  holds when a link opens Bible, and your settings can be read only by
+  you.
 - The website has an Import page: how bringing your study over from
   e-Sword, theWord, MySword, Xiphos or BibleTime works, step by step with
-  pictures, what comes over from each, and where e-Sword's habits are in
-  Bible. The home page's top is tidier, and every page keeps its links on
+  pictures, and where e-Sword's habits are in Bible. Pointing at Import
+  opens a second page, What comes over: choose your program, and see what
+  to back up and what it brings. The home page's top is tidier, and every page keeps its links on
   a phone.
 - Guide Me: five short steps around the app, each pointing at the real
   thing on screen (the pages, going to a passage, a verse's menu, the side

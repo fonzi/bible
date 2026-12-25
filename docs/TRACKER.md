@@ -29,8 +29,8 @@ once its test is in the app's own suite.
 | Problem reports, read and sent by you | done |
 | A greeting at Christmas | done |
 | Website: Import page and developers' page | done |
-| How a word was translated (word study) | in progress |
-| The church fathers on this verse | in progress |
+| How a word was translated (word study) | half built, waits for 0.21 |
+| The church fathers on this verse | half built, waits for 0.21 |
 | Places in order, on the map | left for a later release |
 
 ## Bugs fixed for 0.20.0
@@ -108,11 +108,39 @@ once its test is in the app's own suite.
 | 69 | Import: two searches at once could mix up | QA 1 | low |
 | 70 | Import: OneDrive and folders in other languages weren't searched | QA 1 | medium |
 | 71 | A second test-mode window emptied the first one's profile | QA 1 | low |
+| 72 | Clicking a verse could write over a note made on it in Obsidian | QA 2 | high |
+| 73 | The open verse's note, changed elsewhere too, was written over | QA 2 | high |
+| 74 | The reader dropped a note the disk had refused | QA 2 | high |
+| 75 | So did the Notes page | QA 2 | high |
+| 76 | With no notes yet, the pencil opened an editor that never saved | QA 2 | high |
+| 77 | A note just typed wasn't on the Notes page yet | QA 2 | medium |
+| 78 | Return right after typing opened another study | QA 2 | medium |
+| 79 | Bookmarks with a tag like "prayer/family" couldn't be exported | QA 2 | low |
+| 80 | Every verse menu opened stayed in memory | QA 2 | low |
+| 81 | Import: two long files alike in their first megabyte were taken for one | review | high |
+| 82 | A media key, or play in GNOME's panel, crashed the app | QA 2 | high |
+| 83 | Guide Me's bubble stayed on a verse that had gone, and could crash | QA 2 | high |
+| 84 | "Work offline" was ignored when a link or a GNOME search opened Bible | QA 2 | medium |
+| 85 | In Spanish, one click on "Stop plan" cleared a plan; so did "Switch" in any language | QA 2 | high |
+| 86 | Two themes of yours with like names: the second replaced the first | QA 2 | high |
+| 87 | When the desktop's voice couldn't speak, the pages raced on | QA 2 | medium |
+| 88 | Pause and Stop from the media controls didn't stop the voice | QA 2 | medium |
+| 89 | After the last chapter, the next one opened read itself aloud | QA 2 | low |
+| 90 | A download ending while the voice read broke the player | QA 2 | medium |
+| 91 | Changing Bible while words were being indexed: no answer | QA 2 | medium |
+| 92 | Stopping at once left "Reading 3:5" on the page | QA 2 | low |
+| 93 | An update was installed without checking what was downloaded | security | medium |
+| 94 | A secure download could be sent on to an insecure address | security | medium |
+| 95 | Installing one module could replace another | security | medium |
+| 96 | No limit on what a downloaded archive unpacks to | security | low |
+| 97 | Temporary files had names another account could guess | security | low |
+| 98 | Settings and the record could be read by other accounts | security | low |
+| 99 | A picture's caption could link anywhere | security | low |
 
 ## Open
 
 | Bug | Found by | Where it stands |
 |---|---|---|
 | A crash in GTK: a pop-up shown while it's being removed | users, once | not repeated; menus now come off safely, and a crash writes where it was |
-| The window asked for 1319 px where 1270 were free | users, once | page unknown |
-| "Next" in Guide Me needed two clicks | users, once | not repeated |
+| The window asked for 1319 px where 1270 were free | users, once | every page now measured at 1270, in English and Spanish, with a plan started: all fit |
+| "Next" in Guide Me needed two clicks | users, once | the test's own mouse, not the app |

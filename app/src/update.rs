@@ -9,12 +9,15 @@ use gtk::{gio, glib};
 use std::rc::Rc;
 
 const LATEST: &str = "https://api.github.com/repos/fonzi/bible/releases/latest";
+const PAGE: &str = "https://github.com/fonzi/bible/releases";
+const RELEASES: &str = "https://github.com/fonzi/bible/releases/download/";
 pub const CURRENT: &str = env!("CARGO_PKG_VERSION");
 
 #[derive(Clone, Debug)]
 pub struct Release {
     pub version: String,
-    pub deb_url: Option<String>,
+    /// the package to install: its address, and what it must hash to
+    pub deb: Option<(String, String)>,
     pub page: String,
 }
 
@@ -32,7 +35,7 @@ pub fn is_newer(candidate: &str, current: &str) -> bool {
 pub fn fetch_latest() -> Result<Release, String> {
     // for testing the banner: BIBLE_APP_FAKE_UPDATE=0.9.0
     if let Ok(v) = std::env::var("BIBLE_APP_FAKE_UPDATE") {
-        return Ok(Release { version: v, deb_url: None, page: "https://github.com/fonzi/bible/releases".into() });
+        return Ok(Release { version: v, deb: None, page: "https://github.com/fonzi/bible/releases".into() });
     }
     let bytes = bible_sword::install::get_bytes(LATEST)
         .map_err(|e| e.to_string())?
@@ -45,26 +48,51 @@ pub fn fetch_latest() -> Result<Release, String> {
 fn parse_release(bytes: &[u8]) -> Result<Release, String> {
     let j: serde_json::Value = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
     let tag = j["tag_name"].as_str().ok_or("no version in the release")?;
-    let deb_url = j["assets"]
+    // only this project's own releases, and only with GitHub's checksum: it
+    // is installed with the administrator's rights
+    let deb = j["assets"]
         .as_array()
         .into_iter()
         .flatten()
         .find(|a| a["name"].as_str().is_some_and(|n| n.ends_with("_amd64.deb")))
-        .and_then(|a| a["browser_download_url"].as_str())
-        .map(str::to_string);
+        .and_then(|a| Some((a["browser_download_url"].as_str()?, a["digest"].as_str()?.strip_prefix("sha256:")?)))
+        .filter(|(url, sum)| url.starts_with(RELEASES) && !url.contains("..") && sum.len() == 64)
+        .map(|(url, sum)| (url.to_string(), sum.to_lowercase()));
     Ok(Release {
         version: tag.trim_start_matches('v').to_string(),
-        deb_url,
-        page: j["html_url"].as_str().unwrap_or("https://github.com/fonzi/bible/releases").to_string(),
+        deb,
+        page: j["html_url"].as_str().filter(|p| p.starts_with(PAGE)).unwrap_or(PAGE).to_string(),
     })
 }
 
-/// Download the package and install it with the system password prompt.
-fn install(url: &str) -> Result<(), String> {
+/// A file's SHA-256, in hex.
+fn sha256(file: &std::path::Path) -> std::io::Result<String> {
+    use sha2::Digest;
+    let mut h = sha2::Sha256::new();
+    std::io::copy(&mut std::fs::File::open(file)?, &mut h)?;
+    Ok(h.finalize().iter().map(|b| format!("{b:02x}")).collect())
+}
+
+/// Whether what was downloaded is what was released.
+fn check_package(file: &std::path::Path, sum: &str) -> Result<(), String> {
+    match sha256(file) {
+        Ok(got) if got == sum => Ok(()),
+        Ok(_) => Err("the download isn't the file that was released, so it wasn't installed".into()),
+        Err(e) => Err(format!("the download can't be read: {e}")),
+    }
+}
+
+/// Download the package, check it, and install it with the system password
+/// prompt.
+fn install(url: &str, sum: &str) -> Result<(), String> {
     let dir = dirs::cache_dir().unwrap_or_else(std::env::temp_dir).join("bible-app/update");
     let _ = std::fs::create_dir_all(&dir);
     let file = dir.join(url.rsplit('/').next().unwrap_or("bible-app.deb"));
     bible_sword::install::download_file(url, &file, &mut |_, _| {}).map_err(|e| format!("download failed: {e}"))?;
+    if let Err(e) = check_package(&file, sum) {
+        let _ = std::fs::remove_file(&file);
+        return Err(e);
+    }
     let status = std::process::Command::new("pkexec")
         .args(["apt-get", "install", "-y", "--allow-downgrades"])
         .arg(&file)
@@ -124,7 +152,7 @@ fn offer(_ctx: &Rc<Ctx>, banner: &adw::Banner, r: Release) {
     if std::path::Path::new("/.flatpak-info").exists() {
         return;
     }
-    let can_install = r.deb_url.is_some() && glib::find_program_in_path("pkexec").is_some();
+    let can_install = r.deb.is_some() && glib::find_program_in_path("pkexec").is_some();
     show_offer(banner, r, can_install);
 }
 
@@ -147,10 +175,10 @@ fn show_offer(banner: &adw::Banner, r: Release, can_install: bool) {
             state.set(1);
             b.set_title(&format!("Updating to {}…", r.version));
             b.set_button_label(None);
-            let url = r.deb_url.clone().unwrap_or_default();
+            let (url, sum) = r.deb.clone().unwrap_or_default();
             let (b, version, state) = (b.clone(), r.version.clone(), state.clone());
             glib::spawn_future_local(async move {
-                let res = gio::spawn_blocking(move || install(&url))
+                let res = gio::spawn_blocking(move || install(&url, &sum))
                     .await
                     .unwrap_or(Err("update failed".into()));
                 match res {
@@ -193,24 +221,51 @@ mod tests {
             "html_url": "https://github.com/fonzi/bible/releases/tag/v0.16.0",
             "assets": [
                 {"name": "bible-app-0.16.0.flatpak", "browser_download_url": "https://x/flatpak"},
-                {"name": "bible-app_0.16.0-1_amd64.deb", "browser_download_url": "https://x/deb"},
+                {"name": "bible-app_0.16.0-1_amd64.deb", "digest": "sha256:91CFD5A212CBBC48B2124F5DC18A0F8F13FE9B6B9AB52242003387EE9F0CCBFA", "browser_download_url": "https://github.com/fonzi/bible/releases/download/v0.16.0/bible-app_0.16.0-1_amd64.deb"},
                 {"name": "bible-app-0.16.0-windows_untested.zip", "browser_download_url": "https://x/zip"}
             ]
         }"#;
         let r = parse_release(json).unwrap();
         assert_eq!(r.version, "0.16.0", "without the v");
-        assert_eq!(r.deb_url.as_deref(), Some("https://x/deb"), "the .deb, not the other files");
+        let (url, sum) = r.deb.expect("the .deb, not the other files");
+        assert!(url.ends_with("_amd64.deb"));
+        assert_eq!(sum, "91cfd5a212cbbc48b2124f5dc18a0f8f13fe9b6b9ab52242003387ee9f0ccbfa");
         assert_eq!(r.page, "https://github.com/fonzi/bible/releases/tag/v0.16.0");
+    }
+
+    #[test]
+    fn only_this_project_s_package_with_its_checksum_is_installed() {
+        let sum = "a".repeat(64);
+        let offered = |url: &str, digest: &str| parse_release(format!(r#"{{"tag_name":"v9.9.9","html_url":"https://evil.example/x","assets":[{{"name":"x_amd64.deb","browser_download_url":"{url}","digest":"{digest}"}}]}}"#).as_bytes()).unwrap();
+        let ours = format!("{RELEASES}v9.9.9/x_amd64.deb");
+        assert!(offered(&ours, &format!("sha256:{sum}")).deb.is_some());
+        for (url, d) in [
+            ("http://github.com/fonzi/bible/releases/download/v9/x_amd64.deb".to_string(), format!("sha256:{sum}")),
+            ("https://github.com/someone/else/releases/download/v9/x_amd64.deb".into(), format!("sha256:{sum}")),
+            (format!("{RELEASES}../../../else/x_amd64.deb"), format!("sha256:{sum}")),
+            (ours.clone(), String::new()),
+            (ours, "sha256:0000".into()),
+        ] {
+            let r = offered(&url, &d);
+            assert_eq!(r.deb, None, "{url} {d}");
+            assert_eq!(r.page, PAGE, "nor is another site opened");
+        }
+        // what was downloaded has to be it
+        let f = std::env::temp_dir().join(format!("bible-sum-{}", std::process::id()));
+        std::fs::write(&f, "abc").unwrap();
+        assert!(check_package(&f, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad").is_ok());
+        assert!(check_package(&f, &sum).unwrap_err().contains("wasn't installed"));
+        let _ = std::fs::remove_file(&f);
     }
 
     #[test]
     fn a_release_without_a_deb_or_page_still_reads() {
         let r = parse_release(br#"{"tag_name": "0.17.0", "assets": []}"#).unwrap();
         assert_eq!(r.version, "0.17.0");
-        assert_eq!(r.deb_url, None);
+        assert_eq!(r.deb, None);
         assert_eq!(r.page, "https://github.com/fonzi/bible/releases", "the releases page instead");
         let r = parse_release(br#"{"tag_name": "0.17.0"}"#).unwrap();
-        assert_eq!(r.deb_url, None, "no assets at all");
+        assert_eq!(r.deb, None, "no assets at all");
     }
 
     #[test]
@@ -266,7 +321,7 @@ mod tests {
     }
 
     fn release(deb: Option<&str>) -> Release {
-        Release { version: "9.9.9".into(), deb_url: deb.map(str::to_string), page: "https://example.org/r".into() }
+        Release { version: "9.9.9".into(), deb: deb.map(|d| (d.to_string(), String::new())), page: "https://example.org/r".into() }
     }
 
     #[test]
@@ -360,7 +415,7 @@ mod tests {
 
     #[test]
     fn a_package_that_wont_download_is_an_error() {
-        let e = install("http://127.0.0.1:9/bible-app_9.9.9_amd64.deb").unwrap_err();
+        let e = install("http://127.0.0.1:9/bible-app_9.9.9_amd64.deb", "").unwrap_err();
         assert!(e.starts_with("download failed"), "{e}");
     }
 

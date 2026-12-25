@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What comes over from e-Sword, theWord, MySword, Xiphos and BibleTime</title>
+<meta name="description" content="Choose the Bible program you use now, and see what to back up and what comes over to Bible on Linux: notes, journals, prayer lists, verse lists and bookmarks.">
+<link rel="icon" href="icon.svg">
+<style>
+:root{
+  --paper:#f7f3ea;--ink:#211d17;--muted:#6b6458;--rule:#ddd4c3;--gold:#9a6412;--panel:#efe8da;
+  --serif:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,serif;
+  --sans:"Cantarell","Inter",system-ui,-apple-system,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root{--paper:#1b1916;--ink:#ece6da;--muted:#a69e90;--rule:#3a352d;--gold:#e0ab55;--panel:#24211c}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:17px/1.65 var(--sans)}
+a{color:var(--gold)}
+.wrap{max-width:1120px;margin:0 auto;padding:0 28px}
+nav{display:flex;align-items:center;gap:10px;padding:22px 0;font-weight:600}
+nav img{width:30px;height:30px}
+nav .links{margin-left:auto;display:flex;gap:22px;font-weight:500;font-size:15px}
+nav .links a{color:var(--ink);text-decoration:none}
+nav .links a:hover{color:var(--gold)}
+.hero{padding:48px 0 72px}
+.hero .intro{max-width:46rem}
+.hero h1{font:400 clamp(40px,6vw,68px)/1.05 var(--serif);margin:0 0 20px;letter-spacing:-.5px}
+.hero h1 em{color:var(--gold);font-style:italic}
+.hero .lede{font-size:20px;color:var(--muted);margin:0 0 28px;max-width:34em}
+.hero .note{margin:16px 0 0}
+.hero picture{margin-top:52px}
+.actions{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+.btn{display:inline-block;background:var(--ink);color:var(--paper);padding:13px 24px;border-radius:8px;text-decoration:none;font-weight:600}
+.btn:hover{background:var(--gold);color:#fff}
+.quiet{color:var(--ink);font-weight:500}
+.note{font-size:14px;color:var(--muted);margin-top:14px}
+.shot{width:100%;height:auto;display:block;border-radius:10px;border:1px solid var(--rule);box-shadow:0 18px 50px -20px rgba(40,30,10,.45)}
+.verse{border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);padding:44px 0;text-align:center}
+.verse blockquote{margin:0 auto;max-width:40em;font:italic 400 26px/1.45 var(--serif)}
+.verse cite{display:block;margin-top:10px;font:600 13px/1 var(--sans);letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-style:normal}
+.feature{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:56px;align-items:center;padding:72px 0;border-bottom:1px solid var(--rule)}
+.feature.flip{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr)}
+.feature.flip .text{order:2}
+.feature h2{font:400 36px/1.15 var(--serif);margin:0 0 14px}
+.feature p{margin:0 0 12px;color:var(--muted)}
+.kicker{font:600 12px/1 var(--sans);letter-spacing:.14em;text-transform:uppercase;color:var(--gold);margin-bottom:12px}
+.why{padding:72px 0 56px;border-bottom:1px solid var(--rule);max-width:720px}
+.why h2{font:400 36px/1.15 var(--serif);margin:0 0 20px}
+.why p{font-size:18px;line-height:1.6;margin:0 0 14px}
+.modes{padding:72px 0;border-bottom:1px solid var(--rule)}
+.modes h2{font:400 36px/1.15 var(--serif);margin:0 0 28px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+.pair figure{margin:0}
+.pair figcaption{text-align:center;color:var(--muted);font-size:14px;margin-top:10px}
+picture{display:block}
+.more{padding:72px 0;border-bottom:1px solid var(--rule)}
+.more h2{font:400 36px/1.15 var(--serif);margin:0 0 28px}
+.more dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:22px 48px;margin:0}
+.more dt{font-weight:600}
+.more dd{margin:2px 0 0;color:var(--muted);font-size:16px}
+.install{padding:72px 0}
+.install h2{font:400 36px/1.15 var(--serif);margin:0 0 14px}
+pre{background:var(--panel);border:1px solid var(--rule);border-radius:8px;padding:16px 18px;overflow-x:auto;font-size:15px;margin:18px 0}
+footer{border-top:1px solid var(--rule);padding:32px 0 48px;color:var(--muted);font-size:14px}
+@media (max-width:860px){
+  .feature,.feature.flip{grid-template-columns:1fr;gap:28px}
+  .hero{padding:24px 0 48px}
+  .hero picture{margin-top:36px}
+  .feature.flip .text{order:0}
+  nav{flex-wrap:wrap}
+  nav .links{margin-left:0;width:100%;flex-wrap:wrap;gap:6px 18px}
+  .pair{grid-template-columns:1fr}
+}
+.hero.split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,460px);gap:56px;align-items:center}
+.hero.split picture{margin-top:0}
+@media (max-width:860px){.hero.split{grid-template-columns:1fr}}
+.steps{padding:24px 0 8px;border-bottom:1px solid var(--rule)}
+.step{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:56px;align-items:center;padding:48px 0}
+.step + .step{border-top:1px solid var(--rule)}
+.step h3{font:400 30px/1.2 var(--serif);margin:0 0 12px}
+.step p{margin:0 0 12px;color:var(--muted)}
+.step .n{font:400 22px/1 var(--serif);color:var(--gold);margin-bottom:10px}
+.dialog{width:100%;max-width:460px;height:auto;display:block;margin:0 auto;border-radius:12px;border:1px solid var(--rule);box-shadow:0 18px 50px -20px rgba(40,30,10,.45)}
+.backup{background:var(--panel);border:1px solid var(--rule);border-radius:10px;padding:22px 26px;margin:0 0 56px}
+.backup h2{font:400 26px/1.2 var(--serif);margin:0 0 8px}
+.backup p{margin:0;color:var(--ink)}
+table{width:100%;border-collapse:collapse;font-size:16px}
+th,td{text-align:left;vertical-align:top;padding:12px 16px 12px 0;border-bottom:1px solid var(--rule)}
+th{font-weight:600}
+td:first-child{width:38%}
+td small{display:block;color:var(--muted);font-size:14px}
+.table{padding:72px 0;border-bottom:1px solid var(--rule)}
+.table h2{font:400 36px/1.15 var(--serif);margin:0 0 10px}
+.table > p{color:var(--muted);margin:0 0 24px;max-width:40em}
+.pick{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.pick[hidden],.program[hidden]{display:none}
+select{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--muted);border-radius:8px;padding:10px 14px;min-width:12em}
+select:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.program{scroll-margin-top:320px;margin:0 0 40px}
+.program h2{font:400 26px/1.2 var(--serif);margin:0 0 6px}
+.program > p{margin:0 0 12px;color:var(--muted)}
+.from{padding:48px 0 72px}
+.from h1{font:400 clamp(40px,6vw,60px)/1.05 var(--serif);margin:0 0 16px;letter-spacing:-.5px}
+.from .lede{font-size:20px;color:var(--muted);margin:0 0 28px;max-width:34em}
+.from .pick{margin:0 0 36px;font-weight:600}
+nav .links a[aria-current]{color:var(--gold)}
+@media (max-width:860px){.step{grid-template-columns:1fr;gap:24px}}
+/* Import's two pages open under it: by pointing, by Tab, or on touch */
+nav .menu{position:relative}
+nav .menu ul{position:absolute;top:100%;left:-14px;z-index:5;margin:0;padding:8px;list-style:none;min-width:250px;background:var(--panel);border:1px solid var(--rule);border-radius:10px;box-shadow:0 18px 40px -18px rgba(40,30,10,.5);visibility:hidden;opacity:0;transition:opacity .12s}
+nav .menu:hover ul,nav .menu:focus-within ul{visibility:visible;opacity:1}
+nav .menu.shut ul{visibility:hidden;opacity:0}
+nav .menu li a{display:block;padding:9px 12px;border-radius:6px}
+nav .menu li a:hover{background:var(--paper)}
+nav .menu li small{display:block;color:var(--muted);font-weight:400;font-size:14px}
+@media (prefers-reduced-motion:reduce){nav .menu ul{transition:none}}
+@media (max-width:860px){nav .links{position:relative}nav .menu{position:static}nav .menu ul{left:0;max-width:calc(100vw - 56px)}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<nav><a href="index.html" style="display:flex;align-items:center;gap:10px;color:inherit;text-decoration:none"><img src="icon.svg" alt="">Bible</a>
+<span class="links"><a href="index.html#features">Features</a><span class="menu"><a href="import.html" aria-current="true">Import</a><ul><li><a href="import.html">How it works<small>The four steps, with pictures</small></a></li><li><a href="coming-from.html" aria-current="page">What comes over<small>From e-Sword, theWord, MySword, Xiphos or BibleTime</small></a></li></ul></span><a href="index.html#install">Install</a><a href="docs.html">For developers</a><a href="https://github.com/fonzi/bible">GitHub</a></span>
+</nav>
+
+<section class="from">
+<h1>What comes over.</h1>
+<p class="lede">Bible brings over what you wrote yourself. It never unlocks books you bought.</p>
+<p class="pick" hidden><label for="program">I'm coming from</label>
+<select id="program">
+<option value="esword">e-Sword</option>
+<option value="theword">theWord</option>
+<option value="mysword">MySword</option>
+<option value="xiphos">Xiphos</option>
+<option value="bibletime">BibleTime</option>
+</select></p>
+<div class="program" id="esword">
+<h2>e-Sword</h2>
+<p>Back up the <code>e-Sword</code> folder in your Windows Documents (some versions keep it in Program Files).</p>
+<table>
+<tr><th>In e-Sword</th><th>In Bible</th></tr>
+<tr><td>Study notes<small>.notx, .noti</small></td><td>Beside each verse, in your notes for that chapter. Notes on a whole book or chapter come too.</td></tr>
+<tr><td>Topic notes<small>.topx, .topi</small></td><td>One Markdown file each, in the “Topics” folder.</td></tr>
+<tr><td>Journal<small>.jnlx, .jnli</small></td><td>The “Journal” folder.</td></tr>
+<tr><td>Prayer requests<small>.prlx, .prli</small></td><td>The “Prayer list” folder.</td></tr>
+<tr><td>Memory verses<small>.memx, .memi</small></td><td>The “Memory verses” folder.</td></tr>
+<tr><td>Verse lists<small>.lstx, .lsti</small></td><td>The “Verse lists” folder.</td></tr>
+<tr><td>Bibles, commentaries and dictionaries</td><td>Listed, and left where they are for now: bringing them over comes in a later version. Many have free copies in Downloads.</td></tr>
+<tr><td>Devotionals, reference books, reading plans, harmonies, maps and highlights</td><td>Listed, not brought over.</td></tr>
+<tr><td>Books locked by their publisher</td><td>Never unlocked. They stay yours in e-Sword.</td></tr>
+</table>
+</div>
+<div class="program" id="theword">
+<h2>theWord</h2>
+<p>Back up the <code>The Word</code> folder, in your Windows Documents or in Program Files.</p>
+<table>
+<tr><th>In theWord</th><th>In Bible</th></tr>
+<tr><td>Commentaries you wrote<small>.cmt.twm</small></td><td>Beside each verse, once you tick them under “Did you write any of these?”.</td></tr>
+<tr><td>Topics and other books you wrote<small>.twm</small></td><td>One Markdown file each topic, once you tick them.</td></tr>
+<tr><td>Bibles, commentaries and dictionaries</td><td>Listed, and left where they are for now: bringing them over comes in a later version. Many have free copies in Downloads.</td></tr>
+<tr><td>Books locked by their publisher</td><td>Never unlocked. They stay yours in theWord.</td></tr>
+</table>
+</div>
+<div class="program" id="mysword">
+<h2>MySword</h2>
+<p>Back up MySword's folder on the phone or tablet: copy it to your computer, then choose it.</p>
+<table>
+<tr><th>In MySword</th><th>In Bible</th></tr>
+<tr><td>Your notes on verses<small>.mybible</small></td><td>Beside each verse, in your notes for that chapter.</td></tr>
+<tr><td>Journal<small>.jor.mybible</small></td><td>The “Journal” folder.</td></tr>
+<tr><td>Bibles, commentaries and dictionaries</td><td>Listed, and left where they are for now: bringing them over comes in a later version. Many have free copies in Downloads.</td></tr>
+<tr><td>Books locked by their publisher</td><td>Never unlocked. They stay yours in MySword.</td></tr>
+</table>
+</div>
+<div class="program" id="xiphos">
+<h2>Xiphos</h2>
+<p>Back up <code>~/.sword</code> and <code>~/.config/xiphos</code>, in your home folder.</p>
+<table>
+<tr><th>In Xiphos</th><th>In Bible</th></tr>
+<tr><td>Personal commentary<small>a module of your own in ~/.sword</small></td><td>Beside each verse, in your notes for that chapter. It also shows as a commentary in the reader.</td></tr>
+<tr><td>Verse annotations</td><td>Beside each verse, like the commentary.</td></tr>
+<tr><td>Prayer lists and journals</td><td>One note each, in the “Prayer list” or “Journal” folder, with their sections as headings.</td></tr>
+<tr><td>Bookmarks<small>with their folders</small></td><td>A verse list for each folder, in the “Verse lists” folder.</td></tr>
+<tr><td>StudyPad documents</td><td>The “Topics” folder.</td></tr>
+<tr><td>Bibles, commentaries and dictionaries</td><td>Nothing to bring: Bible reads the same <code>~/.sword</code>, so they're already here.</td></tr>
+</table>
+</div>
+<div class="program" id="bibletime">
+<h2>BibleTime</h2>
+<p>Back up <code>~/.sword</code> and <code>~/.bibletime</code>, in your home folder.</p>
+<table>
+<tr><th>In BibleTime</th><th>In Bible</th></tr>
+<tr><td>Personal commentary<small>a module of your own in ~/.sword</small></td><td>Beside each verse, in your notes for that chapter. It also shows as a commentary in the reader.</td></tr>
+<tr><td>Bookmarks<small>with their folders</small></td><td>A verse list for each folder, in the “Verse lists” folder.</td></tr>
+<tr><td>Bibles, commentaries and dictionaries</td><td>Nothing to bring: Bible reads the same <code>~/.sword</code>, so they're already here.</td></tr>
+</table>
+</div>
+<p class="note">Many Bibles are still under copyright, and copies passed around online may not be legal to use. Please bring over only what you have the right to.</p>
+<div class="actions" style="margin-top:36px"><a class="btn" href="import.html">How bringing it over works</a></div>
+</section>
+
+
+</div>
+
+<footer><div class="wrap">
+Free software under the <a href="https://github.com/fonzi/bible/blob/main/LICENSE">GPL-3.0-or-later</a>. e-Sword, theWord, MySword, Xiphos and BibleTime belong to their makers; Bible isn't connected with them. <a href="index.html">Back to Bible</a>.
+</div></footer>
+<script>
+// Shows one program at a time. Without this, all five are on the page.
+(function () {
+  var pick = document.getElementById("program"), parts = document.querySelectorAll(".program");
+  function show(id) {
+    for (var i = 0; i < parts.length; i++) parts[i].hidden = parts[i].id !== id;
+  }
+  function fromAddress() {
+    var id = location.hash.replace("#", "");
+    for (var i = 0; i < pick.options.length; i++) if (pick.options[i].value === id) pick.value = id;
+    show(pick.value);
+  }
+  document.querySelector(".pick").hidden = false;
+  pick.value = "esword";
+  fromAddress();
+  pick.addEventListener("change", function () { show(pick.value); history.replaceState(null, "", "#" + pick.value); });
+  window.addEventListener("hashchange", fromAddress);
+})();
+</script>
+<script>
+// Escape closes the menu under Import
+document.addEventListener("keydown", function (e) {
+  var m = document.querySelector("nav .menu");
+  if (e.key === "Escape") m.classList.add("shut");
+});
+["mouseleave", "focusout"].forEach(function (t) {
+  document.querySelector("nav .menu").addEventListener(t, function () { this.classList.remove("shut"); });
+});
+</script>
+</body>
+</html>

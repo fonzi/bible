@@ -7,6 +7,9 @@ on:
   pull_request:
     paths-ignore: ["**.md", "website/**", "docs/**"]
 # a newer push makes the older run pointless
+# the builds only read the code
+permissions:
+  contents: read
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true

@@ -966,3 +966,15 @@ msgstr "Desplaza para acercar, arrastra para mover"
 
 msgid "Click to open the note"
 msgstr "Pulsa para abrir la nota"
+
+msgid "Switch and clear progress"
+msgstr "Cambiar y borrar el progreso"
+
+msgid "Your computer’s voice couldn’t read this. Look at the voice in Preferences."
+msgstr "La voz de tu equipo no pudo leer esto. Revisa la voz en Preferencias."
+
+msgid "This note was changed somewhere else too. Both are kept."
+msgstr "Esta nota también cambió en otro lugar. Se guardan las dos."
+
+msgid "This file was changed somewhere else too. That version is kept as"
+msgstr "Este archivo también cambió en otro lugar. Esa versión se guarda como"

@@ -156,11 +156,11 @@ impl BookmarksView {
         let md = to_markdown(&self.ctx, &marks);
         let dir = self.ctx.config.borrow().notes_dir.join("Exports");
         let name = match self.filter.borrow().as_ref() {
-            Some(t) => format!("Bookmarks #{t}.md"),
+            Some(t) => format!("{}.md", bible_import::write::file_name(&format!("Bookmarks #{t}"))),
             None => "Bookmarks.md".to_string(),
         };
         let path = dir.join(name);
-        match std::fs::create_dir_all(&dir).and_then(|_| std::fs::write(&path, md)) {
+        match bible_core::notes::write_text(&path, &md) {
             Ok(_) => {
                 let ctx = self.ctx.clone();
                 self.ctx.toast_action(

@@ -402,10 +402,12 @@ fn fetch(path: &str) -> io::Result<Box<dyn Read + Send>> {
     let agent = ureq::AgentBuilder::new()
         .timeout_connect(Duration::from_secs(20))
         .timeout_read(Duration::from_secs(300))
+        .https_only(true)
         .try_proxy_from_env(true)
         .build();
     match agent.get(&url).call() {
-        Ok(r) => Ok(Box::new(r.into_reader())),
+        // the largest of STEP's files is some 30 MB
+        Ok(r) => Ok(Box::new(r.into_reader().take(1 << 30))),
         Err(e) => Err(io::Error::other(format!("{url}: {e}"))),
     }
 }

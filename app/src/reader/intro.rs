@@ -133,6 +133,10 @@ impl Reader {
                                 ));
                             }
                             cap.set_markup(m.trim());
+                            // a picture's own page, and nothing else its credit links to
+                            cap.connect_activate_link(|_, uri| {
+                                if from_wikimedia(uri) { glib::Propagation::Proceed } else { glib::Propagation::Stop }
+                            });
                             cap.set_wrap(true);
                             cap.set_xalign(0.5);
                             cap.set_justify(gtk::Justification::Center);
@@ -364,6 +368,12 @@ impl Reader {
     }
 }
 
+/// Whether a link goes to Wikipedia or Wikimedia Commons, over https.
+fn from_wikimedia(uri: &str) -> bool {
+    let host = uri.strip_prefix("https://").and_then(|r| r.split(['/', '?', '#']).next()).unwrap_or("");
+    ["wikipedia.org", "wikimedia.org"].iter().any(|h| host == *h || host.ends_with(&format!(".{h}")))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -386,5 +396,13 @@ mod tests {
             r.open(&Ref { book: "Rom".into(), chapter: 1, verse: 1, verse_end: 0 });
             assert!(!crate::testutil::has_text(r.list.upcast_ref(), "Introduction to Romans"));
         });
+    }
+
+    #[test]
+    fn a_caption_links_only_to_wikimedia() {
+        assert!(super::from_wikimedia("https://commons.wikimedia.org/wiki/File:X.jpg"));
+        for u in ["http://commons.wikimedia.org/x", "https://wikimedia.org.evil.example/x", "https://evilwikimedia.org/", "https://a@evil.example/wikimedia.org", "file:///etc/passwd", "javascript:x"] {
+            assert!(!super::from_wikimedia(u), "{u}");
+        }
     }
 }

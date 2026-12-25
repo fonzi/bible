@@ -191,8 +191,15 @@ impl Ctx {
         crate::welcome::open_import(self);
     }
 
+    /// Save what any page still waits to save, so the next one shown reads it.
+    pub fn keep_all(&self) {
+        let all = self.sections.borrow().clone();
+        all.iter().for_each(|s| s.keep());
+    }
+
     /// Switch to a section by id, keeping the sidebar selection in step.
     pub fn go(&self, id: &str) {
+        self.keep_all();
         crate::report::did(&format!("page {id}"));
         // the sidebar's cross-reference entry returns to the view you were in
         let id = match id {
@@ -253,6 +260,7 @@ impl Ctx {
 
     /// Open a passage in the Bible reader.
     pub fn open_ref(&self, r: &Ref) {
+        self.keep_all();
         if let Some(f) = self.open_ref_cb.borrow().as_ref() {
             f(r);
         }

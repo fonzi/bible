@@ -153,17 +153,24 @@ pub fn search_roots(home: &Path, partitions: &[PathBuf]) -> Vec<PathBuf> {
     out
 }
 
-/// A file's size and a hash of its contents (its first megabyte: enough to
-/// tell copies of a module or notes file apart from different ones).
+/// A file's size and a hash of all of it: two backups of the same notes can
+/// differ only near the end, and both must come over.
 pub(crate) fn fingerprint(p: &Path) -> Option<String> {
-    use std::hash::{Hash, Hasher};
+    use std::hash::Hasher;
     use std::io::Read;
-    let len = std::fs::metadata(p).ok()?.len();
+    let mut f = std::fs::File::open(p).ok()?;
     let mut buf = vec![0; 1 << 20];
-    let n = std::fs::File::open(p).ok()?.read(&mut buf).ok()?;
     let mut h = std::collections::hash_map::DefaultHasher::new();
-    buf[..n].hash(&mut h);
-    Some(format!("{len}:{:x}", h.finish()))
+    let mut len = 0;
+    loop {
+        match f.read(&mut buf).ok()? {
+            0 => return Some(format!("{len}:{:x}", h.finish())),
+            n => {
+                h.write(&buf[..n]);
+                len += n;
+            }
+        }
+    }
 }
 
 /// The files in these folders (and their folders, `depth` deep), each

@@ -65,6 +65,13 @@ fn modules() -> Vec<(String, String)> {
                 .trim_end_matches(".rs")
                 .to_string();
             let text = std::fs::read_to_string(&p).unwrap();
+            // a file that is only tests ("#[cfg(test)] mod elsewhere;") can
+            // use any page, as the tests inside a file can
+            let stem = p.file_stem().unwrap().to_string_lossy().to_string();
+            let parent = std::fs::read_to_string(p.with_file_name("mod.rs")).unwrap_or_default();
+            if parent.contains(&format!("#[cfg(test)]\nmod {stem};")) {
+                continue;
+            }
             out.push((name, without_tests(&text)));
         }
     }

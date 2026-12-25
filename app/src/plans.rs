@@ -95,8 +95,9 @@ impl PlansView {
             let stop = gtk::Button::with_label(crate::i18n::t("Stop plan").as_str());
             stop.add_css_class("flat");
             let ctx = self.ctx.clone();
+            let asked = std::cell::Cell::new(false);
             stop.connect_clicked(move |b| {
-                if b.label().as_deref() == Some("Stop plan") {
+                if !asked.replace(true) {
                     b.set_label(crate::i18n::t("Stop and clear progress").as_str());
                     b.add_css_class("destructive-action");
                     return;
@@ -167,6 +168,7 @@ impl PlansView {
         g.set_description(Some(
             "Plans start today. Miss a day and simply carry on: your progress is kept, not judged.",
         ));
+        let kept = state.as_ref().map(|s| s.done.len()).unwrap_or(0);
         let current = state.map(|s| s.id).unwrap_or_default();
         for p in PLANS.iter().filter(|p| p.id != current) {
             let n = plans::days(p.id).len();
@@ -182,7 +184,16 @@ impl PlansView {
             }
             let ctx = self.ctx.clone();
             let id = p.id;
-            b.connect_clicked(move |_| start(&ctx, id));
+            // days already done go with the plan: asked for once more first
+            let asked = std::cell::Cell::new(kept == 0);
+            b.connect_clicked(move |b| {
+                if !asked.replace(true) {
+                    b.set_label(crate::i18n::t("Switch and clear progress").as_str());
+                    b.add_css_class("destructive-action");
+                    return;
+                }
+                start(&ctx, id)
+            });
             row.add_suffix(&b);
             g.add(&row);
         }
@@ -254,6 +265,31 @@ mod tests {
             stop.emit_clicked();
             assert!(ctx.config.borrow().plan.is_none());
             ctx.save_config();
+        });
+    }
+
+    #[test]
+    fn stopping_or_switching_asks_first_in_any_language() {
+        crate::testutil::gtk_test(|| {
+            let ctx = crate::testutil::ctx();
+            start(&ctx, PLANS[0].id);
+            for d in 0..40 {
+                set_done(&ctx, d, true);
+            }
+            let v = PlansView::new(&ctx);
+            let done = || ctx.config.borrow().plan.as_ref().map(|p| (p.id.clone(), p.done.len()));
+            let had = done();
+            let stop = crate::testutil::button(v.root.upcast_ref(), "Stop plan").unwrap();
+            stop.set_label("Detener el plan");
+            stop.emit_clicked();
+            assert_eq!(done(), had, "asked");
+            let switch = crate::testutil::button(v.root.upcast_ref(), "Switch").unwrap();
+            switch.emit_clicked();
+            assert_eq!(done(), had, "asked");
+            assert_eq!(switch.label().as_deref(), Some("Switch and clear progress"));
+            switch.emit_clicked();
+            assert_eq!(done().map(|d| d.1), Some(0), "asked for twice");
+            ctx.config.borrow_mut().plan = None;
         });
     }
 }

@@ -168,8 +168,12 @@ impl NotesView {
                 n.view.grab_focus();
             } else {
                 // what was typed, saved now, is what's shown
-                n.save_now();
-                n.show_chapter();
+                // (not while it can't be saved: the text stays open)
+                if n.save_now() {
+                    n.show_chapter();
+                } else {
+                    b.set_active(true);
+                }
             }
         });
         let c = ctx.clone();
@@ -224,7 +228,16 @@ impl NotesView {
     }
 
     fn open_file(&self, p: &PathBuf) {
-        self.save_now();
+        // what's typed can't be saved: stay with it, or it would be lost
+        if !self.save_now() {
+            let at = self.files.borrow().iter().position(|f| Some(f) == self.current.borrow().as_ref());
+            if self.current.borrow().as_ref() != Some(p) {
+                if let Some(row) = at.and_then(|i| self.list.row_at_index(i as i32)) {
+                    self.list.select_row(Some(&row));
+                }
+            }
+            return;
+        }
         let read = bible_core::notes::read_text(p);
         let text = match &read {
             Ok(t) => t.clone().unwrap_or_default(),
@@ -365,17 +378,18 @@ impl NotesView {
 
     /// Save what was typed, if anything was. If the file has changed on disk
     /// since (in Obsidian, say), that version is kept beside it.
-    fn save_now(&self) {
+    /// False when it couldn't be: it goes on waiting.
+    fn save_now(&self) -> bool {
         // nothing waits to be saved any more
         self.gen.set(self.gen.get() + 1);
         if !self.waits.replace(false) {
-            return;
+            return true;
         }
-        let Some(p) = self.current.borrow().clone() else { return };
+        let Some(p) = self.current.borrow().clone() else { return true };
         let text = crate::note_format::all_text(&self.view.buffer());
         let was = self.disk.borrow().clone();
         if text == was {
-            return;
+            return true;
         }
         let done = bible_core::notes::read_text(&p).and_then(|now| {
             let other = now.filter(|n| *n != was && *n != text).map(|n| {
@@ -393,10 +407,12 @@ impl NotesView {
                     let name = o.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
                     self.ctx.toast(&format!("{} “{name}”", crate::i18n::t("This file was changed somewhere else too. That version is kept as")));
                 }
+                true
             }
             Err(e) => {
                 self.waits.set(true);
-                self.ctx.toast(&format!("Couldn’t save: {e}"));
+                self.ctx.toast(&format!("Couldn’t save yet: {e}"));
+                false
             }
         }
     }
@@ -488,10 +504,15 @@ impl Section for NotesView {
         self.main_sb.set_visible(none);
         if none {
             self.stack.set_visible_child_name("empty");
+            // nothing to edit: no pencil, nor a file to show
+            *self.current.borrow_mut() = None;
+            self.text_btn.set_visible(false);
+            self.files_btn.set_visible(false);
             self.open_btn.set_visible(false);
             self.title.set_title("Notes");
             self.title.set_subtitle("");
         } else {
+            self.files_btn.set_visible(true);
             let idx = had
                 .and_then(|h| files.iter().position(|f| *f == h))
                 .unwrap_or(0);
@@ -687,6 +708,43 @@ mod tests {
             assert!(!n.text_btn.is_visible());
             n.keep();
             assert_eq!(std::fs::read(dir.join(bad)).unwrap(), b"## 4:1\ncaf\xe9\n");
+            ctx.config.borrow_mut().notes_dir = was;
+            let _ = std::fs::remove_dir_all(&dir);
+        });
+    }
+
+    #[test]
+    fn with_no_notes_yet_there_is_nothing_to_type_in() {
+        crate::testutil::gtk_test(|| {
+            let (ctx, n, dir, was) = page("none", &[]);
+            assert_eq!(n.stack.visible_child_name().as_deref(), Some("empty"));
+            assert!(!n.text_btn.is_visible() && !n.files_btn.is_visible() && !n.open_btn.is_visible());
+            // the first note: they're there
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join("a.md"), "alpha\n").unwrap();
+            n.refresh();
+            assert!(n.files_btn.is_visible());
+            ctx.config.borrow_mut().notes_dir = was;
+            let _ = std::fs::remove_dir_all(&dir);
+        });
+    }
+
+    #[test]
+    fn a_save_that_failed_keeps_the_words_and_the_file_open() {
+        crate::testutil::gtk_test(|| {
+            let (ctx, n, dir, was) = page("fail", &[("a.md", b"alpha\n"), ("b.md", b"beta\n")]);
+            n.open_file(&dir.join("a.md"));
+            // the disk refuses for a moment
+            std::fs::create_dir_all(dir.join("a.md.tmp/x")).unwrap();
+            n.view.buffer().insert(&mut n.view.buffer().end_iter(), "a long thought");
+            n.open_file(&dir.join("b.md"));
+            n.refresh();
+            assert_eq!(n.current.borrow().as_ref(), Some(&dir.join("a.md")), "still with it");
+            assert_eq!(crate::note_format::all_text(&n.view.buffer()), "alpha\na long thought");
+            std::fs::remove_dir_all(dir.join("a.md.tmp")).unwrap();
+            n.open_file(&dir.join("b.md"));
+            assert_eq!(std::fs::read_to_string(dir.join("a.md")).unwrap(), "alpha\na long thought");
+            assert_eq!(crate::note_format::all_text(&n.view.buffer()), "beta\n");
             ctx.config.borrow_mut().notes_dir = was;
             let _ = std::fs::remove_dir_all(&dir);
         });

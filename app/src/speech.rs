@@ -113,6 +113,9 @@ pub fn longest(text: &str) -> std::time::Duration {
     std::time::Duration::from_secs((text.chars().count() as u64 / 6).max(20))
 }
 
+/// What `speak` says when the voice couldn't read: not a verse, not the end.
+pub const FAILED: u16 = u16::MAX;
+
 /// Reads verses one after another, on a thread of its own.
 #[derive(Default)]
 pub struct Speaker {
@@ -132,18 +135,24 @@ impl Speaker {
     }
 
     /// Reads `verses` in order. `on` hears each verse number as it starts,
-    /// then 0 when the reading ends, on the main loop.
+    /// then 0 when the reading ends, or [`FAILED`] if the voice can't read,
+    /// on the main loop.
     pub fn speak(&self, verses: Vec<(u16, String)>, way: Way, on: impl Fn(u16) + 'static) {
         self.stop();
         let (stop, child, busy) = (Arc::new(AtomicBool::new(false)), self.child.clone(), self.busy.clone());
         *self.stop.borrow_mut() = stop.clone();
         busy.store(true, Ordering::Relaxed);
         let (tx, rx) = std::sync::mpsc::channel::<u16>();
+        let stopped = stop.clone();
         gtk::glib::timeout_add_local(std::time::Duration::from_millis(100), move || {
             loop {
+                // stopped: what was still on its way isn't told any more
+                if stopped.load(Ordering::Relaxed) {
+                    return gtk::glib::ControlFlow::Break;
+                }
                 match rx.try_recv() {
-                    Ok(0) => {
-                        on(0);
+                    Ok(v @ (0 | FAILED)) => {
+                        on(v);
                         return gtk::glib::ControlFlow::Break;
                     }
                     Ok(v) => on(v),
@@ -154,6 +163,7 @@ impl Speaker {
             }
         });
         std::thread::spawn(move || {
+            let mut end = 0;
             for (v, text) in verses {
                 if stop.load(Ordering::Relaxed) {
                     break;
@@ -164,6 +174,7 @@ impl Speaker {
                 }
                 let _ = tx.send(v);
                 let Ok(mut c) = Command::new(program()).args(args(&way)).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).spawn() else {
+                    end = FAILED;
                     break;
                 };
                 if let Some(mut i) = c.stdin.take() {
@@ -187,7 +198,9 @@ impl Speaker {
                     let mut g = child.lock().unwrap_or_else(|e| e.into_inner());
                     match g.as_mut().map(|c| c.try_wait()) {
                         Some(Ok(None)) => {}
-                        _ => {
+                        done => {
+                            // it says so when it can't speak (None: stopped)
+                            stuck = done.is_some_and(|r| !r.is_ok_and(|s| s.is_some_and(|s| s.success())));
                             *g = None;
                             break;
                         }
@@ -196,13 +209,14 @@ impl Speaker {
                     std::thread::sleep(std::time::Duration::from_millis(50));
                 }
                 if stuck {
+                    end = FAILED;
                     break;
                 }
             }
             // the end of the reading, unless it was stopped
             if !stop.load(Ordering::Relaxed) {
                 busy.store(false, Ordering::Relaxed);
-                let _ = tx.send(0);
+                let _ = tx.send(end);
             }
         });
     }
@@ -232,7 +246,7 @@ pub(super) mod tests {
     /// a stand-in for spd-say, for the tests that read aloud
     pub(crate) static STAND_IN: Mutex<Option<std::path::PathBuf>> = Mutex::new(None);
     #[cfg(unix)]
-    static ONE: Mutex<()> = Mutex::new(());
+    pub(crate) static ONE: Mutex<()> = Mutex::new(());
 
     /// A script that writes what it was asked to read, then waits `secs`.
     #[cfg(unix)]
@@ -287,6 +301,37 @@ pub(super) mod tests {
             let text = std::fs::read_to_string(&said).unwrap();
             assert!(text.contains("-w -e -r 10\nIn the beginning God\n"), "{text}");
             assert!(text.contains("Jesus wept."));
+            *STAND_IN.lock().unwrap() = None;
+        });
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_voice_that_cant_speak_says_so_and_a_stop_is_silent() {
+        crate::testutil::gtk_test(|| {
+            let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+            let heard = std::rc::Rc::new(std::cell::RefCell::new(vec![]));
+            let verses = || vec![(1, "In the beginning".to_string()), (2, "And the earth".to_string())];
+            for p in ["/bin/false", "/nowhere/spd-say"] {
+                *STAND_IN.lock().unwrap() = Some(p.into());
+                heard.borrow_mut().clear();
+                let s = Speaker::new();
+                let h = heard.clone();
+                s.speak(verses(), Way::default(), move |v| h.borrow_mut().push(v));
+                assert!(wait_for(|| heard.borrow().last() == Some(&FAILED)), "{p}: {:?}", heard.borrow());
+                assert_eq!(*heard.borrow(), [1, FAILED], "it doesn't go on to the next verse");
+                assert!(!s.is_speaking());
+            }
+            // stopped at once: no verse is told after that
+            *STAND_IN.lock().unwrap() = Some(stand_in(30).0);
+            heard.borrow_mut().clear();
+            let s = Speaker::new();
+            let h = heard.clone();
+            s.speak(verses(), Way::default(), move |v| h.borrow_mut().push(v));
+            std::thread::sleep(std::time::Duration::from_millis(60));
+            s.stop();
+            wait_for(|| false);
+            assert!(heard.borrow().is_empty(), "{:?}", heard.borrow());
             *STAND_IN.lock().unwrap() = None;
         });
     }

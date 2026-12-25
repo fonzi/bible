@@ -25,6 +25,7 @@ scraper = "0.20"
 ego-tree = "0.6"
 urlencoding = "2"
 libc = "0.2"
+sha2 = "0.10"
 
 [package.metadata.deb]
 name = "bible-app"

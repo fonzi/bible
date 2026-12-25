@@ -76,7 +76,7 @@ struct State {
     track: Track,
     art: Option<PathBuf>,
     position: Box<dyn Fn() -> i64>,
-    handler: Option<Box<dyn Fn(Command)>>,
+    handler: Option<std::rc::Rc<dyn Fn(Command)>>,
 }
 
 thread_local! {
@@ -140,6 +140,15 @@ fn command(method: &str) -> Option<Command> {
     })
 }
 
+/// Do what was asked. The player tells this module its new state while it
+/// does, so nothing here may be borrowed meanwhile.
+fn run(c: Command) {
+    let h = STATE.with(|s| s.borrow().handler.clone());
+    if let Some(h) = h {
+        h(c);
+    }
+}
+
 /// Publish the media player on the session bus.
 pub fn register(app: &adw::Application, position: impl Fn() -> i64 + 'static, handler: impl Fn(Command) + 'static) {
     let Some(conn) = gio::prelude::ApplicationExt::dbus_connection(app) else { return };
@@ -147,7 +156,7 @@ pub fn register(app: &adw::Application, position: impl Fn() -> i64 + 'static, ha
     STATE.with(|s| {
         let mut s = s.borrow_mut();
         s.position = Box::new(position);
-        s.handler = Some(Box::new(handler));
+        s.handler = Some(std::rc::Rc::new(handler));
         s.conn = Some(conn.clone());
     });
     for name in ["org.mpris.MediaPlayer2", "org.mpris.MediaPlayer2.Player"] {
@@ -160,11 +169,7 @@ pub fn register(app: &adw::Application, position: impl Fn() -> i64 + 'static, ha
                 inv.return_value(None);
                 if let Some(c) = cmd {
                     // run outside the D-Bus call, on the main loop
-                    glib::idle_add_local_once(move || STATE.with(|s| {
-                        if let Some(h) = s.borrow().handler.as_ref() {
-                            h(c);
-                        }
-                    }));
+                    glib::idle_add_local_once(move || run(c));
                 }
             })
             .property(|_, _, _, iface, prop| property(iface, prop).unwrap_or_else(|| false.to_variant()))
@@ -279,6 +284,19 @@ mod tests {
         assert_eq!(command("Seek"), None, "a chapter can't be seeked from the panel");
         let node = gio::DBusNodeInfo::for_xml(XML).unwrap();
         assert!(node.lookup_interface("org.mpris.MediaPlayer2.Player").is_some());
+    }
+
+    #[test]
+    fn a_media_key_can_change_what_is_playing() {
+        STATE.with(|s| s.borrow_mut().handler = Some(std::rc::Rc::new(|_| {
+            // as the player does: it starts, and says so
+            set_track(Track { title: "John 4".into(), ..Default::default() });
+            set_status("Playing");
+        })));
+        run(Command::PlayPause);
+        run(Command::Next);
+        assert_eq!(STATE.with(|s| s.borrow().status), "Playing");
+        STATE.with(|s| s.borrow_mut().handler = None);
     }
 
     #[test]

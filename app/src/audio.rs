@@ -515,8 +515,15 @@ impl Player {
         let way = crate::speech::Way { rate: cfg.speech_rate, voice: cfg.voice.clone(), language: lang };
         drop(cfg);
         let w = self.me.borrow().clone();
+        // a voice that "reads" every verse in a blink said nothing at all
+        let (began, least) = (std::time::Instant::now(), std::time::Duration::from_millis(80 * verses.len() as u64));
         self.speaker.speak(verses, way, move |v| {
             let Some(p) = w.upgrade() else { return };
+            let failed = v == crate::speech::FAILED;
+            let v = if failed { 0 } else { v };
+            if failed {
+                p.ctx.toast(&crate::i18n::t("Your computer’s voice couldn’t read this. Look at the voice in Preferences."));
+            }
             // "Reading 3:16" while it reads, the chapter when it stops
             let (_, book, chapter, _) = p.current.borrow().clone();
             p.title.set_text(&if v > 0 {
@@ -530,15 +537,24 @@ impl Player {
             if v == 0 {
                 p.set_playing_icon(false);
                 // the chapter's done: on into the next, if that's wanted
-                if p.continuous.is_active() {
-                    p.autoplay.set(true);
-                    if let Some(f) = p.on_next.borrow().as_ref() {
-                        f();
-                    }
+                if p.continuous.is_active() && !failed && began.elapsed() >= least {
+                    p.turn(true);
                 }
             }
         });
         self.set_playing_icon(true);
+    }
+
+    /// Into the next chapter (or the one before) and on reading there. At
+    /// either end of the Bible nothing turns, and nothing starts by itself
+    /// when another chapter is opened later.
+    fn turn(&self, next: bool) {
+        self.autoplay.set(true);
+        let f = if next { &self.on_next } else { &self.on_prev };
+        if let Some(f) = f.borrow().as_ref() {
+            f();
+        }
+        self.autoplay.set(false);
     }
 
     fn stop_voice(&self) {
@@ -560,31 +576,36 @@ impl Player {
             &app,
             move || w.upgrade().and_then(|p| p.media.borrow().as_ref().map(|m| m.timestamp())).unwrap_or(0),
             move |cmd| {
-                let Some(p) = w2.upgrade() else { return };
-                use crate::mpris::Command as C;
-                match cmd {
-                    C::PlayPause => p.toggle(),
-                    C::Play => p.start(),
-                    C::Pause => {
-                        if p.media.borrow().as_ref().is_some_and(|m| m.is_playing()) {
-                            p.toggle();
-                        }
-                    }
-                    C::Next | C::Previous => {
-                        p.autoplay.set(true);
-                        let f = if matches!(cmd, C::Next) { &p.on_next } else { &p.on_prev };
-                        if let Some(f) = f.borrow().as_ref() {
-                            f();
-                        }
-                    }
-                    C::Raise => {
-                        if let Some(w) = p.ctx.window.get() {
-                            w.present();
-                        }
-                    }
+                if let Some(p) = w2.upgrade() {
+                    p.asked(cmd);
                 }
             },
         );
+    }
+
+    /// A media key, or a button in GNOME's panel.
+    fn asked(&self, cmd: crate::mpris::Command) {
+        use crate::mpris::Command as C;
+        match cmd {
+            C::PlayPause => self.toggle(),
+            C::Play => self.start(),
+            C::Pause => {
+                // the voice stops: it can't wait in the middle
+                if self.voice.get() {
+                    self.stop_voice();
+                } else if self.media.borrow().as_ref().is_some_and(|m| m.is_playing()) {
+                    self.toggle();
+                }
+            }
+            C::Next | C::Previous => {
+                self.turn(matches!(cmd, C::Next));
+            }
+            C::Raise => {
+                if let Some(w) = self.ctx.window.get() {
+                    w.present();
+                }
+            }
+        }
     }
 
     pub fn is_shown(&self) -> bool {
@@ -772,13 +793,10 @@ impl Player {
                 let Some(p) = w2.upgrade() else { return };
                 p.set_playing_icon(false);
                 if p.continuous.is_active() {
-                    p.autoplay.set(true);
                     let pw = p.me.borrow().clone();
                     glib::idle_add_local_once(move || {
                         if let Some(p) = pw.upgrade() {
-                            if let Some(f) = p.on_next.borrow().as_ref() {
-                                f();
-                            }
+                            p.turn(true);
                         }
                     });
                 }
@@ -938,6 +956,15 @@ impl Player {
             let Some(p) = w.upgrade() else { return };
             p.busy.set(false);
             p.progress.set_visible(false);
+            // what's being heard now goes on: the bar changes only if nothing is
+            let now = p.current.borrow().clone();
+            let quiet = !p.voice.get() && !p.media.borrow().as_ref().is_some_and(|m| m.is_playing());
+            let load = |play: bool| {
+                if quiet {
+                    p.autoplay.set(play && (&now.0, &now.1, now.2) == (&sid, &book, chapter));
+                    p.load(p.source().url(&now.1, now.2).is_some());
+                }
+            };
             match res {
                 Ok(Ok(n)) => {
                     crate::log::info(&format!("audio: downloaded {n} chapter(s) of {book}"));
@@ -946,17 +973,15 @@ impl Player {
                     } else {
                         format!("Downloaded {n} chapters")
                     });
-                    let first = !whole_book;
-                    p.autoplay.set(first);
-                    p.load(true);
+                    load(!whole_book);
                     p.ctx.refresh_all();
                 }
                 Ok(Err(e)) => {
                     crate::log::error(&format!("audio: download failed: {e}"));
                     p.ctx.toast_download_failed(&e.to_string());
-                    p.load(true);
+                    load(false);
                 }
-                Err(_) => p.load(true),
+                Err(_) => load(false),
             }
         });
     }
@@ -1020,6 +1045,120 @@ mod tests {
             assert!(p.play.icon_name().is_some_and(|i| i.contains("start")), "Play again after Stop");
             p.hide();
             let _ = heard.get();
+        });
+    }
+
+    /// spd-say's stand-in: reads its input, then runs `body`.
+    #[cfg(unix)]
+    fn voice(name: &str, body: &str) {
+        use std::os::unix::fs::PermissionsExt;
+        let d = std::env::temp_dir().join(format!("bible-voice-{}-{name}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let s = d.join("spd-say");
+        std::fs::write(&s, format!("#!/bin/sh\n[ \"$1\" = -S ] && exit 0\ncat > /dev/null\n{body}\n")).unwrap();
+        std::fs::set_permissions(&s, std::fs::Permissions::from_mode(0o755)).unwrap();
+        *crate::speech::tests::STAND_IN.lock().unwrap() = Some(s);
+    }
+
+    #[cfg(unix)]
+    fn wait(ms: u64) {
+        let t = std::time::Instant::now();
+        while t.elapsed().as_millis() < ms as u128 {
+            crate::testutil::pump();
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+    }
+
+    /// Runs `f` with a player that reads Genesis 1 with the voice.
+    #[cfg(unix)]
+    fn with_voice(f: fn(std::rc::Rc<super::Player>)) {
+        crate::testutil::gtk_test(move || {
+            let _one = crate::speech::tests::ONE.lock().unwrap_or_else(|e| e.into_inner());
+            let p = super::Player::new(&crate::testutil::ctx());
+            p.set_verses(|| ((1..=10).map(|v| (v, format!("verse {v}"))).collect(), "en".into()));
+            p.voice.set(true);
+            p.set_voice_chapter("KJV", "Gen", 1, true);
+            f(p);
+            *crate::speech::tests::STAND_IN.lock().unwrap() = None;
+        });
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_media_controls_start_and_stop_the_voice() {
+        use crate::mpris::Command as C;
+        with_voice(|p| {
+            voice("keys", "sleep 5");
+            p.asked(C::PlayPause);
+            wait(200);
+            assert!(p.speaker.is_speaking());
+            p.asked(C::Pause);
+            assert!(!p.speaker.is_speaking(), "Pause, and Stop");
+        });
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_voice_that_cant_speak_doesnt_turn_the_pages() {
+        with_voice(|p| {
+            for body in ["exit 1", "exit 0"] {
+                voice("silent", body);
+                let n = std::rc::Rc::new(std::cell::Cell::new(1u16));
+                let (w, m) = (std::rc::Rc::downgrade(&p), n.clone());
+                p.set_on_next(move || {
+                    m.set(m.get() + 1);
+                    if m.get() < 50 {
+                        w.upgrade().unwrap().set_voice_chapter("KJV", "Gen", m.get(), true);
+                    }
+                });
+                p.speak();
+                wait(1500);
+                p.set_on_next(|| {});
+                p.stop_voice();
+                assert_eq!(n.get(), 1, "{body}: nothing was heard");
+            }
+        });
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn after_the_last_chapter_another_opened_by_hand_stays_quiet() {
+        with_voice(|p| {
+            voice("last", "sleep 0.1");
+            let asked = std::rc::Rc::new(std::cell::Cell::new(0));
+            let a = asked.clone();
+            p.set_on_next(move || a.set(a.get() + 1)); // Revelation 22: nowhere to go
+            p.speak();
+            wait(3000);
+            assert_eq!(asked.get(), 1, "read to its end");
+            voice("last2", "sleep 5");
+            p.set_voice_chapter("KJV", "John", 3, true);
+            wait(300);
+            let speaks = p.speaker.is_speaking();
+            p.stop_voice();
+            assert!(!speaks);
+        });
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_download_that_ends_leaves_the_voice_s_player_alone() {
+        with_voice(|p| {
+            bible_sword::install::set_offline(true);
+            p.voice.set(false);
+            p.ctx.config.borrow_mut().read_aloud = false;
+            p.set_chapter("BSB", "Gen", 1, 50, false);
+            p.download(false);
+            voice("dl", "sleep 3");
+            p.voice.set(true);
+            p.set_voice_chapter("KJV", "Gen", 1, true);
+            p.speak();
+            wait(800);
+            let (sens, icon, dl, speaking) = (p.play.is_sensitive(), p.play.icon_name(), p.dl.is_visible(), p.speaker.is_speaking());
+            p.stop_voice();
+            bible_sword::install::set_offline(false);
+            assert!(speaking && sens && !dl, "Play {sens}, Download shown {dl}");
+            assert_eq!(icon.as_deref(), Some("media-playback-pause-symbolic"));
         });
     }
 }

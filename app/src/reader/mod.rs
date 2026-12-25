@@ -23,6 +23,8 @@ mod study;
 mod tabs;
 mod studies;
 #[cfg(test)]
+mod elsewhere;
+#[cfg(test)]
 mod keeps;
 
 struct State {
@@ -146,6 +148,10 @@ pub struct Reader {
     /// to be saved: (book, chapter, verse)
     note_at: RefCell<Option<(String, u16, u16)>>,
     note_waits: RefCell<Option<(String, u16, u16)>>,
+    /// that note as last read or saved, to see what changed elsewhere since
+    note_had: RefCell<String>,
+    /// notes the disk refused, kept until it takes them
+    unsaved: RefCell<Vec<Unsaved>>,
     filling: Cell<bool>,
 }
 
@@ -187,6 +193,14 @@ fn plain_offset(shown: &str, prefix: isize, at: usize, plain: &str) -> usize {
         })
         .count();
     (at as isize - prefix - marks as isize).clamp(0, plain.chars().count() as isize) as usize
+}
+
+/// A note that couldn't be saved: its verse, its words, and what the file
+/// had when it was last read.
+struct Unsaved {
+    at: (String, u16, u16),
+    text: String,
+    had: String,
 }
 
 /// Close a popover and detach it from its parent before that parent can be destroyed.
@@ -331,6 +345,8 @@ impl Reader {
             read_on: Cell::new(false),
             note_at: RefCell::new(None),
             note_waits: RefCell::new(None),
+            note_had: RefCell::default(),
+            unsaved: RefCell::default(),
             filling: Cell::new(false),
         });
 
@@ -1474,6 +1490,8 @@ impl Reader {
                 if p.parent().is_some() {
                     p.unparent();
                 }
+                // its buttons hold it, and it holds them
+                p.set_child(None::<&gtk::Widget>);
                 if let Some(r) = w.upgrade() {
                     if r.menu.upgrade().as_ref() == Some(&p) {
                         r.menu.set(None);
@@ -1932,15 +1950,9 @@ impl Reader {
         if let Some(me) = self.me.borrow().upgrade() {
             me.update_interlinear();
         }
-        let (book, chapter, sel, note, hl) = {
+        let (book, chapter, sel, hl) = {
             let st = self.state.borrow();
-            (
-                st.book.clone(),
-                st.chapter,
-                st.sel,
-                st.notes.notes.get(&st.sel).cloned().unwrap_or_default(),
-                st.notes.highlights.get(&st.sel).cloned(),
-            )
+            (st.book.clone(), st.chapter, st.sel, st.notes.highlights.get(&st.sel).cloned())
         };
         self.loading_note.set(true);
         if sel > 0 {
@@ -1952,6 +1964,12 @@ impl Reader {
             // the note being written isn't put in again: that would move the
             // cursor, and take the space just typed at its end
             let at = Some((book.clone(), chapter, sel));
+            // as the file has it now, which can be newer than the page; or
+            // the words the disk wouldn't take, still here
+            let on_disk = readable.as_ref().ok().and_then(|n| n.notes.get(&sel).cloned()).unwrap_or_default();
+            let kept = self.unsaved.borrow().iter().find(|u| Some(&u.at) == at.as_ref()).map(|u| (u.text.clone(), u.had.clone()));
+            let (note, had) = kept.unwrap_or_else(|| (on_disk.clone(), on_disk));
+            *self.note_had.borrow_mut() = had;
             let same = *self.note_at.borrow() == at && crate::note_format::all_text(&self.note_view.buffer()).trim() == note.trim();
             if !same {
                 self.note_view.buffer().set_text(&note);
@@ -2041,31 +2059,61 @@ impl Reader {
     }
 
     /// Save the note being written, if it still waits to be, on the verse it
-    /// was written for. False if nothing waited or it couldn't be saved.
+    /// was written for. False if nothing waited or it couldn't be saved:
+    /// then it goes on waiting, and is tried again the next time.
     fn flush_note(&self) -> bool {
-        let Some((book, chapter, verse)) = self.note_waits.borrow_mut().take() else { return false };
-        let text = crate::note_format::all_text(&self.note_view.buffer());
-        let saved = self.ctx.notes().update(&book, chapter, |n| {
-            if text.trim().is_empty() {
-                n.notes.remove(&verse);
-            } else {
-                n.notes.insert(verse, text.trim().to_string());
-            }
-        });
-        match saved {
-            Ok(n) => {
-                let mut st = self.state.borrow_mut();
-                if st.book == book && st.chapter == chapter {
-                    st.notes = n;
+        if let Some(at) = self.note_waits.borrow_mut().take() {
+            let text = crate::note_format::all_text(&self.note_view.buffer());
+            let had = self.note_had.borrow().clone();
+            let mut un = self.unsaved.borrow_mut();
+            un.retain(|u| u.at != at);
+            un.push(Unsaved { at, text, had });
+        }
+        let waiting = self.unsaved.take();
+        let any = !waiting.is_empty();
+        let mut failed = None;
+        for u in waiting {
+            let (book, chapter, verse) = &u.at;
+            let text = u.text.trim();
+            let mut both = false;
+            let saved = self.ctx.notes().update(book, *chapter, |n| {
+                let now = n.notes.get(verse).map(|t| t.trim().to_string()).unwrap_or_default();
+                // changed somewhere else since it was read: keep both
+                both = !now.is_empty() && now != u.had.trim() && !text.contains(&now);
+                if both && !text.is_empty() {
+                    n.notes.insert(*verse, format!("{now}\n\n{text}"));
+                } else if both || !text.is_empty() {
+                    n.notes.insert(*verse, if both { now } else { text.to_string() });
+                } else {
+                    n.notes.remove(verse);
                 }
-                true
-            }
-            Err(e) => {
-                self.note_status.set_text(&format!("Couldn’t save: {e}"));
-                self.ctx.toast(&format!("Couldn’t save your note: {e}"));
-                false
+            });
+            match saved {
+                Ok(_) => {
+                    // read back: the file says some things its own way
+                    let n = self.ctx.notes().load(book, *chapter);
+                    if both {
+                        self.ctx.toast(crate::i18n::t("This note was changed somewhere else too. Both are kept.").as_str());
+                    }
+                    if self.note_at.borrow().as_ref() == Some(&u.at) {
+                        *self.note_had.borrow_mut() = n.notes.get(verse).cloned().unwrap_or_default();
+                    }
+                    let mut st = self.state.borrow_mut();
+                    if st.book == *book && st.chapter == *chapter {
+                        st.notes = n;
+                    }
+                }
+                Err(e) => {
+                    failed = Some(e);
+                    self.unsaved.borrow_mut().push(u);
+                }
             }
         }
+        if let Some(e) = &failed {
+            self.note_status.set_text(&format!("Couldn’t save: {e}"));
+            self.ctx.toast(&format!("Couldn’t save your note yet: {e}"));
+        }
+        any && failed.is_none()
     }
 }
 

@@ -250,7 +250,13 @@ pub fn when_words(m: std::sync::Arc<bible_sword::Module>, chs: Vec<(String, u16,
                 gtk::glib::ControlFlow::Break
             }
             None if WORDS_BUILDING.load(Ordering::SeqCst) => gtk::glib::ControlFlow::Continue,
-            None => gtk::glib::ControlFlow::Break,
+            // it was another Bible's: now make this one's
+            None => {
+                if let Some(f) = done.take() {
+                    when_words(m.clone(), chs.clone(), f);
+                }
+                gtk::glib::ControlFlow::Break
+            }
         });
     }
 }
@@ -649,17 +655,30 @@ fn file_name(name: &str) -> String {
     format!("{}.json", safe.trim_matches('-'))
 }
 
+/// The file a theme of this name is in, or a free one for a new theme: two
+/// names can come out the same as a file's ("Hope" and "Hope!").
+fn theme_path(name: &str) -> std::path::PathBuf {
+    let dir = themes_dir();
+    let holds = |p: &std::path::Path| std::fs::read_to_string(p).ok().and_then(|t| OwnTheme::from_json(&t).ok()).map(|t| t.name);
+    if let Some(p) = std::fs::read_dir(&dir).into_iter().flatten().flatten().map(|e| e.path()).find(|p| holds(p).as_deref() == Some(name)) {
+        return p;
+    }
+    let file = file_name(name);
+    let base = file.trim_end_matches(".json").to_string();
+    (1..).map(|i| dir.join(if i == 1 { file.clone() } else { format!("{base}-{i}.json") })).find(|p| !p.exists()).expect("a free name")
+}
+
 /// Save (or replace) a theme in your themes folder.
 pub fn save_theme(t: &OwnTheme) -> std::io::Result<std::path::PathBuf> {
     let dir = themes_dir();
     std::fs::create_dir_all(&dir)?;
-    let path = dir.join(file_name(&t.name));
+    let path = theme_path(&t.name);
     std::fs::write(&path, t.to_json())?;
     Ok(path)
 }
 
 pub fn delete_theme(t: &OwnTheme) -> std::io::Result<()> {
-    std::fs::remove_file(themes_dir().join(file_name(&t.name)))
+    std::fs::remove_file(theme_path(&t.name))
 }
 
 /// Every saved theme, by name; unreadable files are skipped.
@@ -713,6 +732,44 @@ mod own_theme_tests {
         let ok = OwnTheme::from_json(r#"{"name":"X","refs":["Gen.1.1","nonsense"]}"#).unwrap();
         assert_eq!(ok.refs, ["Gen.1.1"], "unreadable references are dropped");
         assert_eq!(ok.source, "", "source is optional");
+    }
+
+    #[test]
+    fn a_second_bible_s_words_come_too() {
+        crate::testutil::gtk_test(|| {
+            let ctx = crate::testutil::ctx_with_books();
+            let two: Vec<_> = ctx.lib().of_kind(bible_sword::Kind::Bible).into_iter().filter(|m| m.is_readable()).take(2).collect();
+            if two.len() < 2 {
+                return;
+            }
+            let got = std::rc::Rc::new(std::cell::Cell::new(0));
+            for m in two {
+                let g = got.clone();
+                // one chapter is enough to index
+                when_words(m, vec![("John".into(), 3, 36)], move |_| g.set(g.get() + 1));
+            }
+            let t = std::time::Instant::now();
+            while got.get() < 2 && t.elapsed().as_secs() < 30 {
+                crate::testutil::pump();
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            assert_eq!(got.get(), 2);
+            super::forget_words();
+        });
+    }
+
+    #[test]
+    fn themes_with_names_alike_keep_a_file_each() {
+        fresh_themes("alike");
+        for n in ["Hope", "Hope!", "Faith/Works", "Faith Works"] {
+            save_theme(&OwnTheme { name: n.into(), ..council() }).unwrap();
+        }
+        let names = || load_themes().into_iter().map(|t| t.name).collect::<Vec<_>>();
+        assert_eq!(names(), ["Faith Works", "Faith/Works", "Hope", "Hope!"]);
+        save_theme(&OwnTheme { name: "Hope!".into(), source: "changed".into(), ..council() }).unwrap();
+        assert_eq!(names().len(), 4, "saved again, it replaces itself");
+        delete_theme(&OwnTheme { name: "Hope!".into(), ..council() }).unwrap();
+        assert_eq!(names(), ["Faith Works", "Faith/Works", "Hope"], "and only itself goes");
     }
 
     #[test]

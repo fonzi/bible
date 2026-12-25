@@ -207,8 +207,10 @@ impl Reader {
             }
         };
         let go = {
-            let (shown, picked, dialog, w) = (shown.clone(), picked.clone(), dialog.clone(), self.me.borrow().clone());
+            let (shown, picked, dialog, w, draw) = (shown.clone(), picked.clone(), dialog.clone(), self.me.borrow().clone(), draw.clone());
             move || {
+                // the search box waits a moment after a letter: don't
+                draw();
                 let name = shown.borrow().get(picked.get()).map(|s| s.name.clone());
                 dialog.close();
                 if let (Some(n), Some(r)) = (name, w.upgrade()) {

@@ -63,7 +63,7 @@ fn a_verse_list_and_a_pad_moved_twice() {
             bring_over(&identify(&c).unwrap(), &s, &notes).unwrap();
         }
     }
-    let mut got: Vec<String> = s.all_files().iter().map(|p| p.strip_prefix(&notes).unwrap().display().to_string()).collect();
+    let mut got: Vec<String> = s.all_files().iter().map(|p| p.strip_prefix(&notes).unwrap().display().to_string().replace('\\', "/")).collect();
     got.sort();
     assert_eq!(got, ["Topics/Romans study.md", "Verse lists/Romans Road.md"]);
 }
@@ -233,4 +233,19 @@ fn an_onedrive_folder_and_folders_in_other_languages() {
     std::fs::write(h.join(".config/user-dirs.dirs"), "# made by xdg\nXDG_DOCUMENTS_DIR=\"$HOME/Dokumente\"\nXDG_DESKTOP_DIR=\"$HOME/\"\n").unwrap();
     assert!(places::search_roots(&h, &[]).contains(&h.join("Dokumente")));
     assert!(!places::search_roots(&h, &[]).contains(&h), "never the whole home folder");
+}
+
+#[test]
+fn two_files_that_differ_only_near_the_end_are_two() {
+    let d = tests_scratch("late");
+    let mut b = vec![b'a'; 3 << 20];
+    for (dir, last) in [("one", b'x'), ("two", b'y')] {
+        std::fs::create_dir_all(d.join(dir)).unwrap();
+        *b.last_mut().unwrap() = last;
+        std::fs::write(d.join(dir).join("Long.pad"), &b).unwrap();
+    }
+    let files = [d.join("one/Long.pad"), d.join("two/Long.pad"), d.join("one/Long.pad")];
+    let to: Vec<_> = copy::make_copy(&files, &d.join("copy")).unwrap().into_iter().map(|p| p.1).collect();
+    assert_ne!(to[0], to[1], "the newer backup isn't taken for the older");
+    assert_eq!(to[0], to[2]);
 }

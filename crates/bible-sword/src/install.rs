@@ -128,6 +128,8 @@ fn agent(url: &str) -> ureq::Agent {
     ureq::AgentBuilder::new()
         .timeout_connect(Duration::from_secs(20))
         .timeout_read(Duration::from_secs(120))
+        // a secure address stays secure: no redirect to plain http
+        .https_only(url.starts_with("https://"))
         .try_proxy_from_env(!bypass_proxy(url))
         .user_agent(concat!("bible-app/", env!("CARGO_PKG_VERSION"), " (GNOME Bible study app; GPL-3)"))
         .build()
@@ -216,8 +218,13 @@ pub fn fetch_catalogue(src: &Source) -> io::Result<Vec<RemoteModule>> {
     parse_catalogue(src, &bytes)
 }
 
+/// The most a catalogue unpacks to, and one module's description in it. The
+/// largest today is a few MB; a small file can claim to hold gigabytes.
+const CATALOGUE: u64 = 128 << 20;
+const DESCRIPTION: u64 = 4 << 20;
+
 pub fn parse_catalogue(src: &Source, targz: &[u8]) -> io::Result<Vec<RemoteModule>> {
-    let mut ar = tar::Archive::new(GzDecoder::new(targz));
+    let mut ar = tar::Archive::new(GzDecoder::new(targz).take(CATALOGUE));
     let mut out = Vec::new();
     for e in ar.entries()? {
         let mut e = e?;
@@ -225,7 +232,7 @@ pub fn parse_catalogue(src: &Source, targz: &[u8]) -> io::Result<Vec<RemoteModul
             .path()
             .map(|p| p.extension().map(|x| x == "conf").unwrap_or(false))
             .unwrap_or(false);
-        if !is_conf {
+        if !is_conf || e.size() > DESCRIPTION {
             continue;
         }
         let mut buf = Vec::new();
@@ -301,11 +308,9 @@ pub fn install_into(
     // that brings pictures and any other extra files the file list misses
     if let Some(url) = package_url(m) {
         if let Ok(Some(bytes)) = get(&url) {
-            let tmp = std::env::temp_dir().join(format!("bible-pkg-{}.zip", m.conf.name));
-            fs::write(&tmp, &bytes)?;
             progress(1, 2);
-            let done = import_zip(&tmp, root);
-            let _ = fs::remove_file(&tmp);
+            // from memory, and only this module's own files
+            let done = unpack(io::Cursor::new(&bytes), bytes.len() as u64, root, Some(&m.conf));
             if done.is_ok() {
                 progress(2, 2);
                 fs::create_dir_all(root.join("mods.d"))?;
@@ -470,7 +475,33 @@ mod live {
 /// `root`. Returns the names of the modules it installed.
 pub fn import_zip(zip_path: &Path, root: &Path) -> io::Result<Vec<String>> {
     let f = std::fs::File::open(zip_path)?;
-    let mut ar = zip::ZipArchive::new(f).map_err(io::Error::other)?;
+    let size = f.metadata()?.len();
+    unpack(f, size, root, None)
+}
+
+/// How much a zip of this size may unpack to: Bible texts shrink to about a
+/// quarter, never to a hundredth.
+fn most(zip: u64) -> u64 {
+    (64 << 20) + zip.saturating_mul(50)
+}
+
+/// Unpack a module's zip into `root`. With `only`, nothing but the files
+/// under that module's own DataPath: a package for one module can't replace
+/// another's (its description is written by the caller).
+fn unpack(from: impl io::Read + io::Seek, size: u64, root: &Path, only: Option<&Conf>) -> io::Result<Vec<String>> {
+    let own = match only {
+        None => None,
+        Some(c) => {
+            let p = c.install_path().ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "no DataPath"))?;
+            let p = PathBuf::from(p.to_lowercase());
+            // dictionaries and books name their files there, not a folder
+            let files = matches!(c.get_or("ModDrv", "").to_ascii_lowercase().as_str(), "zld" | "rawld" | "rawld4" | "rawgenbook");
+            Some(if files { p.parent().map(Path::to_path_buf).unwrap_or(p) } else { p })
+        }
+    };
+    let mut left = most(size);
+    let mut wrote = 0;
+    let mut ar = zip::ZipArchive::new(from).map_err(io::Error::other)?;
     let mut names = Vec::new();
     for i in 0..ar.len() {
         let e = ar.by_index(i).map_err(io::Error::other)?;
@@ -495,6 +526,11 @@ pub fn import_zip(zip_path: &Path, root: &Path) -> io::Result<Vec<String>> {
         if !matches!(first.as_deref(), Some("mods.d") | Some("modules")) {
             continue;
         }
+        if let Some(own) = &own {
+            if !PathBuf::from(rel.to_string_lossy().to_lowercase()).starts_with(own) {
+                continue;
+            }
+        }
         let out = root.join(&rel);
         if e.is_dir() {
             std::fs::create_dir_all(&out)?;
@@ -504,7 +540,17 @@ pub fn import_zip(zip_path: &Path, root: &Path) -> io::Result<Vec<String>> {
             std::fs::create_dir_all(p)?;
         }
         let mut w = std::fs::File::create(&out)?;
-        io::copy(&mut e, &mut w)?;
+        let n = io::copy(&mut io::Read::take(&mut e, left + 1), &mut w)?;
+        if n > left {
+            drop(w);
+            let _ = std::fs::remove_file(&out);
+            return Err(io::Error::new(io::ErrorKind::InvalidData, "This zip unpacks to far more than a module holds, so it wasn’t installed"));
+        }
+        left -= n;
+        wrote += 1;
+    }
+    if only.is_some() && wrote == 0 {
+        return Err(io::Error::new(io::ErrorKind::NotFound, "the package has none of this module’s files"));
     }
     Ok(names)
 }
@@ -560,6 +606,70 @@ mod import_tests {
         assert!(root.0.join("modules/texts/ztext/mine/nt.bzz").exists());
         assert!(!root.0.join("readme.txt").exists());
         assert!(!root.0.parent().unwrap().join("escape.txt").exists());
+    }
+
+    fn tiny() -> Conf {
+        Conf::parse("[Tiny]\nDataPath=./modules/texts/rawtext/tiny/\nModDrv=RawText\n").unwrap()
+    }
+
+    #[test]
+    fn a_package_for_one_module_leaves_the_others_alone() {
+        let z = make_zip(&[
+            ("mods.d/tiny.conf", "[Tiny]\n"),
+            ("mods.d/kjv.conf", "[KJV]\nDescription=not the real one\n"),
+            ("modules/texts/rawtext/tiny/nt", "words"),
+            ("modules/texts/rawtext/kjv/nt", "changed"),
+        ]);
+        let root = tempfile_path::P::new("d");
+        std::fs::create_dir_all(root.0.join("mods.d")).unwrap();
+        std::fs::create_dir_all(root.0.join("modules/texts/rawtext/kjv")).unwrap();
+        std::fs::write(root.0.join("mods.d/kjv.conf"), "[KJV]\nDescription=the real one\n").unwrap();
+        std::fs::write(root.0.join("modules/texts/rawtext/kjv/nt"), "God so loved").unwrap();
+        let b = std::fs::read(&z.0).unwrap();
+        unpack(io::Cursor::new(&b), b.len() as u64, &root.0, Some(&tiny())).unwrap();
+        assert_eq!(std::fs::read_to_string(root.0.join("modules/texts/rawtext/tiny/nt")).unwrap(), "words");
+        assert!(std::fs::read_to_string(root.0.join("mods.d/kjv.conf")).unwrap().contains("the real one"));
+        assert_eq!(std::fs::read_to_string(root.0.join("modules/texts/rawtext/kjv/nt")).unwrap(), "God so loved");
+        // a dictionary's DataPath names its files, not a folder
+        let z = make_zip(&[("mods.d/w.conf", "[W]\n"), ("modules/lexdict/zld/words/dict.idx", "x")]);
+        let b = std::fs::read(&z.0).unwrap();
+        let c = Conf::parse("[W]\nDataPath=./modules/lexdict/zld/words/dict\nModDrv=zLD\n").unwrap();
+        unpack(io::Cursor::new(&b), b.len() as u64, &root.0, Some(&c)).unwrap();
+        assert!(root.0.join("modules/lexdict/zld/words/dict.idx").exists());
+        // nothing of the module's in it: the caller fetches its files instead
+        assert!(unpack(io::Cursor::new(&b), b.len() as u64, &root.0, Some(&tiny())).is_err());
+    }
+
+    #[test]
+    fn a_small_file_that_unpacks_to_a_huge_one_is_refused() {
+        let p = tempfile_path::P::new("zip");
+        let mut z = zip::ZipWriter::new(std::fs::File::create(&p.0).unwrap());
+        let o = || zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+        z.start_file("mods.d/a.conf", o()).unwrap();
+        z.write_all(b"[A]\nDataPath=./modules/a/\n").unwrap();
+        z.start_file("modules/a/nt", o()).unwrap();
+        io::copy(&mut io::Read::take(io::repeat(0), 100 << 20), &mut z).unwrap();
+        z.finish().unwrap();
+        let root = tempfile_path::P::new("d");
+        assert!(import_zip(&p.0, &root.0).unwrap_err().to_string().contains("far more"));
+        assert!(!root.0.join("modules/a/nt").exists());
+        // a catalogue: the huge description is passed over
+        let mut t = tar::Builder::new(flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast()));
+        let n = 40u64 << 20;
+        let mut h = tar::Header::new_gnu();
+        h.set_size(n);
+        h.set_mode(0o644);
+        h.set_cksum();
+        t.append_data(&mut h, "mods.d/a.conf", io::Read::take(io::repeat(b' '), n)).unwrap();
+        let c = b"[Tiny]\nDataPath=./modules/tiny/\nModDrv=RawText\n";
+        let mut h = tar::Header::new_gnu();
+        h.set_size(c.len() as u64);
+        h.set_mode(0o644);
+        h.set_cksum();
+        t.append_data(&mut h, "mods.d/tiny.conf", &c[..]).unwrap();
+        let gz = t.into_inner().unwrap().finish().unwrap();
+        let src = Source { name: "T".into(), url: "https://example.org".into(), enabled: true };
+        assert_eq!(parse_catalogue(&src, &gz).unwrap().len(), 1);
     }
 
     #[test]

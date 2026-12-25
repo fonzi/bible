@@ -229,7 +229,12 @@ pub(crate) fn open(path: &Path) -> Result<Connection> {
         return open_as_is(path);
     }
     let dir = std::env::temp_dir().join(format!("bible-import-{}-{:x}", std::process::id(), write::hash(&path.to_string_lossy())));
-    std::fs::create_dir_all(&dir)?;
+    // made new, and only this user's to read: it's someone's notes
+    let _ = std::fs::remove_dir_all(&dir);
+    let mut make = std::fs::DirBuilder::new();
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut make, 0o700);
+    make.create(&dir)?;
     let whole = || -> Result<Connection> {
         let to = dir.join("notes.db");
         std::fs::copy(path, &to)?;

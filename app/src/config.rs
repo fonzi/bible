@@ -321,6 +321,7 @@ impl Config {
         if let Ok(s) = serde_json::to_string_pretty(self) {
             let tmp = p.with_extension("json.tmp");
             if std::fs::write(&tmp, s).is_ok() {
+                crate::log::only_mine(&tmp);
                 let _ = std::fs::rename(tmp, p);
             }
         }

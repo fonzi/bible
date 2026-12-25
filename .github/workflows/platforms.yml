@@ -9,6 +9,9 @@ on:
   pull_request:
     paths-ignore: ["**.md", "website/**", "docs/**"]
   workflow_dispatch:
+# the builds only read the code
+permissions:
+  contents: read
 concurrency:
   group: platforms-${{ github.ref }}
   cancel-in-progress: true

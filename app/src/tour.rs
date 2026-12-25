@@ -141,6 +141,23 @@ impl Tour {
             pop.set_position(gtk::PositionType::Right);
         }
         pop.set_parent(&target);
+        // what it points at can go (another chapter opens): the bubble comes
+        // off it first, then points at the new one
+        let (w, p) = (self.me.borrow().clone(), pop.downgrade());
+        target.connect_root_notify(move |t| {
+            let Some(p) = p.upgrade().filter(|p| t.root().is_none() && p.parent().as_ref() == Some(t.upcast_ref())) else { return };
+            p.unparent();
+            let w = w.clone();
+            gtk::glib::idle_add_local_once(move || {
+                let Some(t) = w.upgrade() else { return };
+                if t.pop.borrow().as_ref() == Some(&p) {
+                    *t.pop.borrow_mut() = None;
+                    if t.target(i).is_some_and(|x| x.is_drawable()) {
+                        t.show(i, 1);
+                    }
+                }
+            });
+        });
         pop.popup();
         *self.pop.borrow_mut() = Some(pop);
     }
@@ -314,6 +331,38 @@ mod tests {
             let skip = descendants(pop.upcast_ref()).into_iter().find(|w| w.widget_name() == "tour-skip").unwrap();
             skip.downcast::<gtk::Button>().unwrap().emit_clicked();
             assert_eq!(t.at(), None);
+            ctx.window.get().unwrap().close();
+        });
+    }
+
+    #[test]
+    fn the_verse_it_points_at_can_go() {
+        crate::testutil::gtk_test(|| {
+            crate::testutil::ctx_with_books();
+            let app = adw::Application::builder().application_id("org.test.tourgoes").build();
+            let ctx = crate::window::build(&app, true);
+            let wait = |ms: u64| {
+                let t = std::time::Instant::now();
+                while t.elapsed().as_millis() < ms as u128 {
+                    crate::testutil::pump();
+                    std::thread::sleep(std::time::Duration::from_millis(5));
+                }
+            };
+            wait(600);
+            let t = Tour::start(&ctx);
+            let i = STEPS.iter().position(|s| s.target == ".verse-row").unwrap();
+            t.show(i, 1);
+            wait(200);
+            if t.at() != Some(i) {
+                return; // no Bible here to show a verse of
+            }
+            let pop = t.pop.borrow().clone().unwrap();
+            let row = pop.parent().unwrap().downgrade();
+            ctx.open_ref(&bible_core::Ref::new("Gen", 2, 0));
+            assert!(row.upgrade().is_none_or(|r| pop.parent().as_ref() != Some(&r)), "off the verse that went");
+            wait(500);
+            assert_eq!(t.at(), Some(i), "and on one of the new chapter");
+            t.close();
             ctx.window.get().unwrap().close();
         });
     }
