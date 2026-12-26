@@ -4511,7 +4511,13 @@ mod tests {
             settle(&x, "picking Genesis 1 with faint on");
             assert!(x.faint_sw.is_active(), "your choice sticks");
 
-            // circle and back: the rainbow comes back without drawing again
+            // circle and back: the rainbow comes back without drawing again.
+            // (Once round first: on a slow machine the window can still be
+            // taking its size, and a drawing of the old size is no use)
+            x.modes.set_selected(1);
+            settle(&x, "circle");
+            x.modes.set_selected(0);
+            settle(&x, "once round");
             x.modes.set_selected(1);
             settle(&x, "circle");
             let after_circle = x.paints.get();
