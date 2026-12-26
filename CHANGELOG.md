@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.21.1
 
 - Press a picture, in an article or a church fathers' volume, and it fills
   the window with its caption. Save it from there; press it again to go back.

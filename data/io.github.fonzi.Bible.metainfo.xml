@@ -39,6 +39,19 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.21.1" date="2026-12-26">
+      <description>
+        <ul>
+          <li>Press a picture, in an article or a church fathers' volume, and it fills the window with its caption. Save it from there; press it again to go back.</li>
+          <li>An article on a church father shows it's on its way: something moves, its words can be read as soon as they're here, and its pictures are counted as they come. Pictures that won't come no longer hold it up.</li>
+          <li>On days whose liturgical colour is white, the app is white, not yellowish: the verse you're on, the passage of the day, the player, the animations. (Gold is still there to choose in Preferences.)</li>
+          <li>The accent colour reaches every button and switch on newer GNOME, where those kept the desktop's colour beside it.</li>
+          <li>Cross-references: after a resize or a zoom the drawing could begin again and again while the mouse moved, its spinner turning for good. It finishes now.</li>
+          <li>Beside your tabs the player takes only the room there is; "2 more" ran under it.</li>
+          <li>Places in Order: Select All joins every place listed, and can be undone. At the last stop, Next takes you back to the first; it was greyed out.</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.21.0" date="2026-12-25">
       <description>
         <ul>
@@ -356,13 +369,6 @@
           <li>Bible references in Wikipedia articles open in the app. Tap a reference such as John 3:16 in a book's introduction to go straight to it; the articles' other links no longer open the browser. This works for articles you've already saved too.</li>
           <li>The map covers the whole world, so far-off places such as Tarshish, Cush, Sheba and India sit on real land (Natural Earth, public domain).</li>
           <li>Zoom buttons on the map, and smoother zooming with a touchpad: you can always zoom back in, or show all places again.</li>
-        </ul>
-      </description>
-    </release>
-    <release version="0.9.21" date="2026-11-27">
-      <description>
-        <ul>
-          <li>Maps and pictures now download with their modules. Downloads from CrossWire's main library now fetch the module's complete package, so the picture files that map and atlas modules need come along. If you already installed one (such as the SonLight maps), remove it and download it again to get its pictures.</li>
         </ul>
       </description>
     </release>
