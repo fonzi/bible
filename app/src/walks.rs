@@ -426,12 +426,22 @@ fn tabs_listening_and_a_study_keep_the_header_in_shape() {
             let row = w.named("tabs-row");
             let names: Vec<String> = descendants(&row).into_iter().filter(|x| x.has_css_class("reader-tab")).map(|x| label_texts(&x).concat()).collect();
             assert_eq!(names, ["Isaiah 26:14", "Isaiah 26:14", "Isaiah 26:3"], "{width}");
-            // Listen, beside the tabs; then beside the trail
+            // Listen, beside the tabs; then beside the trail. Nothing in the
+            // row runs under the player
+            let clear_of_player = |w: &Walk| {
+                let more = descendants(&w.named("tabs-row")).into_iter().find(|x| x.widget_name() == "tab-new").unwrap();
+                let pill = descendants(&w.named("tabs-row")).into_iter().find(|x| x.has_css_class("player-pill"));
+                if let Some(pill) = pill.filter(|p| p.is_mapped()) {
+                    let (a, b) = (more.compute_bounds(&w.win).unwrap(), pill.compute_bounds(&w.win).unwrap());
+                    assert!(a.x() + a.width() <= b.x() + 1.0, "{width}: + ends at {} and the player begins at {}", a.x() + a.width(), b.x());
+                }
+            };
             let listen = descendants(&w.page()).into_iter().filter_map(|x| x.downcast::<gtk::ToggleButton>().ok()).find(|b| b.icon_name().is_some_and(|i| i.contains("headphones") || i.contains("audio")));
             if let Some(l) = listen.filter(|l| l.is_mapped()) {
                 l.set_active(true);
                 wait(700);
                 w.look(&format!("{width}: listening, with tabs"));
+                clear_of_player(&w);
                 w.ctx.open_ref(&Ref::new("John", 3, 16));
                 w.look(&format!("{width}: listening, with tabs and a trail"));
                 l.set_active(false);

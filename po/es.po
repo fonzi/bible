@@ -352,8 +352,8 @@ msgstr "Azul"
 msgid "Accent colour"
 msgstr "Color de acento"
 
-msgid "The church year follows the liturgical colour of the day: violet in Advent and Lent, gold at feasts, green in Ordinary Time, red at Pentecost"
-msgstr "El año litúrgico sigue el color del día: morado en Adviento y Cuaresma, dorado en las fiestas, verde en el Tiempo Ordinario, rojo en Pentecostés"
+msgid "The church year follows the liturgical colour of the day: violet in Advent and Lent, white at feasts, green in Ordinary Time, red at Pentecost"
+msgstr "El año litúrgico sigue el color del día: morado en Adviento y Cuaresma, blanco en las fiestas, verde en el Tiempo Ordinario, rojo en Pentecostés"
 
 msgid "A .zip with mods.d and modules folders"
 msgstr "Un .zip con las carpetas mods.d y modules"

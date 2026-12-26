@@ -233,7 +233,7 @@ impl Prefs {
         let anames: Vec<&str> = anames.iter().map(|s| s.as_str()).collect();
         let arow = adw::ComboRow::builder()
             .title(crate::i18n::t("Accent colour"))
-            .subtitle(crate::i18n::t("The church year follows the liturgical colour of the day: violet in Advent and Lent, gold at feasts, green in Ordinary Time, red at Pentecost"))
+            .subtitle(crate::i18n::t("The church year follows the liturgical colour of the day: violet in Advent and Lent, white at feasts, green in Ordinary Time, red at Pentecost"))
             .model(&gtk::StringList::new(&anames))
             .build();
         arow.set_selected(

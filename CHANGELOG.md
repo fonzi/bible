@@ -7,6 +7,13 @@
 - An article on a church father shows it's on its way: something moves, its
   words can be read as soon as they're here, and its pictures are counted as
   they come. Pictures that won't come no longer hold it up.
+- On days whose liturgical colour is white, the app is white, not yellowish:
+  the verse you're on, the passage of the day, the player, the animations.
+  (Gold is still there to choose in Preferences.)
+- The accent colour reaches every button and switch on newer GNOME, where
+  those kept the desktop's colour beside it.
+- Beside your tabs the player takes only the room there is; "2 more" ran
+  under it.
 - Places in Order: Select All joins every place listed, and can be undone.
   At the last stop, Next takes you back to the first; it was greyed out.
 

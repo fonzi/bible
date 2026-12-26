@@ -247,6 +247,7 @@ impl Reader {
         let shows = t.shows() || (study.is_some() && !t.is_empty());
         self.under.tabs_row.set_visible(shows);
         if !shows {
+            self.player.set_short(false);
             return;
         }
         if let Some(s) = &study {
@@ -309,6 +310,7 @@ impl Reader {
             }
         });
         row.append(&add);
+        self.fit_player();
         // the tab you're in is never behind the player or past the edge
         let row = row.clone();
         glib::timeout_add_local_once(std::time::Duration::from_millis(60), move || {
@@ -318,6 +320,20 @@ impl Reader {
                 sc.hadjustment().clamp_page(b.x() as f64, (b.x() + b.width()) as f64);
             }
         });
+    }
+
+    /// The player's long words give way when the tabs beside it wouldn't fit:
+    /// "2 more" ran under it (the owner's picture, 25 December).
+    pub(super) fn fit_player(&self) {
+        let wide = self.under.root.width();
+        if wide == 0 || !self.player.is_shown() || !self.under.tabs_row.is_visible() {
+            return;
+        }
+        self.player.set_short(false);
+        let natural = |w: &gtk::Widget| w.measure(gtk::Orientation::Horizontal, -1).1;
+        if natural(self.under.tabs_box.upcast_ref()) + natural(self.player.root.upcast_ref()) + 24 > wide {
+            self.player.set_short(true);
+        }
     }
 
     /// One tab: its passage (a click brings it forward, a middle click
@@ -488,6 +504,12 @@ impl Reader {
             });
             menu.prepend(&b);
         }
+        let w = Rc::downgrade(self);
+        self.player.on_width(move || {
+            if let Some(r) = w.upgrade() {
+                r.fit_player();
+            }
+        });
         // fewer tabs show while something plays: the player shares the row
         let w = Rc::downgrade(self);
         self.player.root.connect_reveal_child_notify(move |_| {

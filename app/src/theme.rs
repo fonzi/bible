@@ -9,7 +9,8 @@ thread_local! {
     static CSS: RefCell<Option<gtk::CssProvider>> = const { RefCell::new(None) };
 }
 
-/// Accent choices in Preferences: id, name. "white" is shown as gold.
+/// Accent choices in Preferences: id, name. ("white" is Gold here, as it was
+/// kept before white days had a white of their own.)
 pub const ACCENTS: [(&str, &str); 7] = [
     ("system", "Desktop setting"),
     ("season", "Follow the church year"),
@@ -21,14 +22,16 @@ pub const ACCENTS: [(&str, &str); 7] = [
 ];
 
 /// The accent for a liturgical colour: (background with white text, text on
-/// the page), tuned for contrast in light and dark. White feasts use gold,
-/// since white can't work as an accent.
+/// the page), tuned for contrast in light and dark. White days are white
+/// where the page is dark, with dark words on it, and grey where it's light.
 pub fn season_accent(colour: &str, dark: bool) -> (&'static str, &'static str) {
     match (colour, dark) {
         ("purple", false) => ("#7340a8", "#6a3a9e"),
         ("purple", true) => ("#7d4bb5", "#c4a3ee"),
-        ("white", false) => ("#946600", "#835a00"),
-        ("white", true) => ("#946600", "#e6c06a"),
+        ("gold", false) => ("#946600", "#835a00"),
+        ("gold", true) => ("#946600", "#e6c06a"),
+        ("white", false) => ("#6b6b6b", "#565656"),
+        ("white", true) => ("#dedede", "#f2f2f2"),
         ("red", false) => ("#b02a25", "#a3241f"),
         ("red", true) => ("#b8322c", "#f5958f"),
         ("blue", false) => ("#1c62c4", "#1a5fb4"),
@@ -38,6 +41,50 @@ pub fn season_accent(colour: &str, dark: bool) -> (&'static str, &'static str) {
         (_, false) => ("#237a4b", "#1f6d43"),
         (_, true) => ("#26804f", "#7fd1a1"),
     }
+}
+
+/// What's written on an accent: white, but for the white of white days.
+pub fn on_accent(colour: &str, dark: bool) -> &'static str {
+    if colour == "white" && dark { "#1e1e1e" } else { "#ffffff" }
+}
+
+/// The accent's colour for a choice in Preferences on a day of this
+/// liturgical colour. None: the desktop's.
+pub fn accent_for(choice: &str, day: &str) -> Option<String> {
+    match choice {
+        "system" => None,
+        "season" | "" => Some(day.to_string()),
+        "white" => Some("gold".into()),
+        other => Some(other.to_string()),
+    }
+}
+
+/// The accent as the app's own styles name it, and as GNOME's do since GTK
+/// 4.16: without the second, buttons and switches kept the desktop's colour
+/// beside ours.
+pub fn accent_css(colour: &str, dark: bool, variables: bool) -> String {
+    let (bg, text) = season_accent(colour, dark);
+    let fg = on_accent(colour, dark);
+    let mut css = format!("@define-color accent_bg_color {bg};\n@define-color accent_fg_color {fg};\n@define-color accent_color {text};\n");
+    if variables {
+        css.push_str(&format!(":root {{ --accent-bg-color: {bg}; --accent-fg-color: {fg}; --accent-color: {text}; }}\n"));
+    }
+    if fg != "#ffffff" {
+        // a white knob can't be seen on white
+        css.push_str("switch:checked > slider { background-color: #3a3a3a; }\n");
+    }
+    css
+}
+
+/// The passage of the day: a touch of its colour. On white days none, only a
+/// little lighter where the cards are dark.
+pub fn passage_css(colour: &str, dark: bool) -> String {
+    let (tint, much) = match (colour, dark) {
+        ("white", true) => ("#ffffff", 0.05),
+        ("white", false) => ("#ffffff", 0.0),
+        (c, dark) => (season_accent(c, dark).0, if dark { 0.10 } else { 0.06 }),
+    };
+    format!(".passage-card {{ background-color: mix(@card_bg_color, {tint}, {much}); }}\n")
 }
 
 /// (Re)load the app stylesheet; text size and highlight colours come from settings.
@@ -105,32 +152,20 @@ pub fn load_css(ctx: &Ctx) {
         css.push_str(&format!(".season-{name} {{ background-color: {hex}; }}\n"));
     }
     // the app is dressed for the day: its accent follows the liturgical colour
-    let chosen = match cfg.accent.as_str() {
-        "system" => None,
-        "season" | "" => {
-            let today = chrono::Local::now().date_naive();
-            let trad = bible_core::churchyear::Tradition::from_name(&cfg.tradition);
-            Some(bible_core::churchyear::day_info(today, trad).colour.name().to_string())
-        }
-        other => Some(other.to_string()),
-    };
+    let today = chrono::Local::now().date_naive();
+    let trad = bible_core::churchyear::Tradition::from_name(&cfg.tradition);
+    let day = bible_core::churchyear::day_info(today, trad).colour.name();
+    let chosen = accent_for(&cfg.accent, day);
     // the loading animations follow the accent; the desktop's is
     // libadwaita's blue
     crate::loader::set_accent(match &chosen {
         Some(c) => season_accent(c, adw::StyleManager::default().is_dark()).0,
         None => "#3584e4",
     });
-    if let Some(colour) = chosen {
-        let dark = adw::StyleManager::default().is_dark();
-        let (bg, text) = season_accent(&colour, dark);
-        css.push_str(&format!(
-            "@define-color accent_bg_color {bg};\n\
-             @define-color accent_fg_color #ffffff;\n\
-             @define-color accent_color {text};\n\
-             .passage-card {{ background-color: mix(@card_bg_color, {bg}, {tint}); }}\n",
-            tint = if dark { 0.10 } else { 0.06 },
-        ));
+    if let Some(colour) = &chosen {
+        css.push_str(&accent_css(colour, dark, gtk::minor_version() >= 16));
     }
+    css.push_str(&passage_css(chosen.as_deref().unwrap_or(day), dark));
     let Some(display) = gdk::Display::default() else {
         return;
     };
@@ -203,13 +238,30 @@ mod tests {
 
     #[test]
     fn seasonal_accents_are_readable() {
-        for c in ["purple", "white", "green", "red", "black", "blue"] {
+        for c in ["purple", "white", "gold", "green", "red", "black", "blue"] {
             for dark in [false, true] {
                 let (bg, text) = season_accent(c, dark);
-                assert!(contrast("#ffffff", bg) >= 4.5, "{c} dark={dark}: white on {bg}");
+                assert!(contrast(super::on_accent(c, dark), bg) >= 4.5, "{c} dark={dark}: words on {bg}");
                 let page = if dark { "#242424" } else { "#fafafa" };
                 assert!(contrast(text, page) >= 4.5, "{c} dark={dark}: {text} on {page}");
             }
+        }
+    }
+
+    /// The owner, on Christmas Day: "white but yellow tone?"
+    #[test]
+    fn a_white_day_is_white_everywhere() {
+        use super::*;
+        assert_eq!(accent_for("season", "white").as_deref(), Some("white"));
+        assert_eq!(accent_for("white", "purple").as_deref(), Some("gold"), "Gold, for whoever chose it");
+        assert_eq!(accent_for("system", "white"), None);
+        for dark in [false, true] {
+            let all = accent_css("white", dark, true) + &passage_css("white", dark) + season_accent("white", dark).0;
+            for hex in all.split('#').skip(1).filter_map(|h| h.get(..6)).filter(|h| h.chars().all(|c| c.is_ascii_hexdigit())) {
+                assert!(hex[..2] == hex[2..4] && hex[2..4] == hex[4..], "#{hex} has a tone of its own (dark: {dark})");
+            }
+            // GNOME's own buttons too, not only ours
+            assert!(accent_css("purple", dark, true).contains("--accent-bg-color: #7"));
         }
     }
 

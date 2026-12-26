@@ -636,6 +636,28 @@ impl Player {
         }
     }
 
+    /// Sharing a row with little room: the downloads as icons (their tips
+    /// say the rest), and what's playing without its recording's name.
+    pub fn set_short(&self, on: bool) {
+        for (b, words) in [(&self.dl, "This chapter"), (&self.dl_book, "Whole book")] {
+            if let Some(c) = b.child().and_downcast::<adw::ButtonContent>() {
+                c.set_label(if on { "" } else { words });
+            }
+        }
+        self.sub.set_visible(!on);
+    }
+
+    /// Call when what it holds changes, and so its width.
+    pub fn on_width(&self, f: impl Fn() + 'static) {
+        let f = Rc::new(f);
+        for b in [&self.dl, &self.dl_book] {
+            let f = f.clone();
+            b.connect_visible_notify(move |_| f());
+        }
+        let f2 = f.clone();
+        self.sub.connect_label_notify(move |_| f2());
+    }
+
     pub fn is_shown(&self) -> bool {
         self.root.reveals_child()
     }
