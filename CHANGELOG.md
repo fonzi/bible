@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.21.0
 
 - How a word is translated: a word's page counts every way your Bible puts
   it, with a bar for each book. Pick a way or a book to see its verses.

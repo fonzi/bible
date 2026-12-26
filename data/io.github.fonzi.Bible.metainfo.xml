@@ -39,6 +39,41 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.21.0" date="2026-12-25">
+      <description>
+        <ul>
+          <li>How a word is translated: a word's page counts every way your Bible puts it, with a bar for each book. Pick a way or a book to see its verses.</li>
+          <li>Church fathers, in the side panel: what early Christian writers said on the verse you're on, the sermons on its passage first, each with Read in Context. Download the volumes you want; it suggests the ones on your book. Each quote says who wrote it and when, with a page about him: Wikipedia's article, downloaded once and kept.</li>
+          <li>The church fathers' volumes come with their pictures, where a book has any (for a volume you already have, remove it and get it again), and the contents number the sermons.</li>
+          <li>Places in Order, from the Map in the side panel: the places a chapter (or several) names, in the text's order, beside a large map. Tick the stops of a journey and they're joined and numbered; go along them verse by verse.</li>
+          <li>Search: a result opens in the Bible you searched, and picking another Bible searches again. A Strong's number marks its word in each verse, and Bible says when a version has no such numbers.</li>
+          <li>The reading trail keeps every step you take, verse to verse too, from the first one on. Scrolling adds nothing to it. Back returns to the very verse.</li>
+          <li>Keep Trail and Clear Trail are gone from the reading trail: Back and the passages, nothing else. Trails you kept are still in your notes, and open again with Open This Trail on their page.</li>
+          <li>The verse button, and its menu, go with you as you scroll. The strip that named the chapter a second time is gone.</li>
+          <li>Tabs in the same chapter say which verse each is on.</li>
+          <li>Listening beside a version with no recording, the player offers the one there is (the Berean Standard Bible, read by Bob Souer).</li>
+          <li>Search: when your words are in another of your Bibles, it says which. Words in quotes are found whole: "light", and not "delight".</li>
+          <li>Cross-references: a long list goes on in pages, and the verse you pick shows in a card of its own.</li>
+          <li>The reader fits every window width. Between 720 and 1000 pixels its header could push the close button out of sight.</li>
+          <li>Whatever pushes a page past the window's edge, the page is made to fit again: what's out there can't be clicked, the close button least of all.</li>
+          <li>The tabs, the player and the trail line up, and round buttons are round.</li>
+          <li>The splash screens are see-through from the first moment.</li>
+          <li>Opening the study you're already in offers to bring your changes back.</li>
+          <li>"Verse map" in the sidebar always opens the verse map.</li>
+          <li>Clicking a verse no longer sends the page back to verse 1. It did for anyone who hadn't picked a Bible yet. The page keeps your place too when a Bible is added or the text made larger.</li>
+          <li>The commentary opens at your verse, names itself beside its title, and says in full when it has no part of its own on the verse.</li>
+          <li>Bringing notes over: a memory verse's link no longer runs into the next.</li>
+          <li>With a screen reader: the main menu's items have names, search results are read with their words, Ctrl+L asks for a passage from any page, Return opens a cross-reference, and what you open puts you on its verse.</li>
+          <li>Continue reading goes back to the page as you left it, and the next day to the verse you were on.</li>
+          <li>With the keyboard or a screen reader, wherever you go puts you on the verse, and says it. The arrow keys make the verse you're on the current one, for the side panel too.</li>
+          <li>A right click on a verse is a step in the trail, its menu never covers the verse, and it has Cross-references.</li>
+          <li>Search marks every word you searched for, and says plainly when what it found is in another Bible, with one click back to yours.</li>
+          <li>Places in Order remembers the stops you ticked, and Clear can be undone.</li>
+          <li>27 verses of the King James showed stray marks ("\nd"). They're gone.</li>
+          <li>Fixed two crashes: showing a message where the desktop has no message bus, and a menu opened on a page that had just gone.</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.20.0" date="2026-12-25">
       <description>
         <ul>
@@ -259,7 +294,7 @@
         </ul>
       </description>
     </release>
-    <release version="0.12.0" date="2026-12-25">
+    <release version="0.12.0" date="2026-11-29">
       <description>
         <ul>
           <li>New: Verse map in the sidebar, under Explore. It holds the rainbow and the other cross-reference views, and a new verse map view: the whole Bible in one box, every book a bordered block of its verses. Scroll to zoom from the whole Bible down to readable verses, drag to move. Type a word or phrase to highlight its verses and see the cross-references between them as threads in the accent colour; click a book to see its connections to the rest; double-click a verse to read it. Topic lists from Nave's, Torrey's and OpenBible.info come next.</li>
@@ -268,7 +303,7 @@
         </ul>
       </description>
     </release>
-    <release version="0.11.3" date="2026-12-25">
+    <release version="0.11.3" date="2026-11-29">
       <description>
         <ul>
           <li>Fixed: zooming far into the timeline, or opening a short passage on it, could close the app; GTK can't draw anything wider than 32,767 pixels. The timeline's zoom now stops before that.</li>
@@ -279,7 +314,7 @@
         </ul>
       </description>
     </release>
-    <release version="0.11.2" date="2026-12-25">
+    <release version="0.11.2" date="2026-11-29">
       <description>
         <ul>
           <li>Fixed: Hebrew word details read the last letter of a noun's code twice, so a construct noun showed as "masculine plural common, construct"; it now reads "masculine plural, construct".</li>
@@ -287,14 +322,14 @@
         </ul>
       </description>
     </release>
-    <release version="0.11.1" date="2026-12-25">
+    <release version="0.11.1" date="2026-11-27">
       <description>
         <ul>
           <li>Fixed: choosing another Bible in the cross-reference views' version menu froze the app. A new automatic test switches Bibles there on every build.</li>
         </ul>
       </description>
     </release>
-    <release version="0.11.0" date="2026-12-25">
+    <release version="0.11.0" date="2026-11-27">
       <description>
         <ul>
           <li>Much more of the app in Spanish. Downloads, the Reading room, the reader and its panels, cross-references, the church fathers, the timeline, search, bookmarks and plans now follow the app's language; 260 strings are translated, up from 116. A few spots are still in English.</li>
@@ -303,7 +338,7 @@
         </ul>
       </description>
     </release>
-    <release version="0.10.0" date="2026-12-25">
+    <release version="0.10.0" date="2026-11-27">
       <description>
         <ul>
           <li>The Reading room has a section list on the left with counts (Books, Devotionals, Dictionaries, Church fathers, the Quran), like Downloads.</li>
@@ -315,7 +350,7 @@
         </ul>
       </description>
     </release>
-    <release version="0.9.22" date="2026-12-25">
+    <release version="0.9.22" date="2026-11-27">
       <description>
         <ul>
           <li>Bible references in Wikipedia articles open in the app. Tap a reference such as John 3:16 in a book's introduction to go straight to it; the articles' other links no longer open the browser. This works for articles you've already saved too.</li>
@@ -324,17 +359,10 @@
         </ul>
       </description>
     </release>
-    <release version="0.9.21" date="2026-12-25">
+    <release version="0.9.21" date="2026-11-27">
       <description>
         <ul>
           <li>Maps and pictures now download with their modules. Downloads from CrossWire's main library now fetch the module's complete package, so the picture files that map and atlas modules need come along. If you already installed one (such as the SonLight maps), remove it and download it again to get its pictures.</li>
-        </ul>
-      </description>
-    </release>
-    <release version="0.9.20" date="2026-12-25">
-      <description>
-        <ul>
-          <li>Maps and pictures in books. Books and dictionaries that include pictures (maps, illustrations) now show them under the text in the Reading room, fitted to the page. The pictures come from the module itself.</li>
         </ul>
       </description>
     </release>
