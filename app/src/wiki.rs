@@ -329,6 +329,42 @@ fn strip_tags(html: &str) -> String {
         .join(" ")
 }
 
+/// How far a download is: its text here or not, and its pictures.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Progress {
+    pub text: bool,
+    pub done: usize,
+    pub pictures: usize,
+}
+
+static GOING: std::sync::Mutex<std::collections::BTreeMap<String, Progress>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
+
+/// The download of this article that's running now, if one is.
+pub fn going(osis: &str) -> Option<Progress> {
+    GOING.lock().unwrap_or_else(|e| e.into_inner()).get(osis).copied()
+}
+
+fn tell(osis: &str, p: Progress) {
+    GOING.lock().unwrap_or_else(|e| e.into_inner()).insert(osis.to_string(), p);
+}
+
+#[cfg(test)]
+pub fn pretend(osis: &str, p: Option<Progress>) {
+    match p {
+        Some(p) => tell(osis, p),
+        None => {
+            GOING.lock().unwrap().remove(osis);
+        }
+    }
+}
+
+/// Its words, while the pictures are still coming.
+pub fn load_text(osis: &str) -> Option<(Article, PathBuf)> {
+    let d = book_dir(osis);
+    let text = std::fs::read_to_string(d.join("text.json")).ok()?;
+    Some((serde_json::from_str(&text).ok()?, d))
+}
+
 /// Fetch and save the article for one book. `article` is the Wikipedia title.
 pub fn fetch(osis: &str, article: &str) -> io::Result<Article> {
     // pictures come from a stricter server: one at a time, gently
@@ -343,6 +379,18 @@ struct Net<'a> {
 }
 
 fn fetch_with(net: &Net, osis: &str, article: &str) -> io::Result<Article> {
+    if going(osis).is_some() {
+        return Err(io::Error::other("it is downloading already"));
+    }
+    /// over, however it ends
+    struct Over<'a>(&'a str);
+    impl Drop for Over<'_> {
+        fn drop(&mut self) {
+            GOING.lock().unwrap_or_else(|e| e.into_inner()).remove(self.0);
+        }
+    }
+    tell(osis, Progress::default());
+    let _over = Over(osis);
     let get_json = net.json;
     let get_retry = net.bytes;
     let title = urlencoding::encode(article);
@@ -357,6 +405,16 @@ fn fetch_with(net: &Net, osis: &str, article: &str) -> io::Result<Article> {
     let d = book_dir(osis);
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d)?;
+    // its words can be read while the pictures come
+    let words = Article {
+        url: format!("{SITE}/wiki/{}", urlencoding::encode(&real_title.replace(' ', "_"))),
+        title: real_title.clone(),
+        fetched: chrono::Local::now().format("%Y-%m-%d").to_string(),
+        blocks: blocks.clone(),
+    };
+    std::fs::write(d.join("text.json"), serde_json::to_string(&words)?)?;
+    let pictures = pics.len().min(40);
+    tell(osis, Progress { text: true, done: 0, pictures });
     // check every picture's licence: only freely licensed Commons files
     let names: Vec<&str> = pics.iter().map(|(_, f)| f.file.as_str()).take(40).collect();
     let mut info: std::collections::HashMap<String, serde_json::Value> = Default::default();
@@ -383,7 +441,10 @@ fn fetch_with(net: &Net, osis: &str, article: &str) -> io::Result<Article> {
     }
     // insert pictures from the end so earlier positions stay right
     let mut kept = 0;
-    for (pos, f) in pics.into_iter().rev() {
+    let mut refused = 0;
+    let skipped = pics.len() - pictures;
+    for (n, (pos, f)) in pics.into_iter().rev().enumerate() {
+        tell(osis, Progress { text: true, done: n.saturating_sub(skipped), pictures });
         let Some(ii) = info.get(&f.file).or_else(|| info.get(&f.file.replace('_', " "))) else {
             continue;
         };
@@ -407,7 +468,16 @@ fn fetch_with(net: &Net, osis: &str, article: &str) -> io::Result<Article> {
         let ext = if thumb.ends_with(".png") || mime.contains("svg") || mime.contains("png") { "png" } else { "jpg" };
         let file = format!("{pos}-{kept}.{ext}");
         std::thread::sleep(net.pause);
-        let Ok(bytes) = get_retry(thumb) else { continue };
+        // two in a row that won't come: neither will the rest, and each try
+        // can wait 20 seconds
+        if refused == 2 {
+            break;
+        }
+        let Ok(bytes) = get_retry(thumb) else {
+            refused += 1;
+            continue;
+        };
+        refused = 0;
         if std::fs::write(d.join(&file), bytes).is_err() {
             continue;
         }
@@ -435,6 +505,7 @@ fn fetch_with(net: &Net, osis: &str, article: &str) -> io::Result<Article> {
         blocks,
     };
     std::fs::write(d.join("article.json"), serde_json::to_string(&a)?)?;
+    let _ = std::fs::remove_file(d.join("text.json"));
     Ok(a)
 }
 

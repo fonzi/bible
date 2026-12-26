@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- Press a picture, in an article or a church fathers' volume, and it fills
+  the window with its caption. Save it from there; press it again to go back.
+- An article on a church father shows it's on its way: something moves, its
+  words can be read as soon as they're here, and its pictures are counted as
+  they come. Pictures that won't come no longer hold it up.
+- Places in Order: Select All joins every place listed, and can be undone.
+  At the last stop, Next takes you back to the first; it was greyed out.
+
 ## 0.21.0
 
 - How a word is translated: a word's page counts every way your Bible puts

@@ -204,6 +204,7 @@ pub struct Journey {
     from: gtk::DropDown,
     to: gtk::DropDown,
     count: gtk::Label,
+    all: gtk::Button,
     clear: gtk::Button,
     list: gtk::ListBox,
     place: gtk::Label,
@@ -237,9 +238,15 @@ impl Journey {
         let clear = gtk::Button::with_label(&t("Clear"));
         clear.set_tooltip_text(Some(&t("Untick all the stops")));
         clear.add_css_class("flat");
+        let all = gtk::Button::with_label(&t("Select All"));
+        all.set_tooltip_text(Some(&t("Join every place listed, in the text's order")));
+        all.add_css_class("flat");
+        all.set_widget_name("journey-all");
+        count.set_wrap(true);
         let counted = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         counted.set_size_request(-1, 36);
         counted.append(&count);
+        counted.append(&all);
         counted.append(&clear);
         let head = gtk::Box::new(gtk::Orientation::Vertical, 8);
         head.set_margin_top(8);
@@ -322,6 +329,7 @@ impl Journey {
                 from,
                 to,
                 count,
+                all,
                 clear,
                 list,
                 place,
@@ -348,19 +356,13 @@ impl Journey {
         let w = Rc::downgrade(&j);
         j.clear.connect_clicked(move |_| {
             if let Some(j) = w.upgrade() {
-                let had = j.ticked.borrow().clone();
-                let shown: BTreeSet<_> = j.stops.borrow().iter().map(Stop::key).collect();
-                j.ticked.borrow_mut().retain(|k| !shown.contains(k));
-                j.fill();
-                j.save();
-                let (w, book) = (Rc::downgrade(&j), j.book.borrow().clone());
-                j.ctx.toast_action(&t("Stops cleared"), &t("Undo"), move || {
-                    if let Some(j) = w.upgrade().filter(|j| *j.book.borrow() == book) {
-                        *j.ticked.borrow_mut() = had.clone();
-                        j.fill();
-                        j.save();
-                    }
-                });
+                j.tick_all(false);
+            }
+        });
+        let w = Rc::downgrade(&j);
+        j.all.connect_clicked(move |_| {
+            if let Some(j) = w.upgrade() {
+                j.tick_all(true);
             }
         });
         let w = Rc::downgrade(&j);
@@ -373,7 +375,8 @@ impl Journey {
             let w = Rc::downgrade(&j);
             b.connect_clicked(move |_| {
                 if let Some(j) = w.upgrade() {
-                    if let Some(i) = j.beside(step) {
+                    // past the last one, the first again
+                    if let Some(i) = j.beside(step).or_else(|| j.first().filter(|_| step > 0)) {
                         j.list.select_row(j.list.row_at_index(i as i32).as_ref());
                         j.pick(i);
                     }
@@ -480,6 +483,29 @@ impl Journey {
         }
     }
 
+    /// Every stop listed ticked, or none, with the way back to how it was.
+    fn tick_all(&self, on: bool) {
+        let had = self.ticked.borrow().clone();
+        let shown: BTreeSet<_> = self.stops.borrow().iter().map(Stop::key).collect();
+        if on {
+            self.ticked.borrow_mut().extend(shown);
+        } else {
+            self.ticked.borrow_mut().retain(|k| !shown.contains(k));
+        }
+        // from its beginning
+        self.at.set(0);
+        self.fill();
+        self.save();
+        let (w, book) = (self.me.borrow().clone(), self.book.borrow().clone());
+        self.ctx.toast_action(&if on { t("All the places joined") } else { t("Stops cleared") }, &t("Undo"), move || {
+            if let Some(j) = w.upgrade().filter(|j| *j.book.borrow() == book) {
+                *j.ticked.borrow_mut() = had.clone();
+                j.fill();
+                j.save();
+            }
+        });
+    }
+
     fn is_on(&self, i: usize) -> bool {
         self.stops.borrow().get(i).is_some_and(|s| self.ticked.borrow().contains(&s.key()))
     }
@@ -560,6 +586,13 @@ impl Journey {
         }
     }
 
+    /// The first stop (of the ticked ones, if any is), unless you're on it.
+    fn first(&self) -> Option<usize> {
+        let n = self.stops.borrow().len();
+        let any = (0..n).any(|i| self.is_on(i));
+        (0..n).find(|i| !any || self.is_on(*i)).filter(|i| *i != self.at.get())
+    }
+
     /// The next stop at a place clicked on the map, from the one picked on.
     fn pin_picked(&self, pin: usize) {
         let (_, of) = self.pins();
@@ -597,6 +630,7 @@ impl Journey {
             (n, _) => format!("{n} {}", t("stops joined")),
         });
         self.clear.set_visible(joined > 0);
+        self.all.set_visible(stops.len() > 1 && (0..stops.len()).any(|i| !self.is_on(i)));
         for (i, n) in num.iter().enumerate() {
             let Some(row) = self.list.row_at_index(i as i32) else { continue };
             let mut c = row.child().and_then(|b| b.first_child());
@@ -648,7 +682,12 @@ impl Journey {
             }
         }
         self.prev.set_sensitive(self.beside(-1).is_some());
-        self.next.set_sensitive(self.beside(1).is_some());
+        // ticking the stops in order leaves you on the last: from there it
+        // goes back to the first, rather than nowhere
+        let more = self.beside(1).is_some();
+        self.next.set_sensitive(more || self.first().is_some());
+        self.next.set_label(&if more || self.first().is_none() { t("Next") } else { t("First Stop") });
+        self.next.set_tooltip_text(Some(&if more { t("The stop after") } else { t("Back to where it begins") }));
     }
 }
 
@@ -746,7 +785,14 @@ mod tests {
                 ticks[i].set_active(true);
             }
             assert_eq!(j.count.text(), "3 stops joined");
-            assert!(j.place.text().starts_with("3. ") && !j.next.is_sensitive());
+            // the last: the owner found Next "always grayed out" there
+            assert!(j.place.text().starts_with("3. ") && j.next.is_sensitive());
+            assert_eq!(j.next.label().as_deref(), Some("First Stop"));
+            j.next.emit_clicked();
+            assert_eq!((j.at.get(), j.next.label().as_deref()), (1, Some("Next")));
+            j.next.emit_clicked();
+            j.next.emit_clicked();
+            assert_eq!(j.at.get(), 5);
             j.prev.emit_clicked();
             assert_eq!(j.at.get(), 3);
             // a tick and a number for each row, read out with its place
@@ -760,8 +806,16 @@ mod tests {
             again.open("Acts", 13);
             assert_eq!(again.count.text(), j.count.text());
             assert!(!ctx.config.borrow().journeys["Acts"].stops.is_empty());
+            // all of them at once, and back to those you'd ticked
+            again.all.emit_clicked();
+            let shown = again.stops.borrow().len();
+            assert_eq!(again.count.text(), format!("{shown} stops joined"));
+            assert!(!again.all.is_visible() && again.clear.is_visible());
+            assert!(again.place.text().starts_with("1. ") && again.next.label().as_deref() == Some("Next"));
+            assert!(descendants(again.list.upcast_ref()).into_iter().filter_map(|w| w.downcast::<gtk::CheckButton>().ok()).all(|t| t.is_active()));
             // cleared, it can be undone (the message's button), and is forgotten
             again.clear.emit_clicked();
+            assert!(again.all.is_visible());
             assert!(!again.clear.is_visible() && !ctx.config.borrow().journeys.contains_key("Acts"));
             // the first chapter past the last takes it along
             j.from.set_selected(20);

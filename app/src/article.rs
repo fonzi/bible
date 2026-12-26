@@ -2,6 +2,7 @@
 //! pictures, each picture with its author and licence, and the credit.
 
 use crate::ctx::Ctx;
+use crate::i18n::t;
 use adw::prelude::*;
 use bible_core::Ref;
 use gtk::glib;
@@ -45,7 +46,6 @@ pub fn show(ctx: &Rc<Ctx>, art: &crate::wiki::Article, dir: &Path, add: &dyn Fn(
                 pic.set_content_fit(gtk::ContentFit::Contain);
                 pic.set_size_request(-1, 320);
                 pic.set_halign(gtk::Align::Fill);
-                bx.append(&pic);
                 let cap = gtk::Label::new(None);
                 let mut m = caption.clone();
                 let who = [artist.as_str(), license.as_str()]
@@ -62,6 +62,7 @@ pub fn show(ctx: &Rc<Ctx>, art: &crate::wiki::Article, dir: &Path, add: &dyn Fn(
                     ));
                 }
                 cap.set_markup(m.trim());
+                bx.append(&opens_large(ctx, &pic, &dir.join(file), m.trim()));
                 // a picture's own page, and nothing else its credit links to
                 cap.connect_activate_link(|_, uri| {
                     if from_wikimedia(uri) { glib::Propagation::Proceed } else { glib::Propagation::Stop }
@@ -90,8 +91,136 @@ pub fn show(ctx: &Rc<Ctx>, art: &crate::wiki::Article, dir: &Path, add: &dyn Fn(
     add(credit.upcast_ref());
 }
 
+/// A picture you can press to see it large. `caption` is markup.
+pub fn opens_large(ctx: &Rc<Ctx>, pic: &gtk::Picture, file: &Path, caption: &str) -> gtk::Button {
+    let b = gtk::Button::builder().child(pic).tooltip_text(t("See it large")).css_classes(["flat", "opens-large"]).build();
+    b.set_widget_name("opens-large");
+    b.set_cursor_from_name(Some("zoom-in"));
+    let (c, f, m) = (ctx.clone(), file.to_path_buf(), caption.to_string());
+    b.connect_clicked(move |_| large(&c, &f, &m));
+    b
+}
+
+/// A name to save a picture under: its caption's first words.
+fn save_name(caption: &str, file: &Path) -> String {
+    let words = gtk::pango::parse_markup(caption, '\0').map(|(_, t, _)| t.to_string()).unwrap_or_default();
+    let clean: String = words.lines().next().unwrap_or("").chars().map(|c| if c.is_alphanumeric() || " -".contains(c) { c } else { ' ' }).collect();
+    let mut name = String::new();
+    for w in clean.split_whitespace() {
+        if name.chars().count() + w.chars().count() > 50 {
+            break;
+        }
+        if !name.is_empty() {
+            name.push(' ');
+        }
+        name.push_str(w);
+    }
+    let name = if name.is_empty() { t("Picture") } else { name };
+    format!("{name}.{}", file.extension().and_then(|e| e.to_str()).unwrap_or("jpg"))
+}
+
+/// The picture as large as the window holds, with its caption and credit, and
+/// a way to save it. A press on it, or Esc, goes back.
+fn large(ctx: &Rc<Ctx>, file: &Path, caption: &str) {
+    let pic = gtk::Picture::for_filename(file);
+    pic.set_can_shrink(true);
+    pic.set_content_fit(gtk::ContentFit::Contain);
+    pic.set_vexpand(true);
+    pic.set_cursor_from_name(Some("zoom-out"));
+    let cap = gtk::Label::builder().wrap(true).justify(gtk::Justification::Center).css_classes(["caption"]).build();
+    cap.set_markup(caption);
+    cap.connect_activate_link(|_, uri| if from_wikimedia(uri) { glib::Propagation::Proceed } else { glib::Propagation::Stop });
+    let said = gtk::Label::builder().wrap(true).visible(false).css_classes(["caption", "dim-label"]).build();
+    said.set_widget_name("large-said");
+    let bx = gtk::Box::new(gtk::Orientation::Vertical, 8);
+    for m in [gtk::Box::set_margin_start, gtk::Box::set_margin_end, gtk::Box::set_margin_bottom] {
+        m(&bx, 12);
+    }
+    bx.append(&pic);
+    bx.append(&cap);
+    bx.append(&said);
+    let save = gtk::Button::builder().icon_name("document-save-as-symbolic").tooltip_text(t("Save this picture")).build();
+    save.set_widget_name("large-save");
+    let head = adw::HeaderBar::new();
+    head.pack_start(&save);
+    let tv = adw::ToolbarView::new();
+    tv.add_top_bar(&head);
+    tv.set_content(Some(&bx));
+    // (no larger than the window, whatever is asked)
+    let d = adw::Dialog::builder().title(t("Picture")).content_width(1600).content_height(1200).child(&tv).build();
+    d.set_widget_name("large-picture");
+    let click = gtk::GestureClick::new();
+    let w = d.downgrade();
+    click.connect_released(move |_, _, _, _| {
+        if let Some(d) = w.upgrade() {
+            d.close();
+        }
+    });
+    pic.add_controller(click);
+    let (f, name, s) = (file.to_path_buf(), save_name(caption, file), said.clone());
+    save.connect_clicked(move |b| {
+        let dlg = gtk::FileDialog::builder().title(t("Save this picture")).initial_name(name.as_str()).build();
+        let (f, s) = (f.clone(), s.clone());
+        dlg.save(b.root().and_downcast::<gtk::Window>().as_ref(), gtk::gio::Cancellable::NONE, move |r| {
+            let Some(to) = r.ok().and_then(|x| x.path()) else { return };
+            // (over itself, a copy would empty it)
+            let done = if to == f { Ok(0) } else { std::fs::copy(&f, &to) };
+            s.set_text(&match done {
+                Ok(_) => format!("{} {}", t("Saved to"), to.display()),
+                Err(e) => format!("{}: {e}", t("It couldn’t be saved")),
+            });
+            s.set_visible(true);
+            s.announce(&s.text(), gtk::AccessibleAnnouncementPriority::Medium);
+        });
+    });
+    if let Some(win) = ctx.window.get() {
+        d.present(Some(win));
+        pic.grab_focus();
+    }
+}
+
 /// Whether a link goes to Wikipedia or Wikimedia Commons, over https.
 pub fn from_wikimedia(uri: &str) -> bool {
     let host = uri.strip_prefix("https://").and_then(|r| r.split(['/', '?', '#']).next()).unwrap_or("");
     ["wikipedia.org", "wikimedia.org"].iter().any(|h| host == *h || host.ends_with(&format!(".{h}")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testutil::{descendants, find_named, gtk_test};
+
+    #[test]
+    fn a_picture_is_saved_under_its_caption() {
+        let f = Path::new("/x/12-3.png");
+        assert_eq!(save_name("<i>Saint Jerome in His Study</i>, 1451, by Antonio da Fabriano II, shows writing implements\n<small>credit</small>", f), "Saint Jerome in His Study 1451 by Antonio da.png");
+        assert_eq!(save_name("", f), "Picture.png");
+        assert_eq!(save_name("../../etc", f), "etc.png");
+    }
+
+    /// The owner: "if i can click these and they go large … or save".
+    #[test]
+    fn a_picture_pressed_goes_large_with_its_caption_and_a_way_to_save_it() {
+        gtk_test(|| {
+            let ctx = crate::testutil::ctx();
+            let win = adw::ApplicationWindow::builder().default_width(1000).default_height(700).build();
+            let _ = ctx.window.set(win.clone());
+            let file = std::env::temp_dir().join(format!("large-{}.png", std::process::id()));
+            gtk::gdk::MemoryTexture::new(2, 2, gtk::gdk::MemoryFormat::R8g8b8a8, &glib::Bytes::from(&[90u8; 16][..]), 8).save_to_png(&file).unwrap();
+            let pic = gtk::Picture::for_filename(&file);
+            let b = opens_large(&ctx, &pic, &file, "Jerome\n<small>credit</small>");
+            win.set_content(Some(&b));
+            win.present();
+            crate::testutil::pump();
+            b.emit_clicked();
+            crate::testutil::pump();
+            let d = win.visible_dialog().expect("large");
+            let on: &gtk::Widget = d.upcast_ref();
+            assert_eq!(d.widget_name(), "large-picture");
+            assert!(descendants(on).iter().any(|x| x.is::<gtk::Picture>()));
+            assert!(crate::testutil::has_text(on, "Jerome\ncredit") && find_named(on, "large-save").is_some());
+            d.force_close();
+            let _ = std::fs::remove_file(&file);
+        });
+    }
 }

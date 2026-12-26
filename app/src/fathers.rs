@@ -269,8 +269,8 @@ impl FathersView {
         let file = picture_file(&self.id.borrow(), src).filter(|f| f.exists());
         let said = if alt.is_empty() { crate::i18n::t("A picture") } else { alt.to_string() };
         let l = gtk::Label::builder().wrap(true).justify(gtk::Justification::Center).css_classes(["caption", "dim-label"]).build();
-        match file.and_then(|f| gtk::gdk::Texture::from_filename(f).ok()) {
-            Some(tx) => {
+        match file.and_then(|f| gtk::gdk::Texture::from_filename(&f).ok().map(|tx| (f, tx))) {
+            Some((f, tx)) => {
                 let p = gtk::Picture::for_paintable(&tx);
                 p.set_can_shrink(true);
                 p.set_content_fit(gtk::ContentFit::Contain);
@@ -278,7 +278,7 @@ impl FathersView {
                 p.set_size_request(-1, tx.height().clamp(24, 420));
                 p.set_alternative_text(Some(&said));
                 p.set_widget_name("volume-picture");
-                b.append(&p);
+                b.append(&crate::article::opens_large(&self.ctx, &p, &f, &gtk::glib::markup_escape_text(alt)));
                 l.set_text(alt);
                 l.set_visible(!alt.is_empty());
             }

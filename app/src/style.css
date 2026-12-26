@@ -119,6 +119,9 @@ button.book-chip { border-radius: 999px; padding: 4px 12px; }
 .preview-card { padding: 12px 14px; }
 /* the church fathers on a verse */
 .fathers-card { padding: 10px 12px; }
+/* its dark ground is round where the buttons on it are */
+.map-zoom { border-radius: 10px; }
+.opens-large { padding: 4px; border-radius: 10px; }
 .fathers-here { background-color: alpha(@accent_bg_color, 0.16); border-radius: 6px; padding: 6px 8px; }
 .word-bar { padding: 0; min-width: 4px; min-height: 0; border-radius: 2px; }
 .word-verse { padding: 10px 12px; }

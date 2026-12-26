@@ -224,6 +224,10 @@ once its test is in the app's own suite.
 | 185 | "Clear" on a journey couldn't be undone, and its stops weren't kept | users | medium |
 | 186 | A sermon on the verse was missed when the library names its passage in a tag of its own | owner's volumes | high |
 | 187 | Anything laid out past the window's edge stayed there, where no click reaches it | review | high |
+| 188 | Getting an article on a church father, nothing showed it was working | owner | medium |
+| 189 | Pictures Wikipedia held back were each waited for, 20 seconds at a time | review | medium |
+| 190 | Places in Order: ticking the stops in order left Next greyed out | owner | medium |
+| 191 | The map's zoom buttons had square dark corners behind them | owner's picture | low |
 
 ## Open
 

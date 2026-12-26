@@ -110,6 +110,7 @@ impl MapView {
         let zoom_box = gtk::Box::new(gtk::Orientation::Vertical, 0);
         zoom_box.add_css_class("linked");
         zoom_box.add_css_class("osd");
+        zoom_box.add_css_class("map-zoom");
         zoom_box.set_halign(gtk::Align::End);
         zoom_box.set_valign(gtk::Align::Start);
         zoom_box.set_margin_top(8);
