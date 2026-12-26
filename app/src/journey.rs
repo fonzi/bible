@@ -3,6 +3,7 @@
 //! joined until you tick the stops of the journey yourself; the lines go
 //! straight from one to the next, and aren't roads.
 
+use crate::config::Kept;
 use crate::ctx::{page, Ctx, Section};
 use crate::i18n::t;
 use crate::map::{MapView, Route};
@@ -26,6 +27,13 @@ impl Stop {
     fn key(&self) -> (u16, u16, String) {
         (self.chapter, self.verse, self.place.name.clone())
     }
+}
+
+/// "13:4 Seleucia", as a kept journey writes a stop.
+fn read_key(s: &str) -> Option<(u16, u16, String)> {
+    let (at, name) = s.split_once(' ')?;
+    let (c, v) = at.split_once(':')?;
+    Some((c.parse().ok()?, v.parse().ok()?, name.to_string()))
 }
 
 fn same(a: &Place, b: &Place) -> bool {
@@ -340,8 +348,19 @@ impl Journey {
         let w = Rc::downgrade(&j);
         j.clear.connect_clicked(move |_| {
             if let Some(j) = w.upgrade() {
-                j.ticked.borrow_mut().clear();
+                let had = j.ticked.borrow().clone();
+                let shown: BTreeSet<_> = j.stops.borrow().iter().map(Stop::key).collect();
+                j.ticked.borrow_mut().retain(|k| !shown.contains(k));
                 j.fill();
+                j.save();
+                let (w, book) = (Rc::downgrade(&j), j.book.borrow().clone());
+                j.ctx.toast_action(&t("Stops cleared"), &t("Undo"), move || {
+                    if let Some(j) = w.upgrade().filter(|j| *j.book.borrow() == book) {
+                        *j.ticked.borrow_mut() = had.clone();
+                        j.fill();
+                        j.save();
+                    }
+                });
             }
         });
         let w = Rc::downgrade(&j);
@@ -387,16 +406,22 @@ impl Journey {
         }
         let Some(info) = v11n::kjv().book(book) else { return };
         let chapter = chapter.clamp(1, info.chapters());
+        let mut range = (chapter, chapter);
         if *self.book.borrow() != book {
-            self.ticked.borrow_mut().clear();
             *self.book.borrow_mut() = book.to_string();
+            // the journey you left in this book, last time or last week
+            let kept = self.ctx.config.borrow().journeys.get(book).cloned().unwrap_or_default();
+            *self.ticked.borrow_mut() = kept.stops.iter().filter_map(|k| read_key(k)).collect();
+            if (kept.from..=kept.to).contains(&chapter) && kept.to <= info.chapters() {
+                range = (kept.from, kept.to);
+            }
         }
         self.filling.set(true);
         let names: Vec<String> = (1..=info.chapters()).map(|c| Ref::new(book, c, 0).to_string()).collect();
         let names: Vec<&str> = names.iter().map(String::as_str).collect();
-        for dd in [&self.from, &self.to] {
+        for (dd, c) in [(&self.from, range.0), (&self.to, range.1)] {
             dd.set_model(Some(&gtk::StringList::new(&names)));
-            dd.set_selected(chapter as u32 - 1);
+            dd.set_selected(c as u32 - 1);
         }
         self.filling.set(false);
         self.load();
@@ -431,14 +456,28 @@ impl Journey {
         let (a, b) = self.range();
         let book = self.book.borrow().clone();
         let found = stops(&book, a, b, |c, v| self.words(c, v));
-        // ticks on chapters no longer shown go with them
-        self.ticked.borrow_mut().retain(|k| found.iter().any(|s| s.key() == *k));
         *self.stops.borrow_mut() = found;
         self.at.set(0);
         let name = Ref::new(&book, a, 0).to_string();
         self.title.set_subtitle(&if a == b { name } else { format!("{name}–{b}") });
         self.fill();
         self.show_stop(true);
+        self.save();
+    }
+
+    /// The chapters and the ticks, for when you come back to this book.
+    fn save(&self) {
+        let (from, to) = self.range();
+        let kept = Kept { from, to, stops: self.ticked.borrow().iter().map(|(c, v, name)| format!("{c}:{v} {name}")).collect() };
+        let book = self.book.borrow().clone();
+        let mut c = self.ctx.config.borrow_mut();
+        // (nothing ticked isn't worth remembering)
+        let had = if kept.stops.is_empty() { c.journeys.remove(&book) } else { c.journeys.insert(book, kept.clone()) };
+        let changed = had != Some(kept.clone()) && !(had.is_none() && kept.stops.is_empty());
+        drop(c);
+        if changed {
+            self.ctx.save_config();
+        }
     }
 
     fn is_on(&self, i: usize) -> bool {
@@ -468,6 +507,7 @@ impl Journey {
                 j.list.select_row(j.list.row_at_index(i as i32).as_ref());
                 j.at.set(i);
                 j.show_stop(false);
+                j.save();
             });
             let number = gtk::Label::builder().xalign(1.0).width_chars(2).css_classes(["dim-label", "numeric"]).build();
             number.set_widget_name("stop-number");
@@ -547,10 +587,12 @@ impl Journey {
     fn show_stop(&self, fit: bool) {
         let stops = self.stops.borrow().clone();
         let num = numbers(&stops, |i| self.is_on(i));
+        let places = self.pins().0.len();
         let joined = num.iter().flatten().max().copied().unwrap_or(0);
         self.count.set_text(&match (joined, stops.len()) {
             (0, 1) => t("1 place named"),
-            (0, n) => format!("{n} {}", t("places named")),
+            (0, n) if n == places => format!("{n} {}", t("places named")),
+            (0, n) => format!("{places} {}, {n} {}", t("places"), t("times named")),
             (1, _) => t("1 stop: tick the next"),
             (n, _) => format!("{n} {}", t("stops joined")),
         });
@@ -696,7 +738,7 @@ mod tests {
             j.to.set_selected(13);
             pump();
             let n = j.stops.borrow().len();
-            assert!(n > 10 && j.count.text().starts_with(&n.to_string()), "{}", j.count.text());
+            assert!(n > 10 && j.count.text().ends_with(&format!(" places, {n} times named")), "{}", j.count.text());
             assert_eq!(j.title.subtitle(), "Acts 13–14");
             assert!(!j.clear.is_visible(), "nothing is joined till you say so");
             let ticks: Vec<gtk::CheckButton> = descendants(j.list.upcast_ref()).into_iter().filter_map(|w| w.downcast().ok()).collect();
@@ -713,6 +755,14 @@ mod tests {
             j.to.set_selected(12);
             pump();
             assert!(j.stops.borrow().len() < n && j.count.text().ends_with("joined"), "{}", j.count.text());
+            // another day, a new window: as you left it
+            let again = Journey::new(&ctx);
+            again.open("Acts", 13);
+            assert_eq!(again.count.text(), j.count.text());
+            assert!(!ctx.config.borrow().journeys["Acts"].stops.is_empty());
+            // cleared, it can be undone (the message's button), and is forgotten
+            again.clear.emit_clicked();
+            assert!(!again.clear.is_visible() && !ctx.config.borrow().journeys.contains_key("Acts"));
             // the first chapter past the last takes it along
             j.from.set_selected(20);
             assert_eq!(j.to.selected(), 20);

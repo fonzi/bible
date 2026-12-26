@@ -595,7 +595,7 @@ impl Section for Today {
             b.connect_clicked(move |_| ctx.go("library"));
             c.append(&b);
         } else {
-            let r = Ref::new(&cfg.book, cfg.chapter.max(1), 0);
+            let r = Ref::new(&cfg.book, cfg.chapter.max(1), cfg.verse);
             // a new install hasn't left off anywhere
             let begun = cfg.reading_begun;
             c.append(&label(&crate::i18n::t(if begun { "Pick up where you left off" } else { "Start reading" }),
@@ -619,7 +619,15 @@ impl Section for Today {
             b.set_halign(gtk::Align::Start);
             b.set_margin_top(6);
             let ctx = self.ctx.clone();
-            b.connect_clicked(move |_| ctx.open_ref(&r));
+            b.connect_clicked(move |_| {
+                // left a moment ago: the page is still where you were
+                let still = ctx.reader_seen.get();
+                if still {
+                    ctx.go("bible");
+                } else {
+                    ctx.open_ref(&r);
+                }
+            });
             c.append(&b);
             if let Some(story) = self.story(&cfg.book, cfg.chapter.max(1)) {
                 let row = gtk::Box::new(gtk::Orientation::Horizontal, 24);

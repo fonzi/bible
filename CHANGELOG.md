@@ -7,6 +7,11 @@
 - Church fathers, in the side panel: what early Christian writers said on
   the verse you're on, the sermons on its passage first, each with Read in
   Context. Download the volumes you want; it suggests the ones on your book.
+  Each quote says who wrote it and when, with a page about him: Wikipedia's
+  article, downloaded once and kept.
+- The church fathers' volumes come with their pictures, where a book has any
+  (for a volume you already have, remove it and get it again), and the
+  contents number the sermons.
 - Places in Order, from the Map in the side panel: the places a chapter (or
   several) names, in the text's order, beside a large map. Tick the stops of
   a journey and they're joined and numbered; go along them verse by verse.
@@ -29,6 +34,8 @@
   in a card of its own.
 - The reader fits every window width. Between 720 and 1000 pixels its header
   could push the close button out of sight.
+- Whatever pushes a page past the window's edge, the page is made to fit
+  again: what's out there can't be clicked, the close button least of all.
 - The tabs, the player and the trail line up, and round buttons are round.
 - The splash screens are see-through from the first moment.
 - Opening the study you're already in offers to bring your changes back.
@@ -42,6 +49,17 @@
 - With a screen reader: the main menu's items have names, search results are
   read with their words, Ctrl+L asks for a passage from any page, Return
   opens a cross-reference, and what you open puts you on its verse.
+- Continue reading goes back to the page as you left it, and the next day to
+  the verse you were on.
+- With the keyboard or a screen reader, wherever you go puts you on the verse,
+  and says it. The arrow keys make the verse you're on the current one, for the
+  side panel too.
+- A right click on a verse is a step in the trail, its menu never covers the
+  verse, and it has Cross-references.
+- Search marks every word you searched for, and says plainly when what it
+  found is in another Bible, with one click back to yours.
+- Places in Order remembers the stops you ticked, and Clear can be undone.
+- 27 verses of the King James showed stray marks ("\nd"). They're gone.
 - Fixed two crashes: showing a message where the desktop has no message bus,
   and a menu opened on a page that had just gone.
 

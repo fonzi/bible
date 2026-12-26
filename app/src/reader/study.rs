@@ -73,6 +73,27 @@ impl Reader {
         self.update_panel();
     }
 
+    /// The keyboard has come to a verse.
+    fn arrived(&self) {
+        let Some(v) = self.list.focus_child().and_then(|c| c.widget_name().parse::<u16>().ok()) else { return };
+        let (sel, chapter, book) = {
+            let st = self.state.borrow();
+            (st.sel, st.chapter, st.book.clone())
+        };
+        if v == sel || chapter == 0 {
+            return;
+        }
+        self.read_on.set(true);
+        if !self.study_btn.is_active() {
+            self.name_verse(v);
+            self.show_away(sel, v, &book, chapter);
+            return;
+        }
+        self.state.borrow_mut().sel = v;
+        self.mark_selected();
+        self.update_panel();
+    }
+
     /// With Follow off: "Showing 1:16 · you're at 1:18", and a way back.
     fn show_away(&self, sel: u16, at: u16, book: &str, chapter: u16) {
         let away = sel > 0 && sel != at;
@@ -149,8 +170,24 @@ impl Reader {
         self.scroller.add_controller(wheel);
         let keys = gtk::EventControllerKey::new();
         let m = mark.clone();
+        let w = Rc::downgrade(self);
         keys.connect_key_pressed(move |_, k, _, _| {
             use gtk::gdk::Key;
+            // from verse to verse with the arrows: the verse you come to is
+            // the one you're on, whatever the page does to show it
+            if [Key::Down, Key::Up].contains(&k) {
+                if let Some(r) = w.upgrade().filter(|r| r.list.focus_child().is_some()) {
+                    r.user_scrolled.set(false);
+                    r.flick.set(None);
+                    let w = Rc::downgrade(&r);
+                    glib::idle_add_local_once(move || {
+                        if let Some(r) = w.upgrade() {
+                            r.arrived();
+                        }
+                    });
+                    return glib::Propagation::Proceed;
+                }
+            }
             if [Key::Page_Down, Key::Page_Up, Key::Down, Key::Up, Key::space, Key::Home, Key::End].contains(&k) {
                 m();
             }

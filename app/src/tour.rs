@@ -210,6 +210,8 @@ impl Tour {
             if let Some(t) = w.upgrade() {
                 if last {
                     t.close();
+                    // where it began, not on the page it last pointed at
+                    t.ctx.go("today");
                 } else {
                     t.show(t.at.get() + 1, 1);
                 }

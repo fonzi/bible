@@ -52,6 +52,8 @@ impl Reader {
             st.book == r.book && st.chapter.max(1) == r.chapter.max(1)
         };
         if !own || here || self.ctx.moves_here.get() {
+            let was = self.ctx.bible().map(|m| m.name.clone());
+            let changed = bible.is_some();
             if let Some(b) = bible {
                 self.flush_note();
                 self.ctx.config.borrow_mut().bible = b;
@@ -59,6 +61,14 @@ impl Reader {
                 self.fill_books();
             }
             self.open(r);
+            // the Bible you read has changed with it: said, with the way back
+            if let (true, Some(was), Some(now)) = (changed, was, self.ctx.bible()) {
+                if was != now.name {
+                    let (c, r) = (self.ctx.clone(), r.clone());
+                    let back = format!("{} {}", crate::i18n::t("Back to"), self.ctx.short_name(&was));
+                    self.ctx.toast_action(&format!("{} {}", crate::i18n::t("You’re reading the"), self.ctx.plain_name(&now.name)), &back, move || c.open_ref_in(&r, &was));
+                }
+            }
             return;
         }
         let from = self.snapshot();

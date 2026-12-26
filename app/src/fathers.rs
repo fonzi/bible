@@ -24,6 +24,7 @@ pub struct FathersView {
     id: RefCell<String>,
     parts: RefCell<Vec<Part>>,
     at: Cell<usize>,
+    about: gtk::Button,
     me: RefCell<Weak<FathersView>>,
 }
 
@@ -73,6 +74,12 @@ impl FathersView {
             .build();
         hb.pack_end(&next);
         hb.pack_end(&prev);
+        let about = gtk::Button::from_icon_name("avatar-default-symbolic");
+        let tip = crate::i18n::t("About the author: Who wrote this volume, and when he lived");
+        about.set_tooltip_text(Some(&tip));
+        about.update_property(&[gtk::accessible::Property::Label(&tip)]);
+        about.set_widget_name("volume-about");
+        hb.pack_end(&about);
         hb.pack_end(&toc_btn);
         root.add_top_bar(&hb);
 
@@ -144,7 +151,15 @@ impl FathersView {
             id: RefCell::new(String::new()),
             parts: RefCell::new(vec![]),
             at: Cell::new(0),
+            about: about.clone(),
             me: RefCell::new(Weak::new()),
+        });
+        let w = Rc::downgrade(&v);
+        about.connect_clicked(move |_| {
+            if let Some(v) = w.upgrade() {
+                let id = v.id.borrow().clone();
+                crate::authors::about(&v.ctx, &id, None);
+            }
         });
         *v.me.borrow_mut() = Rc::downgrade(&v);
         // other pages open a volume through ctx, never this module directly
@@ -205,6 +220,7 @@ impl FathersView {
         }
         *self.id.borrow_mut() = id.to_string();
         self.title.set_title(title_of(id));
+        self.about.set_visible(!crate::authors::of_volume(id).is_empty());
         self.title.set_subtitle("");
         self.stack.set_visible_child_name("loading");
         if !self.toc_pop.is_collapsed() {
@@ -243,6 +259,33 @@ impl FathersView {
             v.stack.set_visible_child_name("text");
             v.show(place);
         });
+    }
+
+    /// A picture of the book, where it stands in the text, with its caption.
+    fn picture(&self, src: &str, alt: &str) -> gtk::Box {
+        let b = gtk::Box::new(gtk::Orientation::Vertical, 4);
+        b.set_margin_top(10);
+        b.set_margin_bottom(10);
+        let file = picture_file(&self.id.borrow(), src).filter(|f| f.exists());
+        let said = if alt.is_empty() { crate::i18n::t("A picture") } else { alt.to_string() };
+        let l = gtk::Label::builder().wrap(true).justify(gtk::Justification::Center).css_classes(["caption", "dim-label"]).build();
+        match file.and_then(|f| gtk::gdk::Texture::from_filename(f).ok()) {
+            Some(tx) => {
+                let p = gtk::Picture::for_paintable(&tx);
+                p.set_can_shrink(true);
+                p.set_content_fit(gtk::ContentFit::Contain);
+                // as large as it is, up to a page's height: a small ornament stays small
+                p.set_size_request(-1, tx.height().clamp(24, 420));
+                p.set_alternative_text(Some(&said));
+                p.set_widget_name("volume-picture");
+                b.append(&p);
+                l.set_text(alt);
+                l.set_visible(!alt.is_empty());
+            }
+            None => l.set_text(&format!("[{said}: {}]", crate::i18n::t("not downloaded. Remove this volume in Downloads and get it again for its pictures"))),
+        }
+        b.append(&l);
+        b
     }
 
     fn show(&self, i: usize) {
@@ -310,6 +353,10 @@ impl FathersView {
         // asked for at a paragraph (a quoted verse): that one marked, in view
         let here = self.ctx.volume_para.take();
         for (n, t) in p.paras.iter().enumerate() {
+            if let Some((src, alt)) = picture(t) {
+                self.body.append(&self.picture(src, alt));
+                continue;
+            }
             let l = gtk::Label::new(Some(t));
             l.set_wrap(true);
             l.set_xalign(0.0);

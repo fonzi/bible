@@ -95,6 +95,7 @@ impl Reader {
         *self.tabs.borrow_mut() = tabs;
         self.ctx.config.borrow_mut().current_study = s.name.clone();
         self.apply(&front);
+        self.land();
         s.opened = chrono::Local::now().format("%Y-%m-%d").to_string();
         let _ = studies::save(&self.notes_dir(), &s);
         self.save_tabs();

@@ -3,6 +3,16 @@
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
+/// A journey as you left it: its first and last chapter, and the stops
+/// ("13:4 Seleucia").
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct Kept {
+    pub from: u16,
+    pub to: u16,
+    pub stops: Vec<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct SourceCfg {
     pub name: String,
@@ -105,6 +115,8 @@ pub struct Config {
     pub commentary: String,
     pub book: String,
     pub chapter: u16,
+    /// the verse at the top of the page when you left it (0: the chapter's top)
+    pub verse: u16,
     pub dismissed_tips: Vec<String>,
     /// "devotional" or "off"
     pub daily_card: String,
@@ -133,6 +145,8 @@ pub struct Config {
     pub plan: Option<bible_core::plans::PlanState>,
     /// the section last read in each church fathers volume
     pub fathers_place: std::collections::BTreeMap<String, usize>,
+    /// Places in Order: each book's chapters and the stops ticked in it
+    pub journeys: std::collections::BTreeMap<String, Kept>,
     /// bookmarked verses, "John.3.16", with their tags
     pub bookmarks: Vec<Bookmark>,
 }
@@ -187,6 +201,8 @@ impl Default for Config {
             // the desktop's accent, as GNOME apps use; the church year is a choice
             accent: "system".into(),
             fathers_place: Default::default(),
+            journeys: Default::default(),
+            verse: 0,
             check_updates: true,
             offline: false,
             language: String::new(),

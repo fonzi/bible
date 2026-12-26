@@ -56,6 +56,23 @@ fn whole(text: &str, q: &str) -> Option<usize> {
     text.match_indices(q).map(|(i, _)| i).find(|i| !letter(text[..*i].chars().next_back()) && !letter(text[i + q.len()..].chars().next()))
 }
 
+/// A verse with the words looked for marked, everywhere they stand in it.
+fn mark_all(text: &str, lower: &str, q: &str, exact: bool) -> String {
+    let (mut out, mut from) = (String::new(), 0);
+    // (a letter's small form can take more room: then nothing is marked)
+    while lower.len() == text.len() && !q.is_empty() {
+        let Some(i) = (if exact { whole(&lower[from..], q) } else { lower[from..].find(q) }).map(|i| from + i) else { break };
+        let end = i + q.len();
+        if !text.is_char_boundary(i) || !text.is_char_boundary(end) {
+            break;
+        }
+        out.push_str(&format!("{}<span background=\"{}\" bgalpha=\"45%\">{}</span>", glib::markup_escape_text(&text[from..i]), crate::colours::FOUND, glib::markup_escape_text(&text[i..end])));
+        from = end;
+    }
+    out.push_str(&glib::markup_escape_text(&text[from..]));
+    out
+}
+
 /// "H2617", "G26": a Greek or Hebrew word by its Strong's number.
 fn is_strong(q: &str) -> bool {
     let q = q.trim();
@@ -410,7 +427,7 @@ impl Search {
         for (name, n) in &found {
             let Some(i) = self.names.borrow().iter().position(|x| x == name) else { continue };
             let verses = if *n == 1 { crate::i18n::t("1 verse") } else { format!("{n} {}", crate::i18n::t("verses")) };
-            let said = format!("{} {}: {verses}", crate::i18n::t("Found in the"), self.ctx.short_name(name));
+            let said = format!("{} {}: {verses}", crate::i18n::t("Found in the"), self.ctx.plain_name(name));
             let b = gtk::Button::with_label(&said);
             b.add_css_class("pill");
             b.add_css_class("suggested-action");
@@ -426,7 +443,7 @@ impl Search {
         let fits = |name: &str| !strong || lib.get(name).is_some_and(|m| crate::translations::has_strongs(&m));
         if none && found.is_empty() {
             for (i, name) in self.names.borrow().iter().enumerate().filter(|(i, n)| *i != here && fits(n)).take(6) {
-                let b = gtk::Button::with_label(&format!("{} {}", crate::i18n::t("Search the"), self.ctx.short_name(name)));
+                let b = gtk::Button::with_label(&format!("{} {}", crate::i18n::t("Look in the"), self.ctx.plain_name(name)));
                 b.add_css_class("pill");
                 let dd = self.dd.clone();
                 b.connect_clicked(move |_| dd.set_selected(i as u32)); // and it searches
@@ -467,20 +484,11 @@ impl Search {
         let ql = q.to_lowercase();
         for (r, text) in hits.iter().skip(page * PER_PAGE).take(PER_PAGE) {
             let lower = text.to_lowercase();
-            let marked = match if self.exact.get() { whole(&lower, &ql) } else { lower.find(&ql) } {
+            let marked = match (strong.as_ref(), near.as_deref()) {
                 // each word that stands for it, whatever the English
-                _ if strong.is_some() => crate::translations::marked(strong.as_ref().unwrap(), &(r.book.clone(), r.chapter, r.verse), q.trim()),
-                _ if near.is_some() => mark_words(text, near.as_deref().unwrap_or_default()),
-                Some(i) if text.is_char_boundary(i) && text.is_char_boundary(i + ql.len()) => {
-                    format!(
-                        "{}<span background=\"{}\" bgalpha=\"45%\">{}</span>{}",
-                        glib::markup_escape_text(&text[..i]),
-                        crate::colours::FOUND,
-                        glib::markup_escape_text(&text[i..i + ql.len()]),
-                        glib::markup_escape_text(&text[i + ql.len()..])
-                    )
-                }
-                _ => glib::markup_escape_text(text).to_string(),
+                (Some(m), _) => crate::translations::marked(m, &(r.book.clone(), r.chapter, r.verse), q.trim()),
+                (_, Some(roots)) => mark_words(text, roots),
+                _ => mark_all(text, &lower, &ql, self.exact.get()),
             };
             let row = adw::ActionRow::builder()
                 .title(r.to_string())
@@ -554,6 +562,16 @@ mod tests {
     use super::*;
 
     use crate::testutil::{ctx_with_books, gtk_test, has_text, pump};
+
+    #[test]
+    fn every_place_a_word_stands_is_marked() {
+        let v = "Charity suffereth long; charity envieth not; charity vaunteth not & so on";
+        let m = mark_all(v, &v.to_lowercase(), "charity", false);
+        assert_eq!(m.matches("<span").count(), 3, "{m}");
+        assert!(gtk::pango::parse_markup(&m, '\0').is_ok_and(|p| p.1 == v));
+        let v = "delight in the light";
+        assert_eq!(mark_all(v, v, "light", true).matches("<span").count(), 1);
+    }
 
     #[test]
     fn words_in_quotes_are_whole_words() {

@@ -99,10 +99,13 @@ pub fn reason(e: &io::Error) -> String {
     }
 }
 
+/// Begins the folder of an article on a person, beside those on the books.
+pub const PERSON: &str = "person-";
+
 /// How many books have their article saved.
 pub fn count() -> usize {
     std::fs::read_dir(dir())
-        .map(|r| r.flatten().filter(|e| e.path().join("article.json").exists()).count())
+        .map(|r| r.flatten().filter(|e| !e.file_name().to_string_lossy().starts_with(PERSON) && e.path().join("article.json").exists()).count())
         .unwrap_or(0)
 }
 

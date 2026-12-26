@@ -67,7 +67,7 @@ fn xml_path(id: &str) -> PathBuf {
     dir().join(format!("{id}.xml"))
 }
 /// Bump the number when parsing changes, so volumes are read again.
-const PARSE_VERSION: u32 = 3;
+const PARSE_VERSION: u32 = 4;
 
 fn cache_path(id: &str) -> PathBuf {
     dir().join(format!("{id}.v{PARSE_VERSION}.json"))
@@ -87,6 +87,7 @@ pub fn installed() -> Vec<&'static str> {
 pub fn remove(id: &str) {
     forget(id);
     let _ = std::fs::remove_file(xml_path(id));
+    let _ = std::fs::remove_dir_all(pictures_dir(id));
     // parsed copies of any version
     if let Ok(rd) = std::fs::read_dir(dir()) {
         for e in rd.flatten() {
@@ -123,7 +124,96 @@ pub fn download(id: &str, progress: &mut dyn FnMut(u64, u64)) -> std::io::Result
     let _ = std::fs::remove_file(cache_path(id));
     let _ = std::fs::remove_file(cites_path(id));
     forget(id);
+    // and its pictures; the text is worth having without one that won't come
+    let _ = std::fs::remove_dir_all(pictures_dir(id));
+    let xml = std::fs::read(xml_path(id)).unwrap_or_default();
+    get_pictures(id, &String::from_utf8_lossy(&xml), &|u, to| bible_sword::install::download_file(u, to, &mut |_, _| {}).map(|_| ()));
     Ok(())
+}
+
+/// Marks a picture among a part's paragraphs: "\u{FFFC}files/x.png\u{1F}its caption".
+const PICTURE: char = '\u{FFFC}';
+
+/// A paragraph that is a picture: where the book says it is, and its caption.
+pub fn picture(para: &str) -> Option<(&str, &str)> {
+    para.strip_prefix(PICTURE)?.split_once('\u{1F}')
+}
+
+fn pictures_dir(id: &str) -> PathBuf {
+    dir().join(format!("{id}-pictures"))
+}
+
+/// Where a picture of a volume is kept: a plain name in the volume's own
+/// folder, whatever its address says. None for what isn't a picture.
+pub fn picture_file(id: &str, src: &str) -> Option<PathBuf> {
+    let name = src.split(['?', '#']).next()?.rsplit('/').next()?;
+    let ok = !name.starts_with('.') && name.chars().all(|c| c.is_ascii_alphanumeric() || "._-".contains(c));
+    let kind = name.rsplit('.').next()?.to_ascii_lowercase();
+    (ok && ["png", "jpg", "jpeg", "gif"].contains(&kind.as_str())).then(|| pictures_dir(id).join(name))
+}
+
+/// A picture's address: beside the volume, and only at CCEL.
+fn picture_url(id: &str, src: &str) -> Option<String> {
+    let u = if src.starts_with("https://") || src.starts_with("http://") {
+        src.replacen("http://", "https://", 1)
+    } else if src.starts_with("//") {
+        format!("https:{src}")
+    } else if src.starts_with('/') {
+        format!("https://ccel.org{src}")
+    } else {
+        format!("{}/{src}", url(id).rsplit_once('/')?.0)
+    };
+    (u.starts_with("https://ccel.org/") || u.starts_with("https://www.ccel.org/")).then_some(u)
+}
+
+/// The most pictures taken with one volume.
+const PICTURES: usize = 200;
+
+fn get_pictures(id: &str, xml: &str, get: &dyn Fn(&str, &std::path::Path) -> std::io::Result<()>) {
+    let mut seen = std::collections::BTreeSet::new();
+    for p in parse(xml).iter().flat_map(|p| p.paras.iter()) {
+        let Some((src, _)) = picture(p) else { continue };
+        let (Some(u), Some(to)) = (picture_url(id, src), picture_file(id, src)) else { continue };
+        if seen.len() >= PICTURES || !seen.insert(to.clone()) {
+            continue;
+        }
+        if std::fs::create_dir_all(pictures_dir(id)).is_err() || get(&u, &to).is_err() {
+            let _ = std::fs::remove_file(&to);
+        }
+    }
+}
+
+/// Every <img> as the mark the paragraphs keep it by, before the empty tags go.
+fn mark_pictures(xml: &str) -> String {
+    let mut out = String::with_capacity(xml.len());
+    let mut rest = xml;
+    while let Some(i) = rest.find("<img") {
+        let tail = &rest[i..];
+        let Some(j) = tail.find('>').filter(|_| tail[4..].starts_with([' ', '\n', '\r', '\t'])) else {
+            out.push_str(&rest[..i + 4]);
+            rest = &rest[i + 4..];
+            continue;
+        };
+        out.push_str(&rest[..i]);
+        let tag = &tail[..j];
+        let attr = |name: &str| {
+            let at = tag.find(&format!(" {name}=")).or_else(|| tag.find(&format!("\n{name}=")))? + name.len() + 2;
+            let q = tag[at..].chars().next().filter(|c| ['"', '\''].contains(c))?;
+            tag[at + 1..].split(q).next()
+        };
+        if let Some(src) = attr("src").filter(|s| !s.is_empty()) {
+            let alt = attr("alt").or_else(|| attr("title")).unwrap_or("").replace(['\n', '\r'], " ");
+            out.push_str(&format!("{PICTURE}{src}\u{1F}{}{PICTURE}", alt.trim()));
+        }
+        rest = &tail[j + 1..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Text with pictures in it, piece by piece: the words between, and each picture.
+fn pieces(t: &str) -> Vec<String> {
+    t.split(PICTURE).enumerate().filter_map(|(i, s)| if i % 2 == 1 { Some(format!("{PICTURE}{}", s.trim())) } else { Some(s.trim().to_string()).filter(|s| !s.is_empty()) }).collect()
 }
 
 static FETCHING: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(vec![]);
@@ -246,7 +336,8 @@ const CITE: (char, char) = ('\u{E000}', '\u{E001}');
 fn mark_cites(xml: &str) -> String {
     let mut out = String::with_capacity(xml.len());
     let mut rest = xml;
-    while let Some(i) = rest.find("<scripRef") {
+    // <scripRef> is a verse quoted, <scripCom> the passage a sermon is on
+    while let Some(i) = rest.find("<scripRef").into_iter().chain(rest.find("<scripCom")).min() {
         out.push_str(&rest[..i]);
         let Some(j) = rest[i..].find('>') else {
             rest = &rest[i..];
@@ -311,7 +402,7 @@ pub fn parse(xml: &str) -> Vec<Part> {
         Some(i) => &xml[i..],
         None => xml,
     };
-    let doc = scraper::Html::parse_fragment(&strip_empty_tags(&strip_notes(&mark_cites(body))));
+    let doc = scraper::Html::parse_fragment(&strip_empty_tags(&strip_notes(&mark_cites(&mark_pictures(body)))));
     let mut parts: Vec<Part> = Vec::new();
     fn text_of(n: ego_tree::NodeRef<scraper::Node>, out: &mut String) {
         for c in n.children() {
@@ -325,10 +416,19 @@ pub fn parse(xml: &str) -> Vec<Part> {
     }
     fn walk(n: ego_tree::NodeRef<scraper::Node>, parts: &mut Vec<Part>) {
         for c in n.children() {
+            // a picture standing by itself, between the paragraphs
+            if let (scraper::Node::Text(t), Some(last)) = (c.value(), parts.last_mut()) {
+                last.paras.extend(pieces(t).into_iter().filter(|p| p.starts_with(PICTURE)));
+            }
             let scraper::Node::Element(e) = c.value() else { continue };
             let name = e.name();
             if let Some(d) = name.strip_prefix("div").and_then(|d| d.parse::<u8>().ok()) {
-                let title = clean(e.attr("title").unwrap_or(""));
+                let mut title = clean(e.attr("title").unwrap_or(""));
+                // "Tractate XII", where the title is only the passage it's on
+                let numbered = format!("{} {}", e.attr("type").unwrap_or(""), e.attr("n").unwrap_or(""));
+                if e.attr("shorttitle").is_some_and(|s| clean(s) == numbered) && !title.to_lowercase().contains(&numbered.to_lowercase()) {
+                    title = format!("{numbered}. {title}");
+                }
                 parts.push(Part {
                     title: if title.is_empty() { "Untitled".into() } else { title },
                     depth: d,
@@ -339,8 +439,29 @@ pub fn parse(xml: &str) -> Vec<Part> {
             } else if name == "p" || name.len() == 2 && name.starts_with('h') {
                 let mut t = String::new();
                 text_of(c, &mut t);
+                if t.contains(PICTURE) {
+                    let mut all = pieces(&t).into_iter();
+                    // the words first, as one paragraph, then its pictures
+                    let (pics, words): (Vec<String>, Vec<String>) = all.by_ref().partition(|p| p.starts_with(PICTURE));
+                    if parts.is_empty() {
+                        parts.push(Part { title: "Front matter".into(), depth: 1, paras: vec![], cites: vec![] });
+                    }
+                    let last = parts.last_mut().unwrap();
+                    let (w, cites) = take_cites(&clean(&words.join(" ")), last.paras.len());
+                    if !w.is_empty() {
+                        last.cites.extend(cites);
+                        last.paras.push(w);
+                    }
+                    last.paras.extend(pics);
+                    continue;
+                }
                 let (t, cites) = take_cites(&clean(&t), parts.last().map(|p| p.paras.len()).unwrap_or(0));
-                if !t.is_empty() {
+                if t.is_empty() {
+                    // a passage named in a line of its own is the next one's
+                    if let Some(last) = parts.last_mut() {
+                        last.cites.extend(cites);
+                    }
+                } else {
                     if parts.is_empty() {
                         parts.push(Part { title: "Front matter".into(), depth: 1, paras: vec![], cites: vec![] });
                     }
@@ -698,6 +819,31 @@ mod tests {
 </ThML.body></ThML>"#;
 
     #[test]
+    fn a_book_s_pictures_are_read_fetched_and_kept_in_its_own_folder() {
+        let xml = r#"<ThML.body><div1 title="One"><p>Words before <img src="files/plan.png" alt="A plan of
+the city"/> and after.</p><img class="x" src='/ccel/schaff/anf01/files/map.gif'/><p>More.</p><p><img src="https://elsewhere.example/spy.png"/></p><p><img src="../../../etc/passwd"/></p></div1></ThML.body>"#;
+        let parts = parse(xml);
+        let paras: Vec<&str> = parts[0].paras.iter().map(String::as_str).collect();
+        assert_eq!(paras[0], "Words before and after.");
+        assert_eq!(picture(paras[1]), Some(("files/plan.png", "A plan of the city")));
+        assert_eq!(picture(paras[2]), Some(("/ccel/schaff/anf01/files/map.gif", "")));
+        assert_eq!(paras[3], "More.");
+        crate::testutil::isolate();
+        let asked = std::cell::RefCell::new(vec![]);
+        get_pictures("anf01", xml, &|u, to| {
+            asked.borrow_mut().push(u.to_string());
+            std::fs::write(to, b"png")
+        });
+        // beside the volume, only at CCEL, and only pictures
+        assert_eq!(*asked.borrow(), ["https://ccel.org/ccel/s/schaff/files/plan.png", "https://ccel.org/ccel/schaff/anf01/files/map.gif"]);
+        let kept = picture_file("anf01", "files/plan.png").unwrap();
+        assert!(kept.exists() && kept.starts_with(dir()));
+        assert!(picture_file("anf01", "../../../etc/passwd").is_none() && picture_file("anf01", "x/..png").is_none());
+        remove("anf01");
+        assert!(!kept.exists());
+    }
+
+    #[test]
     fn one_download_of_a_volume_at_a_time() {
         let mine = Fetching::start("test-volume").expect("the first");
         assert!(is_downloading("test-volume") && Fetching::start("test-volume").is_none());
@@ -736,6 +882,30 @@ mod tests {
         assert!(!cites_path(id).exists());
         assert!(mentions(id, "John", 3, 16).is_empty());
         assert_eq!(verse_range("John.3.35-John.4.2"), Some(("John".into(), 3, 35, u16::MAX)));
+    }
+
+    /// The library names a sermon's own passage with a tag of its own, empty.
+    #[test]
+    fn a_sermon_is_found_by_the_passage_it_is_on() {
+        crate::testutil::isolate();
+        let id = "npnf114";
+        std::fs::create_dir_all(dir()).unwrap();
+        let words = "The words of this sermon run on for a while, longer than any heading would, so that they are not taken for one when it's looked up.";
+        std::fs::write(
+            xml_path(id),
+            format!(
+                r#"<ThML><ThML.body><div1 title="Homilies"><div2 type="Tractate" title="Chapter III. 6–21." n="XII" shorttitle="Tractate XII"><p>Tractate XII.</p>
+<p><scripCom passage="John 3.6-21" osisRef="Bible:John.3.6-John.3.21"/><span>Chapter III. 6–21</span></p><p>{words}</p></div2>
+<div2 title="Homily II"><p><scripCom type="Sermon" osisRef="Bible:John.4.1"/></p><p>Homily II.</p><p>{words}</p></div2></div1></ThML.body></ThML>"#
+            ),
+        )
+        .unwrap();
+        let f = found(id, "John", 3, 16);
+        assert_eq!(f.iter().map(|x| x.on.as_deref()).collect::<Vec<_>>(), [Some("3:6–21")]);
+        assert!(f[0].passage.text.starts_with("The words of this sermon"));
+        assert_eq!(f[0].passage.part, "Tractate XII. Chapter III. 6–21.");
+        assert_eq!(found(id, "John", 4, 1)[0].on.as_deref(), Some("4:1"));
+        remove(id);
     }
 
     #[test]

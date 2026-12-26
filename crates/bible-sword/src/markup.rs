@@ -584,6 +584,32 @@ pub fn thml(src: &str) -> Vec<Span> {
 }
 
 /// Render according to the module's SourceType.
+/// An entry without the marks of the format it was made from, where the
+/// making left some in ("for the \\nd LORD your God", in the King James).
+pub fn without_usfm(src: &str) -> String {
+    const MARKS: &[&str] = &["nd", "add", "wj", "qs", "tl", "bk", "sc", "it", "bd", "k", "w"];
+    if !src.contains('\\') {
+        return src.to_string();
+    }
+    let mut out = String::with_capacity(src.len());
+    let mut rest = src;
+    while let Some(i) = rest.find('\\') {
+        out.push_str(&rest[..i]);
+        let after = rest[i + 1..].trim_start_matches('+');
+        let word = after.len() - after.trim_start_matches(|c: char| c.is_ascii_lowercase()).len();
+        let tail = &after[word..];
+        if MARKS.contains(&&after[..word]) && tail.starts_with([' ', '*']) {
+            // the space after an opening mark belongs to it; "\\nd*" has none
+            rest = &tail[1..];
+        } else {
+            out.push('\\');
+            rest = &rest[i + 1..];
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
 pub fn render(source_type: &str, src: &str) -> Vec<Span> {
     let spans = match source_type.to_ascii_uppercase().as_str() {
         "OSIS" => osis(src),
@@ -674,6 +700,14 @@ pub fn plain(source_type: &str, src: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn marks_left_from_the_making_of_a_bible_are_taken_out() {
+        assert_eq!(without_usfm(r"for the \nd LORD your God"), "for the LORD your God");
+        assert_eq!(without_usfm(r"the \nd LORD\nd*’s \+wj oath\+wj*."), "the LORD’s oath.");
+        // a backslash of the text's own stays
+        assert_eq!(without_usfm(r"C:\new and \nowhere"), r"C:\new and \nowhere");
+    }
 
     #[test]
     fn osis_words_of_christ_and_strongs() {

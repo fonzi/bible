@@ -1098,6 +1098,7 @@ mod tests {
     fn zoom_has_limits_and_keeps_its_anchor() {
         gtk_test(|| {
             let t = page();
+            t.zoom.set(3.0); // it opens on the book you're in, however far in that is
             let z0 = t.zoom.get();
             t.zoom_by(2.0, None);
             assert!(t.zoom.get() > z0);

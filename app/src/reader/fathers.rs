@@ -191,13 +191,23 @@ impl FathersPanel {
         head.append(&title);
         let mut place = vec![];
         if who.is_some() && f.passage.work != f.passage.part {
-            place.push(f.passage.work.clone());
+            place.push(f.passage.work.trim_end_matches('.').to_string());
         }
         place.push(f.passage.part.trim_end_matches('.').to_string());
         if let Some(on) = &f.on {
             place.push(format!("{} {on}", Ref::new(&at.book, 1, 0).book_name()));
         }
         head.append(&small(&place.join(" · "), true));
+        let author = crate::authors::of_work(f.at.id, &f.passage.work);
+        if let Some(a) = author {
+            let mut said = crate::authors::line(a);
+            if let Some(d) = crate::authors::written(f.at.id, &f.passage.work) {
+                said.push_str(&format!(" · {} {d}", crate::i18n::t("written")));
+            }
+            let l = small(&said, true);
+            l.set_widget_name("fathers-who");
+            head.append(&l);
+        }
         let inside = gtk::Box::new(gtk::Orientation::Vertical, 8);
         inside.set_margin_top(6);
         let words = small(&f.passage.text, false);
@@ -211,7 +221,21 @@ impl FathersPanel {
         read.set_tooltip_text(Some(&crate::i18n::t("Open the book here, in the Reading room")));
         let (c, m) = (self.ctx.clone(), f.at.clone());
         read.connect_clicked(move |_| c.open_volume_at(m.id, m.part, m.para));
-        inside.append(&read);
+        // short, for a narrow panel; its tip names him
+        let about = gtk::Button::with_label(&crate::i18n::t("The Author"));
+        about.set_tooltip_text(Some(&match author {
+            Some(a) => format!("{} {}", crate::i18n::t("About"), a.name),
+            None => crate::i18n::t("About the Writers"),
+        }));
+        about.set_widget_name("fathers-about");
+        about.add_css_class("flat");
+        about.set_visible(!crate::authors::of_volume(f.at.id).is_empty());
+        let (c, id, work) = (self.ctx.clone(), f.at.id, f.passage.work.clone());
+        about.connect_clicked(move |_| crate::authors::about(&c, id, Some(&work)));
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        row.append(&read);
+        row.append(&about);
+        inside.append(&row);
         let e = gtk::Expander::builder().label_widget(&head).child(&inside).expanded(open).build();
         e.add_css_class("card");
         e.add_css_class("fathers-card");
@@ -385,8 +409,8 @@ mod tests {
             let cards: Vec<gtk::Expander> = descendants(root).into_iter().filter_map(|x| x.downcast().ok()).collect();
             assert_eq!(cards.iter().map(|e| e.is_expanded()).collect::<Vec<_>>(), [true, false], "the first is open to read");
             let head = |e: &gtk::Expander| crate::testutil::label_texts(&e.label_widget().unwrap());
-            assert_eq!(head(&cards[0]), ["Augustine", "Homilies on John · Tractate XII · John 3:6–21"]);
-            assert_eq!(head(&cards[1]), ["Augustine", "Homilies on John · Tractate II"]);
+            assert_eq!(head(&cards[0]), ["Augustine", "Homilies on John · Tractate XII · John 3:6–21", "354–430 · bishop of Hippo in North Africa"]);
+            assert_eq!(head(&cards[1]), ["Augustine", "Homilies on John · Tractate II", "354–430 · bishop of Hippo in North Africa"]);
             // read in context: the volume, at that part and paragraph
             let opened = Rc::new(RefCell::new(String::new()));
             let o = opened.clone();

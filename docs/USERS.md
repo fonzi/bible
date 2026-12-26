@@ -6,14 +6,14 @@ people: they find things to check, they don't prove what people think.
 
 ## Scores
 
-| | round 1 | round 2 | round 3 | 0.20.0 | before 0.20.1 |
-|---|---|---|---|---|---|
-| pastor | 3 | | 7 | 6 | 7 |
-| noob | 6 | | 7 | 5 | 5 |
-| loves it | 8 | | 9 | 8 | 8 |
-| hates it | 6 | 4 | 5 | 6 | 5 |
-| middle | 5 | | 7 | 6 | 7 |
-| can't see | | | 6 | 4 | 6 |
+| | round 1 | round 2 | round 3 | 0.20.0 | before 0.20.1 | with the lenses |
+|---|---|---|---|---|---|---|
+| pastor | 3 | | 7 | 6 | 7 | 8 |
+| noob | 6 | | 7 | 5 | 5 | 7 |
+| loves it | 8 | | 9 | 8 | 8 | 8 |
+| hates it | 6 | 4 | 5 | 6 | 5 | 6 |
+| middle | 5 | | 7 | 6 | 7 | 7 |
+| can't see | | | 6 | 4 | 6 | 6 |
 
 One user of each kind, doing different things each time: a point up or down
 means little. What they ran into means more.

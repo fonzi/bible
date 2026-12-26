@@ -110,6 +110,8 @@ pub struct Reader {
     /// The chapter on the page, and which redrawing of it finds its place.
     rendered: RefCell<(String, u16)>,
     place_turn: Cell<u32>,
+    /// which going-somewhere the keyboard is on its way after
+    landing: Cell<u32>,
     /// the page has been on screen: its passage is one you were at
     seen: Cell<bool>,
     /// the width the tabs were last fitted to
@@ -248,7 +250,7 @@ impl Reader {
         main_area.append(&content_stack);
         main_area.append(&il_revealer);
 
-        let build::StudyPanel { panel_stack, fathers, xref_list, xref_more, xref_none, panel_ref, away, away_text, away_jump, com_dd, com_ref, com_text, com_none, com_get, com_stack, note_ref, hl_box, note_view, note_bar, note_files, note_status, w_lemma, w_sub, w_form, w_gloss, w_def, w_dicts, w_search, w_stack, map, split, under } = build::study_panel(ctx, build::PanelParts { header: header.clone(), il_box: il_box.clone(), il_stack: il_stack.clone(), il_toggle: il_toggle.clone(), panel_toggle: panel_toggle.clone(), study_btn: study_btn.clone(), panel_slot, arcs_b: arcs_b.clone(), main_area: main_area.clone(), player: player.clone() });
+        let build::StudyPanel { panel_stack, fathers, xref_list, xref_more, xref_none, panel_ref, away, away_text, away_jump, com_dd, com_ref, com_text, com_none, com_get, com_stack, note_ref, hl_box, note_view, note_bar, note_files, note_status, w_lemma, w_sub, w_form, w_gloss, w_def, w_dicts, w_search, w_stack, map, split, under, width_sense } = build::study_panel(ctx, build::PanelParts { header: header.clone(), il_box: il_box.clone(), il_stack: il_stack.clone(), il_toggle: il_toggle.clone(), panel_toggle: panel_toggle.clone(), study_btn: study_btn.clone(), panel_slot, arcs_b: arcs_b.clone(), main_area: main_area.clone(), player: player.clone() });
         let root = split.clone();
 
         let cfg = ctx.config.borrow();
@@ -332,6 +334,7 @@ impl Reader {
             user_scrolled: Cell::new(false),
             rendered: Default::default(),
             place_turn: Cell::new(0),
+            landing: Cell::new(0),
             seen: Cell::new(false),
             tabs_wide: Cell::new(0),
             picked: Cell::new(0),
@@ -390,6 +393,19 @@ impl Reader {
                 }
             });
             r.panel_stack.set_open(r.panel_toggle.is_active());
+            // whatever made it so: laid out past the window's edge, make it
+            // fit. Nothing out there can be clicked, the X least of all
+            let w = Rc::downgrade(&r);
+            width_sense.connect_resize(move |_, _, _| {
+                let w = w.clone();
+                glib::idle_add_local_once(move || {
+                    if let Some(r) = w.upgrade() {
+                        if r.past_the_edge() {
+                            r.fit_width();
+                        }
+                    }
+                });
+            });
             // Cross-references switched on beside another section: the links
             // of the verse the panel is on already, not "pick a verse"
             let (w, on, com) = (Rc::downgrade(&r), Cell::new(r.panel_stack.is_on("xrefs")), Cell::new(r.panel_stack.is_on("commentary")));
@@ -645,6 +661,47 @@ impl Reader {
     pub fn open(&self, r: &Ref) {
         self.step_to(r);
         self.open_quietly(r);
+        self.land();
+    }
+
+    /// After going somewhere: the keyboard is on the verse, or the chapter's
+    /// first, whatever was pressed to come here (a chip that's gone since, a
+    /// menu that closed); and a screen reader hears where that is.
+    pub(super) fn land(&self) {
+        let turn = self.landing.get() + 1;
+        self.landing.set(turn);
+        let (w, tries, steady) = (self.me.borrow().clone(), Cell::new(0), Cell::new((0, f64::NAN)));
+        glib::timeout_add_local(std::time::Duration::from_millis(50), move || {
+            let Some(r) = w.upgrade().filter(|r| r.landing.get() == turn && !r.user_scrolled.get()) else { return glib::ControlFlow::Break };
+            tries.set(tries.get() + 1);
+            if !r.root.is_mapped() || !r.seen.get() {
+                return if tries.get() < 40 { glib::ControlFlow::Continue } else { glib::ControlFlow::Break };
+            }
+            // not before the page stands still with the verse in sight: the
+            // focus would drag a page that's still being laid out
+            let at = r.scroller.vadjustment().value();
+            let (same, was) = steady.get();
+            steady.set((if (at - was).abs() < 0.5 { same + 1 } else { 0 }, at));
+            if (steady.get().0 < 2 || r.scroller.vadjustment().upper() <= 1.0) && tries.get() < 40 {
+                return glib::ControlFlow::Continue;
+            }
+            r.landed();
+            glib::ControlFlow::Break
+        });
+    }
+
+    fn landed(&self) {
+        let Some(win) = self.root.root().and_downcast::<gtk::Window>() else { return };
+        // on an arrow, you're turning chapters; in a box or another
+        // window's page, you're doing something else
+        let busy = gtk::prelude::GtkWindowExt::focus(&win).is_some_and(|f| f.is_mapped() && (self.arrows.iter().any(|a| f == *a) || f.is::<gtk::Text>() || f.is::<gtk::TextView>() || f.ancestor(adw::Dialog::static_type()).is_some()));
+        if self.state.borrow().chapter > 0 {
+            self.ctx.say(&self.passage_names.borrow().0.clone());
+        }
+        if !busy && self.menu.upgrade().is_none() {
+            self.hold_still();
+            self.focus_text();
+        }
     }
 
     /// Open a passage without adding it to the trail (a tab coming back to
@@ -666,6 +723,7 @@ impl Reader {
             let mut c = self.ctx.config.borrow_mut();
             c.book = r.book.clone();
             c.chapter = r.chapter.max(1);
+            c.verse = r.verse;
         }
         self.sync_tab();
         self.ctx.save_config();
@@ -1351,6 +1409,10 @@ impl Reader {
     fn make_interactive(&self, l: &gtk::Label, v: u16, prefix: isize, plain: String) {
         l.set_selectable(true);
         l.set_focus_on_click(false);
+        // the verse's row has the keyboard; its text would be a second stop
+        // for every verse, where the arrows and the menu key do nothing. Only
+        // a footnote or a link in it needs reaching
+        l.set_focusable(l.label().contains("<a "));
         // a right click opens the verse menu, in place of the label's
         // text-editing menu (Cut, Paste and Delete do nothing here)
         let rc = gtk::GestureClick::new();
@@ -1724,6 +1786,8 @@ impl Reader {
         let Ok(v) = row.widget_name().parse::<u16>() else {
             return;
         };
+        self.user_scrolled.set(false);
+        self.flick.set(None);
         self.step_to_verse(v);
         self.state.borrow_mut().sel = v;
         self.read_on.set(false);
@@ -1741,7 +1805,8 @@ impl Reader {
         pop.set_parent(row);
         pop.set_position(gtk::PositionType::Bottom);
         pop.set_has_arrow(true);
-        let rect = gdk::Rectangle::new(40, row.height() - 4, 1, 1);
+        // under the verse, or over it at the foot of the page: never on it
+        let rect = gdk::Rectangle::new(40, 0, 1, row.height().max(1));
         pop.set_pointing_to(Some(&rect));
         let body = gtk::Box::new(gtk::Orientation::Vertical, 10);
         let (book, chapter, current) = {
@@ -1816,10 +1881,18 @@ impl Reader {
         let note_b = gtk::Button::with_label(crate::i18n::t("Add note").as_str());
         let com_b = gtk::Button::with_label(crate::i18n::t("Commentary").as_str());
         let copy_b = gtk::Button::with_label(crate::i18n::t("Copy").as_str());
+        let links_b = gtk::Button::with_label(crate::i18n::t("Cross-references").as_str());
         actions.append(&self.bookmark_button(&pop, &book, chapter, v));
-        for b in [&note_b, &com_b, &copy_b] {
+        for b in [&note_b, &com_b, &links_b, &copy_b] {
             actions.append(b);
         }
+        let me = self.clone();
+        let p = pop.clone();
+        links_b.connect_clicked(move |_| {
+            p.popdown();
+            me.split.set_show_sidebar(true);
+            me.panel_stack.set_visible_child_name("xrefs");
+        });
         let me = self.clone();
         let p = pop.clone();
         note_b.connect_clicked(move |_| {
@@ -1861,7 +1934,12 @@ impl Reader {
     /// its word study and a search for it. With "Right-click opens the side
     /// panel" on, the verse's cross-references show in the panel too.
     pub(super) fn show_verse_menu(self: &Rc<Self>, at: &gtk::Widget, v: u16, word: Option<String>, point: Option<(f64, f64)>) -> gtk::Popover {
+        // picked, as a click does: Back returns to it
+        self.user_scrolled.set(false);
+        self.flick.set(None);
+        self.step_to_verse(v);
         self.state.borrow_mut().sel = v;
+        self.read_on.set(false);
         self.mark_selected();
         let beside = self.ctx.config.borrow().right_click_panel;
         // the panel opens once the menu closes: opening under it, the text
@@ -2117,6 +2195,8 @@ impl Reader {
             let lr = gtk::ListBoxRow::new();
             lr.set_child(Some(&row));
             lr.set_tooltip_text(Some(&format!("{} {}", crate::i18n::t("Read"), r)));
+            // read out with its words, not the reference alone
+            lr.update_property(&[gtk::accessible::Property::Label(&format!("{r}: {}", text.text()))]);
             // (opened by the list's row-activated: a click, or Return)
             lr.set_widget_name(&tabs::osis(&r));
             self.xref_list.append(&lr);
@@ -2397,6 +2477,24 @@ impl Section for Reader {
     }
     fn keep(&self) {
         self.flush_note();
+        // where you are, for "Continue reading"
+        if self.seen.get() && self.state.borrow().chapter > 0 {
+            let at = self.scroller.vadjustment().value();
+            let (rows, sel) = (self.verse_rows(), self.state.borrow().sel);
+            // the verse you're on while it's in sight, as the header says it
+            let on = sel > 1 && rows.iter().any(|(v, t, b)| *v == sel && *b > at && *t < at + self.scroller.vadjustment().page_size());
+            let v = if on {
+                sel
+            } else if at > 0.0 {
+                study::verse_at(&rows, at + 90.0).unwrap_or(0)
+            } else {
+                0
+            };
+            if self.ctx.config.borrow().verse != v {
+                self.ctx.config.borrow_mut().verse = v;
+                self.ctx.save_config();
+            }
+        }
     }
     fn refresh(&self) {
         self.fill_versions();
@@ -2408,6 +2506,7 @@ impl Section for Reader {
     /// views' version menu): catch up when shown.
     fn shown(&self) {
         self.seen.set(true);
+        self.ctx.reader_seen.set(true);
         // opened in a window too small for all that's open: make room now, not
         // only when it next changes size
         self.fit_soon();
@@ -2446,6 +2545,12 @@ impl Reader {
         let win = self.root.root()?.downcast::<gtk::Window>().ok()?;
         let w = if win.width() > 0 { win.width() } else { win.default_width() };
         (w > 0).then_some(w)
+    }
+
+    /// Whether the reader is laid out wider than the window has room for.
+    fn past_the_edge(&self) -> bool {
+        let Some(win) = self.root.root() else { return false };
+        self.split.is_mapped() && self.split.compute_bounds(&win).is_some_and(|b| (b.x() + b.width()).ceil() as i32 > win.width() + 1)
     }
 
     /// The narrowest each part can be: the app's sidebar (when shown), the

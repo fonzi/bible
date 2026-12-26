@@ -215,6 +215,15 @@ once its test is in the app's own suite.
 | 176 | A volume's button stayed at "Downloading" when the Downloads page's try had failed | hunt 6 | medium |
 | 177 | A volume begun on one page could be asked for again on the other, and failed | hunt 6 | low |
 | 178 | Places under another name (Lydda for Lod, the south for the Negeb) came last in their verse | hunt 6 | medium |
+| 179 | Continue reading opened the chapter at its top | users | medium |
+| 180 | Continue reading named the verse above the one you were on | review | medium |
+| 181 | At the foot of a chapter, the verse you clicked wasn't the one the commentary took | users | high |
+| 182 | After a jump the keyboard stayed behind, and nothing was read out | users | high |
+| 183 | 27 King James verses showed "\nd" | users | medium |
+| 184 | A lexicon entry read "Abbott-Smith does not include the article here." | users | low |
+| 185 | "Clear" on a journey couldn't be undone, and its stops weren't kept | users | medium |
+| 186 | A sermon on the verse was missed when the library names its passage in a tag of its own | owner's volumes | high |
+| 187 | Anything laid out past the window's edge stayed there, where no click reaches it | review | high |
 
 ## Open
 
@@ -222,4 +231,5 @@ once its test is in the app's own suite.
 |---|---|---|
 | A crash in GTK: a pop-up shown while it's being removed | users, once | not repeated; menus now come off safely, and a crash writes where it was |
 | The window asked for 1319 px where 1270 were free | users, once | every page now measured at 1270, in English and Spanish, with a plan started: all fit |
+| After a while the window's X and minimise do nothing, while the rest works (0.20.0) | owner | not repeated here; bug 187 would look like this, and every walk now ends by pressing X. His log will tell |
 | "Next" in Guide Me needed two clicks | users, once | the test's own mouse, not the app |

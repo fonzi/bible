@@ -245,11 +245,13 @@ fn convert_line(line: &str, pack: Pack) -> Option<String> {
 
 /// STEP definition HTML -> Pango markup with bible:// links. Tags are always balanced.
 pub fn definition_markup(html: &str) -> String {
+    // the editors' note to themselves, in the entries for some nouns
+    let html = html.replace("Abbott-Smith does not include the article here.", "");
     let mut out = String::new();
     let mut stack: Vec<&'static str> = Vec::new(); // open b / i
     let mut link_open = false;
     let mut ref_depth: u32 = 0;
-    let mut rest = html;
+    let mut rest = html.as_str();
     let close_all = |out: &mut String, stack: &mut Vec<&'static str>| {
         while let Some(t) = stack.pop() {
             out.push_str(if t == "b" { "</b>" } else { "</i>" });

@@ -527,7 +527,7 @@ impl WordStudy {
         // how the Bible you read puts it, with where; without a Bible that
         // has Strong's numbers, the interlinear's own words for it
         if let Some((m, puts)) = counted {
-            self.how_translated(strong, m, puts);
+            self.how_translated(strong, m, puts, occ.len());
             self.foot(strong, step);
             return;
         }
@@ -669,7 +669,7 @@ impl WordStudy {
 
     /// "How it's translated": each way the Bible puts the word, how often;
     /// pick one to see which books use it, and its verses.
-    fn how_translated(&self, strong: &str, m: Arc<Module>, puts: Vec<Put>) {
+    fn how_translated(&self, strong: &str, m: Arc<Module>, puts: Vec<Put>, original: usize) {
         let t = crate::i18n::t;
         let total: usize = puts.iter().map(|p| p.uses.len()).sum();
         let head = gtk::Box::new(gtk::Orientation::Horizontal, 10);
@@ -681,6 +681,16 @@ impl WordStudy {
         said.set_xalign(0.0);
         head.append(&said);
         self.body.append(&head);
+        if original > 0 && original != total {
+            // 114 and 116, one over the other: which to trust, and why both
+            let why = gtk::Label::new(Some(&t("Counted in this Bible itself. The number above is from the Greek or Hebrew text, and the two differ in a few verses.")));
+            why.set_widget_name("word-counts-why");
+            why.add_css_class("dim-label");
+            why.add_css_class("caption");
+            why.set_wrap(true);
+            why.set_xalign(0.0);
+            self.body.append(&why);
+        }
 
         let greek = strong.starts_with('G');
         let max = puts[0].uses.len();
@@ -878,6 +888,13 @@ impl WordStudy {
         let firsts: Vec<translations::At> = of_book.iter().filter(|v| std::mem::replace(&mut last, v.0.clone()) != v.0).cloned().collect();
         let shown = if all || book.is_some() { of_book.clone() } else { firsts };
         let fewer = shown.len() < of_book.len();
+        if fewer {
+            let l = gtk::Label::new(Some(&crate::i18n::t("The first verse from each book")));
+            l.set_widget_name("word-firsts");
+            l.add_css_class("dim-label");
+            l.set_xalign(0.0);
+            list.append(&l);
+        }
         self.more_verses(list, m, strong, Rc::new(shown), 0);
         if fewer {
             let b = gtk::Button::with_label(&format!("{} {} {}", crate::i18n::t("Show All"), of_book.len(), crate::i18n::t("Verses")));
@@ -1318,7 +1335,7 @@ mod tests {
             assert_eq!(bars.len(), 27);
             // the first verse from each book, then all
             let one_each = verse_refs(&w);
-            assert_eq!(one_each[0], "1 Corinthians 8:1");
+            assert_eq!(one_each[..2], ["The first verse from each book", "1 Corinthians 8:1"]);
             let more = crate::testutil::find_named(body, "word-all-verses").and_downcast::<gtk::Button>().unwrap();
             assert!(more.label().unwrap().starts_with("Show All 2"), "{:?}", more.label());
             more.emit_clicked();

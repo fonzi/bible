@@ -407,7 +407,7 @@ impl Module {
             _ => return None,
         };
         let s = decode(&bytes);
-        let s = s.trim_end_matches(['\0', '\r', '\n']).to_string();
+        let s = crate::markup::without_usfm(s.trim_end_matches(['\0', '\r', '\n']));
         if s.trim().is_empty() {
             None
         } else {

@@ -352,7 +352,7 @@ impl NotesView {
             if !offered && line.trim_start().starts_with("- [") {
                 offered = true;
                 flush(&mut plain);
-                let b = gtk::Button::with_label(&crate::i18n::t("Open This Trail"));
+                let b = gtk::Button::with_label(&crate::i18n::t(if text.contains(crate::trail::KEPT) { "Open This Trail" } else { "Open These Verses" }));
                 b.set_tooltip_text(Some(&crate::i18n::t("Open the Bible with these passages in the reading trail, at the last one")));
                 b.add_css_class("pill");
                 b.add_css_class("suggested-action");

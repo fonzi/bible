@@ -510,6 +510,7 @@ pub(super) fn dropdown_labels(short: bool) -> gtk::SignalListItemFactory {
 
 pub(super) struct StudyPanel {
     pub under: UnderHeader,
+    pub width_sense: gtk::DrawingArea,
     pub xref_list: gtk::ListBox,
     pub xref_more: gtk::Button,
     pub xref_none: gtk::Label,
@@ -874,8 +875,12 @@ pub(super) fn study_panel(ctx: &Rc<Ctx>, parts: PanelParts) -> StudyPanel {
     let under = under_header(ctx, &player);
     content_tv.add_top_bar(&under.root);
     content_tv.set_content(Some(&main_area));
+    // no taller than nothing: it only tells the reader that its width changed
+    let width_sense = gtk::DrawingArea::builder().valign(gtk::Align::Start).can_target(false).build();
+    let content = gtk::Overlay::builder().child(&content_tv).build();
+    content.add_overlay(&width_sense);
     let split = adw::OverlaySplitView::builder()
-        .content(&content_tv)
+        .content(&content)
         .sidebar(&panel_tv)
         .sidebar_position(gtk::PackType::End)
         .show_sidebar(true)
@@ -912,7 +917,7 @@ pub(super) fn study_panel(ctx: &Rc<Ctx>, parts: PanelParts) -> StudyPanel {
         place(split.shows_sidebar());
         split.connect_show_sidebar_notify(move |s| place(s.shows_sidebar()));
     }
-    StudyPanel { panel_stack: sections, fathers, xref_list, xref_more, xref_none, panel_ref, away, away_text, away_jump, com_dd, com_ref, com_text, com_none, com_get, com_stack, note_ref, hl_box, note_view, note_bar, note_files, note_status, w_lemma, w_sub, w_form, w_gloss, w_def, w_dicts, w_search, w_stack, map, split, under }
+    StudyPanel { panel_stack: sections, fathers, xref_list, xref_more, xref_none, panel_ref, away, away_text, away_jump, com_dd, com_ref, com_text, com_none, com_get, com_stack, note_ref, hl_box, note_view, note_bar, note_files, note_status, w_lemma, w_sub, w_form, w_gloss, w_def, w_dicts, w_search, w_stack, map, split, under, width_sense }
 }
 
 

@@ -55,6 +55,8 @@ mod today;
 mod window;
 mod update;
 mod wiki;
+mod article;
+mod authors;
 mod wordstudy;
 mod journey;
 mod xrefflow;

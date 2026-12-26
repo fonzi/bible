@@ -19,7 +19,7 @@ pub struct Put {
 const SMALL: &[&str] = &[
     "the", "a", "an", "of", "to", "in", "and", "his", "my", "their", "your", "thy", "our", "her", "is", "be", "shall", "will", "with", "for", "unto", "that", "it", "he", "they",
     // who does it, and the verb's helpers: "ye love", "thou shalt love", "doth … love"
-    "i", "ye", "you", "thou", "we", "she", "him", "them", "me", "us", "thee", "have", "hath", "hast", "had", "shalt", "should", "would", "may", "might", "do", "doth", "dost", "did", "didst", "let", "am", "are", "art", "was", "were", "been",
+    "i", "ye", "you", "thou", "we", "she", "him", "them", "me", "us", "thee", "have", "hath", "hast", "had", "shalt", "should", "would", "may", "might", "by", "on", "at", "from", "upon", "through", "into", "as", "so", "this", "these", "those", "which", "who", "whom", "do", "doth", "dost", "did", "didst", "let", "am", "are", "art", "was", "were", "been",
 ];
 
 pub fn has_strongs(m: &Module) -> bool {

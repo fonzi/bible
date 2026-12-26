@@ -60,6 +60,10 @@ impl Reader {
         let sel = self.state.borrow().sel;
         let on = rows.iter().find(|(v, t, b)| *v == sel && *b > adj.value() && *t < adj.value() + adj.page_size()).map(|(v, t, _)| (*v, t - adj.value()));
         let Some(place) = place_at(&rows, adj.value()) else { return };
+        // the text is about to move by itself: a wheel turned before that
+        // (at the page's end, say, where it moved nothing) isn't you reading on
+        self.user_scrolled.set(false);
+        self.flick.set(None);
         let w = self.me.borrow().clone();
         // from the first frame, not from now: loading what opens (the links,
         // the first time) can take longer than the whole hold

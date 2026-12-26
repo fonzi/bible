@@ -49,6 +49,8 @@ pub struct Ctx {
     pub toasts: OnceCell<adw::ToastOverlay>,
     pub update_banner: OnceCell<adw::Banner>,
     /// the next passage opened moves the tab in front (see move_to)
+    /// the Bible has been on screen since the app opened
+    pub reader_seen: Cell<bool>,
     pub moves_here: Cell<bool>,
     open_ref_cb: RefCell<Option<Box<dyn Fn(&Ref)>>>,
     /// the side panel section the next opened passage should show (the
@@ -111,6 +113,7 @@ impl Ctx {
             toasts: OnceCell::new(),
             update_banner: OnceCell::new(),
             open_ref_cb: RefCell::new(None),
+            reader_seen: Cell::new(false),
             moves_here: Cell::new(false),
             open_with: std::cell::Cell::new(None),
             downloads_at: std::cell::Cell::new(None),
@@ -202,6 +205,8 @@ impl Ctx {
         if let Some(t) = self.toasts.get() {
             let toast = plain_toast(msg);
             toast.set_button_label(Some(button));
+            // it can be missed for good: not in line behind one that only tells
+            toast.set_priority(adw::ToastPriority::High);
             toast.connect_button_clicked(move |_| f());
             t.add_toast(toast);
         }
@@ -210,8 +215,13 @@ impl Ctx {
     /// Open a file or folder in the user's default app.
     pub fn launch(&self, path: &std::path::Path) {
         let uri = gtk::gio::File::for_path(path).uri();
-        let _ =
-            gtk::gio::AppInfo::launch_default_for_uri(&uri, None::<&gtk::gio::AppLaunchContext>);
+        if gtk::gio::AppInfo::launch_default_for_uri(&uri, None::<&gtk::gio::AppLaunchContext>).is_err() {
+            // nothing here opens it: where it is, then
+            let home = dirs::home_dir().map(|h| h.display().to_string()).unwrap_or_default();
+            let at = path.display().to_string();
+            let at = at.strip_prefix(&home).filter(|_| !home.is_empty()).map(|r| format!("~{r}")).unwrap_or(at);
+            self.toast(&format!("{} {at}", crate::i18n::t("No program on this computer opens this kind of file. It’s at")));
+        }
     }
 
     /// The move from e-Sword, theWord, MySword, Xiphos or BibleTime, over the window.
@@ -308,19 +318,6 @@ impl Ctx {
             f(r);
         }
         self.go("bible");
-        if self.moves_here.get() {
-            return; // from the reader itself: Back can be pressed again
-        }
-        // what opened it is behind now: the keyboard goes on from the verse
-        let f = self.focus_text_cb.borrow().clone();
-        let win = self.window.get().map(|w| w.downgrade());
-        gtk::glib::timeout_add_local_once(std::time::Duration::from_millis(120), move || {
-            if win.and_then(|w| w.upgrade()).is_some_and(|w| w.is_visible()) {
-                if let Some(f) = &f {
-                    f();
-                }
-            }
-        });
     }
 
     pub fn set_open_book(&self, f: impl Fn(&str, Option<&str>) + 'static) {
@@ -503,6 +500,12 @@ impl Ctx {
     /// A module's short name, for people: "KJV", not "engKJV2006eb".
     pub fn short_name(&self, module: &str) -> String {
         self.lib().get(module).map(|m| m.abbreviation()).unwrap_or_else(|| module.to_string())
+    }
+
+    /// "World English Bible", for a button: "Search the WEB" reads as the internet.
+    pub fn plain_name(&self, module: &str) -> String {
+        let full = self.lib().get(module).map(|m| m.description().to_string()).unwrap_or_else(|| module.to_string());
+        full.split(" with ").next().unwrap_or(&full).trim().to_string()
     }
 
     /// Downloads, at one kind of work: commentaries, devotionals.
