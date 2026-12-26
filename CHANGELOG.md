@@ -12,6 +12,8 @@
   (Gold is still there to choose in Preferences.)
 - The accent colour reaches every button and switch on newer GNOME, where
   those kept the desktop's colour beside it.
+- Cross-references: after a resize or a zoom the drawing could begin again and
+  again while the mouse moved, its spinner turning for good. It finishes now.
 - Beside your tabs the player takes only the room there is; "2 more" ran
   under it.
 - Places in Order: Select All joins every place listed, and can be undone.

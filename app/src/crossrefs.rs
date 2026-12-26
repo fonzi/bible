@@ -157,6 +157,19 @@ impl Geo {
 /// How long the drawing area's size must hold still before a drawing starts.
 const SETTLE: std::time::Duration = std::time::Duration::from_millis(150);
 
+/// All that a background drawing depends on: while it's the same, there's no
+/// reason to begin it again.
+#[derive(Clone, Copy, PartialEq)]
+struct Target {
+    size: (i32, i32),
+    mode: Mode,
+    order: u32,
+    view: View,
+    dark: bool,
+    of: [usize; 3],
+    gen: u64,
+}
+
 /// What happens when a background drawing ends.
 #[derive(Debug, PartialEq)]
 enum Next {
@@ -302,6 +315,8 @@ pub struct CrossRefs {
     geo: RefCell<Arc<Geo>>,
     /// a drawing is being made off the main thread
     inflight: Cell<bool>,
+    /// what the drawing in progress is of
+    painting: Cell<Option<Target>>,
     again: Cell<bool>,
     /// themes and words drawn in the background when they're big
     theme_cache: RefCell<Option<ThemeCache>>,
@@ -694,6 +709,7 @@ impl CrossRefs {
             links: RefCell::new(Arc::new(vec![])),
             geo: RefCell::new(Arc::new(Geo::default())),
             inflight: Cell::new(false),
+            painting: Cell::new(None),
             again: Cell::new(false),
             theme_cache: RefCell::default(),
             themes_gen: Cell::new(0),
@@ -2771,13 +2787,30 @@ impl CrossRefs {
             return;
         }
         use std::sync::atomic::Ordering;
+        // (the drawing holds on to its links, so the same address is the same)
+        let at = |p: *const ()| p as usize;
+        let target = Target {
+            size: (wd, ht),
+            mode: self.mode.get(),
+            order: self.order.get(),
+            view: self.view.get(),
+            dark: adw::StyleManager::default().is_dark(),
+            of: [at(Arc::as_ptr(&self.geo.borrow()).cast()), at(Arc::as_ptr(&self.links.borrow()).cast()), at(Arc::as_ptr(&self.vlinks.borrow()).cast())],
+            gen: self.paint_gen.load(Ordering::SeqCst),
+        };
         if self.inflight.get() {
+            // the one in progress is the one wanted: let it finish. Begun
+            // again at every repaint, it never did, and the spinner stayed
+            if self.painting.get() == Some(target) {
+                return;
+            }
             // stop the drawing in progress; the latest is drawn when it ends
             self.paint_gen.fetch_add(1, Ordering::SeqCst);
             self.again.set(true);
             return;
         }
         self.inflight.set(true);
+        self.painting.set(Some(target));
         let gen = self.paint_gen.clone();
         let mine = gen.load(Ordering::SeqCst);
         self.busy.set_visible(true);
@@ -4567,6 +4600,33 @@ mod tests {
             x.ctx.show_xref_view(None);
             settle(&x, "back from the verse map");
             assert_eq!(x.modes.selected(), 2);
+            win.close();
+        });
+    }
+
+    /// Drawn over (the mouse moving, say) while the drawing for a new size is
+    /// still being made, that drawing was stopped and begun again, for ever.
+    #[test]
+    fn a_drawing_under_way_is_finished_however_often_the_page_is_painted() {
+        crate::testutil::gtk_test(|| {
+            let Some(x) = loaded() else { return };
+            let win = gtk::Window::builder().default_width(900).default_height(560).child(&x.root).build();
+            win.present();
+            settle(&x, "opening");
+            let paints = x.paints.get();
+            // as after a resize: what's kept is of another size
+            x.kept.borrow_mut().clear();
+            if let Some(c) = x.cache.borrow_mut().as_mut() {
+                c.w -= 7;
+            }
+            let start = std::time::Instant::now();
+            while x.paints.get() == paints && start.elapsed().as_secs() < 40 {
+                x.area.queue_draw();
+                crate::testutil::pump();
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            assert_eq!(x.paints.get(), paints + 1, "never finished in {:?}", start.elapsed());
+            settle(&x, "after it");
             win.close();
         });
     }

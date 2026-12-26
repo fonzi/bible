@@ -229,6 +229,7 @@ once its test is in the app's own suite.
 | 190 | Places in Order: ticking the stops in order left Next greyed out | owner | medium |
 | 191 | The map's zoom buttons had square dark corners behind them | owner's picture | low |
 | 192 | On white days the app was gold | owner | medium |
+| 195 | A cross-references drawing under way was stopped and begun again at every repaint, for ever | GitHub's machine | high |
 | 194 | The player covered the end of the row of tabs | owner's picture | medium |
 | 193 | On GTK 4.16 and later the accent reached only half the app | owner's picture | medium |
 
