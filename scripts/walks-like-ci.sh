@@ -6,7 +6,7 @@
 #   cargo test -p bible-app --no-run
 set -e
 cd "$(dirname "$0")/.."
-bin=$(ls -t target/debug/deps/bible_app-* | grep -v '\.d$' | head -1)
+bin=$(cargo test -p bible-app --no-run 2>&1 | sed -n 's/.*unittests src\/main.rs (\(.*\)).*/\1/p')
 few=$(mktemp -d); none=$(mktemp -d)
 trap 'rm -rf "$few" "$none"' EXIT
 cp -r /usr/share/sword/. "$few"

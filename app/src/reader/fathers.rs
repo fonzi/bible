@@ -232,9 +232,14 @@ impl FathersPanel {
         about.set_visible(!crate::authors::of_volume(f.at.id).is_empty());
         let (c, id, work) = (self.ctx.clone(), f.at.id, f.passage.work.clone());
         about.connect_clicked(move |_| crate::authors::about(&c, id, Some(&work)));
-        let row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-        row.append(&read);
-        row.append(&about);
+        // beside each other, or one under the other where the panel's narrow
+        // or the font wide
+        let row = gtk::FlowBox::builder().selection_mode(gtk::SelectionMode::None).column_spacing(6).row_spacing(6).max_children_per_line(2).halign(gtk::Align::Start).build();
+        for b in [&read, &about] {
+            let c = gtk::FlowBoxChild::builder().child(b).focusable(false).build();
+            b.bind_property("visible", &c, "visible").sync_create().build();
+            row.append(&c);
+        }
         inside.append(&row);
         let e = gtk::Expander::builder().label_widget(&head).child(&inside).expanded(open).build();
         e.add_css_class("card");

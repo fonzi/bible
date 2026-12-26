@@ -830,16 +830,16 @@ the city"/> and after.</p><img class="x" src='/ccel/schaff/anf01/files/map.gif'/
         assert_eq!(paras[3], "More.");
         crate::testutil::isolate();
         let asked = std::cell::RefCell::new(vec![]);
-        get_pictures("anf01", xml, &|u, to| {
+        get_pictures("npnf214", xml, &|u, to| {
             asked.borrow_mut().push(u.to_string());
             std::fs::write(to, b"png")
         });
         // beside the volume, only at CCEL, and only pictures
         assert_eq!(*asked.borrow(), ["https://ccel.org/ccel/s/schaff/files/plan.png", "https://ccel.org/ccel/schaff/anf01/files/map.gif"]);
-        let kept = picture_file("anf01", "files/plan.png").unwrap();
+        let kept = picture_file("npnf214", "files/plan.png").unwrap();
         assert!(kept.exists() && kept.starts_with(dir()));
-        assert!(picture_file("anf01", "../../../etc/passwd").is_none() && picture_file("anf01", "x/..png").is_none());
-        remove("anf01");
+        assert!(picture_file("npnf214", "../../../etc/passwd").is_none() && picture_file("anf01", "x/..png").is_none());
+        remove("npnf214");
         assert!(!kept.exists());
     }
 
@@ -888,7 +888,7 @@ the city"/> and after.</p><img class="x" src='/ccel/schaff/anf01/files/map.gif'/
     #[test]
     fn a_sermon_is_found_by_the_passage_it_is_on() {
         crate::testutil::isolate();
-        let id = "npnf114";
+        let id = "npnf110";
         std::fs::create_dir_all(dir()).unwrap();
         let words = "The words of this sermon run on for a while, longer than any heading would, so that they are not taken for one when it's looked up.";
         std::fs::write(
