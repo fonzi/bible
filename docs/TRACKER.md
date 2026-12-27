@@ -230,6 +230,10 @@ once its test is in the app's own suite.
 | 191 | The map's zoom buttons had square dark corners behind them | owner's picture | low |
 | 192 | On white days the app was gold | owner | medium |
 | 195 | A cross-references drawing under way was stopped and begun again at every repaint, for ever | GitHub's machine | high |
+| 199 | Going Back in the setup and on again quickly did nothing | setup's own test | medium |
+| 198 | Picking a devotional in the welcome closed it | owner | medium |
+| 197 | Bringing a study over: opening the help cut the notice above it | owner's picture | medium |
+| 196 | About, closed on Details, opened there again, 200 px high | owner | low |
 | 194 | The player covered the end of the row of tabs | owner's picture | medium |
 | 193 | On GTK 4.16 and later the accent reached only half the app | owner's picture | medium |
 

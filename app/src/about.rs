@@ -9,7 +9,9 @@ use std::rc::Rc;
 pub const APP_ID: &str = "io.github.fonzi.Bible";
 
 pub struct About {
-    dialog: adw::AboutDialog,
+    /// the one that's open, if it is; a new one is made each time. Kept and
+    /// shown again, it opened where it was left, and only 200 px high
+    open: glib::WeakRef<adw::AboutDialog>,
     /// an empty stand-in for the window's page stack
     root: gtk::Box,
 }
@@ -61,6 +63,10 @@ const WARNING: &str = "Owning or reading religious texts is restricted or illega
 
 impl About {
     pub fn new(_ctx: &Rc<Ctx>) -> Rc<About> {
+        Rc::new(About { open: glib::WeakRef::new(), root: gtk::Box::new(gtk::Orientation::Vertical, 0) })
+    }
+
+    fn dialog() -> adw::AboutDialog {
         let dialog = adw::AboutDialog::builder()
             .application_name("Bible")
             .application_icon(APP_ID)
@@ -80,7 +86,7 @@ impl About {
         for (title, names) in THANKS {
             dialog.add_credit_section(Some(title), names);
         }
-        Rc::new(About { dialog, root: gtk::Box::new(gtk::Orientation::Vertical, 0) })
+        dialog
     }
 }
 
@@ -101,8 +107,10 @@ impl Section for About {
         false
     }
     fn present(&self, parent: &gtk::Widget) -> bool {
-        if self.dialog.parent().is_none() {
-            self.dialog.present(Some(parent));
+        if self.open.upgrade().is_none_or(|d| d.parent().is_none()) {
+            let d = About::dialog();
+            d.present(Some(parent));
+            self.open.set(Some(&d));
         }
         true
     }
@@ -116,10 +124,11 @@ mod tests {
     fn the_about_dialog_names_the_app_its_version_and_every_source() {
         crate::testutil::gtk_test(|| {
             let a = About::new(&crate::testutil::ctx());
-            assert_eq!(a.dialog.application_name(), "Bible");
-            assert_eq!(a.dialog.version(), env!("CARGO_PKG_VERSION"));
-            assert_eq!(a.dialog.license_type(), gtk::License::Gpl30);
-            assert!(a.dialog.comments().contains("offline"));
+            let dialog = About::dialog();
+            assert_eq!(dialog.application_name(), "Bible");
+            assert_eq!(dialog.version(), env!("CARGO_PKG_VERSION"));
+            assert_eq!(dialog.license_type(), gtk::License::Gpl30);
+            assert!(dialog.comments().contains("offline"));
             assert!(!a.in_sidebar());
             assert_eq!(a.id(), "about");
             for (title, note) in CREDITS {
@@ -127,10 +136,45 @@ mod tests {
             }
             // no person's name as the developer, and credits for the sources
             // of the texts, not for code libraries
-            assert!(a.dialog.developer_name().is_empty());
+            assert!(dialog.developer_name().is_empty());
             let thanked: Vec<&str> = THANKS.iter().flat_map(|(_, n)| n.iter().copied()).collect();
             assert!(thanked.iter().any(|n| n.starts_with("CrossWire")) && thanked.iter().any(|n| n.starts_with("STEP Bible")));
             assert!(!thanked.iter().any(|n| ["regex", "serde", "Rust", "GTK 4"].iter().any(|lib| n.starts_with(lib))));
+        });
+    }
+
+    /// The owner: "about sometimes opens like this", on Details, a few lines
+    /// high. It was the same window each time, as it was left.
+    #[test]
+    fn about_opens_on_its_first_page_and_tall_each_time() {
+        crate::testutil::gtk_test(|| {
+            let v = About::new(&crate::testutil::ctx());
+            let win = adw::ApplicationWindow::builder().default_width(1000).default_height(800).content(&gtk::Box::new(gtk::Orientation::Vertical, 0)).build();
+            win.present();
+            let wait = || {
+                for _ in 0..80 {
+                    crate::testutil::pump();
+                    std::thread::sleep(std::time::Duration::from_millis(10));
+                }
+            };
+            wait();
+            for time in 1..=3 {
+                v.present(win.upcast_ref());
+                wait();
+                let d = win.visible_dialog().expect("open");
+                let nav = crate::testutil::descendants(d.upcast_ref()).into_iter().find_map(|w| w.downcast::<adw::NavigationView>().ok()).unwrap();
+                let on = nav.visible_page().unwrap();
+                assert!(nav.previous_page(&on).is_none(), "time {time}: opens on {:?}", on.title());
+                assert!(nav.height() >= 500, "time {time}: only {} px high", nav.height());
+                // into Details, and closed there
+                let row = crate::testutil::descendants(on.upcast_ref()).into_iter().find(|w| w.is::<adw::ActionRow>() && crate::testutil::has_text(w, "Details")).unwrap();
+                row.downcast::<adw::ActionRow>().unwrap().emit_activate();
+                wait();
+                assert!(nav.height() >= 500, "Details, {} px high", nav.height());
+                d.close();
+                wait();
+            }
+            win.destroy();
         });
     }
 

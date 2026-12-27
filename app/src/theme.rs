@@ -3,6 +3,7 @@
 
 use crate::ctx::Ctx;
 use gtk::gdk;
+use gtk::prelude::*;
 use std::cell::RefCell;
 
 thread_local! {
@@ -43,9 +44,93 @@ pub fn season_accent(colour: &str, dark: bool) -> (&'static str, &'static str) {
     }
 }
 
-/// What's written on an accent: white, but for the white of white days.
+/// A colour's lightness as the eye takes it, 0 to 1 (WCAG's).
+fn lum(h: &str) -> f64 {
+    let h = h.trim_start_matches('#');
+    let c = |i: usize| {
+        let v = h.get(i..i + 2).and_then(|x| u8::from_str_radix(x, 16).ok()).unwrap_or(0) as f64 / 255.0;
+        if v <= 0.03928 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
+    };
+    0.2126 * c(0) + 0.7152 * c(2) + 0.0722 * c(4)
+}
+
+/// How far apart two colours are in lightness, 1 to 21; words need 4.5.
+pub fn contrast(a: &str, b: &str) -> f64 {
+    let (x, y) = (lum(a), lum(b));
+    (x.max(y) + 0.05) / (x.min(y) + 0.05)
+}
+
+/// A colour code as people type it (#0F8B8D, 0f8b8d, #abc), as "#rrggbb".
+pub fn parse_hex(text: &str) -> Option<String> {
+    let h = text.trim().trim_start_matches('#').to_ascii_lowercase();
+    if !h.chars().all(|c| c.is_ascii_hexdigit()) {
+        return None;
+    }
+    match h.len() {
+        6 => Some(format!("#{h}")),
+        3 => Some(h.chars().fold("#".to_string(), |s, c| s + &format!("{c}{c}"))),
+        _ => None,
+    }
+}
+
+/// The words that read best on a colour, black or white.
+pub fn words_on(hex: &str) -> &'static str {
+    if contrast("#ffffff", hex) >= 4.5 || contrast("#ffffff", hex) >= contrast("#000000", hex) { "#ffffff" } else { "#000000" }
+}
+
+/// `hex` moved towards white or black until it can be read on the page.
+fn readable(hex: &str, dark: bool) -> String {
+    let (page, to) = if dark { ("#3a3a3a", 255.0) } else { ("#fafafa", 0.0) };
+    let mut c: Vec<f64> = (0..3).map(|i| u8::from_str_radix(&hex[1 + i * 2..3 + i * 2], 16).unwrap_or(128) as f64).collect();
+    loop {
+        let now = format!("#{:02x}{:02x}{:02x}", c[0].round() as u8, c[1].round() as u8, c[2].round() as u8);
+        if contrast(&now, page) >= 4.6 || c.iter().all(|v| (v - to).abs() < 1.0) {
+            return now;
+        }
+        for v in &mut c {
+            *v += (to - *v) * 0.08;
+        }
+    }
+}
+
+/// The accent for a liturgical colour, a preset or your own hex code: as a
+/// background, and as words on the page.
+pub fn accent(colour: &str, dark: bool) -> (String, String) {
+    if colour.starts_with('#') {
+        return match parse_hex(colour) {
+            Some(h) => (h.clone(), readable(&h, dark)),
+            None => accent("blue", dark),
+        };
+    }
+    let (bg, text) = season_accent(colour, dark);
+    (bg.into(), text.into())
+}
+
+/// The liturgical colour of today.
+pub fn colour_today(tradition: &str) -> &'static str {
+    let trad = bible_core::churchyear::Tradition::from_name(tradition);
+    bible_core::churchyear::day_info(chrono::Local::now().date_naive(), trad).colour.name()
+}
+
+/// The desktop's accent, where it tells (libadwaita 1.6); else GNOME's blue.
+pub fn desktop_accent() -> String {
+    let m = adw::StyleManager::default();
+    if m.find_property("accent-color-rgba").is_some() {
+        let c = m.property::<gdk::RGBA>("accent-color-rgba");
+        let two = |x: f32| (x * 255.0).round() as u8;
+        return format!("#{:02x}{:02x}{:02x}", two(c.red()), two(c.green()), two(c.blue()));
+    }
+    "#3584e4".into()
+}
+
+/// What's written on an accent: white, but for the white of white days and
+/// what's too light for it.
 pub fn on_accent(colour: &str, dark: bool) -> &'static str {
-    if colour == "white" && dark { "#1e1e1e" } else { "#ffffff" }
+    match colour {
+        "white" if dark => "#1e1e1e",
+        c if c.starts_with('#') => words_on(&accent(c, dark).0),
+        _ => "#ffffff",
+    }
 }
 
 /// The accent's colour for a choice in Preferences on a day of this
@@ -63,7 +148,7 @@ pub fn accent_for(choice: &str, day: &str) -> Option<String> {
 /// 4.16: without the second, buttons and switches kept the desktop's colour
 /// beside ours.
 pub fn accent_css(colour: &str, dark: bool, variables: bool) -> String {
-    let (bg, text) = season_accent(colour, dark);
+    let (bg, text) = accent(colour, dark);
     let fg = on_accent(colour, dark);
     let mut css = format!("@define-color accent_bg_color {bg};\n@define-color accent_fg_color {fg};\n@define-color accent_color {text};\n");
     if variables {
@@ -80,9 +165,9 @@ pub fn accent_css(colour: &str, dark: bool, variables: bool) -> String {
 /// little lighter where the cards are dark.
 pub fn passage_css(colour: &str, dark: bool) -> String {
     let (tint, much) = match (colour, dark) {
-        ("white", true) => ("#ffffff", 0.05),
-        ("white", false) => ("#ffffff", 0.0),
-        (c, dark) => (season_accent(c, dark).0, if dark { 0.10 } else { 0.06 }),
+        ("white", true) => ("#ffffff".to_string(), 0.05),
+        ("white", false) => ("#ffffff".to_string(), 0.0),
+        (c, dark) => (accent(c, dark).0, if dark { 0.10 } else { 0.06 }),
     };
     format!(".passage-card {{ background-color: mix(@card_bg_color, {tint}, {much}); }}\n")
 }
@@ -152,15 +237,12 @@ pub fn load_css(ctx: &Ctx) {
         css.push_str(&format!(".season-{name} {{ background-color: {hex}; }}\n"));
     }
     // the app is dressed for the day: its accent follows the liturgical colour
-    let today = chrono::Local::now().date_naive();
-    let trad = bible_core::churchyear::Tradition::from_name(&cfg.tradition);
-    let day = bible_core::churchyear::day_info(today, trad).colour.name();
+    let day = colour_today(&cfg.tradition);
     let chosen = accent_for(&cfg.accent, day);
-    // the loading animations follow the accent; the desktop's is
-    // libadwaita's blue
-    crate::loader::set_accent(match &chosen {
-        Some(c) => season_accent(c, adw::StyleManager::default().is_dark()).0,
-        None => "#3584e4",
+    // the loading animations follow the accent
+    crate::loader::set_accent(&match &chosen {
+        Some(c) => accent(c, dark).0,
+        None => desktop_accent(),
     });
     if let Some(colour) = &chosen {
         css.push_str(&accent_css(colour, dark, gtk::minor_version() >= 16));
@@ -219,22 +301,19 @@ pub fn fasting_css() -> String {
         .collect()
 }
 
+/// Light, dark, or as the desktop is.
+pub fn apply_style(style: &str) {
+    adw::StyleManager::default().set_color_scheme(match style {
+        "light" => adw::ColorScheme::ForceLight,
+        "dark" => adw::ColorScheme::ForceDark,
+        _ => adw::ColorScheme::Default,
+    });
+}
+
 #[cfg(test)]
 mod tests {
+    use super::contrast;
     use super::{season_accent, ACCENTS};
-
-    fn lum(h: &str) -> f64 {
-        let h = h.trim_start_matches('#');
-        let c = |i: usize| {
-            let v = u8::from_str_radix(&h[i..i + 2], 16).unwrap() as f64 / 255.0;
-            if v <= 0.03928 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
-        };
-        0.2126 * c(0) + 0.7152 * c(2) + 0.0722 * c(4)
-    }
-    fn contrast(a: &str, b: &str) -> f64 {
-        let (x, y) = (lum(a), lum(b));
-        (x.max(y) + 0.05) / (x.min(y) + 0.05)
-    }
 
     #[test]
     fn seasonal_accents_are_readable() {
@@ -246,6 +325,27 @@ mod tests {
                 assert!(contrast(text, page) >= 4.5, "{c} dark={dark}: {text} on {page}");
             }
         }
+    }
+
+    /// Any colour someone types can be read, as a button and as words.
+    #[test]
+    fn a_colour_of_your_own_is_always_readable() {
+        use super::*;
+        for (typed, hex) in [("#0F8B8D", "#0f8b8d"), (" 0f8b8d ", "#0f8b8d"), ("#abc", "#aabbcc")] {
+            assert_eq!(parse_hex(typed).as_deref(), Some(hex));
+        }
+        for wrong in ["", "#", "teal", "#12345", "#1234567", "#12 456", "é0f8b8"] {
+            assert_eq!(parse_hex(wrong), None, "{wrong}");
+        }
+        for hex in ["#000000", "#ffffff", "#ffff00", "#0f8b8d", "#777777", "#ff00ff", "#0000ff", "#8a8a8a", "#e01b24"] {
+            for dark in [false, true] {
+                let (bg, text) = accent(hex, dark);
+                assert_eq!(bg, hex, "what was typed is what's shown");
+                assert!(contrast(on_accent(hex, dark), &bg) >= 4.5, "on {hex}");
+                assert!(contrast(&text, if dark { "#303030" } else { "#fafafa" }) >= 4.5, "{text} for {hex}, dark: {dark}");
+            }
+        }
+        assert_eq!(accent_for("#0f8b8d", "white").as_deref(), Some("#0f8b8d"));
     }
 
     /// The owner, on Christmas Day: "white but yellow tone?"

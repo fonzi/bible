@@ -182,71 +182,6 @@ fn kind_order(k: Kind) -> u8 {
     }
 }
 
-/// Every ISO 639 language and ISO 3166 region name, keyed by code (regions
-/// as "R" + code), so the catalogue never shows a bare code.
-fn iso_names() -> &'static std::collections::HashMap<&'static str, &'static str> {
-    static T: std::sync::OnceLock<std::collections::HashMap<&str, &str>> = std::sync::OnceLock::new();
-    T.get_or_init(|| {
-        include_str!("lang_names.tsv")
-            .lines()
-            .filter(|l| !l.starts_with('#'))
-            .filter_map(|l| l.split_once('\t'))
-            .collect()
-    })
-}
-
-/// "en" → "English", "zh-Hant" → "中文 (Traditional)", "pt-BR" →
-/// "Português (Brazil)". The big languages in their own words.
-fn lang_name(code: &str) -> String {
-    let mut parts = code.split(['-', '_']);
-    let base = parts.next().unwrap_or(code).to_ascii_lowercase();
-    let own = match base.as_str() {
-        "en" => Some("English"),
-        "de" => Some("Deutsch"),
-        "es" => Some("Español"),
-        "fr" => Some("Français"),
-        "nl" => Some("Nederlands"),
-        "pt" => Some("Português"),
-        "it" => Some("Italiano"),
-        "ru" => Some("Русский"),
-        "zh" => Some("中文"),
-        "ko" => Some("한국어"),
-        "ja" => Some("日本語"),
-        "ar" => Some("العربية"),
-        "sw" => Some("Kiswahili"),
-        "he" => Some("Hebrew"),
-        "el" => Some("Greek"),
-        _ => None,
-    };
-    let names = iso_names();
-    let mut name = match own.or_else(|| names.get(base.as_str()).copied()) {
-        Some(n) => n.to_string(),
-        None => format!("Other ({code})"),
-    };
-    let extra: Vec<String> = parts
-        .filter_map(|t| match t {
-            "Hans" => Some("Simplified".to_string()),
-            "Hant" => Some("Traditional".to_string()),
-            "Latn" => Some("Latin script".to_string()),
-            "Cyrl" => Some("Cyrillic".to_string()),
-            "Arab" => Some("Arabic script".to_string()),
-            "Deva" => Some("Devanagari".to_string()),
-            "Grek" => Some("Greek script".to_string()),
-            "Hebr" => Some("Hebrew script".to_string()),
-            "Ethi" => Some("Ethiopic".to_string()),
-            "Syrc" => Some("Syriac script".to_string()),
-            t if t.len() == 2 => names
-                .get(format!("R{}", t.to_ascii_uppercase()).as_str())
-                .map(|r| r.to_string()),
-            _ => None,
-        })
-        .collect();
-    if !extra.is_empty() {
-        name = format!("{name} ({})", extra.join(", "));
-    }
-    name
-}
-
 impl LibraryView {
     /// The church fathers, one volume at a time from CCEL.
     fn render_fathers(&self) {
@@ -572,7 +507,7 @@ impl LibraryView {
             g.set_widget_name("libgroup");
             g.set_title(&crate::i18n::t(browse_label(browse_key(&mods[0].conf), &mods[0].conf)));
             for m in mods {
-                let mut sub = vec![m.abbreviation(), lang_name(&m.lang()), m.license()];
+                let mut sub = vec![m.abbreviation(), crate::lang::lang_name(&m.lang()), m.license()];
                 if !m.user_installed {
                     sub.push("installed by your system".into());
                 }
@@ -939,7 +874,7 @@ impl LibraryView {
             *count.entry(m.lang()).or_default() += 1;
         }
         let mut named: Vec<(String, String)> =
-            count.keys().map(|l| (lang_name(l), l.clone())).collect();
+            count.keys().map(|l| (crate::lang::lang_name(l), l.clone())).collect();
         named.sort_by_key(|(n, _)| n.to_lowercase());
         let mut labels = vec![format!("All languages ({})", all.len())];
         labels.extend(named.iter().map(|(n, l)| format!("{n} ({})", count[l])));
@@ -963,7 +898,7 @@ impl LibraryView {
         let sub = format!(
             "{} · {} · {} · {}",
             m.name(),
-            lang_name(&m.lang()),
+            crate::lang::lang_name(&m.lang()),
             m.source.name,
             m.conf.get("DistributionLicense").unwrap_or("see details")
         );
@@ -1580,9 +1515,9 @@ mod page_tests {
 
     #[test]
     fn languages_have_names() {
-        assert_eq!(lang_name("en"), "English");
-        assert_eq!(lang_name("es"), "Español", "each language in its own name");
-        assert!(!lang_name("grc").is_empty());
+        assert_eq!(crate::lang::lang_name("en"), "English");
+        assert_eq!(crate::lang::lang_name("es"), "Español", "each language in its own name");
+        assert!(!crate::lang::lang_name("grc").is_empty());
     }
 
     #[test]

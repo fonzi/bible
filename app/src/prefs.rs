@@ -16,14 +16,8 @@ pub struct Prefs {
     sources_group: adw::PreferencesGroup,
     source_rows: RefCell<Vec<gtk::Widget>>,
     folder_row: adw::ActionRow,
-}
-
-pub fn apply_style(style: &str) {
-    adw::StyleManager::default().set_color_scheme(match style {
-        "light" => adw::ColorScheme::ForceLight,
-        "dark" => adw::ColorScheme::ForceDark,
-        _ => adw::ColorScheme::Default,
-    });
+    /// Preferences made again since, if they had to be
+    newer: RefCell<Option<Rc<Prefs>>>,
 }
 
 /// The dialog's width, and how wide its rows may grow (libadwaita keeps a
@@ -118,7 +112,7 @@ impl Prefs {
             let s = ["system", "light", "dark"][r.selected() as usize];
             c.config.borrow_mut().style = s.into();
             c.save_config();
-            apply_style(s);
+            crate::theme::apply_style(s);
             c.refresh_all();
         });
         look.add(&style);
@@ -171,7 +165,7 @@ impl Prefs {
             Box::new(|c, v| c.config.borrow_mut().feast_greeting = v),
         ));
         // splash and loading animation: pick from live previews, no restart
-        opens.add(&gallery(
+        opens.add(&crate::gallery::gallery(
             &crate::i18n::t("Splash style"),
             &crate::i18n::t("Click one to see it full size"),
             crate::splash::STYLES.iter().map(|s| (s.0, s.1)).collect(),
@@ -188,7 +182,7 @@ impl Prefs {
                 }
             },
         ));
-        works.add(&gallery(
+        works.add(&crate::gallery::gallery(
             &crate::i18n::t("Loading animation"),
             &crate::i18n::t("Shown while the app is busy, such as drawing or downloading"),
             crate::loader::STYLES.iter().map(|s| (s.0, s.1)).collect(),
@@ -229,26 +223,7 @@ impl Prefs {
             preview.set_sensitive(r.selected() != 0);
         });
         opens.add(&snd);
-        let anames: Vec<String> = crate::theme::ACCENTS.iter().map(|a| crate::i18n::t(a.1)).collect();
-        let anames: Vec<&str> = anames.iter().map(|s| s.as_str()).collect();
-        let arow = adw::ComboRow::builder()
-            .title(crate::i18n::t("Accent colour"))
-            .subtitle(crate::i18n::t("The church year follows the liturgical colour of the day: violet in Advent and Lent, white at feasts, green in Ordinary Time, red at Pentecost"))
-            .model(&gtk::StringList::new(&anames))
-            .build();
-        arow.set_selected(
-            crate::theme::ACCENTS
-                .iter()
-                .position(|a| a.0 == cfg.accent)
-                .unwrap_or(0) as u32,
-        );
-        let c = ctx.clone();
-        arow.connect_selected_notify(move |r| {
-            c.config.borrow_mut().accent = crate::theme::ACCENTS[r.selected() as usize].0.to_string();
-            c.save_config();
-            crate::theme::load_css(&c);
-        });
-        look.add(&arow);
+        look.add(&crate::accent::row(ctx));
         let crow = adw::ComboRow::builder()
             .title(crate::i18n::t("Colours"))
             .subtitle(crate::i18n::t("For links, highlights and themes everywhere. Easier to tell apart works for every kind of colour blindness; Classic is the rainbow from before 0.19"))
@@ -410,6 +385,7 @@ impl Prefs {
             sources_group,
             source_rows: RefCell::new(vec![]),
             folder_row,
+            newer: RefCell::new(None),
         });
         let w = Rc::downgrade(&p);
         choose.connect_clicked(move |_| {
@@ -561,8 +537,22 @@ impl Section for Prefs {
         false
     }
     fn present(&self, parent: &gtk::Widget) -> bool {
-        if self.dialog.parent().is_none() {
-            self.dialog.present(Some(parent));
+        let open = |p: &Prefs| p.dialog.parent().is_some();
+        if open(self) || self.newer.borrow().as_deref().is_some_and(open) {
+            return true;
+        }
+        // something it shows was changed elsewhere (a card hidden on Today,
+        // the first setup): made again, so it shows what's so
+        if self.ctx.prefs_stale.replace(false) {
+            let p = Prefs::new(&self.ctx);
+            *self.newer.borrow_mut() = Some(p);
+        }
+        match self.newer.borrow().as_ref() {
+            Some(p) => p.dialog.present(Some(parent)),
+            None => self.dialog.present(Some(parent)),
+        }
+        if let Some(p) = self.ctx.prefs_page.take() {
+            self.newer.borrow().as_ref().map(|n| &n.dialog).unwrap_or(&self.dialog).set_visible_page_name(p);
         }
         true
     }
@@ -701,38 +691,12 @@ fn intro_articles_group() -> adw::PreferencesGroup {
 
 /// What Today shows.
 fn today_group(ctx: &Rc<Ctx>, cfg: &crate::config::Config) -> adw::PreferencesGroup {
-    let g = adw::PreferencesGroup::builder().title(crate::i18n::t("Today")).build();
-    let daily = adw::ComboRow::builder()
-        .title(crate::i18n::t("Daily card"))
-        .subtitle(crate::i18n::t("What Today shows each morning"))
-        .model(&gtk::StringList::new(&["Devotional", "Nothing"]))
-        .build();
-    daily.set_selected(if cfg.daily_card == "off" { 1 } else { 0 });
-    let c = ctx.clone();
-    daily.connect_selected_notify(move |r| {
-        c.config.borrow_mut().daily_card = if r.selected() == 1 {
-            "off".into()
-        } else {
-            "devotional".into()
-        };
-        c.save_config();
-        c.refresh_all();
-    });
-    g.add(&daily);
-    g.add(&switch(
-        ctx,
-        &crate::i18n::t("Passage of the day"),
-        &crate::i18n::t("A passage from your Bible on Today, built in — nothing to download"),
-        cfg.daily_passage,
-        Box::new(|c, v| c.config.borrow_mut().daily_passage = v),
-    ));
-    g.add(&switch(
-        ctx,
-        &crate::i18n::t("Fasting calendar"),
-        &crate::i18n::t("Fast and abstinence days for your tradition on Today, with a month view"),
-        cfg.fasting,
-        Box::new(|c, v| c.config.borrow_mut().fasting = v),
-    ));
+    let g = adw::PreferencesGroup::builder().title(crate::i18n::t("What Today shows")).description(crate::i18n::t("Or right-click a card on Today to hide it.")).build();
+    for card in crate::config::TODAY_CARDS {
+        let r = switch(ctx, &crate::i18n::t(card.name), &crate::i18n::t(card.about), cfg.shows(card.id), Box::new(|c, v| c.config.borrow_mut().set_shows(card.id, v)));
+        r.set_widget_name(&format!("today-{}", card.id));
+        g.add(&r);
+    }
     let devs: Vec<_> = ctx.lib().of_kind(bible_sword::Kind::Devotional);
     if devs.len() > 1 {
         let names: Vec<String> = devs.iter().map(|m| m.description()).collect();
@@ -1024,87 +988,6 @@ fn switch(ctx: &Rc<Ctx>, title: &str, sub: &str, val: bool, f: Box<dyn Fn(&Ctx, 
     r
 }
 
-fn gallery(
-    title: &str,
-    subtitle: &str,
-    items: Vec<(&'static str, &'static str)>,
-    current: &str,
-    preview: impl Fn(&str) -> gtk::Widget,
-    on_pick: impl Fn(&str) + 'static,
-) -> adw::PreferencesRow {
-    let row = adw::PreferencesRow::new();
-    row.set_activatable(false);
-    let v = gtk::Box::new(gtk::Orientation::Vertical, 10);
-    v.set_margin_top(12);
-    v.set_margin_bottom(12);
-    v.set_margin_start(12);
-    v.set_margin_end(12);
-    let t = gtk::Label::new(Some(title));
-    t.set_xalign(0.0);
-    v.append(&t);
-    let st = gtk::Label::new(Some(subtitle));
-    st.set_xalign(0.0);
-    st.set_wrap(true);
-    st.add_css_class("dim-label");
-    st.add_css_class("caption");
-    v.append(&st);
-    // wraps to two rows when the dialog is narrow, instead of pushing the
-    // whole page wider than the window (which cut off the switches)
-    let h = gtk::FlowBox::builder()
-        .homogeneous(true)
-        .min_children_per_line(2)
-        .max_children_per_line(4)
-        .column_spacing(8)
-        .row_spacing(8)
-        .selection_mode(gtk::SelectionMode::None)
-        .build();
-    let on_pick = std::rc::Rc::new(on_pick);
-    let mut first: Option<gtk::ToggleButton> = None;
-    for (id, name) in items {
-        let b = gtk::ToggleButton::new();
-        b.add_css_class("flat");
-        b.add_css_class("gallery-choice");
-        b.set_tooltip_text(Some(name));
-        let inner = gtk::Box::new(gtk::Orientation::Vertical, 6);
-        let p = preview(id);
-        p.set_halign(gtk::Align::Center);
-        p.set_can_target(false);
-        inner.append(&p);
-        let l = gtk::Label::new(Some(name));
-        l.add_css_class("caption");
-        l.set_wrap(true);
-        l.set_justify(gtk::Justification::Center);
-        inner.append(&l);
-        b.set_child(Some(&inner));
-        match &first {
-            Some(f) => b.set_group(Some(f)),
-            None => first = Some(b.clone()),
-        }
-        b.set_active(id == current);
-        let pick = on_pick.clone();
-        b.connect_toggled(move |b| {
-            if b.is_active() {
-                pick(id);
-            }
-        });
-        // clicking the chosen one again still plays it
-        let pick = on_pick.clone();
-        let click = gtk::GestureClick::new();
-        click.connect_released(move |g, _, _, _| {
-            if let Some(b) = g.widget().and_downcast::<gtk::ToggleButton>() {
-                if b.is_active() {
-                    pick(id);
-                }
-            }
-        });
-        b.add_controller(click);
-        h.append(&b);
-    }
-    v.append(&h);
-    row.set_child(Some(&v));
-    row
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1314,7 +1197,7 @@ mod tests {
         gtk_test(|| {
             let ctx = crate::testutil::ctx();
             let cfg = ctx.config.borrow().clone();
-            assert!(has_text(today_group(&ctx, &cfg).upcast_ref(), "Daily card"));
+            assert!(has_text(today_group(&ctx, &cfg).upcast_ref(), "Daily devotional"));
             assert!(!calendar_group(&ctx, &cfg).title().is_empty());
             assert!(updates_group(&ctx, &cfg).title().contains("Updates"));
             assert!(intro_articles_group().title().contains("introductions"));
@@ -1364,7 +1247,7 @@ mod tests {
     fn the_style_applies_without_error() {
         gtk_test(|| {
             for s in ["light", "dark", "system", ""] {
-                apply_style(s);
+                crate::theme::apply_style(s);
             }
         });
     }
@@ -1372,7 +1255,7 @@ mod tests {
     #[test]
     fn the_preview_galleries_fit_a_narrow_dialog() {
         gtk_test(|| {
-            let g = gallery("Splash style", "Click one", crate::splash::STYLES.iter().map(|s| (s.0, s.1)).collect(), "", |id| crate::splash::thumbnail(id, 132, 92).upcast(), |_| {});
+            let g = crate::gallery::gallery("Splash style", "Click one", crate::splash::STYLES.iter().map(|s| (s.0, s.1)).collect(), "", |id| crate::splash::thumbnail(id, 132, 92).upcast(), |_| {});
             let (min, _, _, _) = g.measure(gtk::Orientation::Horizontal, -1);
             // the dialog's content is about 600 px at most and can be narrower;
             // the tiles wrap rather than push the page wider

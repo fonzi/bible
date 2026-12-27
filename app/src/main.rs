@@ -4,6 +4,7 @@
 #![allow(clippy::type_complexity)] // GTK callbacks are stored as boxed closures
 
 mod about;
+mod accent;
 mod audio;
 mod bookmarks;
 mod books;
@@ -41,6 +42,8 @@ mod reader;
 mod render;
 mod search;
 mod sounds;
+mod gallery;
+mod lang;
 mod splash;
 mod sections;
 mod colours;

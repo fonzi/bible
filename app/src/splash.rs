@@ -1,17 +1,21 @@
 //! An optional splash screen while the library loads: a borderless,
-//! transparent window in one of four styles. Off unless chosen in Preferences.
+//! transparent window in one of ten styles. Off unless chosen in Preferences.
 
 use gtk::prelude::*;
 use gtk::{cairo, glib, pango};
 use std::f64::consts::{PI, TAU};
 
-pub const STYLES: [(&str, &str); 6] = [
+pub const STYLES: [(&str, &str); 10] = [
     ("minimal", "Minimal GNOME"),
     ("illuminated", "Illuminated page"),
     ("rose", "Rose window"),
     ("verse", "Verse reveal"),
     ("omega", "Alpha and Omega"),
     ("heavens", "Heavens"),
+    ("lamp", "Lamp"),
+    ("dawn", "Dawn"),
+    ("scroll", "Scroll"),
+    ("journey", "Journey"),
 ];
 
 /// A steady pseudo-random number in 0..1 for a tile or star, so the picture
@@ -44,6 +48,245 @@ fn text(cr: &cairo::Context, pl: &pango::Layout, s: &str, font: &str, cx: f64, y
     cr.set_source_rgba(col.0, col.1, col.2, col.3);
     cr.move_to(cx - w as f64 / 2.0, y);
     pangocairo::functions::show_layout(cr, pl);
+}
+
+const SERIF: &str = "EB Garamond, Cardo, serif Italic 16";
+const SMALL: &str = "Cantarell, sans 10";
+
+/// A soft dark round, so what's on it reads on any desktop.
+fn dark_round(cr: &cairo::Context, x: f64, y: f64, r: f64, col: (f64, f64, f64)) {
+    let glow = cairo::RadialGradient::new(x, y, 10.0, x, y, r);
+    for (at, a) in [(0.0, 0.94), (0.65, 0.85), (1.0, 0.0)] {
+        glow.add_color_stop_rgba(at, col.0, col.1, col.2, a);
+    }
+    let _ = cr.set_source(&glow);
+    cr.arc(x, y, r, 0.0, TAU);
+    let _ = cr.fill();
+}
+
+fn ease(x: f64) -> f64 {
+    let x = x.clamp(0.0, 1.0);
+    x * x * (3.0 - 2.0 * x)
+}
+
+/// Psalm 119:105: a lamp is lit, and its light grows until the words show.
+fn lamp(cr: &cairo::Context, pl: &pango::Layout, cx: f64, cy: f64, t: f64) {
+    let lit = ease(t * 1.8);
+    dark_round(cr, cx, cy + 8.0, 172.0, (0.07, 0.05, 0.04));
+    let g = cairo::RadialGradient::new(cx + 58.0, cy - 62.0, 0.0, cx + 58.0, cy - 62.0, 40.0 + 125.0 * lit);
+    g.add_color_stop_rgba(0.0, 1.0, 0.78, 0.40, 0.34 * lit);
+    g.add_color_stop_rgba(1.0, 1.0, 0.70, 0.30, 0.0);
+    let _ = cr.set_source(&g);
+    cr.arc(cx, cy + 8.0, 172.0, 0.0, TAU);
+    let _ = cr.fill();
+    cr.save().ok();
+    cr.translate(cx, cy - 34.0);
+    crate::loader::in_colour("#c98a35", || crate::loader::draw_lamp(cr, t * 1.8, 92.0));
+    cr.restore().ok();
+    let a = ((t - 0.35) * 2.6).clamp(0.0, 1.0);
+    text(cr, pl, "a lamp unto my feet", SERIF, cx, cy + 74.0, (1.0, 0.92, 0.78, a));
+    text(cr, pl, "PSALM 119:105", SMALL, cx, cy + 102.0, (0.95, 0.82, 0.62, a * 0.9));
+}
+
+/// Lamentations 3:23: the sun comes up over the hills and the sky warms.
+fn dawn(cr: &cairo::Context, pl: &pango::Layout, cx: f64, cy: f64, t: f64) {
+    let up = ease(t * 1.25);
+    let (w, h) = (360.0, 240.0);
+    let (x, y) = (cx - w / 2.0, cy - h / 2.0);
+    let mix = |a: (f64, f64, f64), b: (f64, f64, f64)| (a.0 + (b.0 - a.0) * up, a.1 + (b.1 - a.1) * up, a.2 + (b.2 - a.2) * up);
+    cr.save().ok();
+    rounded(cr, x, y, w, h, 16.0);
+    cr.clip();
+    let sky = cairo::LinearGradient::new(0.0, y, 0.0, y + h * 0.72);
+    for (at, night, day) in [(0.0, (0.06, 0.07, 0.17), (0.27, 0.42, 0.66)), (0.6, (0.12, 0.11, 0.25), (0.88, 0.66, 0.58)), (1.0, (0.24, 0.16, 0.28), (1.0, 0.82, 0.52))] {
+        let c = mix(night, day);
+        sky.add_color_stop_rgb(at, c.0, c.1, c.2);
+    }
+    let _ = cr.set_source(&sky);
+    let _ = cr.paint();
+    // the last stars
+    for i in 0..26u32 {
+        cr.set_source_rgba(1.0, 1.0, 1.0, (0.75 * (1.0 - up * 1.7)).max(0.0) * (0.4 + 0.6 * jitter(i + 90)));
+        cr.arc(x + w * jitter(i * 3 + 200), y + h * 0.5 * jitter(i * 3 + 201), 0.7 + 0.8 * jitter(i * 7), 0.0, TAU);
+        let _ = cr.fill();
+    }
+    let (sx, sy) = (cx + 30.0, y + h * 0.80 - 74.0 * up);
+    // rays turn slowly round it, over the sky only
+    cr.save().ok();
+    cr.translate(sx, sy);
+    cr.rotate(t * 0.16);
+    for k in 0..16 {
+        let a = k as f64 / 16.0 * TAU;
+        let g = cairo::RadialGradient::new(0.0, 0.0, 26.0, 0.0, 0.0, 190.0);
+        g.add_color_stop_rgba(0.0, 1.0, 0.90, 0.62, 0.20 * up);
+        g.add_color_stop_rgba(1.0, 1.0, 0.86, 0.55, 0.0);
+        let _ = cr.set_source(&g);
+        cr.move_to(0.0, 0.0);
+        cr.arc(0.0, 0.0, 190.0, a, a + 0.17);
+        cr.close_path();
+        let _ = cr.fill();
+    }
+    cr.restore().ok();
+    let g = cairo::RadialGradient::new(sx, sy, 0.0, sx, sy, 95.0);
+    g.add_color_stop_rgba(0.0, 1.0, 0.95, 0.74, 0.9 * up);
+    g.add_color_stop_rgba(0.25, 1.0, 0.86, 0.52, 0.55 * up);
+    g.add_color_stop_rgba(1.0, 1.0, 0.75, 0.42, 0.0);
+    let _ = cr.set_source(&g);
+    cr.arc(sx, sy, 95.0, 0.0, TAU);
+    let _ = cr.fill();
+    cr.set_source_rgb(1.0, 0.95, 0.78);
+    cr.arc(sx, sy, 21.0, 0.0, TAU);
+    let _ = cr.fill();
+    // three lines of hills, the near ones darker
+    for (i, (base, high, night, day)) in [(0.63, 20.0, (0.17, 0.13, 0.26), (0.62, 0.45, 0.50)), (0.72, 15.0, (0.11, 0.09, 0.19), (0.38, 0.30, 0.40)), (0.82, 11.0, (0.06, 0.05, 0.12), (0.17, 0.15, 0.24))].iter().enumerate() {
+        let c = mix(*night, *day);
+        cr.set_source_rgb(c.0, c.1, c.2);
+        cr.move_to(x, y + h);
+        for k in 0..=60 {
+            let u = k as f64 / 60.0;
+            let f = i as f64 * 2.1;
+            let hill = (u * 5.2 + f).sin() * 0.6 + (u * 11.7 + f * 1.7).sin() * 0.28 + (u * 23.0 + f).sin() * 0.08;
+            cr.line_to(x + w * u, y + h * base - high * hill);
+        }
+        cr.line_to(x + w, y + h);
+        cr.close_path();
+        let _ = cr.fill();
+    }
+    cr.restore().ok();
+    let a = ((t - 0.45) * 2.8).clamp(0.0, 1.0);
+    text(cr, pl, "new every morning", SERIF, cx, y + h - 47.0, (1.0, 0.94, 0.86, a));
+    text(cr, pl, "LAMENTATIONS 3:23", SMALL, cx, y + h - 18.0, (0.96, 0.85, 0.78, a * 0.9));
+}
+
+/// Genesis 1:1: a scroll unrolls, and the first words are written on it.
+fn scroll(cr: &cairo::Context, pl: &pango::Layout, cx: f64, cy: f64, t: f64) {
+    let open = ease(t * 1.9);
+    cr.save().ok();
+    cr.translate(cx, cy);
+    cr.scale(1.42, 1.0);
+    crate::loader::in_colour("#c9a566", || crate::loader::draw_scroll(cr, open, 150.0));
+    cr.restore().ok();
+    // the words, uncovered from the right as Hebrew is, then ours below
+    let half = 118.0 * open;
+    cr.save().ok();
+    cr.rectangle(cx - half, cy - 90.0, half * 2.0, 180.0);
+    cr.clip();
+    let ink = (0.25, 0.16, 0.07);
+    pl.set_font_description(Some(&pango::FontDescription::from_string("Ezra SIL, Cardo, Noto Serif Hebrew, serif 30")));
+    pl.set_text("בראשית");
+    let (lw, lh) = pl.pixel_size();
+    let part = ((t - 0.34) * 3.0).clamp(0.0, 1.0);
+    let x = cx - lw as f64 / 2.0;
+    cr.save().ok();
+    cr.rectangle(x + lw as f64 * (1.0 - part) - 2.0, cy - 70.0, lw as f64 * part + 4.0, 80.0);
+    cr.clip();
+    cr.set_source_rgba(ink.0, ink.1, ink.2, 1.0);
+    cr.move_to(x, cy - 18.0 - lh as f64 / 2.0);
+    pangocairo::functions::show_layout(cr, pl);
+    cr.restore().ok();
+    let a = ((t - 0.62) * 3.4).clamp(0.0, 1.0);
+    text(cr, pl, "In the beginning", "EB Garamond, Cardo, serif Italic 17", cx, cy + 10.0, (ink.0, ink.1, ink.2, a));
+    text(cr, pl, "GENESIS 1:1", SMALL, cx, cy + 42.0, (0.42, 0.29, 0.14, a));
+    cr.restore().ok();
+}
+
+/// Hebrews 11:8: Abraham's road from Ur by Haran to Canaan, over the true
+/// coasts and rivers, stop by stop.
+fn journey(cr: &cairo::Context, pl: &pango::Layout, cx: f64, cy: f64, t: f64) {
+    use bible_core::places::{geography, ShapeKind};
+    let (w, h) = (400.0, 250.0);
+    let (x, y) = (cx - w / 2.0, cy - h / 2.0);
+    // longitude and latitude, onto the card
+    let k = w / 20.0;
+    let at = |lon: f64, lat: f64| (cx + (lon - 40.4) * k, cy - 34.0 - (lat - 34.2) * k / 34.2f64.to_radians().cos());
+    cr.save().ok();
+    rounded(cr, x, y, w, h, 16.0);
+    cr.clip();
+    cr.set_source_rgb(0.13, 0.21, 0.27);
+    let _ = cr.paint();
+    let line = |pts: &[(f64, f64)]| {
+        for (i, (lon, lat)) in pts.iter().enumerate() {
+            let (px, py) = at(*lon, *lat);
+            if i == 0 { cr.move_to(px, py) } else { cr.line_to(px, py) }
+        }
+    };
+    let near = |pts: &[(f64, f64)]| pts.iter().any(|(lon, lat)| (28.0..53.0).contains(lon) && (25.0..42.0).contains(lat));
+    cr.set_fill_rule(cairo::FillRule::EvenOdd);
+    for s in geography().iter().filter(|s| matches!(s.kind, ShapeKind::Land | ShapeKind::Hole)) {
+        line(&s.pts);
+        cr.close_path();
+    }
+    cr.set_source_rgb(0.87, 0.78, 0.60);
+    let _ = cr.fill_preserve();
+    cr.set_source_rgba(0.45, 0.33, 0.18, 0.55);
+    cr.set_line_width(0.9);
+    let _ = cr.stroke();
+    cr.set_source_rgba(0.24, 0.42, 0.52, 0.75);
+    for s in geography().iter().filter(|s| !matches!(s.kind, ShapeKind::Land | ShapeKind::Hole) && near(&s.pts)) {
+        line(&s.pts);
+        let _ = cr.stroke();
+    }
+    // the road, up the Euphrates and down into Canaan
+    let road = [(46.10, 30.96), (44.42, 32.54), (40.89, 34.55), (39.03, 36.87), (37.16, 36.20), (36.30, 33.51), (35.28, 32.21), (35.10, 31.53)];
+    let stops = [(0, "Ur", -8.0, 8.0), (3, "Haran", 0.0, -23.0), (7, "Canaan", 32.0, 2.0)];
+    let gone = ease(t * 1.15) * (road.len() - 1) as f64;
+    let along = |g: f64| {
+        let i = (g as usize).min(road.len() - 2);
+        let (a, b, u) = (road[i], road[i + 1], g - i as f64);
+        at(a.0 + (b.0 - a.0) * u, a.1 + (b.1 - a.1) * u)
+    };
+    cr.set_line_cap(cairo::LineCap::Round);
+    cr.set_line_join(cairo::LineJoin::Round);
+    cr.set_line_width(3.0);
+    cr.set_source_rgb(0.62, 0.20, 0.12);
+    cr.set_dash(&[1.0, 6.0], 0.0);
+    let n = (gone * 14.0) as usize;
+    for i in 0..=n {
+        let (px, py) = along(i as f64 / 14.0);
+        if i == 0 { cr.move_to(px, py) } else { cr.line_to(px, py) }
+    }
+    let _ = cr.stroke();
+    cr.set_dash(&[], 0.0);
+    for (i, name, dx, dy) in stops {
+        let on = ((gone - i as f64 + 0.12) * 6.0).clamp(0.0, 1.0);
+        if on <= 0.0 {
+            continue;
+        }
+        let (px, py) = at(road[i].0, road[i].1);
+        // a stop lands with a ring
+        cr.new_path();
+        cr.set_source_rgba(0.62, 0.20, 0.12, 0.5 * (1.0 - on));
+        cr.set_line_width(2.0);
+        cr.arc(px, py, 6.0 + 14.0 * on, 0.0, TAU);
+        let _ = cr.stroke();
+        cr.set_source_rgba(0.62, 0.20, 0.12, on);
+        cr.arc(px, py, 5.0 * on, 0.0, TAU);
+        let _ = cr.fill();
+        text(cr, pl, name, "Cantarell, sans Bold 11", px + dx, py + dy, (0.25, 0.15, 0.07, on));
+    }
+    // he's where the road has come to
+    if gone < (road.len() - 1) as f64 {
+        let (px, py) = along(gone);
+        cr.new_path();
+        cr.set_source_rgb(0.98, 0.93, 0.82);
+        cr.arc(px, py, 4.2, 0.0, TAU);
+        let _ = cr.fill_preserve();
+        cr.set_source_rgb(0.62, 0.20, 0.12);
+        cr.set_line_width(1.8);
+        let _ = cr.stroke();
+    }
+    // the words, on a band the map darkens into
+    let band = cairo::LinearGradient::new(0.0, y + h - 60.0, 0.0, y + h);
+    band.add_color_stop_rgba(0.0, 0.12, 0.08, 0.05, 0.0);
+    band.add_color_stop_rgba(0.45, 0.12, 0.08, 0.05, 0.82);
+    band.add_color_stop_rgba(1.0, 0.12, 0.08, 0.05, 0.94);
+    let _ = cr.set_source(&band);
+    cr.rectangle(x, y + h - 60.0, w, 60.0);
+    let _ = cr.fill();
+    cr.restore().ok();
+    let a = ((t - 0.5) * 2.8).clamp(0.0, 1.0);
+    text(cr, pl, "not knowing whither he went", SERIF, cx, y + h - 49.0, (1.0, 0.94, 0.82, a));
+    text(cr, pl, "HEBREWS 11:8", SMALL, cx, y + h - 20.0, (0.93, 0.82, 0.62, a * 0.95));
 }
 
 /// t runs 0..1 through the animation.
@@ -204,6 +447,10 @@ fn draw(style: &str, cr: &cairo::Context, w: f64, h: f64, t: f64, verse: &(Strin
             text(cr, pl, "the heavens declare the glory of God", "EB Garamond, Cardo, serif Italic 16", cx, cy + 70.0, (0.88, 0.9, 1.0, a));
             text(cr, pl, "PSALM 19:1", "Cantarell, sans 10", cx, cy + 92.0, (0.8, 0.83, 0.98, a * 0.85));
         }
+        "lamp" => lamp(cr, pl, cx, cy, t),
+        "dawn" => dawn(cr, pl, cx, cy, t),
+        "scroll" => scroll(cr, pl, cx, cy, t),
+        "journey" => journey(cr, pl, cx, cy, t),
         "nativity" => {
             // Christmas: the star over Bethlehem, and Luke 2:11
             cr.save().ok();
@@ -554,14 +801,29 @@ mod new_style_tests {
     use super::*;
 
     #[test]
-    fn six_styles_fill_two_rows_and_every_one_draws() {
-        assert_eq!(STYLES.len(), 6, "two rows of three in Preferences");
+    fn every_style_draws() {
         let surf = gtk::cairo::ImageSurface::create(gtk::cairo::Format::ARgb32, 520, 360).unwrap();
         let cr = gtk::cairo::Context::new(&surf).unwrap();
         let pl = pangocairo::functions::create_layout(&cr);
         for (id, _) in STYLES {
             for t in [0.0, 0.5, 1.0] {
                 draw(id, &cr, 520.0, 360.0, t, &("In the beginning".to_string(), "Gen 1:1".to_string()), &pl);
+            }
+        }
+    }
+
+    /// Frames to look at: BIBLE_FRAMES=<folder>.
+    #[test]
+    fn frames_to_look_at() {
+        let Ok(dir) = std::env::var("BIBLE_FRAMES") else { return };
+        for (id, _) in &STYLES[6..] {
+            for f in 0..36 {
+                let surf = gtk::cairo::ImageSurface::create(gtk::cairo::Format::ARgb32, 520, 360).unwrap();
+                let cr = gtk::cairo::Context::new(&surf).unwrap();
+                let pl = pangocairo::functions::create_layout(&cr);
+                draw(id, &cr, 520.0, 360.0, f as f64 / 27.0, &(String::new(), String::new()), &pl);
+                drop(cr);
+                surf.write_to_png(&mut std::fs::File::create(format!("{dir}/s-{id}-{f:02}.png")).unwrap()).unwrap();
             }
         }
     }
@@ -596,7 +858,7 @@ mod new_style_tests {
     #[test]
     fn the_see_through_splashes_leave_the_corners_clear() {
         // nothing painted in the corners: the desktop shows through
-        for style in ["heavens", "verse", "rose"] {
+        for style in ["heavens", "verse", "rose", "lamp", "dawn", "scroll", "journey"] {
             let mut surf = gtk::cairo::ImageSurface::create(gtk::cairo::Format::ARgb32, 520, 360).unwrap();
             {
                 let cr = gtk::cairo::Context::new(&surf).unwrap();

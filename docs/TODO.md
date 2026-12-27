@@ -6,8 +6,38 @@ source that will last (Wikimedia Commons, Wikipedia, CrossWire, public
 archives), even if the user has to click Download. We don't invent data:
 anything shown as fact comes from a named source.
 
-Last release: 0.20.0. What's done is in CHANGELOG.md (by release, and under
+Last release: 0.21.1. What's done is in CHANGELOG.md (by release, and under
 "Unreleased" for what's waiting); this file lists only what's left.
+
+## Next big one: Characters and family trees
+
+The owner, 27 December 2026. In the Reading room beside the books, not in
+the sidebar. Mocked on the canvas ("Characters and family trees").
+
+- [ ] Characters: everyone named, who they are, their family, a Wikipedia
+  article where there is one, and every verse that mentions them. From
+  STEPBible's TIPNR (CC BY 4.0), which our places already come from: 3,139
+  people under 1,840 names, plus 39 gods, angels and demons. Pages, A to Z,
+  search, and the kinds.
+- [ ] Never mix up people who share a name (more than half do; 29 are called
+  Zechariah). A person is TIPNR's own entry, never a name: every list,
+  search, card and link shows who it is and where they first appear. A test
+  goes through every shared name.
+- [ ] The whole tree in one, over time (the owner, 27 December): eras across
+  the top, each person under the time TIPNR gives him; Eden first (Adam and
+  Eve), then the Fall to the Flood; dates from our own timeline. God, the
+  angels and the demons stand under Unknown. What's known is always shown:
+  God, Adam's line (1,117 people) and the angels and demons. The unknowns are
+  layers to switch on: families with no line to Adam (978), people named alone
+  (1,028), gods of the nations (30).
+- [ ] Click a name: a panel on the right with who it is, family, time, and the
+  verses. For the demons, why the line comes from God, in verses: Colossians
+  1:16, Genesis 1:31, 2 Peter 2:4, Jude 1:6.
+- [ ] Say what isn't certain. TIPNR marks its own guesses (?); Heli as Mary's
+  father, and Nahash as David's mother, are readings, not the text. Leave
+  out the generations it fills in ("Unnamed#1").
+- [ ] Angels and demons without a name need another source.
+- [ ] From the reader: click a name to see who it is.
 
 ## Next: 0.21, and what 0.20.0 did
 

@@ -65,6 +65,38 @@ impl Today {
 }
 
 impl Today {
+    /// A right click on a card offers to hide it.
+    fn hideable(&self, card: &gtk::Box, id: &str) {
+        let Some(info) = crate::config::TODAY_CARDS.iter().find(|c| c.id == id) else { return };
+        card.set_widget_name(&format!("today-card-{id}"));
+        let g = gtk::GestureClick::builder().button(gtk::gdk::BUTTON_SECONDARY).build();
+        let (ctx, c) = (self.ctx.clone(), card.downgrade());
+        g.connect_pressed(move |g, _, x, y| {
+            let Some(card) = c.upgrade() else { return };
+            g.set_state(gtk::EventSequenceState::Claimed);
+            let hide = gtk::Button::builder().label(crate::i18n::t("Hide This Card")).css_classes(["flat"]).build();
+            hide.set_widget_name("today-hide");
+            let pop = gtk::Popover::builder().child(&hide).has_arrow(false).halign(gtk::Align::Start).build();
+            pop.set_parent(&card);
+            pop.set_pointing_to(Some(&gtk::gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
+            pop.connect_closed(|p| {
+                let p = p.clone();
+                gtk::glib::idle_add_local_once(move || p.unparent());
+            });
+            let (ctx, p) = (ctx.clone(), pop.downgrade());
+            hide.connect_clicked(move |_| {
+                if let Some(p) = p.upgrade() {
+                    p.popdown();
+                }
+                // once its menu is gone: the card goes with it
+                let ctx = ctx.clone();
+                gtk::glib::idle_add_local_once(move || hide_card(&ctx, info));
+            });
+            pop.popup();
+        });
+        card.add_controller(g);
+    }
+
     fn plan_card(&self, cfg: &crate::config::Config) -> gtk::Box {
         use bible_core::plans;
         let c = card();
@@ -503,6 +535,19 @@ impl Today {
     }
 }
 
+/// Switch a card off, with the way back.
+fn hide_card(ctx: &Rc<Ctx>, info: &'static crate::config::TodayCard) {
+    let set = |ctx: &Rc<Ctx>, on: bool| {
+        ctx.config.borrow_mut().set_shows(info.id, on);
+        ctx.save_config();
+        ctx.prefs_stale.set(true);
+        ctx.refresh_one("today");
+    };
+    set(ctx, false);
+    let c = ctx.clone();
+    ctx.toast_action(&format!("{} {}", crate::i18n::t(info.name), crate::i18n::t("hidden")), &crate::i18n::t("Undo"), move || set(&c, true));
+}
+
 impl Section for Today {
     fn id(&self) -> &'static str {
         "today"
@@ -576,7 +621,10 @@ impl Section for Today {
         row.append(&sw);
         row.append(&txt);
         c.append(&row);
-        self.body.append(&c);
+        if cfg.shows("year") {
+            self.hideable(&c, "year");
+            self.body.append(&c);
+        }
 
         // continue reading
         let lib = self.ctx.lib();
@@ -629,13 +677,26 @@ impl Section for Today {
                 }
             });
             c.append(&b);
-            if let Some(story) = self.story(&cfg.book, cfg.chapter.max(1)) {
+            let story = cfg.shows("happening").then(|| self.story(&cfg.book, cfg.chapter.max(1))).flatten();
+            if let Some(s) = &story {
+                self.hideable(s, "happening");
+            }
+            if !cfg.shows("reading") {
+                // only what's happening there, if that's wanted
+                while let Some(w) = c.first_child() {
+                    c.remove(&w);
+                }
+                if let Some(s) = &story {
+                    c.append(s);
+                }
+            } else if let Some(story) = story {
                 let row = gtk::Box::new(gtk::Orientation::Horizontal, 24);
                 let left = gtk::Box::new(gtk::Orientation::Vertical, 4);
                 while let Some(w) = c.first_child() {
                     c.remove(&w);
                     left.append(&w);
                 }
+                self.hideable(&left, "reading");
                 left.set_hexpand(true);
                 story.set_hexpand(true);
                 row.append(&left);
@@ -643,9 +704,13 @@ impl Section for Today {
                 row.append(&story);
                 row.set_homogeneous(false);
                 c.append(&row);
+            } else {
+                self.hideable(&c, "reading");
             }
         }
-        self.body.append(&c);
+        if c.first_child().is_some() {
+            self.body.append(&c);
+        }
 
         // everything else is tiled in two masonry columns, each card going
         // to the shorter column, so the day fits on about one screen
@@ -661,23 +726,26 @@ impl Section for Today {
             cols.append(c);
         }
         let pending: std::cell::RefCell<Vec<gtk::Box>> = Default::default();
-        let tile = |w: &gtk::Box, _h: u32| pending.borrow_mut().push(w.clone());
+        let tile = |w: &gtk::Box, id: &str| {
+            self.hideable(w, id);
+            pending.borrow_mut().push(w.clone());
+        };
 
         // the passage of the day, built in
         if cfg.daily_passage && !bibles.is_empty() {
             if let Some(card) = self.passage_card(now, trad) {
-                tile(&card, 5);
+                tile(&card, "passage");
             }
         }
 
         // reading plan
-        if !bibles.is_empty() {
-            tile(&self.plan_card(&cfg), 3);
+        if !bibles.is_empty() && cfg.shows("plan") {
+            tile(&self.plan_card(&cfg), "plan");
         }
 
         // devotional
         let devs = lib.of_kind(Kind::Devotional);
-        if cfg.daily_card != "off" {
+        if cfg.shows("devotional") {
             let c = card();
             match devs
                 .iter()
@@ -734,18 +802,20 @@ impl Section for Today {
                     c.append(&row);
                 }
             }
-            tile(&c, 3);
+            tile(&c, "devotional");
         }
 
         // what you have
         let coms = lib.of_kind(Kind::Commentary).len();
         // fasting (opt in)
         if cfg.fasting {
-            tile(&self.fasting_card(now, trad), 3);
+            tile(&self.fasting_card(now, trad), "fasting");
         }
 
         // today in church history
-        tile(&self.history_card(now), 4);
+        if cfg.shows("history") {
+            tile(&self.history_card(now), "history");
+        }
 
         // balance the columns by each card's real height at the column width
         let total = self.body.width();
@@ -757,7 +827,9 @@ impl Section for Today {
             height[i] += nat + 18;
             col[i].append(&w);
         }
-        self.body.append(&cols);
+        if height != [0, 0] {
+            self.body.append(&cols);
+        }
 
         // what you have, as a quiet footer rather than a card
         let il: Vec<&str> = bible_step::Pack::all()
@@ -787,7 +859,25 @@ impl Section for Today {
         let ctx = self.ctx.clone();
         b.connect_clicked(move |_| ctx.go("library"));
         foot.append(&b);
-        self.body.append(&foot);
+        if cfg.shows("have") {
+            self.hideable(&foot, "have");
+            self.body.append(&foot);
+        }
+        if self.body.first_child().is_none() {
+            // everything's off: say so, with the way back
+            let p = adw::StatusPage::builder().title(crate::i18n::t("Nothing on Today")).description(crate::i18n::t("Every card is switched off.")).vexpand(true).build();
+            p.set_widget_name("today-empty");
+            let b = gtk::Button::with_label(&crate::i18n::t("Choose What Today Shows"));
+            b.add_css_class("pill");
+            b.set_halign(gtk::Align::Center);
+            let ctx = self.ctx.clone();
+            b.connect_clicked(move |_| {
+                ctx.prefs_page.set(Some("today"));
+                ctx.go("prefs");
+            });
+            p.set_child(Some(&b));
+            self.body.append(&p);
+        }
     }
 }
 
@@ -812,6 +902,37 @@ mod tests {
             t.refresh();
             assert!(t.body.first_child().is_some());
             assert!(t.title.subtitle().contains(&chrono::Local::now().format("%Y").to_string()));
+        });
+    }
+
+    /// The owner: "i should be able to turn off anything from today no?"
+    #[test]
+    fn every_card_can_be_switched_off_and_the_page_never_is_blank() {
+        gtk_test(|| {
+            let t = page();
+            let there = |t: &Today, id: &str| crate::testutil::find_named(t.body.upcast_ref(), &format!("today-card-{id}")).is_some();
+            t.ctx.config.borrow_mut().fasting = true;
+            t.refresh();
+            for card in &crate::config::TODAY_CARDS {
+                if !there(&t, card.id) {
+                    continue; // nothing to show of it without books
+                }
+                hide_card(&t.ctx, card);
+                t.refresh();
+                assert!(!there(&t, card.id), "{} goes", card.id);
+                assert!(!t.ctx.config.borrow().shows(card.id));
+                t.ctx.config.borrow_mut().set_shows(card.id, true);
+                t.refresh();
+                assert!(there(&t, card.id), "{} comes back", card.id);
+            }
+            for card in &crate::config::TODAY_CARDS {
+                t.ctx.config.borrow_mut().set_shows(card.id, false);
+            }
+            t.refresh();
+            let left = crate::testutil::descendants(t.body.upcast_ref()).into_iter().filter(|w| w.widget_name().starts_with("today-card-")).count();
+            assert_eq!(left, 0);
+            // with no Bible there's still the way to one
+            assert!(crate::testutil::find_named(t.body.upcast_ref(), "today-empty").is_some() || has_text(t.body.upcast_ref(), "Download a Bible"));
         });
     }
 

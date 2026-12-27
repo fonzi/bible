@@ -1026,3 +1026,210 @@ msgstr "El archivo está en"
 
 msgid "OK"
 msgstr "Aceptar"
+
+msgid "A code is # and six letters or digits, like #0F8B8D"
+msgstr "Un código es # y seis letras o cifras, como #0F8B8D"
+
+msgid "A daily devotional"
+msgstr "Un devocional diario"
+
+msgid "A short reading for each day?"
+msgstr "¿Una lectura breve para cada día?"
+
+msgid "All free. Pick one and it downloads while you carry on."
+msgstr "Todas gratis. Elige una y se descarga mientras sigues."
+
+msgid "Another Bible"
+msgstr "Otra Biblia"
+
+msgid "Another Bible or language…"
+msgstr "Otra Biblia u otro idioma…"
+
+msgid "Bring your notes over from e-Sword, theWord, MySword, Xiphos or BibleTime"
+msgstr "Trae tus notas de e-Sword, theWord, MySword, Xiphos o BibleTime"
+
+msgid "Choose What Today Shows"
+msgstr "Elegir qué muestra Hoy"
+
+msgid "Continue"
+msgstr "Continuar"
+
+msgid "Couldn’t get {}."
+msgstr "No se pudo descargar {}."
+
+msgid "Downloading {}. Carry on meanwhile."
+msgstr "Descargando {}. Sigue mientras tanto."
+
+msgid "Every card is switched off."
+msgstr "Todas las tarjetas están desactivadas."
+
+msgid "Everything you picked works offline."
+msgstr "Todo lo que elegiste funciona sin conexión."
+
+msgid "Find a Bible or a language"
+msgstr "Buscar una Biblia o un idioma"
+
+msgid "Hide This Card"
+msgstr "Ocultar esta tarjeta"
+
+msgid "It shows on the Today page. Both are free."
+msgstr "Aparece en la página Hoy. Los dos son gratis."
+
+msgid "I’m coming from another Bible app…"
+msgstr "Vengo de otra aplicación de la Biblia…"
+
+msgid "Looking at what there is…"
+msgstr "Mirando qué hay…"
+
+msgid "Make it yours"
+msgstr "Hazla tuya"
+
+msgid "Not Now"
+msgstr "Ahora no"
+
+msgid "Nothing by that name. Try the language, or part of the title."
+msgstr "Nada con ese nombre. Prueba el idioma o parte del título."
+
+msgid "Nothing on Today"
+msgstr "Nada en Hoy"
+
+msgid "Open Preferences at any time to change what you picked, or to bring notes over from another Bible app."
+msgstr "Abre Preferencias cuando quieras para cambiar lo que elegiste o para traer notas de otra aplicación de la Biblia."
+
+msgid "Or right-click a card on Today to hide it."
+msgstr "O haz clic derecho en una tarjeta de Hoy para ocultarla."
+
+msgid "Pick a colour"
+msgstr "Elegir un color"
+
+msgid "Ready"
+msgstr "Listo"
+
+msgid "Show Me Around"
+msgstr "Enséñame la aplicación"
+
+msgid "Skip"
+msgstr "Omitir"
+
+msgid "Step 1 of 3"
+msgstr "Paso 1 de 3"
+
+msgid "Step 2 of 3"
+msgstr "Paso 2 de 3"
+
+msgid "Step 3 of 3"
+msgstr "Paso 3 de 3"
+
+msgid "The animation for downloads and drawing"
+msgstr "La animación al descargar y al dibujar"
+
+msgid "The download stopped."
+msgstr "La descarga se detuvo."
+
+msgid "There are more of each in Preferences."
+msgstr "Hay más de cada una en Preferencias."
+
+msgid "There’s no Bible here yet. Downloads has them all, free."
+msgstr "Todavía no hay ninguna Biblia. En Descargas están todas, gratis."
+
+msgid "Try Again"
+msgstr "Reintentar"
+
+msgid "Undo"
+msgstr "Deshacer"
+
+msgid "What Today shows"
+msgstr "Qué muestra Hoy"
+
+msgid "What you pick shows at once."
+msgstr "Lo que elijas se ve al momento."
+
+msgid "When Bible opens"
+msgstr "Al abrir Bible"
+
+msgid "Which one reads best to you? Both are free, and you can add more at any time."
+msgstr "¿Cuál lees mejor? Las dos son gratis y puedes añadir más cuando quieras."
+
+msgid "While it works"
+msgstr "Mientras trabaja"
+
+msgid "Your Bible"
+msgstr "Tu Biblia"
+
+msgid "Your Bible is still downloading. It opens by itself when it’s here."
+msgstr "Tu Biblia aún se está descargando. Se abre sola cuando llegue."
+
+msgid "Your own (hex code)"
+msgstr "El tuyo (código hexadecimal)"
+
+msgid "Your own colour"
+msgstr "Tu propio color"
+
+msgid "You’re all set"
+msgstr "Todo listo"
+
+msgid "chosen"
+msgstr "elegido"
+
+msgid "hidden"
+msgstr "oculta"
+
+msgid "{} is here."
+msgstr "{} ya está aquí."
+
+msgid "{} more. Type a name or a language to find them."
+msgstr "{} más. Escribe un nombre o un idioma para encontrarlas."
+
+msgid "Welcome to Bible"
+msgstr "Te damos la bienvenida a Bible"
+
+msgid "Now, a Bible"
+msgstr "Ahora, una Biblia"
+
+msgid "Get the {}"
+msgstr "Descargar {}"
+
+msgid "Use the {}"
+msgstr "Usar {}"
+
+msgid "Traditional English"
+msgstr "Inglés tradicional"
+
+msgid "Modern English"
+msgstr "Inglés moderno"
+
+msgid "Morning and Evening"
+msgstr "Morning and Evening"
+
+msgid "Daily Light"
+msgstr "Daily Light"
+
+msgid "Charles Spurgeon: a reading for the morning and one for the evening"
+msgstr "Charles Spurgeon: una lectura para la mañana y otra para la noche"
+
+msgid "Verses of Scripture on one subject, morning and evening"
+msgstr "Versículos sobre un mismo tema, mañana y noche"
+
+msgid "None for now"
+msgstr "Ninguno por ahora"
+
+msgid "You can add one later, from Downloads"
+msgstr "Puedes añadir uno después, desde Descargas"
+
+msgid "Light or dark"
+msgstr "Claro u oscuro"
+
+msgid "As the desktop"
+msgstr "Como el escritorio"
+
+msgid "Light"
+msgstr "Claro"
+
+msgid "Dark"
+msgstr "Oscuro"
+
+msgid "Colour"
+msgstr "Color"
+
+msgid "Start Reading"
+msgstr "Empezar a leer"

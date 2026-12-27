@@ -301,6 +301,16 @@ pub fn crooked(root: &gtk::Widget) -> Vec<String> {
                 bad.push(format!("a hole of {} px under “{}”", height - words, t.buffer().text(&t.buffer().start_iter(), &t.buffer().end_iter(), false).chars().take(30).collect::<String>()));
             }
         }
+        // a notice inside a page that scrolls is all there: it scrolls by
+        // itself, and shrank instead of the page growing
+        if w.type_().name() == "AdwStatusPage" && w.ancestor(gtk::ScrolledWindow::static_type()).is_some() {
+            if let Some(s) = descendants(&w).into_iter().find_map(|x| x.downcast::<gtk::ScrolledWindow>().ok()) {
+                let a = s.vadjustment();
+                if a.upper() > a.page_size() + 1.0 {
+                    bad.push(format!("a notice cut off, {} of {} px: {}", a.page_size(), a.upper(), name(&w)));
+                }
+            }
+        }
         // a chip in the trail is whole, or it isn't there
         if w.is::<gtk::Button>() {
             if let Some((sx, _, sw, _)) = w.ancestor(gtk::ScrolledWindow::static_type()).filter(|s| s.widget_name() == "trail-strip").and_then(|s| at(&s)) {

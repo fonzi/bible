@@ -51,6 +51,12 @@ pub struct Ctx {
     /// the next passage opened moves the tab in front (see move_to)
     /// the Bible has been on screen since the app opened
     pub reader_seen: Cell<bool>,
+    /// Preferences shows something that was changed outside it since
+    pub prefs_stale: Cell<bool>,
+    /// the page Preferences opens on next
+    pub prefs_page: Cell<Option<&'static str>>,
+    /// told when the accent changes; one that answers false is dropped
+    accent_cbs: RefCell<Vec<Rc<dyn Fn() -> bool>>>,
     pub moves_here: Cell<bool>,
     open_ref_cb: RefCell<Option<Box<dyn Fn(&Ref)>>>,
     /// the side panel section the next opened passage should show (the
@@ -114,6 +120,9 @@ impl Ctx {
             update_banner: OnceCell::new(),
             open_ref_cb: RefCell::new(None),
             reader_seen: Cell::new(false),
+            prefs_stale: Cell::new(false),
+            prefs_page: Cell::new(None),
+            accent_cbs: RefCell::new(vec![]),
             moves_here: Cell::new(false),
             open_with: std::cell::Cell::new(None),
             downloads_at: std::cell::Cell::new(None),
@@ -200,6 +209,17 @@ impl Ctx {
     }
 
     /// A toast with a button, e.g. "Exported" [Open].
+    /// Call `f` when the accent colour changes, until it answers false.
+    pub fn on_accent(&self, f: impl Fn() -> bool + 'static) {
+        self.accent_cbs.borrow_mut().push(Rc::new(f));
+    }
+
+    pub fn accent_changed(&self) {
+        let all = self.accent_cbs.borrow().clone();
+        let gone: Vec<_> = all.iter().filter(|f| !f()).cloned().collect();
+        self.accent_cbs.borrow_mut().retain(|f| !gone.iter().any(|g| Rc::ptr_eq(f, g)));
+    }
+
     pub fn toast_action(&self, msg: &str, button: &str, f: impl Fn() + 'static) {
         self.say(&format!("{msg}. {button}"));
         if let Some(t) = self.toasts.get() {

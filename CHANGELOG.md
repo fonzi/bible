@@ -1,5 +1,27 @@
 # Changelog
 
+## Unreleased
+
+- A new install starts with one question: which Bible reads best to you, the
+  King James or the World English Bible, each with a verse to compare. It
+  downloads while you carry on. Then a daily devotional if you'd like one, the
+  look (light or dark, colour, opening screen and loading animation), and in.
+  Picking a devotional no longer closes the welcome and leaves you in
+  Downloads, and you can go back at every step.
+- Bibles in every language can be found and picked right there, your own
+  language first. Coming from e-Sword or another app is part of the same path.
+- The accent colours show as the colours they are, and you can type a hex
+  code of your own or pick from a colour wheel. Any colour stays readable.
+- Every card on Today can be switched off, in Preferences or by
+  right-clicking it.
+- Four new opening screens: Lamp, Dawn, Scroll and Journey, which follows
+  Abraham from Ur to Canaan on a real map. Four new loading animations:
+  spinning dots, a star, a dove and a tesseract. The fish swims forward.
+- The page for bringing a study over scrolls as one: opening its help no
+  longer cuts the notice above it in half.
+- About opens on its first page and at its full height each time. Closed while
+  on Details, it came back there, a few lines high.
+
 ## 0.21.1
 
 - Press a picture, in an article or a church fathers' volume, and it fills

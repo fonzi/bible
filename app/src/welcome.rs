@@ -16,13 +16,12 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
+pub mod setup;
+
 const WIDTH: i32 = 640;
 const HEIGHT: i32 = 700;
 
-/// The Bible "Start with one Bible" downloads.
-const FIRST_BIBLE: &str = "KJV";
-
-/// The copyright note, on the welcome and the review.
+/// The copyright note, where the move starts and on the review.
 const COPYRIGHT: &str = "Many Bibles are still under copyright. Bible brings over only what you're free to use: your own notes and the books you made. It never unlocks books you bought, and copies of copyrighted Bibles passed around online may not be legal to use, so please bring over only what you have the right to.";
 
 /// A place files were found in, said the way people say it.
@@ -205,10 +204,13 @@ pub fn bring(files: &[Found], notes_dir: &Path, store: &bible_core::notes::Notes
     b
 }
 
-struct Flow {
-    ctx: Rc<Ctx>,
-    dialog: adw::Dialog,
-    nav: adw::NavigationView,
+pub(crate) struct Flow {
+    pub ctx: Rc<Ctx>,
+    pub dialog: adw::Dialog,
+    pub nav: adw::NavigationView,
+    /// a new install's setup (setup.rs), rather than Preferences › Import
+    pub setup: std::cell::Cell<bool>,
+    pub getting: setup::Getting,
     /// what was found, by program and place, and whether each is ticked
     groups: RefCell<Vec<(Group, gtk::CheckButton)>>,
     dest: RefCell<PathBuf>,
@@ -223,7 +225,8 @@ struct Flow {
 /// Shows the welcome over the window, on a new install's first open.
 pub fn show_welcome(ctx: &Rc<Ctx>) {
     let f = flow(ctx);
-    f.nav.add(&welcome_page(&f));
+    f.setup.set(true);
+    f.nav.add(&setup::bible_page(&f, true));
     f.dialog.present(ctx.window.get());
 }
 
@@ -234,12 +237,15 @@ pub fn open_import(ctx: &Rc<Ctx>) {
     f.dialog.present(ctx.window.get());
 }
 
-fn flow(ctx: &Rc<Ctx>) -> Rc<Flow> {
+pub(crate) fn flow(ctx: &Rc<Ctx>) -> Rc<Flow> {
     let nav = adw::NavigationView::new();
+    let getting = setup::Getting::new();
+    let whole = adw::ToolbarView::builder().content(&nav).build();
+    whole.add_bottom_bar(&getting.strip);
     let dialog = adw::Dialog::builder()
         .content_width(WIDTH)
         .content_height(HEIGHT)
-        .child(&nav)
+        .child(&whole)
         .title("Welcome to Bible")
         .build();
     dialog.set_widget_name("welcome");
@@ -248,6 +254,8 @@ fn flow(ctx: &Rc<Ctx>) -> Rc<Flow> {
         ctx: ctx.clone(),
         dialog,
         nav,
+        setup: std::cell::Cell::new(false),
+        getting,
         groups: RefCell::new(vec![]),
         dest: RefCell::new(docs.join("Bible import")),
         copied: RefCell::new(vec![]),
@@ -261,7 +269,7 @@ fn flow(ctx: &Rc<Ctx>) -> Rc<Flow> {
 }
 
 /// The welcome won't show again.
-fn seen(c: &Ctx) {
+pub(crate) fn seen(c: &Ctx) {
     if !c.config.borrow().welcomed {
         c.config.borrow_mut().welcomed = true;
         c.save_config();
@@ -269,7 +277,7 @@ fn seen(c: &Ctx) {
 }
 
 /// A page: a header with an optional button, a title, a line, then `body`.
-fn page(title: &str, heading: &str, line: &str, body: &gtk::Widget, bottom: Option<&gtk::Widget>, tag: &str) -> adw::NavigationPage {
+pub(crate) fn page(title: &str, heading: &str, line: &str, body: &gtk::Widget, bottom: Option<&gtk::Widget>, name: &str) -> adw::NavigationPage {
     let header = adw::HeaderBar::new();
     // the heading says it already
     header.set_show_title(title != heading);
@@ -295,19 +303,26 @@ fn page(title: &str, heading: &str, line: &str, body: &gtk::Widget, bottom: Opti
     col.append(body);
     let clamp = adw::Clamp::builder().maximum_size(560).child(&col).build();
     let scroll = gtk::ScrolledWindow::builder().child(&clamp).vexpand(true).hscrollbar_policy(gtk::PolicyType::Never).build();
+    // the page scrolls as one: at its least height, a notice in it shrank to
+    // a window of its own with a scroll bar
+    if let Some(v) = scroll.child().and_downcast::<gtk::Viewport>() {
+        v.set_vscroll_policy(gtk::ScrollablePolicy::Natural);
+    }
     tv.set_content(Some(&scroll));
     if let Some(b) = bottom {
         tv.add_bottom_bar(b);
     }
-    let p = adw::NavigationPage::builder().title(title).tag(tag).child(&tv).build();
-    p.set_widget_name(tag);
+    let p = adw::NavigationPage::builder().title(title).child(&tv).build();
+    // a name, not a tag: going back and on again quickly, the page that's
+    // still leaving would hold its tag and the new one be refused
+    p.set_widget_name(name);
     p
 }
 
 /// A bar at the bottom: a quiet line on the left, the main button on the right.
 /// "Guide Me": closes the welcome and starts the tour.
-fn guide_button(f: &Rc<Flow>) -> gtk::Button {
-    let g = gtk::Button::with_label("Guide Me");
+pub(crate) fn guide_button(f: &Rc<Flow>) -> gtk::Button {
+    let g = gtk::Button::with_label(&crate::i18n::t("Show Me Around"));
     g.set_widget_name("welcome-guide");
     g.set_tooltip_text(Some("Five short steps around the app"));
     g.set_valign(gtk::Align::Center);
@@ -323,7 +338,7 @@ fn guide_button(f: &Rc<Flow>) -> gtk::Button {
     g
 }
 
-fn bottom_bar(note: &str, button: &gtk::Button) -> gtk::Widget {
+pub(crate) fn bottom_bar(note: &str, button: &gtk::Button) -> gtk::Widget {
     let b = gtk::Box::new(gtk::Orientation::Horizontal, 12);
     b.set_margin_top(12);
     b.set_margin_bottom(12);
@@ -351,7 +366,7 @@ fn with_guide(bar: gtk::Widget, f: &Rc<Flow>) -> gtk::Widget {
     bar
 }
 
-fn note(text: &str) -> gtk::Label {
+pub(crate) fn note(text: &str) -> gtk::Label {
     let l = gtk::Label::new(Some(text));
     l.set_wrap(true);
     l.set_xalign(0.0);
@@ -360,145 +375,7 @@ fn note(text: &str) -> gtk::Label {
     l
 }
 
-fn welcome_page(f: &Rc<Flow>) -> adw::NavigationPage {
-    let list = gtk::ListBox::new();
-    list.add_css_class("boxed-list");
-    list.set_selection_mode(gtk::SelectionMode::None);
-    let bring = adw::ActionRow::builder()
-        .title("Bring my Bible study over")
-        .subtitle("Your notes, topic notes and verse lists from e-Sword, theWord, MySword, Xiphos or BibleTime")
-        .activatable(true)
-        .build();
-    bring.set_widget_name("welcome-bring");
-    bring.add_prefix(&gtk::Image::from_icon_name("drive-harddisk-symbolic"));
-    bring.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
-    let one = adw::ActionRow::builder()
-        .title("Start with one Bible")
-        .subtitle("Download the King James Version, free from CrossWire's library")
-        .activatable(true)
-        .build();
-    one.set_widget_name("welcome-one");
-    one.add_prefix(&gtk::Image::from_icon_name("folder-download-symbolic"));
-    let busy = crate::loader::new(24);
-    busy.set_visible(false);
-    one.add_suffix(&busy);
-    let choose = adw::ActionRow::builder()
-        .title("Choose Bibles myself")
-        .subtitle("Browse the free Bibles, commentaries and dictionaries in Downloads")
-        .activatable(true)
-        .build();
-    choose.set_widget_name("welcome-choose");
-    choose.add_prefix(&gtk::Image::from_icon_name("view-list-bullet-symbolic"));
-    choose.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
-    let daily = adw::ActionRow::builder()
-        .title("Add a daily devotional")
-        .subtitle("A short reading for each day: Spurgeon's Morning and Evening, Daily Light and others, free")
-        .activatable(true)
-        .build();
-    daily.set_widget_name("welcome-daily");
-    daily.add_prefix(&gtk::Image::from_icon_name("x-office-calendar-symbolic"));
-    daily.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
-    list.append(&bring);
-    list.append(&one);
-    list.append(&choose);
-    list.append(&daily);
-    let have = f.ctx.lib().get(FIRST_BIBLE).is_some();
-    if have {
-        one.set_subtitle("The King James Version is here already: start reading");
-    } else if f.ctx.config.borrow().offline {
-        one.set_sensitive(false);
-        one.set_subtitle("Bible is set to work offline. Turn that off in Preferences to download");
-    }
-    let body = gtk::Box::new(gtk::Orientation::Vertical, 18);
-    body.append(&list);
-    body.append(&note(COPYRIGHT));
-    let skip = gtk::Button::with_label("Skip");
-    skip.set_widget_name("welcome-skip");
-    let p = page(
-        "Welcome to Bible",
-        "Welcome to Bible",
-        "Everything works offline. How would you like to start?",
-        body.upcast_ref(),
-        Some(&with_guide(bottom_bar("Skip opens the app as it is. You can bring things over later, from Preferences › Import.", &skip), f)),
-        "welcome",
-    );
-    skip.remove_css_class("suggested-action");
-    let (c, d) = (f.ctx.clone(), f.dialog.clone());
-    skip.connect_clicked(move |_| {
-        seen(&c);
-        d.close();
-    });
-    let ff = f.clone();
-    bring.connect_activated(move |_| ff.nav.push(&find_page(&ff)));
-    let (c, d) = (f.ctx.clone(), f.dialog.clone());
-    choose.connect_activated(move |_| {
-        d.close();
-        c.go("library");
-    });
-    let (c, d) = (f.ctx.clone(), f.dialog.clone());
-    daily.connect_activated(move |_| {
-        d.close();
-        c.open_downloads(bible_sword::Kind::Devotional);
-    });
-    let (c, d) = (f.ctx.clone(), f.dialog.clone());
-    one.connect_activated(move |row| {
-        if have {
-            c.config.borrow_mut().bible = FIRST_BIBLE.into();
-            c.save_config();
-            c.refresh_all();
-            d.close();
-            c.go("bible");
-            return;
-        }
-        row.set_sensitive(false);
-        busy.set_visible(true);
-        row.set_subtitle("Downloading the King James Version…");
-        let (c, d, row, busy) = (c.clone(), d.clone(), row.clone(), busy.clone());
-        glib::spawn_future_local(async move {
-            let got = gio::spawn_blocking(download_first_bible).await;
-            busy.set_visible(false);
-            match got {
-                Ok(Ok(())) => {
-                    c.rescan();
-                    c.config.borrow_mut().bible = FIRST_BIBLE.into();
-                    c.save_config();
-                    c.refresh_all();
-                    d.close();
-                    c.go("bible");
-                }
-                Ok(Err(e)) => {
-                    c.say(&crate::ctx::download_error(&e.to_string()));
-                    row.set_sensitive(true);
-                    row.grab_focus();
-                    row.set_subtitle(&crate::ctx::download_error(&e.to_string()));
-                }
-                Err(_) => {
-                    row.set_sensitive(true);
-                    row.set_subtitle("Couldn't download it. Try again, or choose in Downloads");
-                }
-            }
-        });
-    });
-    p
-}
-
-/// Downloads the first Bible from the first source that has it.
-fn download_first_bible() -> std::io::Result<()> {
-    let mut last = std::io::Error::other("no source offers it");
-    for src in bible_sword::install::default_sources() {
-        match bible_sword::install::fetch_catalogue(&src) {
-            Ok(list) => {
-                if let Some(m) = list.iter().find(|m| m.name() == FIRST_BIBLE) {
-                    return bible_sword::install::install(m, |_, _| {}).map(|_| ());
-                }
-            }
-            Err(e) => last = e,
-        }
-    }
-    Err(last)
-}
-
-fn find_page(f: &Rc<Flow>) -> adw::NavigationPage {
+pub(crate) fn find_page(f: &Rc<Flow>) -> adw::NavigationPage {
     let body = gtk::Box::new(gtk::Orientation::Vertical, 18);
     let looking = gtk::Box::new(gtk::Orientation::Horizontal, 12);
     looking.append(&crate::loader::new(24));
@@ -510,7 +387,6 @@ fn find_page(f: &Rc<Flow>) -> adw::NavigationPage {
     found_list.set_visible(false);
     body.append(&found_list);
     let none = adw::StatusPage::builder()
-        .icon_name("edit-find-symbolic")
         .title("Nothing found yet")
         .description("Is Windows still on this computer? Open its drive in Files, then look again. Or choose the folder: it\u{2019}s usually e-Sword or The Word, in your Windows Documents.")
         .build();
@@ -541,6 +417,7 @@ fn find_page(f: &Rc<Flow>) -> adw::NavigationPage {
     still.add_row(&how);
     more.add(&still);
     body.append(&more);
+    body.append(&note(COPYRIGHT));
 
     let next = gtk::Button::with_label("Continue");
     next.set_widget_name("find-continue");
@@ -997,17 +874,22 @@ fn done_page(f: &Rc<Flow>, b: &Brought, notes_dir: &Path) -> adw::NavigationPage
     } else {
         "Keep the originals, and don't erase Windows yet: what's listed above is only there."
     }));
-    let read = gtk::Button::with_label("Open My Notes");
+    let read = gtk::Button::with_label(if f.setup.get() { "Continue" } else { "Open My Notes" });
     read.set_widget_name("done-notes");
     // his books are still over there: "everything" would be untrue
     let heading = if b.failed.is_empty() { "Your notes are here" } else { "Some of it didn't come over" };
-    let p = page("Bring your Bible study over", heading, &b.said(), body.upcast_ref(), Some(&with_guide(bottom_bar("", &read), f)), "done");
+    let p = page("Bring your Bible study over", heading, &b.said(), body.upcast_ref(), Some(&if f.setup.get() { bottom_bar("", &read) } else { with_guide(bottom_bar("", &read), f) }), "done");
     // it's done: going back would only offer the same again
     p.set_can_pop(false);
-    let (c, d) = (f.ctx.clone(), f.dialog.clone());
+    let ff = f.clone();
     read.connect_clicked(move |_| {
-        d.close();
-        c.go("notes");
+        if ff.setup.get() {
+            // the rest of the setup: a Bible first, if there's none
+            setup::after_import(&ff);
+            return;
+        }
+        ff.dialog.close();
+        ff.ctx.go("notes");
     });
     p
 }
@@ -1090,32 +972,6 @@ mod tests {
     }
 
     #[test]
-    fn the_welcome_offers_three_ways_to_start_and_skip_marks_it_seen() {
-        gtk_test(|| {
-            let ctx = crate::testutil::ctx();
-            ctx.config.borrow_mut().welcomed = false;
-            let f = flow(&ctx);
-            let p = welcome_page(&f);
-            f.nav.add(&p);
-            for name in ["welcome-bring", "welcome-one", "welcome-choose", "welcome-skip", "welcome-guide"] {
-                assert!(crate::ctx::find_named(p.upcast_ref(), name).is_some(), "{name}");
-            }
-            let all: String = descendants(p.upcast_ref())
-                .into_iter()
-                .filter_map(|w| w.downcast::<gtk::Label>().ok())
-                .map(|l| l.label().to_string())
-                .collect::<Vec<_>>()
-                .join("\n");
-            assert!(all.contains("never unlocks books you bought"), "the copyright note");
-            f.dialog.present(None::<&gtk::Widget>);
-            pump();
-            crate::ctx::find_named(p.upcast_ref(), "welcome-skip").and_downcast::<gtk::Button>().unwrap().emit_clicked();
-            pump();
-            assert!(ctx.config.borrow().welcomed, "seen once skipped");
-        });
-    }
-
-    #[test]
     fn the_import_pages_build_from_find_to_done() {
         gtk_test(|| {
             let ctx = crate::testutil::ctx();
@@ -1124,6 +980,7 @@ mod tests {
             f.nav.add(&p);
             assert!(crate::ctx::find_named(p.upcast_ref(), "find-continue").is_some());
             assert!(crate::ctx::find_named(p.upcast_ref(), "find-choose").is_some());
+            assert!(crate::testutil::has_text(p.upcast_ref(), "never unlocks books you bought"), "the copyright note");
             // what's found, ticked when it holds notes
             let list = gtk::ListBox::new();
             let none = adw::StatusPage::new();
@@ -1142,6 +999,41 @@ mod tests {
             let b = Brought { verse_notes: 3, ..Default::default() };
             let d = done_page(&f, &b, Path::new("/tmp/notes"));
             assert!(crate::ctx::find_named(d.upcast_ref(), "done-notes").is_some());
+        });
+    }
+
+    /// The owner opened "I'm still on Windows", and the notice above it was
+    /// cut through the middle of its words.
+    #[test]
+    fn opening_the_help_never_cuts_the_notice_above_it() {
+        gtk_test(|| {
+            let ctx = crate::testutil::ctx();
+            let f = flow(&ctx);
+            let p = find_page(&f);
+            f.nav.add(&p);
+            f.nav.push(&p);
+            let win = gtk::Window::builder().default_width(640).default_height(700).child(&f.nav).build();
+            win.present();
+            let on: &gtk::Widget = p.upcast_ref();
+            let notice = crate::testutil::descendants(on).into_iter().find_map(|w| w.downcast::<adw::StatusPage>().ok()).unwrap();
+            let wait = |until: &dyn Fn() -> bool| {
+                for _ in 0..500 {
+                    pump();
+                    std::thread::sleep(std::time::Duration::from_millis(10));
+                    if until() {
+                        break;
+                    }
+                }
+            };
+            let looking = crate::testutil::descendants(on).into_iter().find(|w| crate::testutil::label_texts(w).iter().any(|t| t.starts_with("Looking on")) && w.is::<gtk::Box>() && w.first_child().is_some_and(|c| !c.is::<gtk::Box>())).unwrap();
+            wait(&|| !looking.is_visible());
+            notice.set_visible(true);
+            let still = crate::testutil::descendants(on).into_iter().find_map(|w| w.downcast::<adw::ExpanderRow>().ok()).unwrap();
+            still.set_expanded(true);
+            let start = std::time::Instant::now();
+            wait(&|| start.elapsed().as_millis() > 700);
+            assert_eq!(crate::testutil::crooked(win.upcast_ref()), Vec::<String>::new());
+            win.close();
         });
     }
 

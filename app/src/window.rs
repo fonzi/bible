@@ -164,9 +164,18 @@ pub fn build(app: &adw::Application, present: bool) -> Rc<Ctx> {
     {
         // the seasonal accent has light and dark shades
         let c = ctx.clone();
-        adw::StyleManager::default().connect_dark_notify(move |_| crate::theme::load_css(&c));
+        let dress = move || {
+            crate::theme::load_css(&c);
+            c.accent_changed();
+        };
+        let d = dress.clone();
+        adw::StyleManager::default().connect_dark_notify(move |_| d());
+        // the desktop's own accent, where it has one (libadwaita 1.6)
+        if adw::StyleManager::default().find_property("accent-color").is_some() {
+            adw::StyleManager::default().connect_notify_local(Some("accent-color"), move |_, _| dress());
+        }
     }
-    prefs::apply_style(&ctx.config.borrow().style.clone());
+    crate::theme::apply_style(&ctx.config.borrow().style.clone());
 
     let window = adw::ApplicationWindow::builder()
         .application(app)

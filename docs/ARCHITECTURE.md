@@ -61,7 +61,7 @@ flowchart TB
       fasting["fasting (Fasting)"]
       prefs["prefs (Preferences)"]
       about["about (About)"]
-      welcome["welcome (first open, and the move from e-Sword)"]
+      welcome["welcome and setup (first open, and the move from e-Sword)"]
       tour["tour (Guide Me: five steps around the app)"]
     end
   end
@@ -69,7 +69,7 @@ flowchart TB
   subgraph Helpers
     direction LR
     render; i18n; loader; config; log; theme; trail
-    wiki; article; authors; history; fathers_data; crossrefs_data; versemap_data
+    wiki; article; authors; accent; gallery; lang; history; fathers_data; crossrefs_data; versemap_data
     audio; mpris; sounds; map; xrefflow
     splash; searchprovider; export; present; initial; update; suggest; sections; colours; note_format; fresh; speech; tabs; studies; translations; report
   end

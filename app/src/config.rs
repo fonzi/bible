@@ -121,6 +121,9 @@ pub struct Config {
     /// "devotional" or "off"
     pub daily_card: String,
     pub devotional: String,
+    /// cards of Today that are switched off (the passage, the devotional and
+    /// the fasting calendar keep the settings they had before all could be)
+    pub today_off: Vec<String>,
     /// built-in passage of the day on Today
     pub daily_passage: bool,
     /// fasting calendar on Today (opt in)
@@ -226,6 +229,7 @@ impl Default for Config {
             chapter: 1,
             dismissed_tips: vec![],
             daily_card: "devotional".into(),
+            today_off: vec![],
             plan: None,
             daily_passage: true,
             fasting: false,
@@ -250,7 +254,54 @@ fn path() -> PathBuf {
         .join("config.json")
 }
 
+/// A card on Today, as Preferences lists it.
+pub struct TodayCard {
+    pub id: &'static str,
+    pub name: &'static str,
+    pub about: &'static str,
+}
+
+const fn today_card(id: &'static str, name: &'static str, about: &'static str) -> TodayCard {
+    TodayCard { id, name, about }
+}
+
+pub const TODAY_CARDS: [TodayCard; 9] = [
+    today_card("year", "Church year", "The day, its liturgical colour, and the feasts coming up"),
+    today_card("reading", "Pick up where you left off", "The passage you were reading"),
+    today_card("happening", "What’s happening", "When and where your chapter takes place"),
+    today_card("passage", "Passage of the day", "From your own Bible, nothing to download"),
+    today_card("plan", "Reading plan", "Today’s reading, once you’ve chosen a plan"),
+    today_card("devotional", "Daily devotional", "Today’s entry from a devotional you’ve downloaded"),
+    today_card("fasting", "Fasting calendar", "Fast and abstinence days for your tradition, with a month view"),
+    today_card("history", "Church history", "What happened on this day"),
+    today_card("have", "What you have", "How many Bibles and commentaries, at the bottom"),
+];
+
 impl Config {
+    /// Whether a card of Today is switched on.
+    pub fn shows(&self, card: &str) -> bool {
+        match card {
+            "passage" => self.daily_passage,
+            "devotional" => self.daily_card != "off",
+            "fasting" => self.fasting,
+            c => !self.today_off.iter().any(|x| x == c),
+        }
+    }
+
+    pub fn set_shows(&mut self, card: &str, on: bool) {
+        match card {
+            "passage" => self.daily_passage = on,
+            "devotional" => self.daily_card = if on { "devotional" } else { "off" }.into(),
+            "fasting" => self.fasting = on,
+            c => {
+                self.today_off.retain(|x| x != c);
+                if !on {
+                    self.today_off.push(c.into());
+                }
+            }
+        }
+    }
+
     pub fn is_bookmarked(&self, osis: &str) -> bool {
         self.bookmarks.iter().any(|b| b.osis == osis)
     }
