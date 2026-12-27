@@ -291,12 +291,10 @@ fn card(title: &str, line: &str, words: &str) -> gtk::ToggleButton {
     let d = l(line, "caption");
     d.add_css_class("dim-label");
     col.append(&d);
-    for side in [col.clone()] {
-        side.set_margin_top(10);
-        side.set_margin_bottom(10);
-        side.set_margin_start(8);
-        side.set_margin_end(8);
-    }
+    col.set_margin_top(10);
+    col.set_margin_bottom(10);
+    col.set_margin_start(8);
+    col.set_margin_end(8);
     let b = gtk::ToggleButton::builder().child(&col).hexpand(true).css_classes(["flat", "gallery-choice", "setup-card"]).build();
     b.update_property(&[gtk::accessible::Property::Label(&format!("{title}. {line}. {words}"))]);
     b

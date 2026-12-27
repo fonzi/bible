@@ -320,7 +320,7 @@ impl Reader {
         let dir = self.notes_dir();
         let t = self.tabs_now();
         let title = if none_yet { crate::i18n::t("Keep your first study") } else { crate::i18n::t("Keep these tabs as a study") };
-        let dialog = adw::Dialog::builder().title(&title).content_width(520).build();
+        let dialog = adw::Dialog::builder().title(&title).content_width(520).content_height(390).build();
         dialog.set_widget_name("study-keep");
         let col = gtk::Box::new(gtk::Orientation::Vertical, 12);
         col.set_margin_top(6);
@@ -355,11 +355,16 @@ impl Reader {
         keep.set_widget_name("study-keep-go");
         foot.append(&not_now);
         foot.append(&keep);
-        for w in [what.upcast_ref::<gtk::Widget>(), name_l.upcast_ref(), name.upcast_ref(), colour_l.upcast_ref(), picker.upcast_ref(), foot.upcast_ref()] {
+        for w in [what.upcast_ref::<gtk::Widget>(), name_l.upcast_ref(), name.upcast_ref(), colour_l.upcast_ref(), picker.upcast_ref()] {
             col.append(w);
         }
         let tv = adw::ToolbarView::new();
         tv.add_top_bar(&adw::HeaderBar::new());
+        // always in view, however much is open above them
+        foot.set_margin_top(6);
+        foot.set_margin_bottom(20);
+        foot.set_margin_end(24);
+        tv.add_bottom_bar(&foot);
         tv.set_content(Some(&gtk::ScrolledWindow::builder().child(&col).hscrollbar_policy(gtk::PolicyType::Never).propagate_natural_height(true).build()));
         dialog.set_child(Some(&tv));
         let d = dialog.clone();

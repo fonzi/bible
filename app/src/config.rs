@@ -29,6 +29,15 @@ pub struct HighlightColour {
     pub hex: String,
 }
 
+/// What the id of a highlight colour of your own starts with; its code follows.
+const OWN: &str = "own-";
+
+impl HighlightColour {
+    pub fn is_own(&self) -> bool {
+        self.id.starts_with(OWN)
+    }
+}
+
 /// Move highlight colours left at the pre-0.19 defaults to the current set.
 pub fn update_palette(palette: &mut [HighlightColour]) {
     crate::colours::switch_palette(palette, false);
@@ -397,8 +406,38 @@ impl Config {
         }
     }
 
-    pub fn colour(&self, id: &str) -> Option<&HighlightColour> {
-        self.palette.iter().find(|c| c.id == id)
+    /// The highlight colour with this id. One of your own carries its code in
+    /// its id, so notes from another computer show in it here too.
+    pub fn colour(&self, id: &str) -> Option<HighlightColour> {
+        self.palette.iter().find(|c| c.id == id).cloned().or_else(|| {
+            let hex = crate::theme::parse_hex(id.strip_prefix(OWN)?.get(..6)?)?;
+            Some(HighlightColour { id: id.to_string(), name: hex.to_uppercase(), hex })
+        })
+    }
+
+    /// The colours a verse's menu offers: the usual ones, and the last six
+    /// of your own.
+    pub fn menu_palette(&self) -> Vec<HighlightColour> {
+        let (own, mut usual): (Vec<_>, Vec<_>) = self.palette.iter().cloned().partition(HighlightColour::is_own);
+        usual.extend(own.iter().skip(own.len().saturating_sub(6)).cloned());
+        usual
+    }
+
+    /// The id of a colour of your own, kept with the others if it's new.
+    pub fn own_colour(&mut self, hex: &str) -> String {
+        if let Some(c) = self.palette.iter().find(|c| c.hex.eq_ignore_ascii_case(hex)) {
+            return c.id.clone();
+        }
+        // (no # in it: that starts a comment in a note's front matter)
+        let base = format!("{OWN}{}", hex.trim_start_matches('#').to_lowercase());
+        let mut id = base.clone();
+        let mut n = 2;
+        while self.palette.iter().any(|c| c.id == id) {
+            id = format!("{base}-{n}");
+            n += 1;
+        }
+        self.palette.push(HighlightColour { id: id.clone(), name: hex.to_uppercase(), hex: hex.to_lowercase() });
+        id
     }
 
     pub fn sources(&self) -> Vec<bible_sword::Source> {
@@ -526,5 +565,28 @@ mod tests {
         let mut c = Config { plan: None, ..Config::default() };
         c.set_plan_day(1, true);
         assert!(c.plan.is_none());
+    }
+
+    #[test]
+    fn a_highlight_colour_of_your_own_is_kept_once_and_known_anywhere() {
+        let mut c = Config::default();
+        let usual = c.palette.len();
+        let id = c.own_colour("#0F8B8D");
+        assert_eq!(id, "own-0f8b8d");
+        assert_eq!(c.own_colour("#0f8b8d"), id, "the same one again");
+        assert_eq!(c.palette.len(), usual + 1);
+        assert_eq!(c.own_colour(&c.palette[0].hex.clone()), "promises", "one of the usual ones");
+        // changed to another code since: the first code makes a new one
+        c.palette[usual].hex = "#ffffff".into();
+        assert_eq!(c.own_colour("#0f8b8d"), "own-0f8b8d-2");
+        // another computer, which never saw it
+        let there = Config::default().colour("own-0f8b8d-2").unwrap();
+        assert_eq!((there.hex.as_str(), there.name.as_str()), ("#0f8b8d", "#0F8B8D"));
+        assert!(Config::default().colour("own-nonsense").is_none() && Config::default().colour("own-é8b8d1").is_none());
+        for i in 0..9 {
+            c.own_colour(&format!("#10101{i}"));
+        }
+        assert_eq!(c.menu_palette().len(), usual + 6);
+        assert_eq!(c.menu_palette().last().unwrap().hex, "#101018");
     }
 }

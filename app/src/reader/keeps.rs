@@ -604,3 +604,38 @@ fn a_menu_with_no_window_round_it_isn_t_shown() {
         assert!(none);
     });
 }
+
+/// The owner, 27 December: notes should let him choose a hex code.
+#[test]
+fn a_verse_is_highlighted_in_a_colour_of_your_own_and_the_file_keeps_it() {
+    gtk_test(|| {
+        let (c, r) = fresh();
+        let win = crate::testutil::in_window(&r.root);
+        r.open(&Ref::new("John", 3, 16));
+        wait(300);
+        let own = |v: u16| {
+            let row = r.row_for(v).unwrap();
+            r.show_verse_popover(&row, v);
+            let pop = r.menu.upgrade().unwrap();
+            wait(100);
+            pop.upcast::<gtk::Widget>()
+        };
+        let pop = own(16);
+        let plus = find_named(&pop, "own-colour").and_downcast::<gtk::ToggleButton>().unwrap();
+        let code = find_named(&pop, "highlight-code").and_downcast::<gtk::Entry>().unwrap();
+        assert!(!code.is_mapped(), "folded away until asked for");
+        plus.set_active(true);
+        code.set_text("#0F8B8D");
+        wait(400);
+        assert_eq!(c.notes().load("John", 3).highlights[&16], "own-0f8b8d");
+        assert!(r.menu.upgrade().is_none(), "and the menu has closed");
+        // the next verse's menu has it among the colours
+        let pop = own(17);
+        assert!(crate::testutil::crooked(&pop).is_empty(), "{:?}", crate::testutil::crooked(&pop));
+        r.menu.upgrade().unwrap().popdown();
+        assert_eq!(c.config.borrow().menu_palette().last().unwrap().hex, "#0f8b8d");
+        wait(200);
+        win.close();
+        clean(&c);
+    });
+}

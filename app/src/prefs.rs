@@ -320,32 +320,9 @@ impl Prefs {
         ));
         let pal = adw::ExpanderRow::builder()
             .title(crate::i18n::t("Highlight colours"))
-            .subtitle(crate::i18n::t("Name each colour so you can tell them apart"))
+            .subtitle(crate::i18n::t("Name each one, change its hex code, or add your own"))
             .build();
-        for (i, col) in cfg.palette.iter().enumerate() {
-            let e = adw::EntryRow::builder()
-                .title(&col.name)
-                .text(&col.name)
-                .build();
-            let dot = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-            dot.add_css_class("swatch-dot");
-            dot.add_css_class(&format!("swatch-{}", col.id));
-            dot.set_valign(gtk::Align::Center);
-            e.add_prefix(&dot);
-            e.set_show_apply_button(true);
-            let c = ctx.clone();
-            e.connect_apply(move |e| {
-                let t = e.text().trim().to_string();
-                if !t.is_empty() {
-                    if let Some(p) = c.config.borrow_mut().palette.get_mut(i) {
-                        p.name = t.clone();
-                    }
-                    e.set_title(&t);
-                    c.save_config();
-                }
-            });
-            pal.add_row(&e);
-        }
+        palette_rows(ctx, &pal);
         g.add(&pal);
         p_read.add(&g);
 
@@ -988,6 +965,138 @@ fn switch(ctx: &Rc<Ctx>, title: &str, sub: &str, val: bool, f: Box<dyn Fn(&Ctx, 
     r
 }
 
+/// The highlight colours: each one's name and colour, and one more to add.
+fn palette_rows(ctx: &Rc<Ctx>, pal: &adw::ExpanderRow) {
+    use crate::i18n::t;
+    let rows: Rc<RefCell<Vec<gtk::Widget>>> = Rc::default();
+    let fill: Rc<RefCell<Option<Box<dyn Fn()>>>> = Rc::default();
+    let again = {
+        // (weak: the rows' own buttons call this)
+        let f = Rc::downgrade(&fill);
+        move || {
+            let f = f.clone();
+            gtk::glib::idle_add_local_once(move || {
+                if let Some(f) = f.upgrade() {
+                    if let Some(f) = f.borrow().as_ref() {
+                        f();
+                    }
+                }
+            });
+        }
+    };
+    let changed = |c: &Rc<Ctx>| {
+        c.palette_changed();
+        // this window shows it already
+        c.prefs_stale.set(false);
+        c.refresh_one("bible");
+        c.refresh_one("notes");
+    };
+    let menu = |hex: &str, label: &str, inside: &gtk::Box| {
+        for m in [gtk::Box::set_margin_start, gtk::Box::set_margin_end, gtk::Box::set_margin_top, gtk::Box::set_margin_bottom] {
+            m(inside, 8);
+        }
+        let b = gtk::MenuButton::builder()
+            .child(&crate::hexbox::dot(20, hex.to_string(), false))
+            .valign(gtk::Align::Center)
+            .css_classes(["flat"])
+            .popover(&gtk::Popover::builder().child(inside).build())
+            .build();
+        b.set_tooltip_text(Some(label));
+        b.update_property(&[gtk::accessible::Property::Label(label)]);
+        b
+    };
+    let (c, pal_w) = (ctx.clone(), pal.downgrade());
+    let draw = move || {
+        let Some(pal) = pal_w.upgrade() else { return };
+        for r in rows.borrow_mut().drain(..) {
+            pal.remove(&r);
+        }
+        let palette = c.config.borrow().palette.clone();
+        let usual = crate::config::default_palette();
+        let classic = c.config.borrow().colour_set == crate::colours::CLASSIC_SET;
+        for col in palette {
+            let id = col.id.clone();
+            let e = adw::EntryRow::builder().title(col.hex.to_uppercase()).text(&col.name).show_apply_button(true).build();
+            e.set_widget_name(&format!("palette-{id}"));
+            let inside = gtk::Box::new(gtk::Orientation::Vertical, 8);
+            let b = menu(&col.hex, &t("Change the colour"), &inside);
+            let (cc, i2, face, row) = (c.clone(), id.clone(), b.downgrade(), e.downgrade());
+            let (own_root, own) = crate::hexbox::HexBox::new("palette", move |hex| {
+                if let Some(p) = cc.config.borrow_mut().palette.iter_mut().find(|p| p.id == i2) {
+                    p.hex = hex.to_string();
+                }
+                if let Some(b) = face.upgrade() {
+                    b.set_child(Some(&crate::hexbox::dot(20, hex.to_string(), false)));
+                }
+                if let Some(r) = row.upgrade() {
+                    r.set_title(&hex.to_uppercase());
+                }
+                changed(&cc);
+            });
+            own.show(Some(&col.hex), &col.hex);
+            inside.append(&own_root);
+            // one of the usual ones goes back; one of your own can go
+            let first = crate::colours::HIGHLIGHTS.iter().find(|h| h.0 == id).map(|h| if classic { h.2 } else { h.1 });
+            let last = gtk::Button::builder().label(t(if first.is_some() { "Put the Usual Colour Back" } else { "Remove This Colour" })).css_classes(["flat"]).build();
+            last.set_widget_name("palette-last");
+            if first.is_none() {
+                last.set_tooltip_text(Some(&t("Verses highlighted in it keep the colour")));
+            }
+            let (cc, i2, again) = (c.clone(), id.clone(), again.clone());
+            last.connect_clicked(move |b| {
+                if let Some(p) = b.ancestor(gtk::Popover::static_type()).and_downcast::<gtk::Popover>() {
+                    p.popdown();
+                }
+                {
+                    let mut cfg = cc.config.borrow_mut();
+                    match first {
+                        Some(h) => cfg.palette.iter_mut().filter(|p| p.id == i2).for_each(|p| p.hex = h.to_string()),
+                        None => cfg.palette.retain(|p| p.id != i2),
+                    }
+                }
+                changed(&cc);
+                again();
+            });
+            if first.is_some() || !usual.iter().any(|u| u.id == id) {
+                inside.append(&last);
+            }
+            e.add_prefix(&b);
+            let (cc, i2) = (c.clone(), id.clone());
+            e.connect_apply(move |e| {
+                let name = e.text().trim().to_string();
+                if !name.is_empty() {
+                    if let Some(p) = cc.config.borrow_mut().palette.iter_mut().find(|p| p.id == i2) {
+                        p.name = name;
+                    }
+                    cc.save_config();
+                }
+            });
+            pal.add_row(&e);
+            rows.borrow_mut().push(e.upcast());
+        }
+        let add = adw::ActionRow::builder().title(t("Add a colour of your own")).build();
+        let inside = gtk::Box::new(gtk::Orientation::Vertical, 8);
+        let plus = menu("#0f8b8d", &t("Add a colour of your own"), &inside);
+        plus.set_child(None::<&gtk::Widget>);
+        plus.set_icon_name("list-add-symbolic");
+        let (cc, again) = (c.clone(), again.clone());
+        let (own_root, _) = crate::hexbox::HexBox::new("palette-new", move |hex| {
+            cc.config.borrow_mut().own_colour(hex);
+            changed(&cc);
+            again();
+        });
+        inside.append(&own_root);
+        add.add_suffix(&plus);
+        add.set_activatable_widget(Some(&plus));
+        pal.add_row(&add);
+        rows.borrow_mut().push(add.upcast());
+    };
+    draw();
+    *fill.borrow_mut() = Some(Box::new(draw));
+    // kept by the row it fills
+    unsafe { pal.set_data("fill", fill) };
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1263,4 +1372,36 @@ mod tests {
         });
     }
 
+
+    #[test]
+    fn a_highlight_colour_is_changed_by_its_code_added_and_taken_away() {
+        use crate::testutil::{find_named, gtk_test, pump};
+        gtk_test(|| {
+            let ctx = crate::testutil::ctx();
+            let pal = adw::ExpanderRow::builder().title("Colours").expanded(true).build();
+            palette_rows(&ctx, &pal);
+            let win = crate::testutil::in_window(&pal);
+            let on: &gtk::Widget = pal.upcast_ref();
+            // in the menu of one row
+            let part = |row: &str, name: &str| {
+                let r = find_named(on, row).unwrap_or_else(|| panic!("{row}"));
+                find_named(&r, name).unwrap_or_else(|| panic!("{row}: {name}"))
+            };
+            let settle = || (0..6).for_each(|_| pump());
+            let hex = |id: &str| ctx.config.borrow().palette.iter().find(|c| c.id == id).map(|c| c.hex.clone());
+            part("palette-promises", "palette-code").downcast::<gtk::Entry>().unwrap().set_text("#0F8B8D");
+            settle();
+            assert_eq!(hex("promises").as_deref(), Some("#0f8b8d"));
+            part("palette-promises", "palette-last").downcast::<gtk::Button>().unwrap().emit_clicked();
+            settle();
+            assert_eq!(hex("promises").as_deref(), Some("#f0e442"), "the usual one back");
+            find_named(on, "palette-new-code").and_downcast::<gtk::Entry>().unwrap().set_text("123456");
+            settle();
+            assert_eq!(hex("own-123456").as_deref(), Some("#123456"));
+            part("palette-own-123456", "palette-last").downcast::<gtk::Button>().unwrap().emit_clicked();
+            settle();
+            assert!(hex("own-123456").is_none() && find_named(on, "palette-own-123456").is_none());
+            win.close();
+        });
+    }
 }

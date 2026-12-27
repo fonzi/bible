@@ -195,6 +195,7 @@ pub fn swatch(hex: &str, size: i32) -> gtk::DrawingArea {
     a.set_content_width(size);
     a.set_content_height(size);
     a.set_valign(gtk::Align::Center);
+    a.set_halign(gtk::Align::Center);
     let rgba = gtk::gdk::RGBA::parse(hex).unwrap_or(gtk::gdk::RGBA::new(0.9, 0.62, 0.0, 1.0));
     a.set_draw_func(move |_, cr, w, h| {
         let (w, h) = (w as f64, h as f64);
@@ -214,22 +215,30 @@ pub fn swatch(hex: &str, size: i32) -> gtk::DrawingArea {
     a
 }
 
-/// The colour choice: a round button for each colour, one ticked.
-pub fn colour_picker(chosen: &str, on_pick: impl Fn(&'static str) + 'static) -> gtk::Box {
+/// The colour choice: a round button for each colour, one ticked, and a +
+/// for one of your own.
+pub fn colour_picker(chosen: &str, on_pick: impl Fn(&str) + 'static) -> gtk::Box {
     use gtk::prelude::*;
+    use std::rc::Rc;
+    let col = gtk::Box::new(gtk::Orientation::Vertical, 8);
     let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     row.set_widget_name("study-colours");
-    row.update_property(&[gtk::accessible::Property::Label("Colour")]);
-    let on_pick = std::rc::Rc::new(on_pick);
-    let mut first: Option<gtk::ToggleButton> = None;
-    for (name, hex) in COLOURS {
+    row.update_property(&[gtk::accessible::Property::Label(&crate::i18n::t("Colour"))]);
+    col.append(&row);
+    let on_pick = Rc::new(on_pick);
+    let round = |name: &str| {
         let b = gtk::ToggleButton::new();
-        b.set_child(Some(&swatch(hex, 18)));
         b.add_css_class("flat");
         b.add_css_class("circular");
         b.add_css_class("study-colour");
         b.set_tooltip_text(Some(name));
         b.update_property(&[gtk::accessible::Property::Label(name)]);
+        b
+    };
+    let mut first: Option<gtk::ToggleButton> = None;
+    for (name, hex) in COLOURS {
+        let b = round(name);
+        b.set_child(Some(&swatch(hex, 18)));
         b.set_active(chosen.eq_ignore_ascii_case(hex));
         if let Some(f) = &first {
             b.set_group(Some(f));
@@ -244,7 +253,66 @@ pub fn colour_picker(chosen: &str, on_pick: impl Fn(&'static str) + 'static) -> 
         });
         row.append(&b);
     }
-    row
+    // your own: shown once there is one, beside the +
+    let mine = round("");
+    mine.set_widget_name("study-own");
+    mine.set_group(first.as_ref());
+    let wear = {
+        let m = mine.clone();
+        move |hex: &str| {
+            m.set_child(Some(&swatch(hex, 18)));
+            m.set_tooltip_text(Some(&hex.to_uppercase()));
+            m.update_property(&[gtk::accessible::Property::Label(&hex.to_uppercase())]);
+            m.set_visible(true);
+            m.set_active(true);
+        }
+    };
+    mine.set_visible(false);
+    row.append(&mine);
+    let own_hex = crate::theme::parse_hex(chosen).filter(|h| !COLOURS.iter().any(|c| c.1.eq_ignore_ascii_case(h)));
+    let kept = Rc::new(std::cell::RefCell::new(own_hex.clone().unwrap_or_default()));
+    if let Some(h) = &own_hex {
+        wear(h);
+    }
+    let (f, k) = (on_pick.clone(), kept.clone());
+    mine.connect_toggled(move |b| {
+        if b.is_active() && !k.borrow().is_empty() {
+            let hex = k.borrow().clone();
+            f(&hex);
+        }
+    });
+    let plus = gtk::ToggleButton::builder().icon_name("list-add-symbolic").valign(gtk::Align::Center).css_classes(["flat", "circular"]).build();
+    plus.set_widget_name("own-colour");
+    let tip = crate::i18n::t("A colour of your own");
+    plus.set_tooltip_text(Some(&tip));
+    plus.update_property(&[gtk::accessible::Property::Label(&tip)]);
+    row.append(&plus);
+    let m = mine.downgrade();
+    let (own_root, own) = crate::hexbox::HexBox::new("study", move |hex| {
+        let was_on = m.upgrade().is_some_and(|m| m.is_active());
+        *kept.borrow_mut() = hex.to_string();
+        // switching to it says so itself
+        if m.upgrade().is_some() {
+            wear(hex);
+        }
+        if was_on {
+            on_pick(hex);
+        }
+    });
+    if let Some(h) = &own_hex {
+        own.show(Some(h), h);
+    }
+    let rev = gtk::Revealer::builder().child(&own_root).visible(false).build();
+    let (r, o) = (rev.clone(), Rc::downgrade(&own));
+    plus.connect_toggled(move |b| {
+        r.set_visible(b.is_active());
+        r.set_reveal_child(b.is_active());
+        if let (true, Some(o)) = (b.is_active(), o.upgrade()) {
+            o.grab_focus();
+        }
+    });
+    col.append(&rev);
+    col
 }
 
 #[cfg(test)]
@@ -329,5 +397,33 @@ mod tests {
         assert_eq!(at("2026-11-20"), "Opened last month");
         assert_eq!(at("2026-08-01"), "Opened 4 months ago");
         assert_eq!(at(""), "");
+    }
+
+    #[test]
+    fn a_study_can_have_a_colour_of_your_own() {
+        use crate::testutil::{find_named, gtk_test, pump};
+        use gtk::prelude::*;
+        gtk_test(|| {
+            let got = std::rc::Rc::new(std::cell::RefCell::new(Vec::<String>::new()));
+            let g = got.clone();
+            let p = colour_picker("#E69F00", move |h| g.borrow_mut().push(h.to_string()));
+            let win = crate::testutil::in_window(&p);
+            let on: &gtk::Widget = p.upcast_ref();
+            let mine = find_named(on, "study-own").and_downcast::<gtk::ToggleButton>().unwrap();
+            assert!(!mine.get_visible(), "none yet");
+            find_named(on, "own-colour").and_downcast::<gtk::ToggleButton>().unwrap().set_active(true);
+            let code = find_named(on, "study-code").and_downcast::<gtk::Entry>().unwrap();
+            for text in ["#0F8B8D", "123456"] {
+                code.set_text(text);
+                pump();
+                pump();
+            }
+            assert_eq!(*got.borrow(), ["#0f8b8d", "#123456"], "each heard once");
+            assert!(mine.get_visible() && mine.is_active());
+            win.close();
+            // and it's there again next time
+            let p = colour_picker("#123456", |_| {});
+            assert!(find_named(p.upcast_ref(), "study-own").and_downcast::<gtk::ToggleButton>().unwrap().is_active());
+        });
     }
 }

@@ -428,6 +428,20 @@ impl Ctx {
         now.extend(added);
     }
 
+    /// The id of a highlight colour of your own, ready to use everywhere.
+    pub fn own_colour(&self, hex: &str) -> String {
+        let id = self.config.borrow_mut().own_colour(hex);
+        self.palette_changed();
+        id
+    }
+
+    /// A highlight colour was added, changed or removed.
+    pub fn palette_changed(&self) {
+        self.save_config();
+        crate::theme::load_css(self);
+        self.prefs_stale.set(true);
+    }
+
     /// Call `f` when the colour set changes.
     pub fn on_colours(&self, f: impl Fn() + 'static) {
         self.colour_cbs.borrow_mut().push(Box::new(f));

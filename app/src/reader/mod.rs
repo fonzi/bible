@@ -1529,6 +1529,37 @@ impl Reader {
         }
     }
 
+    /// The + after a menu's highlight colours, and the box it opens for one of
+    /// your own. `use_it` hears the id once the menu has closed.
+    fn own_colour(self: &Rc<Self>, pop: &gtk::Popover, colours: &gtk::Box, use_it: impl Fn(&Rc<Self>, String) + 'static) -> gtk::Revealer {
+        let plus = gtk::ToggleButton::builder().icon_name("list-add-symbolic").valign(gtk::Align::Center).css_classes(["flat", "circular"]).build();
+        plus.set_widget_name("own-colour");
+        let tip = crate::i18n::t("A colour of your own");
+        plus.set_tooltip_text(Some(&tip));
+        plus.update_property(&[gtk::accessible::Property::Label(&tip)]);
+        colours.append(&plus);
+        let (me, p, use_it) = (self.clone(), pop.clone(), Rc::new(use_it));
+        let (own_root, own) = crate::hexbox::HexBox::new("highlight", move |hex| {
+            close_popover(&p);
+            let (me, use_it, hex) = (me.clone(), use_it.clone(), hex.to_string());
+            glib::idle_add_local_once(move || {
+                let id = me.ctx.own_colour(&hex);
+                use_it(&me, id);
+            });
+        });
+        let rev = gtk::Revealer::builder().child(&own_root).visible(false).build();
+        let r = rev.clone();
+        let own = Rc::downgrade(&own);
+        plus.connect_toggled(move |b| {
+            r.set_visible(b.is_active());
+            r.set_reveal_child(b.is_active());
+            if let (true, Some(o)) = (b.is_active(), own.upgrade()) {
+                o.grab_focus();
+            }
+        });
+        rev
+    }
+
     fn show_range_popover(
         self: &Rc<Self>,
         label: &gtk::Label,
@@ -1559,7 +1590,7 @@ impl Reader {
         title.set_wrap(true);
         title.set_max_width_chars(36);
         let colours = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-        let palette = self.ctx.config.borrow().palette.clone();
+        let palette = self.ctx.config.borrow().menu_palette();
         for c in palette {
             let b = gtk::Button::new();
             b.add_css_class("swatch");
@@ -1589,6 +1620,10 @@ impl Reader {
             });
             colours.append(&b);
         }
+        let words = text.clone();
+        let own = self.own_colour(&pop, &colours, move |me, color| {
+            me.edit_ranges(|n| n.add_range(bible_core::notes::RangeHighlight { verse: v, from, to, color, text: words.clone() }))
+        });
         let overlaps = self
             .state
             .borrow()
@@ -1645,6 +1680,7 @@ impl Reader {
         });
         body.append(&title);
         body.append(&colours);
+        body.append(&own);
         body.append(&actions);
         pop.set_child(Some(&body));
         self.hang(&pop);
@@ -1835,7 +1871,7 @@ impl Reader {
         title.add_css_class("dim-label");
         title.set_xalign(0.0);
         let colours = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-        let palette = self.ctx.config.borrow().palette.clone();
+        let palette = self.ctx.config.borrow().menu_palette();
         for c in palette {
             let b = gtk::Button::new();
             b.add_css_class("swatch");
@@ -1863,6 +1899,12 @@ impl Reader {
             });
             colours.append(&b);
         }
+        let own = self.own_colour(&pop, &colours, move |me, id| {
+            me.set_highlight(v, &id);
+            if let Some(c) = me.ctx.config.borrow().colour(&id) {
+                me.ctx.toast(&format!("{} “{}”", crate::i18n::t("Highlighted as"), c.name));
+            }
+        });
         let clear = gtk::Button::from_icon_name("edit-clear-symbolic");
         clear.add_css_class("flat");
         clear.add_css_class("circular");
@@ -1923,6 +1965,7 @@ impl Reader {
         });
         body.append(&title);
         body.append(&colours);
+        body.append(&own);
         body.append(&actions);
         pop.set_child(Some(&body));
         self.hang(&pop);
@@ -2284,9 +2327,7 @@ impl Reader {
         }
         if let Some(id) = hl {
             if let Some(c) = self.ctx.config.borrow().colour(&id) {
-                let dot = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-                dot.add_css_class("swatch-dot");
-                dot.add_css_class(&format!("swatch-{}", c.id));
+                let dot = crate::hexbox::dot(14, c.hex.clone(), false);
                 let l = gtk::Label::new(Some(&format!("Highlighted · {}", c.name)));
                 l.add_css_class("caption");
                 self.hl_box.append(&dot);

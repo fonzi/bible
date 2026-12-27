@@ -1233,3 +1233,24 @@ msgstr "Color"
 
 msgid "Start Reading"
 msgstr "Empezar a leer"
+
+msgid "A colour of your own"
+msgstr "Un color tuyo"
+
+msgid "Change the colour"
+msgstr "Cambiar el color"
+
+msgid "Put the Usual Colour Back"
+msgstr "Volver al color habitual"
+
+msgid "Remove This Colour"
+msgstr "Quitar este color"
+
+msgid "Verses highlighted in it keep the colour"
+msgstr "Los versículos resaltados con él conservan el color"
+
+msgid "Add a colour of your own"
+msgstr "Añadir un color tuyo"
+
+msgid "Name each one, change its hex code, or add your own"
+msgstr "Ponles nombre, cambia su código hexadecimal o añade el tuyo"

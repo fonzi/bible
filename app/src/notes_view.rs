@@ -418,12 +418,10 @@ impl NotesView {
         };
         let colour = |id: &str, words: Option<&str>| {
             let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-            let c = self.ctx.config.borrow().colour(id).cloned();
-            let dot = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-            dot.add_css_class("swatch-dot");
-            dot.add_css_class(&format!("swatch-{id}"));
-            dot.set_valign(gtk::Align::Center);
-            row.append(&dot);
+            let c = self.ctx.config.borrow().colour(id);
+            if let Some(c) = &c {
+                row.append(&crate::hexbox::dot(14, c.hex.clone(), false));
+            }
             let name = c.map(|c| c.name).unwrap_or_else(|| id.to_string());
             let l = text(&match words {
                 Some(w) if !w.is_empty() => format!("{} “{name}”: {w}", crate::i18n::t("Highlighted as")),

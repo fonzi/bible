@@ -43,6 +43,7 @@ mod render;
 mod search;
 mod sounds;
 mod gallery;
+mod hexbox;
 mod lang;
 mod splash;
 mod sections;

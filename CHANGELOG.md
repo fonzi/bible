@@ -12,6 +12,9 @@
   language first. Coming from e-Sword or another app is part of the same path.
 - The accent colours show as the colours they are, and you can type a hex
   code of your own or pick from a colour wheel. Any colour stays readable.
+- Highlights and studies take any colour too: press + after their colours and
+  type a hex code, or pick from the wheel. In Preferences, Reading, each
+  highlight colour can be renamed, changed and put back, and new ones added.
 - Every card on Today can be switched off, in Preferences or by
   right-clicking it.
 - Four new opening screens: Lamp, Dawn, Scroll and Journey, which follows

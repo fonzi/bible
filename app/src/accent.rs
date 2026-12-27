@@ -3,15 +3,11 @@
 //! row; on a new install's "Make it yours" page it lies open.
 
 use crate::ctx::Ctx;
+use crate::hexbox::{dot, HexBox};
 use crate::i18n::t;
 use crate::theme::{self, ACCENTS};
 use adw::prelude::*;
-use gtk::{gdk, glib};
 use std::rc::Rc;
-
-fn rgba(hex: &str) -> gdk::RGBA {
-    gdk::RGBA::parse(hex).unwrap_or(gdk::RGBA::BLACK)
-}
 
 /// The colour a choice has now, here: the church year's is today's.
 fn colour_now(choice: &str, tradition: &str) -> String {
@@ -30,35 +26,6 @@ fn name_of(choice: &str) -> String {
     }
 }
 
-/// A round of colour, ticked when it's the one chosen.
-fn dot(size: i32, colour: String, ticked: bool) -> gtk::DrawingArea {
-    let a = gtk::DrawingArea::builder().content_width(size).content_height(size).valign(gtk::Align::Center).halign(gtk::Align::Center).build();
-    a.set_draw_func(move |_, cr, w, h| {
-        let (r, c) = (w.min(h) as f64 / 2.0, rgba(&colour));
-        cr.set_source_rgb(c.red() as f64, c.green() as f64, c.blue() as f64);
-        cr.arc(w as f64 / 2.0, h as f64 / 2.0, r - 1.0, 0.0, std::f64::consts::TAU);
-        let _ = cr.fill_preserve();
-        // a colour like the page's own still has an edge
-        cr.set_source_rgba(0.5, 0.5, 0.5, 0.55);
-        cr.set_line_width(1.0);
-        let _ = cr.stroke();
-        if ticked {
-            let f = rgba(theme::words_on(&colour));
-            cr.set_source_rgb(f.red() as f64, f.green() as f64, f.blue() as f64);
-            cr.set_line_width(r * 0.22);
-            cr.set_line_cap(gtk::cairo::LineCap::Round);
-            cr.set_line_join(gtk::cairo::LineJoin::Round);
-            let at = |x: f64, y: f64| (w as f64 / 2.0 + x * r, h as f64 / 2.0 + y * r);
-            let ((x0, y0), (x1, y1), (x2, y2)) = (at(-0.38, 0.04), at(-0.10, 0.32), at(0.40, -0.30));
-            cr.move_to(x0, y0);
-            cr.line_to(x1, y1);
-            cr.line_to(x2, y2);
-            let _ = cr.stroke();
-        }
-    });
-    a
-}
-
 /// The presets and the box for your own. `picked` hears each choice after
 /// it's kept and the app is dressed in it.
 pub fn chooser(ctx: &Rc<Ctx>, picked: impl Fn() + 'static) -> gtk::Box {
@@ -67,30 +34,20 @@ pub fn chooser(ctx: &Rc<Ctx>, picked: impl Fn() + 'static) -> gtk::Box {
     let picked = Rc::new(picked);
     let presets = gtk::Box::new(gtk::Orientation::Vertical, 10);
     root.append(&presets);
-    let own = gtk::Box::new(gtk::Orientation::Vertical, 6);
-    let l = gtk::Label::builder().label(t("Your own (hex code)")).xalign(0.0).css_classes(["caption", "dim-label"]).build();
-    own.append(&l);
-    let line = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    let code = gtk::Entry::builder().placeholder_text("#0F8B8D").max_length(9).width_chars(10).hexpand(true).css_classes(["monospace"]).build();
-    code.set_widget_name("accent-code");
-    code.update_relation(&[gtk::accessible::Relation::LabelledBy(&[l.upcast_ref()])]);
-    let wheel = gtk::ColorDialogButton::new(Some(gtk::ColorDialog::builder().with_alpha(false).title(t("Your own colour")).build()));
-    wheel.set_tooltip_text(Some(&t("Pick a colour")));
-    line.append(&code);
-    line.append(&wheel);
-    own.append(&line);
-    let wrong = gtk::Label::builder().label(t("A code is # and six letters or digits, like #0F8B8D")).xalign(0.0).wrap(true).visible(false).css_classes(["caption", "error"]).build();
-    wrong.set_widget_name("accent-wrong");
-    own.append(&wrong);
+    let c = ctx.clone();
+    let (own_root, own) = HexBox::new("accent", move |hex| {
+        if c.config.borrow().accent != hex {
+            keep(&c, hex);
+        }
+    });
     root.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
-    root.append(&own);
+    root.append(&own_root);
 
     // what's shown follows what's chosen
-    let quiet = Rc::new(std::cell::Cell::new(false));
     let show: Rc<dyn Fn()> = {
-        let (c, p, code, wheel, quiet) = (ctx.clone(), presets.downgrade(), code.downgrade(), wheel.downgrade(), quiet.clone());
+        let (c, p, own) = (ctx.clone(), presets.downgrade(), Rc::downgrade(&own));
         Rc::new(move || {
-            let (Some(p), Some(code), Some(wheel)) = (p.upgrade(), code.upgrade(), wheel.upgrade()) else { return };
+            let (Some(p), Some(own)) = (p.upgrade(), own.upgrade()) else { return };
             let (now, trad) = (c.config.borrow().accent.clone(), c.config.borrow().tradition.clone());
             // the dots are drawn once and their colours change with the style
             let mut w = p.first_child();
@@ -128,15 +85,8 @@ pub fn chooser(ctx: &Rc<Ctx>, picked: impl Fn() + 'static) -> gtk::Box {
                 if changes { p.append(&b) } else { round.append(&b) }
             }
             p.append(&round);
-            quiet.set(true);
-            let own = now.starts_with('#');
-            if own {
-                code.set_text(&now.to_uppercase());
-            } else {
-                code.set_text("");
-            }
-            wheel.set_rgba(&rgba(&if own { now } else { colour_now(&now, &trad) }));
-            quiet.set(false);
+            let code = now.starts_with('#').then_some(now.as_str());
+            own.show(code, &code.map(str::to_string).unwrap_or_else(|| colour_now(&now, &trad)));
         })
     };
     show();
@@ -149,54 +99,6 @@ pub fn chooser(ctx: &Rc<Ctx>, picked: impl Fn() + 'static) -> gtk::Box {
         s();
         picked();
         true
-    });
-    let (c, w, q) = (ctx.clone(), wrong.clone(), quiet.clone());
-    let use_code = Rc::new(move |e: &gtk::Entry| {
-        if q.get() || e.text().trim().is_empty() {
-            w.set_visible(false);
-            e.remove_css_class("error");
-            return;
-        }
-        match theme::parse_hex(&e.text()) {
-            Some(hex) => {
-                w.set_visible(false);
-                e.remove_css_class("error");
-                if c.config.borrow().accent != hex {
-                    keep(&c, &hex);
-                }
-            }
-            None => {
-                w.set_visible(true);
-                e.add_css_class("error");
-                w.announce(&w.label(), gtk::AccessibleAnnouncementPriority::Medium);
-            }
-        }
-    });
-    let u = use_code.clone();
-    code.connect_activate(move |e| u(e));
-    let (w, q) = (wrong.clone(), quiet.clone());
-    let u = use_code.clone();
-    code.connect_changed(move |e| {
-        if q.get() {
-            return;
-        }
-        w.set_visible(false);
-        e.remove_css_class("error");
-        // a whole code, typed or pasted, needs no Enter
-        let text = e.text();
-        if text.trim().trim_start_matches('#').len() == 6 && theme::parse_hex(&text).is_some() {
-            let (u, e) = (u.clone(), e.clone());
-            glib::idle_add_local_once(move || u(&e));
-        }
-    });
-    let (c, q) = (ctx.clone(), quiet);
-    wheel.connect_rgba_notify(move |b| {
-        if q.get() {
-            return;
-        }
-        let v = b.rgba();
-        let two = |x: f32| (x * 255.0).round() as u8;
-        keep(&c, &format!("#{:02x}{:02x}{:02x}", two(v.red()), two(v.green()), two(v.blue())));
     });
     root
 }
