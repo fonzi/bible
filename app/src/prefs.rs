@@ -123,8 +123,7 @@ impl Prefs {
         let c = ctx.clone();
         size.connect_value_notify(move |r| {
             if (c.config.borrow().text_size - r.value()).abs() > 0.1 {
-                c.zoom(0);
-                c.zoom((r.value() - crate::ctx::Ctx::DEFAULT_TEXT) as i32);
+                c.set_text_size(r.value());
             }
         });
         let sw = size.downgrade();
@@ -177,7 +176,7 @@ impl Prefs {
                     c.config.borrow_mut().splash_style = id.to_string();
                     c.save_config();
                     if let Some(app) = c.window.get().and_then(|w| w.application()).and_downcast::<adw::Application>() {
-                        crate::splash::show(&app, id, crate::splash::verse_of_the_day(), 1800, || {});
+                        crate::splash::preview(&app, id);
                     }
                 }
             },
@@ -668,7 +667,7 @@ fn intro_articles_group() -> adw::PreferencesGroup {
 
 /// What Today shows.
 fn today_group(ctx: &Rc<Ctx>, cfg: &crate::config::Config) -> adw::PreferencesGroup {
-    let g = adw::PreferencesGroup::builder().title(crate::i18n::t("What Today shows")).description(crate::i18n::t("Or right-click a card on Today to hide it.")).build();
+    let g = adw::PreferencesGroup::builder().title(crate::i18n::t("What Today shows")).description(crate::i18n::t("Or right-click a card on Today, or press the Menu key in it, to hide it.")).build();
     for card in crate::config::TODAY_CARDS {
         let r = switch(ctx, &crate::i18n::t(card.name), &crate::i18n::t(card.about), cfg.shows(card.id), Box::new(|c, v| c.config.borrow_mut().set_shows(card.id, v)));
         r.set_widget_name(&format!("today-{}", card.id));
@@ -1174,6 +1173,23 @@ mod tests {
             }
             assert!(in_group(&reading, "Reader", "Reading trail"));
             assert!(!reading.iter().any(|g| has_text(g.upcast_ref(), "Feature tips") || has_text(g.upcast_ref(), "Accent colour")));
+        });
+    }
+
+    /// The group leader: − and + did nothing. The size went by way of 15,
+    /// which put the row back to 15 before its own number was read.
+    #[test]
+    fn the_text_size_row_changes_the_size() {
+        gtk_test(|| {
+            let ctx = crate::testutil::ctx();
+            let p = Prefs::new(&ctx);
+            p.dialog.set_visible_page_name("reading");
+            let page: gtk::Widget = p.dialog.visible_page().unwrap().upcast();
+            let row = descendants(&page).into_iter().find_map(|w| w.downcast::<adw::SpinRow>().ok()).unwrap();
+            row.set_value(18.0);
+            assert_eq!((ctx.config.borrow().text_size, row.value()), (18.0, 18.0));
+            ctx.zoom(1);
+            assert_eq!(row.value(), 19.0, "and follows Ctrl +");
         });
     }
 

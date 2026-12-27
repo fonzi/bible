@@ -49,7 +49,6 @@ one who loves the app, one who hates it, one undecided) ran into it.
 
 - [ ] A tooltip stays over the menu it opened (version, book, ⋮).
 - [ ] The book list opens at Genesis, not at the book you're in.
-- [ ] Footnote marks are read out as "star"; a way to hear the footnote.
 - [ ] A key into the side panel, and its switches before what they switch.
 - [ ] Tab stops twice on each verse; the notes list's Tab passes a note by.
 - [ ] The verse map, read out as text: which books, how many links.
@@ -357,3 +356,4 @@ tested or offered.
   Sources: GABC scores from GregoBase (gregobase.selapa.net), public-domain
   Liber Usualis and Graduale scans, freely licensed recordings on Wikimedia
   Commons; downloaded when the user clicks.
+- [ ] Name a colour of your own where it's made, not only in Preferences (middle, before 0.22).

@@ -972,3 +972,110 @@ fn wherever_you_go_the_keyboard_is_on_the_text() {
         w.end();
     });
 }
+
+/// "Can't see": no key reached the side panel. F6 goes round the sidebar,
+/// the text and the panel, and Shift+F6 back.
+#[test]
+fn f6_goes_round_the_sidebar_the_text_and_the_panel() {
+    gtk_test(|| {
+        let Some(w) = Walk::start("regions", 1280) else { return };
+        w.side("Bible");
+        w.ctx.move_to(&Ref::new("John", 3, 16));
+        wait(400);
+        let split = crate::ctx::find_type::<adw::OverlaySplitView>(&w.page()).expect("the panel's split");
+        split.set_show_sidebar(true);
+        wait(300);
+        let panel = split.sidebar().unwrap();
+        let at = || {
+            let f = gtk::prelude::GtkWindowExt::focus(&w.win).expect("somewhere");
+            if f.is_ancestor(w.ctx.sidebar.get().unwrap()) {
+                "sidebar"
+            } else if f.is_ancestor(&panel) {
+                "panel"
+            } else if f.widget_name() == "16" {
+                "verse"
+            } else {
+                "elsewhere"
+            }
+        };
+        w.ctx.focus_text();
+        let step = |back| {
+            crate::window::next_region(&w.ctx, back);
+            wait(100);
+            at()
+        };
+        assert_eq!([step(false), step(false), step(false)], ["panel", "sidebar", "verse"]);
+        assert_eq!([step(true), step(true), step(true)], ["sidebar", "panel", "verse"]);
+        // the panel closed: only the two
+        split.set_show_sidebar(false);
+        wait(400);
+        assert_eq!([step(false), step(false)], ["sidebar", "verse"]);
+        w.end();
+    });
+}
+
+/// The owner: the book list opened at Genesis, whatever he was reading.
+#[test]
+fn the_book_list_opens_on_your_book() {
+    gtk_test(|| {
+        let Some(w) = Walk::start("booklist", 1280) else { return };
+        w.side("Bible");
+        w.ctx.move_to(&Ref::new("Rev", 3, 9));
+        wait(400);
+        let menu = descendants(&w.page()).into_iter().filter_map(|x| x.downcast::<gtk::MenuButton>().ok()).find(|b| b.is_mapped()).unwrap();
+        menu.popup();
+        wait(500);
+        let pop = menu.popover().unwrap();
+        let row = find_named(pop.upcast_ref(), "Rev").and_downcast::<gtk::ListBoxRow>().expect("Revelation");
+        assert!(row.is_selected());
+        let view = row.ancestor(gtk::ScrolledWindow::static_type()).unwrap();
+        let y = row.compute_point(&view, &gtk::graphene::Point::new(0.0, 0.0)).unwrap().y();
+        assert!(y >= 0.0 && (y as i32) + row.height() <= view.height(), "in sight: {y} of {}", view.height());
+        menu.popdown();
+        wait(200);
+        w.end();
+    });
+}
+
+/// "Can't see": Preferences from the main menu, then Escape, and no key did
+/// anything any more: the focus had gone back to an entry of the closed menu.
+#[test]
+fn the_keyboard_works_after_a_dialog_opened_from_the_menu() {
+    gtk_test(|| {
+        let Some(w) = Walk::start("menu-dialog", 1280) else { return };
+        let menu = descendants(&w.root())
+            .into_iter()
+            .filter_map(|x| x.downcast::<gtk::MenuButton>().ok())
+            .find(|b| b.is_primary())
+            .expect("the main menu");
+        menu.popup();
+        wait(300);
+        let entry = descendants(menu.popover().unwrap().upcast_ref()).into_iter().find(|x| x.css_name() == "modelbutton" && x.is_mapped()).expect("an entry");
+        gtk::prelude::GtkWindowExt::set_focus(&w.win, Some(&entry));
+        w.ctx.go("prefs");
+        menu.popdown();
+        wait(600);
+        let dialog = descendants(w.win.upcast_ref()).into_iter().find_map(|x| x.downcast::<adw::PreferencesDialog>().ok()).expect("Preferences");
+        dialog.close();
+        wait(800);
+        let f = gtk::prelude::GtkWindowExt::focus(&w.win);
+        assert!(f.as_ref().is_none_or(|f| f.is_mapped()), "the keyboard is on {f:?}, which isn't on screen");
+        // and a menu put away with Escape gives the keyboard back to the
+        // verse: left on its button, the next space opened it again
+        w.side("Bible");
+        w.ctx.move_to(&Ref::new("John", 3, 16));
+        wait(400);
+        w.ctx.focus_text();
+        wait(100);
+        menu.popup();
+        wait(300);
+        gtk::prelude::GtkWindowExt::set_focus(&w.win, Some(&entry));
+        wait(100);
+        menu.child_focus(gtk::DirectionType::TabForward);
+        menu.popdown();
+        wait(400);
+        let f = gtk::prelude::GtkWindowExt::focus(&w.win).map(|f| f.widget_name().to_string());
+        assert_eq!(f.as_deref(), Some("16"));
+        w.end();
+    });
+}

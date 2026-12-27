@@ -138,7 +138,7 @@ impl StudiesView {
         colour_head.set_xalign(0.0);
         colour_head.add_css_class("heading");
         let (w, n) = (Rc::downgrade(self), s.name.clone());
-        let picker = studies::colour_picker(&s.colour, move |hex| {
+        let picker = studies::colour_picker(&s.colour, &self.ctx.config.borrow().made_colours(), move |hex| {
             let Some(v) = w.upgrade() else { return };
             let dir = v.ctx.config.borrow().notes_dir.clone();
             if let Some(mut st) = studies::load(&dir, &n) {

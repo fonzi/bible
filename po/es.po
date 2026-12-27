@@ -964,8 +964,8 @@ msgstr "Desplaza o pellizca para acercarte a las palabras"
 msgid "Scroll to zoom, drag to move"
 msgstr "Desplaza para acercar, arrastra para mover"
 
-msgid "Click to open the note"
-msgstr "Pulsa para abrir la nota"
+msgid "Open the note"
+msgstr "Abrir la nota"
 
 msgid "Switch and clear progress"
 msgstr "Cambiar y borrar el progreso"
@@ -1027,8 +1027,8 @@ msgstr "El archivo está en"
 msgid "OK"
 msgstr "Aceptar"
 
-msgid "A code is # and six letters or digits, like #0F8B8D"
-msgstr "Un código es # y seis letras o cifras, como #0F8B8D"
+msgid "A code is # and six digits, 0 to 9 and A to F, like #0F8B8D"
+msgstr "Un código es # y seis cifras, de 0 a 9 y de A a F, como #0F8B8D"
 
 msgid "A daily devotional"
 msgstr "Un devocional diario"
@@ -1096,8 +1096,8 @@ msgstr "Nada en Hoy"
 msgid "Open Preferences at any time to change what you picked, or to bring notes over from another Bible app."
 msgstr "Abre Preferencias cuando quieras para cambiar lo que elegiste o para traer notas de otra aplicación de la Biblia."
 
-msgid "Or right-click a card on Today to hide it."
-msgstr "O haz clic derecho en una tarjeta de Hoy para ocultarla."
+msgid "Or right-click a card on Today, or press the Menu key in it, to hide it."
+msgstr "O haz clic derecho en una tarjeta de Hoy, o pulsa en ella la tecla Menú, para ocultarla."
 
 msgid "Pick a colour"
 msgstr "Elegir un color"
@@ -1254,3 +1254,21 @@ msgstr "Añadir un color tuyo"
 
 msgid "Name each one, change its hex code, or add your own"
 msgstr "Ponles nombre, cambia su código hexadecimal o añade el tuyo"
+
+msgid "What you download works offline."
+msgstr "Lo que descargas funciona sin conexión."
+
+msgid "Between the sidebar, the page and the side panel"
+msgstr "Entre la barra lateral, la página y el panel lateral"
+
+msgid "Use this colour"
+msgstr "Usar este color"
+
+msgid "Has a footnote"
+msgstr "Tiene una nota al pie"
+
+msgid "Has footnotes"
+msgstr "Tiene notas al pie"
+
+msgid "Footnote:"
+msgstr "Nota al pie:"

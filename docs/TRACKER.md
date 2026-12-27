@@ -231,6 +231,29 @@ once its test is in the app's own suite.
 | 192 | On white days the app was gold | owner | medium |
 | 195 | A cross-references drawing under way was stopped and begun again at every repaint, for ever | GitHub's machine | high |
 | 199 | Going Back in the setup and on again quickly did nothing | setup's own test | medium |
+| 222 | An opening screen's preview was gone in under two seconds | loves it | low |
+| 221 | The colour code's message said "six letters or digits": #12GGGG is that | hates it | low |
+| 220 | F10, Escape, then a space opened the main menu again | hates it | medium |
+| 219 | Today's "What's happening" read "A · Psalm · of · David", a word a line | middle | medium |
+| 218 | The × on a study's only tab did nothing | middle | low |
+| 217 | The colour wheel opened under the verse's menu | middle | medium |
+| 216 | + for your own colour closed the menu of a picked phrase | middle | high |
+| 215 | Preferences: − and + for the text size did nothing | middle | high |
+| 214 | Footnotes were read out as "star", and only a mouse could open one | can't see | medium |
+| 212 | A study's colours left out the ones you'd made for highlights | pastor | low |
+| 211 | A right click was the only way to hide a card on Today | can't see | medium |
+| 210 | Setup: the devotional picked was forgotten after Back | can't see | medium |
+| 209 | After a dialog opened from the main menu, every key was dead | can't see | high |
+| 208 | An opening screen's preview came up in the corner | noob | low |
+| 207 | After highlighting, the keyboard was on the date line, not the verse | can't see, noob | medium |
+| 206 | Enter after a colour code opened the Timeline (it was taken at its last letter) | noob, pastor | high |
+| 205 | A tooltip stayed over the menu its button opened | owner's list, pastor | low |
+| 204 | The book list opened at Genesis | owner's list | low |
+| 203 | F6 didn't reach the side panel | can't see | medium |
+| 202 | Setup offered locked Bibles that can't be read | bug hunt | medium |
+| 201 | Setup's last page said "still downloading" after a failure | bug hunt | medium |
+| 200 | Setup: a failed Bible went unsaid once the devotional arrived; Try Again retried only one | bug hunt | medium |
+| 213 | Devotional previews ran two sentences together | bug hunt | low |
 | 198 | Picking a devotional in the welcome closed it | owner | medium |
 | 197 | Bringing a study over: opening the help cut the notice above it | owner's picture | medium |
 | 196 | About, closed on Details, opened there again, 200 px high | owner | low |

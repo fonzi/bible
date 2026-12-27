@@ -216,8 +216,9 @@ pub fn swatch(hex: &str, size: i32) -> gtk::DrawingArea {
 }
 
 /// The colour choice: a round button for each colour, one ticked, and a +
-/// for one of your own.
-pub fn colour_picker(chosen: &str, on_pick: impl Fn(&str) + 'static) -> gtk::Box {
+/// for one of your own. `made` are the ones you've made already, for the
+/// highlights: (name, hex).
+pub fn colour_picker(chosen: &str, made: &[(String, String)], on_pick: impl Fn(&str) + 'static) -> gtk::Box {
     use gtk::prelude::*;
     use std::rc::Rc;
     let col = gtk::Box::new(gtk::Orientation::Vertical, 8);
@@ -236,10 +237,11 @@ pub fn colour_picker(chosen: &str, on_pick: impl Fn(&str) + 'static) -> gtk::Box
         b
     };
     let mut first: Option<gtk::ToggleButton> = None;
-    for (name, hex) in COLOURS {
-        let b = round(name);
-        b.set_child(Some(&swatch(hex, 18)));
-        b.set_active(chosen.eq_ignore_ascii_case(hex));
+    let usual = COLOURS.iter().map(|(n, h)| (n.to_string(), h.to_string()));
+    for (name, hex) in usual.chain(made.iter().cloned()) {
+        let b = round(&name);
+        b.set_child(Some(&swatch(&hex, 18)));
+        b.set_active(chosen.eq_ignore_ascii_case(&hex));
         if let Some(f) = &first {
             b.set_group(Some(f));
         } else {
@@ -248,7 +250,7 @@ pub fn colour_picker(chosen: &str, on_pick: impl Fn(&str) + 'static) -> gtk::Box
         let f = on_pick.clone();
         b.connect_toggled(move |b| {
             if b.is_active() {
-                f(hex);
+                f(&hex);
             }
         });
         row.append(&b);
@@ -269,7 +271,7 @@ pub fn colour_picker(chosen: &str, on_pick: impl Fn(&str) + 'static) -> gtk::Box
     };
     mine.set_visible(false);
     row.append(&mine);
-    let own_hex = crate::theme::parse_hex(chosen).filter(|h| !COLOURS.iter().any(|c| c.1.eq_ignore_ascii_case(h)));
+    let own_hex = crate::theme::parse_hex(chosen).filter(|h| !COLOURS.iter().map(|c| c.1).chain(made.iter().map(|m| m.1.as_str())).any(|c| c.eq_ignore_ascii_case(h)));
     let kept = Rc::new(std::cell::RefCell::new(own_hex.clone().unwrap_or_default()));
     if let Some(h) = &own_hex {
         wear(h);
@@ -406,7 +408,7 @@ mod tests {
         gtk_test(|| {
             let got = std::rc::Rc::new(std::cell::RefCell::new(Vec::<String>::new()));
             let g = got.clone();
-            let p = colour_picker("#E69F00", move |h| g.borrow_mut().push(h.to_string()));
+            let p = colour_picker("#E69F00", &[], move |h| g.borrow_mut().push(h.to_string()));
             let win = crate::testutil::in_window(&p);
             let on: &gtk::Widget = p.upcast_ref();
             let mine = find_named(on, "study-own").and_downcast::<gtk::ToggleButton>().unwrap();
@@ -422,8 +424,13 @@ mod tests {
             assert!(mine.get_visible() && mine.is_active());
             win.close();
             // and it's there again next time
-            let p = colour_picker("#123456", |_| {});
+            let p = colour_picker("#123456", &[], |_| {});
             assert!(find_named(p.upcast_ref(), "study-own").and_downcast::<gtk::ToggleButton>().unwrap().is_active());
+            // one made for the highlights is offered, by its name (the pastor
+            // had to type his series' colour twice)
+            let p = colour_picker("#8E44AD", &[("Romans series".into(), "#8e44ad".into())], |_| {});
+            let there = crate::testutil::descendants(p.upcast_ref()).into_iter().filter_map(|w| w.downcast::<gtk::ToggleButton>().ok()).find(|b| b.tooltip_text().as_deref() == Some("Romans series")).unwrap();
+            assert!(there.is_active() && !find_named(p.upcast_ref(), "study-own").unwrap().get_visible());
         });
     }
 }

@@ -692,6 +692,10 @@ pub fn plain(source_type: &str, src: &str) -> String {
             out.push(' ');
         }
         after_note = false;
+        // a new line, or a paragraph: a space, where it's read as one line
+        if s.br && !out.is_empty() && !out.ends_with(char::is_whitespace) && !s.text.starts_with(char::is_whitespace) {
+            out.push(' ');
+        }
         out.push_str(&s.text);
     }
     out.trim().to_string()
@@ -795,5 +799,13 @@ mod image_tests {
         assert!(t.iter().any(|s| s.image.as_deref() == Some("/images/paul.jpg")));
         let o = osis(r#"<figure src="maps/jerusalem.png"/>Jerusalem"#);
         assert!(o.iter().any(|s| s.image.as_deref() == Some("maps/jerusalem.png")));
+    }
+
+    /// Today's preview of a devotional read "(Hebrews 4:16)If".
+    #[test]
+    fn a_new_line_read_as_one_keeps_its_words_apart() {
+        assert_eq!(plain("ThML", "<i>Let us come boldly.</i> (Hebrews 4:16)<br />If we pray"), "Let us come boldly. (Hebrews 4:16) If we pray");
+        assert_eq!(plain("OSIS", "<l>one</l><l>two</l>"), "one two");
+        assert_eq!(plain("OSIS", "In the <w>begin</w>ning"), "In the beginning");
     }
 }

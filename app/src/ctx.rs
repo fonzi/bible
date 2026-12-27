@@ -208,7 +208,6 @@ impl Ctx {
         }
     }
 
-    /// A toast with a button, e.g. "Exported" [Open].
     /// Call `f` when the accent colour changes, until it answers false.
     pub fn on_accent(&self, f: impl Fn() -> bool + 'static) {
         self.accent_cbs.borrow_mut().push(Rc::new(f));
@@ -220,6 +219,7 @@ impl Ctx {
         self.accent_cbs.borrow_mut().retain(|f| !gone.iter().any(|g| Rc::ptr_eq(f, g)));
     }
 
+    /// A toast with a button, e.g. "Exported" [Open].
     pub fn toast_action(&self, msg: &str, button: &str, f: impl Fn() + 'static) {
         self.say(&format!("{msg}. {button}"));
         if let Some(t) = self.toasts.get() {
@@ -227,6 +227,7 @@ impl Ctx {
             toast.set_button_label(Some(button));
             // it can be missed for good: not in line behind one that only tells
             toast.set_priority(adw::ToastPriority::High);
+            toast.set_timeout(10);
             toast.connect_button_clicked(move |_| f());
             t.add_toast(toast);
         }
@@ -630,15 +631,13 @@ impl Ctx {
 
     /// Make reading text larger (+1), smaller (-1) or reset it (0).
     pub fn zoom(&self, step: i32) {
-        let size = {
-            let mut c = self.config.borrow_mut();
-            c.text_size = if step == 0 {
-                Ctx::DEFAULT_TEXT
-            } else {
-                (c.text_size + step as f64).clamp(10.0, 36.0)
-            };
-            c.text_size
-        };
+        let now = self.config.borrow().text_size;
+        self.set_text_size(if step == 0 { Ctx::DEFAULT_TEXT } else { now + step as f64 });
+    }
+
+    pub fn set_text_size(&self, size: f64) {
+        let size = size.clamp(10.0, 36.0);
+        self.config.borrow_mut().text_size = size;
         self.save_config();
         crate::theme::load_css(self);
         for f in self.zoom_listeners.borrow().iter() {

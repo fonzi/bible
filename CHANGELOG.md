@@ -24,6 +24,18 @@
   longer cuts the notice above it in half.
 - About opens on its first page and at its full height each time. Closed while
   on Details, it came back there, a few lines high.
+- With the keyboard only: closing Preferences, or any window opened from the
+  main menu, no longer leaves every key dead. F6 also reaches the side panel,
+  Shift+F6 goes the other way, and the Menu key hides a card on Today.
+- The book list opens on the book you're reading, not at Genesis.
+- After you highlight a verse the keyboard is on that verse again.
+- A verse's menu has its footnotes, and a screen reader says a verse has one
+  (it read their marks as "star").
+- A button's label no longer stays over the menu it opened.
+- Preferences: − and + change the text size again; they always went back to 15.
+- Today's "What's happening" gives a psalm's title whole, not a word a line.
+- Closing the main menu with Escape gives the keyboard back to the text.
+- A study's only tab no longer shows a × that did nothing.
 
 ## 0.21.1
 

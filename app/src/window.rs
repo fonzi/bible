@@ -55,7 +55,7 @@ pub(crate) const SHORTCUTS: &[(&str, &str, &str)] = &[
     ("General", "Preferences", "<Control>comma"),
     ("General", "Keyboard shortcuts", "<Control>question"),
     ("General", "Show or hide the sidebar", "F9"),
-    ("General", "Between the sidebar and the page", "F6"),
+    ("General", "Between the sidebar, the page and the side panel", "F6"),
     ("General", "Go to a page in the sidebar (Today, Bible, …)", "<Alt>1 <Alt>2 <Alt>3"),
     ("General", "Quit", "<Control>q"),
     ("Reading", "Larger text", "<Control>plus"),
@@ -89,29 +89,131 @@ pub(crate) fn sidebar_ids(c: &Ctx) -> Vec<&'static str> {
     c.sections.borrow().iter().filter(|s| s.in_sidebar()).map(|s| s.id()).collect()
 }
 
-/// F6: focus moves from the sidebar to the page, or from the page to the
-/// sidebar (opening it when the window is narrow).
-fn next_region(c: &Ctx) {
+/// F6: the focus goes from the sidebar to the page, on to the Bible's side
+/// panel if it's open, and round again; Shift+F6 goes the other way.
+pub(crate) fn next_region(c: &Ctx, back: bool) {
     let (Some(list), Some(stack), Some(win)) = (c.sidebar.get(), c.stack.get(), c.window.get()) else { return };
-    let in_sidebar = gtk::prelude::GtkWindowExt::focus(win).is_some_and(|f| f.is_ancestor(list) || &f == list.upcast_ref::<gtk::Widget>());
-    if in_sidebar {
-        let text = stack.visible_child_name().as_deref() == Some("bible") && c.focus_text();
-        if !text {
-            if let Some(page) = stack.visible_child() {
-                page.child_focus(gtk::DirectionType::TabForward);
+    let focus = gtk::prelude::GtkWindowExt::focus(win);
+    let within = |w: &gtk::Widget| focus.as_ref().is_some_and(|f| f == w || f.is_ancestor(w));
+    let on_bible = stack.visible_child_name().as_deref() == Some("bible");
+    let panel = stack
+        .visible_child()
+        .filter(|_| on_bible)
+        .and_then(|p| crate::ctx::find_type::<adw::OverlaySplitView>(&p))
+        .filter(|s| s.shows_sidebar())
+        .and_then(|s| s.sidebar());
+    let count = if panel.is_some() { 3 } else { 2 };
+    let at = if within(list.upcast_ref()) {
+        0
+    } else if panel.as_ref().is_some_and(&within) {
+        2
+    } else {
+        1
+    };
+    match (at + if back { count - 1 } else { 1 }) % count {
+        0 => {
+            c.set_sidebar(true);
+            match list.selected_row() {
+                Some(r) => {
+                    r.grab_focus();
+                }
+                None => {
+                    list.child_focus(gtk::DirectionType::TabForward);
+                }
             }
         }
-    } else {
-        c.set_sidebar(true);
-        match list.selected_row() {
-            Some(r) => {
-                r.grab_focus();
+        1 => {
+            if !(on_bible && c.focus_text()) {
+                if let Some(page) = stack.visible_child() {
+                    page.child_focus(gtk::DirectionType::TabForward);
+                }
             }
-            None => {
-                list.child_focus(gtk::DirectionType::TabForward);
+        }
+        _ => {
+            if let Some(p) = panel {
+                p.child_focus(gtk::DirectionType::TabForward);
             }
         }
     }
+}
+
+/// A press on a button puts its tooltip away: it stayed over the menu the
+/// press had just opened.
+fn tooltips_give_way(window: &adw::ApplicationWindow) {
+    let g = gtk::GestureClick::builder().button(0).propagation_phase(gtk::PropagationPhase::Capture).build();
+    let win = window.downgrade();
+    g.connect_pressed(move |_, _, x, y| {
+        let mut at = win.upgrade().and_then(|w| w.pick(x, y, gtk::PickFlags::DEFAULT));
+        while let Some(w) = at {
+            if w.has_tooltip() && (w.is::<gtk::Button>() || w.is::<gtk::MenuButton>()) {
+                w.set_has_tooltip(false);
+                let back = w.downgrade();
+                gtk::glib::timeout_add_local(std::time::Duration::from_millis(1500), move || {
+                    let Some(w) = back.upgrade().filter(|w| w.tooltip_text().is_some()) else { return gtk::glib::ControlFlow::Break };
+                    // not while its menu is open under the pointer
+                    if w.downcast_ref::<gtk::MenuButton>().is_some_and(|b| b.is_active()) {
+                        return gtk::glib::ControlFlow::Continue;
+                    }
+                    w.set_has_tooltip(true);
+                    gtk::glib::ControlFlow::Break
+                });
+            }
+            at = w.parent();
+        }
+    });
+    window.add_controller(g);
+}
+
+/// The keyboard is never left on something that isn't there. Closing a dialog
+/// gives the focus back to what had it, and that can be an entry of a menu
+/// that has closed: from then on no key did anything, not even Tab.
+pub(crate) fn focus_stays_in_sight(window: &impl IsA<gtk::Window>) {
+    // where the keyboard was before a menu took it
+    let before: Rc<gtk::glib::WeakRef<gtk::Widget>> = Rc::default();
+    // the button of the menu the keyboard is in
+    let from: gtk::glib::WeakRef<gtk::Widget> = Default::default();
+    window.as_ref().connect_focus_widget_notify(move |win| {
+        // (a dialog looks after its own, and is gone once closed)
+        if let Some(f) = gtk::prelude::GtkWindowExt::focus(win).filter(|f| f.is_visible() && f.ancestor(adw::Dialog::static_type()).is_none()) {
+            if let Some(menu) = f.ancestor(gtk::Popover::static_type()) {
+                from.set(menu.parent().as_ref());
+            } else if let (Some(b), Some(to)) = (from.upgrade().filter(|b| b.is::<gtk::MenuButton>() && f.is_ancestor(b)), before.upgrade().filter(|w| w.is_mapped())) {
+                // a menu closed: back to the text it was opened over, not to
+                // its button, where the next space opened it again
+                from.set(None);
+                if !to.is_ancestor(&b) {
+                    gtk::glib::idle_add_local_once(move || {
+                        if f.has_focus() {
+                            to.grab_focus();
+                        }
+                    });
+                }
+                return;
+            } else {
+                from.set(None);
+                before.set(Some(&f));
+            }
+        }
+        let (win, before) = (win.downgrade(), before.clone());
+        // a menu closing sorts itself out first
+        gtk::glib::timeout_add_local_once(std::time::Duration::from_millis(30), move || {
+            let Some(win) = win.upgrade().filter(|w| w.is_mapped()) else { return };
+            // (hidden, not only unmapped: what's just opening isn't mapped yet)
+            let Some(lost) = gtk::prelude::GtkWindowExt::focus(&win).filter(|f| !f.is_visible()) else { return };
+            if before.upgrade().is_some_and(|b| b.is_visible() && b.is_mapped() && b.grab_focus()) {
+                return;
+            }
+            let mut at = Some(lost);
+            // the button its menu hangs on, or the nearest thing in sight
+            while let Some(w) = at {
+                if w.is_mapped() && (w.grab_focus() || w.child_focus(gtk::DirectionType::TabForward)) {
+                    return;
+                }
+                at = w.parent();
+            }
+            gtk::prelude::GtkWindowExt::set_focus(&win, None::<&gtk::Widget>);
+        });
+    });
 }
 
 /// The keyboard shortcuts window, built from SHORTCUTS.
@@ -329,6 +431,8 @@ pub fn build(app: &adw::Application, present: bool) -> Rc<Ctx> {
     let secs = sections.clone();
     narrow.connect_unapply(move |_| secs.iter().for_each(|s| s.set_narrow(false)));
     window.add_breakpoint(narrow);
+    tooltips_give_way(&window);
+    focus_stays_in_sight(&window);
 
     crate::report::set_on(ctx.config.borrow().record_actions);
     {
@@ -409,7 +513,7 @@ pub fn build(app: &adw::Application, present: bool) -> Rc<Ctx> {
         }
         // F6: between the sidebar and the page (Shift+F6 back)
         if key == gdk::Key::F6 {
-            next_region(&c);
+            next_region(&c, state.contains(gdk::ModifierType::SHIFT_MASK));
             return gtk::glib::Propagation::Stop;
         }
         if key == gdk::Key::F9 {
@@ -495,8 +599,8 @@ mod tests {
             assert!(ids.contains(&"studies") && ids.contains(&"notes"));
             assert!(!ids.contains(&"prefs"), "only what the sidebar lists");
             // F6 from nowhere goes to the sidebar, and from there to the page
-            next_region(&ctx);
-            next_region(&ctx);
+            next_region(&ctx, false);
+            next_region(&ctx, false);
             ctx.window.get().unwrap().close();
         });
     }

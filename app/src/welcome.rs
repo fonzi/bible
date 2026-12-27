@@ -211,6 +211,8 @@ pub(crate) struct Flow {
     /// a new install's setup (setup.rs), rather than Preferences › Import
     pub setup: std::cell::Cell<bool>,
     pub getting: setup::Getting,
+    /// the devotional picked, for when its page is come back to
+    pub devotional: std::cell::Cell<Option<usize>>,
     /// what was found, by program and place, and whether each is ticked
     groups: RefCell<Vec<(Group, gtk::CheckButton)>>,
     dest: RefCell<PathBuf>,
@@ -256,6 +258,7 @@ pub(crate) fn flow(ctx: &Rc<Ctx>) -> Rc<Flow> {
         nav,
         setup: std::cell::Cell::new(false),
         getting,
+        devotional: std::cell::Cell::new(None),
         groups: RefCell::new(vec![]),
         dest: RefCell::new(docs.join("Bible import")),
         copied: RefCell::new(vec![]),
@@ -300,6 +303,8 @@ pub(crate) fn page(title: &str, heading: &str, line: &str, body: &gtk::Widget, b
         l.add_css_class("dim-label");
         col.append(&l);
     }
+    // heard on arriving at a choice, by name of the question
+    body.update_property(&[gtk::accessible::Property::Label(&format!("{title}. {heading}"))]);
     col.append(body);
     let clamp = adw::Clamp::builder().maximum_size(560).child(&col).build();
     let scroll = gtk::ScrolledWindow::builder().child(&clamp).vexpand(true).hscrollbar_policy(gtk::PolicyType::Never).build();

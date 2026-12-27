@@ -641,46 +641,78 @@ fn bare_window(child: &impl IsA<gtk::Widget>) -> gtk::Window {
     win
 }
 
-/// Show the splash; `done` runs when it has faded, at least `ms` later.
+/// Show the splash; `done` runs when it has been up for `ms`, as it fades.
 pub fn show(app: &adw::Application, style: &str, verse: (String, String), ms: u64, done: impl FnOnce() + 'static) {
-    let area = gtk::DrawingArea::new();
-    area.set_content_width(520);
-    area.set_content_height(360);
-    let win = bare_window(&area);
-    win.set_application(Some(app));
-    let start = std::time::Instant::now();
-    let style = style.to_string();
-    let a2 = area.clone();
-    area.set_draw_func(move |a, cr, w, h| {
-        let t = start.elapsed().as_secs_f64() / (ms as f64 / 1000.0);
-        let pl = a.create_pango_layout(None);
-        draw(&style, cr, w as f64, h as f64, t, &verse, &pl);
-    });
-    let tick = a2.add_tick_callback(|a, _| {
-        a.queue_draw();
-        glib::ControlFlow::Continue
-    });
-    win.present();
-    let w = win.clone();
+    let (_, finish) = play(app, style, verse, ms, None);
     let done = std::cell::RefCell::new(Some(done));
     glib::timeout_add_local_once(std::time::Duration::from_millis(ms), move || {
         if let Some(f) = done.borrow_mut().take() {
             f();
         }
-        // fade out over the main window
-        let w2 = w.clone();
+        finish();
+    });
+}
+
+/// How long an opening screen being looked at stays, unless it's put away.
+const LOOKED_AT: u64 = 8000;
+
+/// An opening screen at its full size, over the middle of the window: drawn
+/// as at the start, then there to be looked at until a press or a key.
+pub fn preview(app: &adw::Application, style: &str) -> gtk::Window {
+    let over = app.active_window().filter(|w| w.is_visible());
+    let (win, finish) = play(app, style, verse_of_the_day(), 1800, over);
+    let press = gtk::GestureClick::new();
+    let f = finish.clone();
+    press.connect_pressed(move |_, _, _, _| f());
+    win.add_controller(press);
+    let keys = gtk::EventControllerKey::new();
+    let f = finish.clone();
+    keys.connect_key_pressed(move |_, _, _, _| {
+        f();
+        glib::Propagation::Stop
+    });
+    win.add_controller(keys);
+    glib::timeout_add_local_once(std::time::Duration::from_millis(LOOKED_AT), move || finish());
+    win
+}
+
+/// The splash's window, drawn over `ms`, and what fades it away (once).
+fn play(app: &adw::Application, style: &str, verse: (String, String), ms: u64, over: Option<gtk::Window>) -> (gtk::Window, std::rc::Rc<dyn Fn()>) {
+    let area = gtk::DrawingArea::new();
+    area.set_content_width(520);
+    area.set_content_height(360);
+    let win = bare_window(&area);
+    win.set_application(Some(app));
+    // before it shows: its place is chosen then
+    win.set_transient_for(over.as_ref());
+    win.set_modal(over.is_some());
+    let start = std::time::Instant::now();
+    let style = style.to_string();
+    area.set_draw_func(move |a, cr, w, h| {
+        let t = start.elapsed().as_secs_f64() / (ms as f64 / 1000.0);
+        let pl = a.create_pango_layout(None);
+        draw(&style, cr, w as f64, h as f64, t, &verse, &pl);
+    });
+    area.add_tick_callback(|a, _| {
+        a.queue_draw();
+        glib::ControlFlow::Continue
+    });
+    win.present();
+    let (w, going) = (win.downgrade(), std::cell::Cell::new(false));
+    let finish = std::rc::Rc::new(move || {
+        let Some(w) = w.upgrade().filter(|_| !going.replace(true)) else { return };
         let mut step = 0;
         glib::timeout_add_local(std::time::Duration::from_millis(16), move || {
             step += 1;
-            w2.set_opacity(1.0 - step as f64 / 15.0);
+            w.set_opacity(1.0 - step as f64 / 15.0);
             if step >= 15 {
-                w2.close();
+                w.close();
                 return glib::ControlFlow::Break;
             }
             glib::ControlFlow::Continue
         });
-        tick.remove();
     });
+    (win, finish)
 }
 
 /// Christmas Eve or Day in this church calendar: the name to greet it by

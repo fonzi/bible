@@ -343,7 +343,7 @@ impl Reader {
         name_l.add_css_class("heading");
         let colour = Rc::new(RefCell::new(studies::next_colour(&dir).to_string()));
         let c2 = colour.clone();
-        let picker = studies::colour_picker(&colour.borrow(), move |hex| *c2.borrow_mut() = hex.to_string());
+        let picker = studies::colour_picker(&colour.borrow(), &self.ctx.config.borrow().made_colours(), move |hex| *c2.borrow_mut() = hex.to_string());
         let colour_l = gtk::Label::new(Some(&crate::i18n::t("Colour")));
         colour_l.set_xalign(0.0);
         colour_l.add_css_class("heading");

@@ -594,6 +594,25 @@ impl Reader {
         }
     }
 
+    /// The book list opens on the book you're in, not at Genesis.
+    fn show_my_book(&self) {
+        let book = self.state.borrow().book.clone();
+        let mut i = 0;
+        while let Some(row) = self.book_list.row_at_index(i) {
+            if row.widget_name() == book.as_str() {
+                self.book_list.select_row(Some(&row));
+                let list = self.book_list.clone();
+                // once the menu has its size
+                glib::idle_add_local_once(move || {
+                    let (Some(at), Some(adj)) = (row.compute_point(&list, &gtk::graphene::Point::new(0.0, 0.0)), list.adjustment()) else { return };
+                    adj.set_value(at.y() as f64 - (adj.page_size() - row.height() as f64) / 2.0);
+                });
+                return;
+            }
+            i += 1;
+        }
+    }
+
     fn show_chapters(&self, osis: &str) {
         let Some(m) = self.primary() else { return };
         let Some(b) = m.versification().book(osis) else {
@@ -1001,6 +1020,7 @@ impl Reader {
                 0
             };
             let l = self.verse_label(&format!("{num}{body}"), v);
+            let heard = format!("{v} {plain}");
             self.make_interactive(&l, v, prefix, plain);
             if let Some(c) = initial_letter {
                 let b = gtk::Box::new(gtk::Orientation::Horizontal, 10);
@@ -1048,7 +1068,7 @@ impl Reader {
                     .icon_name("document-edit-symbolic")
                     .css_classes(["flat", "circular", "note-mark"])
                     .valign(gtk::Align::Start)
-                    .tooltip_text(format!("{}\n\n{}", notes.notes[&v].trim(), crate::i18n::t("Click to open the note")))
+                    .tooltip_text(format!("{}\n\n{}", notes.notes[&v].trim(), crate::i18n::t("Open the note")))
                     .build();
                 mark.set_widget_name("note-mark");
                 let w = self.me.borrow().clone();
@@ -1071,6 +1091,15 @@ impl Reader {
             }
             if let Some(c) = notes.highlights.get(&v).and_then(|id| cfg.colour(id)) {
                 said.push(format!("{} {}", crate::i18n::t("Highlighted as"), c.name));
+            }
+            // a footnote's mark was read out as “star”: the row says its words,
+            // and that there's a footnote (its menu reads it)
+            let marks = self.footnotes(&book, chapter, v).len();
+            if marks > 0 {
+                said.push(crate::i18n::t(if marks == 1 { "Has a footnote" } else { "Has footnotes" }));
+                if par.is_none() {
+                    row.update_property(&[gtk::accessible::Property::Label(&heard)]);
+                }
             }
             if !said.is_empty() {
                 row.update_property(&[gtk::accessible::Property::Description(&said.join(". "))]);
@@ -1125,6 +1154,12 @@ impl Reader {
             glib::Propagation::Stop
         });
         l
+    }
+
+    /// The verse's own footnotes, and which of its marks each is.
+    fn footnotes(&self, book: &str, chapter: u16, v: u16) -> Vec<(usize, String)> {
+        let spans = self.primary().and_then(|m| m.verse_spans(book, chapter, v)).unwrap_or_default();
+        spans.into_iter().filter_map(|s| s.note).enumerate().filter(|(_, n)| !n.xref && !n.text.trim().is_empty()).map(|(i, n)| (i, n.text.trim().to_string())).collect()
     }
 
     /// A footnote or cross-reference marker was clicked.
@@ -1539,7 +1574,7 @@ impl Reader {
         plus.update_property(&[gtk::accessible::Property::Label(&tip)]);
         colours.append(&plus);
         let (me, p, use_it) = (self.clone(), pop.clone(), Rc::new(use_it));
-        let (own_root, own) = crate::hexbox::HexBox::new("highlight", move |hex| {
+        let (own_root, own) = crate::hexbox::HexBox::asking("highlight", move |hex| {
             close_popover(&p);
             let (me, use_it, hex) = (me.clone(), use_it.clone(), hex.to_string());
             glib::idle_add_local_once(move || {
@@ -1573,10 +1608,14 @@ impl Reader {
         self.mark_selected();
         self.update_panel();
         let pop = gtk::Popover::new();
-        pop.set_parent(label);
+        // on the verse, as its own menu: hung on the words' label it closed as
+        // soon as it grew (for a colour of your own)
+        let on: gtk::Widget = self.row_for(v).map(|r| r.upcast()).unwrap_or_else(|| label.clone().upcast());
+        pop.set_parent(&on);
         pop.set_position(gtk::PositionType::Bottom);
         if let Some(r) = at {
-            pop.set_pointing_to(Some(&r));
+            let p = label.compute_point(&on, &gtk::graphene::Point::new(r.x() as f32, r.y() as f32)).unwrap_or_else(gtk::graphene::Point::zero);
+            pop.set_pointing_to(Some(&gdk::Rectangle::new(p.x() as i32, p.y() as i32, r.width(), r.height())));
         }
         let body = gtk::Box::new(gtk::Orientation::Vertical, 10);
         let short: String = text.chars().take(48).collect();
@@ -1786,6 +1825,9 @@ impl Reader {
             self.ctx.toast(&format!("Couldn’t save highlight: {e}"));
         }
         self.render_in_place();
+        // the menu this came from is gone: the keyboard goes back to its
+        // verse, not on to the first button of the page
+        self.focus_text();
     }
 
     /// A star that bookmarks the verse (and closes the menu).
@@ -2044,6 +2086,25 @@ impl Reader {
         body.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
         let xrefs = item(crate::i18n::t("Cross-references"));
         let commentary = item(crate::i18n::t("Commentary"));
+        // the marks are small and out of the keyboard's way: here too
+        for (i, words) in self.footnotes(&book, chapter, v).into_iter().take(4) {
+            let short: String = words.chars().take(32).collect();
+            let more = if words.chars().count() > 32 { "…" } else { "" };
+            let b = item(format!("{} {short}{more}", crate::i18n::t("Footnote:")));
+            b.set_widget_name("menu-footnote");
+            let (me, p) = (self.clone(), pop.clone());
+            b.connect_clicked(move |_| {
+                close_popover(&p);
+                let (me, words) = (me.clone(), words.clone());
+                glib::idle_add_local_once(move || {
+                    let (Some(row), Some(m)) = (me.row_for(v), me.primary()) else { return };
+                    if let Some(l) = crate::ctx::find_type::<gtk::Label>(row.upcast_ref()) {
+                        me.show_note_popover(&l, &m.name, v, i);
+                        l.announce(&words, gtk::AccessibleAnnouncementPriority::Medium);
+                    }
+                });
+            });
+        }
         if let Some(word) = word.clone() {
             body.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
             let study = item(format!("{} “{word}”", crate::i18n::t("Word study:")));

@@ -65,15 +65,14 @@ impl Today {
 }
 
 impl Today {
-    /// A right click on a card offers to hide it.
+    /// A right click on a card, or the Menu key in it, offers to hide it.
     fn hideable(&self, card: &gtk::Box, id: &str) {
         let Some(info) = crate::config::TODAY_CARDS.iter().find(|c| c.id == id) else { return };
         card.set_widget_name(&format!("today-card-{id}"));
         let g = gtk::GestureClick::builder().button(gtk::gdk::BUTTON_SECONDARY).build();
         let (ctx, c) = (self.ctx.clone(), card.downgrade());
-        g.connect_pressed(move |g, _, x, y| {
+        let offer = Rc::new(move |x: f64, y: f64| {
             let Some(card) = c.upgrade() else { return };
-            g.set_state(gtk::EventSequenceState::Claimed);
             let hide = gtk::Button::builder().label(crate::i18n::t("Hide This Card")).css_classes(["flat"]).build();
             hide.set_widget_name("today-hide");
             let pop = gtk::Popover::builder().child(&hide).has_arrow(false).halign(gtk::Align::Start).build();
@@ -94,7 +93,19 @@ impl Today {
             });
             pop.popup();
         });
+        let o = offer.clone();
+        g.connect_pressed(move |g, _, x, y| {
+            g.set_state(gtk::EventSequenceState::Claimed);
+            o(x, y);
+        });
         card.add_controller(g);
+        let keys = gtk::ShortcutController::new();
+        let act = gtk::CallbackAction::new(move |w, _| {
+            offer(24.0, w.height() as f64 / 2.0);
+            gtk::glib::Propagation::Stop
+        });
+        keys.add_shortcut(gtk::Shortcut::new(gtk::ShortcutTrigger::parse_string("Menu|<Shift>F10"), Some(act)));
+        card.add_controller(keys);
     }
 
     fn plan_card(&self, cfg: &crate::config::Config) -> gtk::Box {
@@ -205,14 +216,12 @@ impl Today {
         }
         // section headings from the reading Bible
         if let Some(m) = self.ctx.bible() {
+            let plain = crate::render::Style { red_letters: false, highlight: None, dark: false, ranges: &[], module: "" };
             let heads: Vec<String> = m
                 .chapter(book, chapter)
                 .into_iter()
-                .flat_map(|(_, sp)| {
-                    sp.into_iter()
-                        .filter(|x| x.title)
-                        .map(|x| x.text.trim().to_string())
-                })
+                // (a heading comes in pieces, a word each: "A · Psalm · of")
+                .flat_map(|(_, sp)| crate::render::spans_to_markup(&sp, &plain).1)
                 .filter(|t| {
                     !t.is_empty()
                         && !t.to_lowercase().starts_with("chapter")
@@ -699,6 +708,7 @@ impl Section for Today {
                 self.hideable(&left, "reading");
                 left.set_hexpand(true);
                 story.set_hexpand(true);
+                story.set_size_request(240, -1); // a short one was squeezed to a word a line
                 row.append(&left);
                 row.append(&gtk::Separator::new(gtk::Orientation::Vertical));
                 row.append(&story);
@@ -844,15 +854,18 @@ impl Section for Today {
         foot.set_halign(gtk::Align::Center);
         foot.set_margin_top(6);
         let summary = format!(
-            "{} {} · {} {} · {} other · interlinear: {}",
+            "{} {} · {} {} · {} more{}",
             bibles.len(),
             if bibles.len() == 1 { "Bible" } else { "Bibles" },
             coms,
             if coms == 1 { "commentary" } else { "commentaries" },
             lib.modules.len().saturating_sub(bibles.len() + coms),
-            if il.is_empty() { "none yet".to_string() } else { il.join(" and ") }
+            if il.is_empty() { String::new() } else { format!(" · interlinear: {}", il.join(" and ")) }
         );
-        foot.append(&label(&summary, &["caption", "dim-label"]));
+        let l = label(&summary, &["caption", "dim-label"]);
+        l.set_wrap(false);
+        l.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        foot.append(&l);
         let b = gtk::Button::with_label(&crate::i18n::t("Downloads"));
         b.add_css_class("flat");
         b.add_css_class("caption");
@@ -933,6 +946,17 @@ mod tests {
             assert_eq!(left, 0);
             // with no Bible there's still the way to one
             assert!(crate::testutil::find_named(t.body.upcast_ref(), "today-empty").is_some() || has_text(t.body.upcast_ref(), "Download a Bible"));
+        });
+    }
+
+    #[test]
+    fn a_psalms_title_is_read_whole() {
+        gtk_test(|| {
+            let ctx = crate::testutil::ctx();
+            let t = Today::new(&ctx);
+            let Some(story) = t.story("Ps", 23) else { return };
+            let said = crate::testutil::label_texts(story.upcast_ref()).join("|");
+            assert!(!said.contains("A · Psalm") && !said.contains("Psalm · of"), "{said}");
         });
     }
 

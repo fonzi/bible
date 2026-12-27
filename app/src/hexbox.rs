@@ -49,10 +49,21 @@ pub struct HexBox {
 }
 
 impl HexBox {
+    /// For a menu that closes once a colour is picked: a code waits for Enter
+    /// or the tick beside it. Taken at its last letter, the menu was gone when
+    /// the Enter came, and that opened whatever was next on the page.
+    pub fn asking(name: &str, picked: impl Fn(&str) + 'static) -> (gtk::Box, Rc<HexBox>) {
+        HexBox::make(name, true, picked)
+    }
+
     /// `name` starts the names of its parts; `picked` hears each colour, as
     /// "#rrggbb", as soon as its code is whole. The box on the page owns
     /// the HexBox.
     pub fn new(name: &str, picked: impl Fn(&str) + 'static) -> (gtk::Box, Rc<HexBox>) {
+        HexBox::make(name, false, picked)
+    }
+
+    fn make(name: &str, ask: bool, picked: impl Fn(&str) + 'static) -> (gtk::Box, Rc<HexBox>) {
         let root = gtk::Box::new(gtk::Orientation::Vertical, 6);
         let l = gtk::Label::builder().label(t("Your own (hex code)")).xalign(0.0).css_classes(["caption", "dim-label"]).build();
         root.append(&l);
@@ -66,8 +77,15 @@ impl HexBox {
         wheel.update_property(&[gtk::accessible::Property::Label(&t("Pick a colour"))]);
         line.append(&code);
         line.append(&wheel);
+        let tick = gtk::Button::from_icon_name("object-select-symbolic");
+        if ask {
+            tick.set_widget_name(&format!("{name}-use"));
+            tick.set_tooltip_text(Some(&t("Use this colour")));
+            tick.update_property(&[gtk::accessible::Property::Label(&t("Use this colour"))]);
+            line.append(&tick);
+        }
         root.append(&line);
-        let wrong = gtk::Label::builder().label(t("A code is # and six letters or digits, like #0F8B8D")).xalign(0.0).wrap(true).max_width_chars(34).visible(false).css_classes(["caption", "error"]).build();
+        let wrong = gtk::Label::builder().label(t("A code is # and six digits, 0 to 9 and A to F, like #0F8B8D")).xalign(0.0).wrap(true).max_width_chars(34).visible(false).css_classes(["caption", "error"]).build();
         wrong.set_widget_name(&format!("{name}-wrong"));
         root.append(&wrong);
         let me = Rc::new(HexBox { code, wheel, now: RefCell::default(), quiet: Cell::new(false) });
@@ -102,15 +120,22 @@ impl HexBox {
         });
         let u = take.clone();
         me.code.connect_activate(move |e| u(e));
+        let (u, e) = (take.clone(), me.code.downgrade());
+        tick.connect_clicked(move |_| {
+            if let Some(e) = e.upgrade() {
+                u(&e);
+            }
+        });
         let w = Rc::downgrade(&me);
         me.code.connect_changed(move |e| {
-            if w.upgrade().is_none_or(|me| me.quiet.get()) {
-                return;
-            }
+            let Some(me) = w.upgrade().filter(|me| !me.quiet.get()) else { return };
             right(e);
             // a whole code, typed or pasted, needs no Enter
             let text = e.text();
-            if text.trim().trim_start_matches('#').len() == 6 && parse_hex(&text).is_some() {
+            let whole = parse_hex(&text).filter(|_| text.trim().trim_start_matches('#').len() == 6);
+            if let (true, Some(hex)) = (ask, &whole) {
+                me.colour(hex);
+            } else if whole.is_some() {
                 let (u, e) = (take.clone(), e.clone());
                 glib::idle_add_local_once(move || u(&e));
             }
@@ -120,6 +145,10 @@ impl HexBox {
             let Some(me) = w.upgrade() else { return };
             let dialog = gtk::ColorDialog::builder().with_alpha(false).title(t("Your own colour")).build();
             let parent = b.root().and_downcast::<gtk::Window>();
+            // a menu stays on top of any window: it lay over the wheel
+            if let Some(menu) = b.ancestor(gtk::Popover::static_type()).and_downcast::<gtk::Popover>().filter(|_| ask) {
+                menu.popdown();
+            }
             // the menu this is in closes under the dialog: what's picked is
             // still heard, as both are kept until then
             let (p, start) = (picked.clone(), rgba(&me.now.borrow()));

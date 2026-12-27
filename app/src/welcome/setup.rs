@@ -44,7 +44,11 @@ pub struct Getting {
     retry: gtk::Button,
     queue: RefCell<Vec<Want>>,
     now: RefCell<Option<Want>>,
-    failed: RefCell<Option<Want>>,
+    /// what didn't come, and why the last of it didn't
+    failed: RefCell<Vec<Want>>,
+    why: RefCell<String>,
+    /// told when something starts, arrives or fails
+    changed: RefCell<Option<Box<dyn Fn()>>>,
     /// the Bible picked last: the one that opens
     bible: RefCell<Option<String>>,
     wired: Cell<bool>,
@@ -82,9 +86,24 @@ impl Getting {
             queue: RefCell::default(),
             now: RefCell::default(),
             failed: RefCell::default(),
+            why: RefCell::default(),
+            changed: RefCell::default(),
             bible: RefCell::default(),
             wired: Cell::new(false),
             catalogue: RefCell::default(),
+        }
+    }
+
+    /// What didn't come is said until it's tried again.
+    fn trouble(&self) -> Option<String> {
+        let failed = self.failed.borrow();
+        let names: Vec<&str> = failed.iter().map(|w| w.title.as_str()).collect();
+        (!names.is_empty()).then(|| format!("{} {}", t("Couldn’t get {}.").replace("{}", &names.join(", ")), self.why.borrow()))
+    }
+
+    fn tell(&self) {
+        if let Some(f) = self.changed.borrow().as_ref() {
+            f();
         }
     }
 
@@ -138,20 +157,16 @@ fn want(f: &Rc<Flow>, w: Want) {
         return;
     }
     // picked again after it failed: that's the same as Try Again
-    if g.failed.borrow().as_ref().is_some_and(same) {
-        g.failed.borrow_mut().take();
-    }
+    g.failed.borrow_mut().retain(|o| !same(o));
     g.queue.borrow_mut().push(w);
     if !g.wired.replace(true) {
         // (weak: the button lives in the flow itself)
         let weak = Rc::downgrade(f);
         g.retry.connect_clicked(move |_| {
             let Some(f) = weak.upgrade() else { return };
-            let again = f.getting.failed.borrow_mut().take();
-            if let Some(w) = again {
-                f.getting.queue.borrow_mut().insert(0, w);
-                next(&f);
-            }
+            let again = std::mem::take(&mut *f.getting.failed.borrow_mut());
+            f.getting.queue.borrow_mut().splice(0..0, again);
+            next(&f);
         });
     }
     next(f);
@@ -168,6 +183,7 @@ fn next(f: &Rc<Flow>) {
     g.retry.set_visible(false);
     let words = t("Downloading {}. Carry on meanwhile.").replace("{}", &w.title);
     g.say(&words, Some(0.0));
+    g.tell();
     let (done, total) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0)));
     let (weak, d2, t2) = (Rc::downgrade(f), done.clone(), total.clone());
     let tick = glib::timeout_add_local(std::time::Duration::from_millis(200), move || {
@@ -216,7 +232,7 @@ fn next(f: &Rc<Flow>) {
         if ok {
             glib::timeout_future_seconds(6).await;
             let g = &f.getting;
-            if g.now.borrow().is_none() && g.failed.borrow().is_none() {
+            if g.now.borrow().is_none() && g.failed.borrow().is_empty() {
                 g.strip.set_reveal_child(false);
             }
         }
@@ -249,9 +265,14 @@ fn arrived(f: &Rc<Flow>, w: &Want, name: &str) {
     if g.now.borrow().is_none() && !g.strip.reveals_child() {
         return next(f);
     }
-    let words = t("{} is here.").replace("{}", &w.title);
-    g.retry.set_visible(false);
+    let mut words = t("{} is here.").replace("{}", &w.title);
+    let trouble = g.trouble();
+    g.retry.set_visible(trouble.is_some());
+    if let Some(more) = trouble {
+        words = format!("{words} {more}");
+    }
     g.say(&words, None);
+    g.tell();
     if f.dialog.parent().is_none() {
         c.toast(&words);
     } else {
@@ -262,10 +283,12 @@ fn arrived(f: &Rc<Flow>, w: &Want, name: &str) {
 
 fn failed(f: &Rc<Flow>, w: Want, why: &str) {
     let g = &f.getting;
-    let words = format!("{} {why}", t("Couldn’t get {}.").replace("{}", &w.title));
-    *g.failed.borrow_mut() = Some(w);
+    g.failed.borrow_mut().push(w);
+    *g.why.borrow_mut() = why.to_string();
+    let words = g.trouble().unwrap_or_default();
     g.say(&words, None);
     g.retry.set_visible(true);
+    g.tell();
     if f.dialog.parent().is_none() {
         f.ctx.toast(&words);
     } else {
@@ -493,12 +516,14 @@ fn other_page(f: &Rc<Flow>) -> adw::NavigationPage {
 
 /// The Bibles for what's typed, and how many more there are: with nothing
 /// typed, those in the person's language, or the others if there are none.
+/// A locked one needs a key bought elsewhere: not for a first Bible.
 fn matching(all: &[RemoteModule], typed: &str, lang: &str) -> (Vec<RemoteModule>, usize) {
     const SHOW: usize = 40;
     let q = typed.trim().to_lowercase();
     let mine = |m: &RemoteModule| m.lang().split(['-', '_']).next().unwrap_or("").eq_ignore_ascii_case(lang);
     let mut hits: Vec<&RemoteModule> = all
         .iter()
+        .filter(|m| m.conf.get("CipherKey").is_none())
         .filter(|m| q.is_empty() || m.description().to_lowercase().contains(&q) || m.name().to_lowercase().contains(&q) || crate::lang::lang_name(&m.lang()).to_lowercase().contains(&q))
         .collect();
     hits.sort_by_key(|m| (!mine(m), crate::lang::lang_name(&m.lang()).to_lowercase(), m.description().to_lowercase()));
@@ -510,7 +535,8 @@ fn matching(all: &[RemoteModule], typed: &str, lang: &str) -> (Vec<RemoteModule>
 /// Second: a short reading for each day, or none.
 fn devotional_page(f: &Rc<Flow>) -> adw::NavigationPage {
     let body = gtk::Box::new(gtk::Orientation::Vertical, 8);
-    let pick = Rc::new(Cell::new(None::<usize>));
+    body.set_accessible_role(gtk::AccessibleRole::Group);
+    let was = f.devotional.get();
     let go = big(&t("Continue"), "setup-devotional-go");
     let mut first: Option<gtk::ToggleButton> = None;
     let choices = DEVOTIONALS.iter().map(|d| (d.0[0], d.1, d.2)).chain([("none", "None for now", "You can add one later, from Downloads")]);
@@ -521,14 +547,14 @@ fn devotional_page(f: &Rc<Flow>) -> adw::NavigationPage {
             Some(o) => b.set_group(Some(o)),
             None => first = Some(b.clone()),
         }
-        let p = pick.clone();
+        let p = f.clone();
         b.connect_toggled(move |b| {
             if b.is_active() {
-                p.set((i < DEVOTIONALS.len()).then_some(i));
+                p.devotional.set((i < DEVOTIONALS.len()).then_some(i));
             }
         });
         // nothing is downloaded that wasn't picked
-        b.set_active(i == DEVOTIONALS.len());
+        b.set_active(i == was.unwrap_or(DEVOTIONALS.len()));
         body.append(&b);
     }
     let past = quiet(&t("Skip"), "setup-devotional-skip");
@@ -542,7 +568,7 @@ fn devotional_page(f: &Rc<Flow>) -> adw::NavigationPage {
     );
     let ff = f.clone();
     go.connect_clicked(move |_| {
-        if let Some(i) = pick.get() {
+        if let Some(i) = ff.devotional.get() {
             let (names, title, _) = DEVOTIONALS[i];
             want(&ff, Want { names: names.iter().map(|s| s.to_string()).collect(), title: title.into(), kind: Kind::Devotional, module: None });
         }
@@ -611,7 +637,7 @@ fn look_page(f: &Rc<Flow>) -> adw::NavigationPage {
             cc.save_config();
             cc.prefs_stale.set(true);
             if let Some(app) = cc.window.get().and_then(|w| w.application()).and_downcast::<adw::Application>() {
-                crate::splash::show(&app, id, crate::splash::verse_of_the_day(), 1800, || {});
+                crate::splash::preview(&app, id);
             }
         },
     ));
@@ -644,25 +670,36 @@ fn look_page(f: &Rc<Flow>) -> adw::NavigationPage {
 
 /// The end: into the app, or around it.
 fn ready_page(f: &Rc<Flow>) -> adw::NavigationPage {
-    let any = f.ctx.lib().modules.iter().any(|m| m.kind == Kind::Bible);
-    let coming = f.getting.now.borrow().is_some() || !f.getting.queue.borrow().is_empty();
-    let line = if any {
-        t("Everything you picked works offline.")
-    } else if coming {
-        t("Your Bible is still downloading. It opens by itself when it’s here.")
-    } else {
-        t("There’s no Bible here yet. Downloads has them all, free.")
-    };
     let body = gtk::Box::new(gtk::Orientation::Vertical, 12);
+    let still = note("");
+    still.set_widget_name("setup-still");
+    body.append(&still);
     body.append(&note(&t("Open Preferences at any time to change what you picked, or to bring notes over from another Bible app.")));
-    let go = big(&t(if any || coming { "Start Reading" } else { "Open Downloads" }), "setup-start");
+    let go = big("", "setup-start");
     let around = guide_button(f);
-    let p = page(&t("Ready"), &t("You’re all set"), &line, body.upcast_ref(), Some(&bar("", &around, &go)), "setup-ready");
+    let p = page(&t("Ready"), &t("You’re all set"), &t("What you download works offline."), body.upcast_ref(), Some(&bar("", &around, &go)), "setup-ready");
+    // it follows the download, which may end while this page is open
+    let reading = Rc::new(Cell::new(true));
+    let show = {
+        let (w, still, go, reading) = (Rc::downgrade(f), still.downgrade(), go.downgrade(), reading.clone());
+        move || {
+            let (Some(f), Some(still), Some(go)) = (w.upgrade(), still.upgrade(), go.upgrade()) else { return };
+            let any = f.ctx.lib().modules.iter().any(|m| m.kind == Kind::Bible);
+            let bible = |w: &Want| w.kind == Kind::Bible;
+            let coming = f.getting.now.borrow().as_ref().is_some_and(bible) || f.getting.queue.borrow().iter().any(bible);
+            still.set_visible(!any);
+            still.set_label(&t(if coming { "Your Bible is still downloading. It opens by itself when it’s here." } else { "There’s no Bible here yet. Downloads has them all, free." }));
+            reading.set(any || coming);
+            go.set_label(&t(if any || coming { "Start Reading" } else { "Open Downloads" }));
+        }
+    };
+    show();
+    *f.getting.changed.borrow_mut() = Some(Box::new(show));
     let f = f.clone();
     go.connect_clicked(move |_| {
         seen(&f.ctx);
         f.dialog.close();
-        f.ctx.go(if any || coming { "bible" } else { "library" });
+        f.ctx.go(if reading.get() { "bible" } else { "library" });
     });
     p
 }
@@ -753,7 +790,7 @@ mod tests {
             want(&f, w);
             for _ in 0..300 {
                 pump();
-                if f.getting.failed.borrow().is_some() {
+                if !f.getting.failed.borrow().is_empty() {
                     break;
                 }
                 std::thread::sleep(std::time::Duration::from_millis(10));
@@ -823,5 +860,92 @@ mod tests {
         assert_eq!(names("deutsch", "en"), ["GerLut"]);
         assert_eq!(names("king", "es"), ["KJV"]);
         assert!(names("klingon", "en").is_empty());
+    }
+
+    fn till(f: &Rc<Flow>, ok: impl Fn(&Rc<Flow>) -> bool) -> bool {
+        for _ in 0..400 {
+            pump();
+            if ok(f) {
+                return true;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        false
+    }
+    fn w(n: &str, kind: Kind) -> Want {
+        Want { names: vec![n.into()], title: n.into(), kind, module: None }
+    }
+    fn idle(f: &Rc<Flow>) -> bool {
+        f.getting.now.borrow().is_none() && f.getting.queue.borrow().is_empty()
+    }
+
+    #[test]
+    fn two_failed_downloads_are_both_tried_again() {
+        gtk_test(|| {
+            let (_c, f, win) = started();
+            want(&f, w("ABible", Kind::Bible));
+            want(&f, w("ADevotional", Kind::Devotional));
+            assert!(till(&f, idle));
+            f.getting.retry.emit_clicked();
+            let mut again: Vec<String> = f.getting.now.borrow().iter().chain(f.getting.queue.borrow().iter()).map(|w| w.title.clone()).collect();
+            again.sort();
+            assert_eq!(again, ["ABible", "ADevotional"]);
+            win.close();
+        });
+    }
+
+    #[test]
+    fn a_failed_bible_is_still_said_after_the_devotional_arrives() {
+        gtk_test(|| {
+            let (_c, f, win) = started();
+            want(&f, w("ABible", Kind::Bible));
+            assert!(till(&f, idle));
+            assert!(f.getting.retry.is_visible());
+            *f.getting.now.borrow_mut() = Some(w("SME", Kind::Devotional));
+            f.getting.now.borrow_mut().take();
+            arrived(&f, &w("SME", Kind::Devotional), "SME");
+            assert!(f.getting.retry.is_visible(), "strip now says: {}", f.getting.label.label());
+            win.close();
+        });
+    }
+
+    #[test]
+    fn the_last_page_follows_the_download() {
+        gtk_test(|| {
+            let (_c, f, win) = started();
+            *f.getting.now.borrow_mut() = Some(w("ABible", Kind::Bible));
+            *f.ctx.library.borrow_mut() = std::sync::Arc::new(bible_sword::Library { modules: vec![], ..Default::default() });
+            f.nav.push(&ready_page(&f));
+            let (_, p) = on(&f);
+            assert!(has_text(&p, "Your Bible is still downloading. It opens by itself when it’s here."));
+            f.getting.now.borrow_mut().take();
+            failed(&f, w("ABible", Kind::Bible), "No network.");
+            pump();
+            assert!(!has_text(&p, "Your Bible is still downloading. It opens by itself when it’s here."), "still says it's on its way");
+            win.close();
+        });
+    }
+
+    /// "Can't see": her devotional was forgotten after Back.
+    #[test]
+    fn the_devotional_picked_is_still_picked_after_going_back() {
+        gtk_test(|| {
+            let (_c, f, win) = started();
+            let id = format!("setup-{}", DEVOTIONALS[0].0[0]);
+            let choice = |p: &adw::NavigationPage| crate::testutil::find_named(p.upcast_ref(), &id).and_downcast::<gtk::ToggleButton>().unwrap();
+            choice(&devotional_page(&f)).set_active(true);
+            assert!(choice(&devotional_page(&f)).is_active());
+            win.close();
+        });
+    }
+
+    #[test]
+    fn a_locked_bible_isnt_offered() {
+        let m = |name: &str, extra: &str| RemoteModule {
+            source: bible_sword::install::default_sources().remove(0),
+            conf: bible_sword::conf::Conf::parse(&format!("[{name}]\nDescription={name}\nLang=en\nModDrv=zText\nDataPath=./modules/texts/ztext/x/\n{extra}")).unwrap(),
+        };
+        let all = [m("Open", ""), m("Bought", "CipherKey=\n")];
+        assert_eq!(matching(&all, "", "en").0.iter().map(|m| m.name().to_string()).collect::<Vec<_>>(), ["Open"]);
     }
 }

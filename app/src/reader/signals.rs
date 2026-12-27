@@ -232,6 +232,7 @@ fn navigation(r: &Rc<Reader>, c: &Controls) {
     r.passage_popover.connect_show(move |_| {
         if let Some(r) = w.upgrade() {
             r.picker_stack.set_visible_child_name("books");
+            r.show_my_book();
         }
     });
     let w = Rc::downgrade(r);

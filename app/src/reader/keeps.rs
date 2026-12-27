@@ -610,7 +610,9 @@ fn a_menu_with_no_window_round_it_isn_t_shown() {
 fn a_verse_is_highlighted_in_a_colour_of_your_own_and_the_file_keeps_it() {
     gtk_test(|| {
         let (c, r) = fresh();
+        crate::theme::load_css(&c); // now, not halfway: it changes every verse's height
         let win = crate::testutil::in_window(&r.root);
+        crate::window::focus_stays_in_sight(&win);
         r.open(&Ref::new("John", 3, 16));
         wait(300);
         let own = |v: u16| {
@@ -626,15 +628,88 @@ fn a_verse_is_highlighted_in_a_colour_of_your_own_and_the_file_keeps_it() {
         assert!(!code.is_mapped(), "folded away until asked for");
         plus.set_active(true);
         code.set_text("#0F8B8D");
+        wait(300);
+        // a newcomer: gone at the last letter, her Enter opened the Timeline
+        assert!(r.menu.upgrade().is_some(), "it waits for Enter, or the tick");
+        assert!(find_named(&pop, "highlight-use").is_some());
+        code.emit_activate();
+        drop(pop);
         wait(400);
+        let focus = gtk::prelude::GtkWindowExt::focus(&win.clone().upcast::<gtk::Window>()).map(|w| w.widget_name().to_string());
+        assert_eq!(focus.as_deref(), Some("16"), "the keyboard is on the verse");
         assert_eq!(c.notes().load("John", 3).highlights[&16], "own-0f8b8d");
         assert!(r.menu.upgrade().is_none(), "and the menu has closed");
         // the next verse's menu has it among the colours
         let pop = own(17);
+        // and its colour box takes the typing (it went to the bookmark's
+        // star, and Enter bookmarked the verse)
+        find_named(&pop, "own-colour").and_downcast::<gtk::ToggleButton>().unwrap().set_active(true);
+        wait(500);
+        let code = find_named(&pop, "highlight-code").unwrap();
+        let at = gtk::prelude::GtkWindowExt::focus(&win.clone().upcast::<gtk::Window>());
+        assert!(at.as_ref().is_some_and(|f| f.is_ancestor(&code)), "typing goes to {at:?}");
         assert!(crate::testutil::crooked(&pop).is_empty(), "{:?}", crate::testutil::crooked(&pop));
         r.menu.upgrade().unwrap().popdown();
         assert_eq!(c.config.borrow().menu_palette().last().unwrap().hex, "#0f8b8d");
         wait(200);
+        win.close();
+        clean(&c);
+    });
+}
+
+/// "Can't see": a footnote's mark was read as "star", and nothing read the
+/// footnote.
+#[test]
+fn a_footnote_is_said_and_read_from_the_verse_s_menu() {
+    gtk_test(|| {
+        let (c, r) = fresh();
+        let win = crate::testutil::in_window(&r.root);
+        let m = r.primary().unwrap();
+        let (book, ch, v) = ["Gen", "Mark", "John", "Ps", "Isa"]
+            .iter()
+            .flat_map(|b| (1..=20u16).flat_map(move |c| (1..=40u16).map(move |v| (*b, c, v))))
+            .find(|(b, c, v)| !r.footnotes(b, *c, *v).is_empty())
+            .unwrap_or_else(|| panic!("no footnotes in {}", m.name));
+        r.open(&Ref::new(book, ch, v));
+        wait(300);
+        let row = r.row_for(v).unwrap();
+        let pop = r.show_verse_menu(row.upcast_ref(), v, None, None);
+        let b = find_named(pop.upcast_ref(), "menu-footnote").and_downcast::<gtk::Button>().expect("the footnote in the menu");
+        b.emit_clicked();
+        wait(300);
+        let note = r.menu.upgrade().expect("the footnote opens");
+        assert!(crate::testutil::has_text(note.upcast_ref(), "Footnote"), "{:?}", crate::testutil::label_texts(note.upcast_ref()));
+        note.popdown();
+        wait(200);
+        win.close();
+        clean(&c);
+    });
+}
+
+/// The group leader: + on picked words closed the menu.
+#[test]
+fn a_colour_of_your_own_for_a_few_words() {
+    gtk_test(|| {
+        let (c, r) = fresh();
+        crate::theme::load_css(&c);
+        let win = crate::testutil::in_window(&r.root);
+        crate::window::focus_stays_in_sight(&win);
+        r.open(&Ref::new("John", 3, 16));
+        wait(300);
+        let label = crate::ctx::find_type::<gtk::Label>(r.row_for(16).unwrap().upcast_ref()).unwrap();
+        label.select_region(4, 15);
+        r.show_range_popover(&label, 16, 0, 11, "For God so ".into(), None);
+        wait(200);
+        let pop = r.menu.upgrade().unwrap();
+        let plus = find_named(pop.upcast_ref(), "own-colour").and_downcast::<gtk::ToggleButton>().unwrap();
+        plus.set_active(true);
+        wait(600);
+        assert!(r.menu.upgrade().is_some_and(|p| p.is_visible()), "still open");
+        let code = find_named(pop.upcast_ref(), "highlight-code").and_downcast::<gtk::Entry>().unwrap();
+        code.set_text("#0F8B8D");
+        code.emit_activate();
+        wait(400);
+        assert_eq!(c.notes().load("John", 3).ranges[0].color, "own-0f8b8d");
         win.close();
         clean(&c);
     });

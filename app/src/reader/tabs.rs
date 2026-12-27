@@ -386,7 +386,10 @@ impl Reader {
         });
         b.add_controller(middle);
         b.append(&go);
-        b.append(&close);
+        // a study's only tab stays: its × did nothing
+        if t.len() > 1 {
+            b.append(&close);
+        }
         b
     }
 

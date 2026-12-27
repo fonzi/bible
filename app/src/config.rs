@@ -423,6 +423,11 @@ impl Config {
         usual
     }
 
+    /// Your own highlight colours a menu offers, by name and code.
+    pub fn made_colours(&self) -> Vec<(String, String)> {
+        self.menu_palette().into_iter().filter(HighlightColour::is_own).map(|c| (c.name, c.hex)).collect()
+    }
+
     /// The id of a colour of your own, kept with the others if it's new.
     pub fn own_colour(&mut self, hex: &str) -> String {
         if let Some(c) = self.palette.iter().find(|c| c.hex.eq_ignore_ascii_case(hex)) {
