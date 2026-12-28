@@ -424,7 +424,7 @@ msgstr "Padres de la Iglesia"
 msgid "Click a verse in the Bible and choose Bookmark. Add tags here to group them, like #promises or #prayer."
 msgstr "Haz clic en un versículo de la Biblia y elige Marcador. Añade etiquetas aquí para agruparlos, como #promesas o #oración."
 
-msgid "Click one to see it full size"
+msgid "Pick one to see it full size"
 msgstr "Haz clic en una para verla a tamaño completo"
 
 msgid "Close"
@@ -1141,8 +1141,8 @@ msgstr "Deshacer"
 msgid "What Today shows"
 msgstr "Qué muestra Hoy"
 
-msgid "What you pick shows at once."
-msgstr "Lo que elijas se ve al momento."
+msgid "This is only how it looks. What you pick shows at once, and Skip leaves it as it is."
+msgstr "Esto es solo el aspecto. Lo que elijas se ve al momento, y Omitir lo deja como está."
 
 msgid "When Bible opens"
 msgstr "Al abrir Bible"
@@ -1272,3 +1272,12 @@ msgstr "Tiene notas al pie"
 
 msgid "Footnote:"
 msgstr "Nota al pie:"
+
+msgid "By keyboard: F6 goes between the sidebar, the page and the side panel. The Menu key opens a verse’s choices. Ctrl+? lists every key."
+msgstr "Con el teclado: F6 va de la barra lateral a la página y al panel lateral. La tecla Menú abre las opciones de un versículo. Ctrl+? muestra todas las teclas."
+
+msgid "you picked it for each day, and it hasn’t been downloaded yet."
+msgstr "lo elegiste para cada día y aún no se ha descargado."
+
+msgid "Edit note"
+msgstr "Editar la nota"

@@ -284,6 +284,22 @@ pub fn part_on(text: &str, v: u16) -> Option<usize> {
     part(text, v).map(|(at, _)| at)
 }
 
+/// The part on verse `v` alone, for a screen reader: read whole, the entry
+/// began at verse 1 however far down you were.
+pub fn words_on(text: &str, v: u16) -> &str {
+    let Some(at) = part_on(text, v) else { return text };
+    let rest = &text[at..];
+    let head = |l: &str| ["Verses ", "Verse ", "Ver. "].iter().any(|p| l.trim_start().strip_prefix(p).is_some_and(|r| r.starts_with(|c: char| c.is_ascii_digit())));
+    let mut end = 0;
+    for (i, line) in rest.split_inclusive('\n').enumerate() {
+        if i > 0 && head(line) {
+            break;
+        }
+        end += line.len();
+    }
+    rest[..end].trim()
+}
+
 /// The entry is in parts, and none of them names verse `v`.
 pub fn no_part_on(text: &str, v: u16) -> bool {
     part(text, v).is_some_and(|(_, named)| !named)
@@ -337,6 +353,8 @@ mod tests {
     fn the_part_on_a_verse_is_found() {
         let three = "Chapter 3\nVerses 1-8\nNicodemus\nVerses 22-36\nJohn";
         use super::no_part_on;
+        let parts = "Outline\nVerses 1-8\nNicodemus\nVerses 9-21\nGod so loved\nVerse 22\nJohn";
+        assert_eq!((super::words_on(parts, 16), super::words_on("All one", 3)), ("Verses 9-21\nGod so loved", "All one"));
         assert!(!no_part_on("Verses 12-19 Every creature, every business\n", 18) && no_part_on("Verses 12-19 Every creature\n", 21));
         assert!(no_part_on(three, 16) && !no_part_on(three, 3) && !no_part_on("One text, no parts", 16));
         let t = "Chapter 3\n\nVerses 1-8\n\nNicodemus was afraid.\nVerses 9-13\nOur Lord spoke.\nVerse 14\nAs Moses.";

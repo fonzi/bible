@@ -231,6 +231,13 @@ once its test is in the app's own suite.
 | 192 | On white days the app was gold | owner | medium |
 | 195 | A cross-references drawing under way was stopped and begun again at every repaint, for ever | GitHub's machine | high |
 | 199 | Going Back in the setup and on again quickly did nothing | setup's own test | medium |
+| 229 | A verse with a note still offered "Add note" | can't see | low |
+| 228 | Alt+1 didn't say it had gone to Today | can't see | low |
+| 227 | Escape did nothing in the note's buttons and the side panel | can't see | low |
+| 226 | The commentary was read out from verse 1, whatever verse you were on | can't see | medium |
+| 225 | A devotional picked with no internet was offered as if never picked | can't see | medium |
+| 224 | Nothing told a keyboard user that F6 and the Menu key are there | can't see | medium |
+| 223 | Setup didn't say which step you were on, or that the look could be skipped | can't see | low |
 | 222 | An opening screen's preview was gone in under two seconds | loves it | low |
 | 221 | The colour code's message said "six letters or digits": #12GGGG is that | hates it | low |
 | 220 | F10, Escape, then a space opened the main menu again | hates it | medium |

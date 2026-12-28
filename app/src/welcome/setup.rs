@@ -339,6 +339,12 @@ fn bar(step: &str, past: &gtk::Button, go: &gtk::Button) -> gtk::Widget {
     bar
 }
 
+/// What a screen reader says on arriving among a step's choices: where you
+/// are, and what's asked.
+fn heard(body: &gtk::Box, step: &str, asked: &str) {
+    body.update_property(&[gtk::accessible::Property::Label(&format!("{}. {}", t(step), t(asked)))]);
+}
+
 fn big(words: &str, name: &str) -> gtk::Button {
     let b = gtk::Button::with_label(words);
     b.set_widget_name(name);
@@ -406,14 +412,16 @@ pub fn bible_page(f: &Rc<Flow>, links: bool) -> adw::NavigationPage {
     }
     body.append(&ways);
     let past = quiet(&t("Not Now"), "setup-skip");
+    let asked = "Which one reads best to you? Both are free, and you can add more at any time.";
     let p = page(
         &t("Your Bible"),
         &t(if links { "Welcome to Bible" } else { "Now, a Bible" }),
-        &t("Which one reads best to you? Both are free, and you can add more at any time."),
+        &t(asked),
         body.upcast_ref(),
         Some(&bar(&t("Step 1 of 3"), &past, &go)),
         if links { "setup-bible" } else { "setup-bible-after" },
     );
+    heard(&two, "Step 1 of 3", asked);
     let ff = f.clone();
     go.connect_clicked(move |_| {
         let (names, title, ..) = FIRST[pick.get()];
@@ -566,8 +574,12 @@ fn devotional_page(f: &Rc<Flow>) -> adw::NavigationPage {
         Some(&bar(&t("Step 2 of 3"), &past, &go)),
         "setup-devotional",
     );
+    heard(&body, "Step 2 of 3", "A short reading for each day?");
     let ff = f.clone();
     go.connect_clicked(move |_| {
+        // kept, so that Today knows it was picked even if it never came
+        ff.ctx.config.borrow_mut().devotional_wanted = ff.devotional.get().map(|i| DEVOTIONALS[i].1.to_string()).unwrap_or_default();
+        ff.ctx.save_config();
         if let Some(i) = ff.devotional.get() {
             let (names, title, _) = DEVOTIONALS[i];
             want(&ff, Want { names: names.iter().map(|s| s.to_string()).collect(), title: title.into(), kind: Kind::Devotional, module: None });
@@ -579,11 +591,16 @@ fn devotional_page(f: &Rc<Flow>) -> adw::NavigationPage {
     p
 }
 
+/// Said before the third step's choices, so that whom they're no use to can
+/// go past them.
+const LOOKS: &str = "This is only how it looks. What you pick shows at once, and Skip leaves it as it is.";
+
 /// Third: light or dark, the colour, and the animations.
 fn look_page(f: &Rc<Flow>) -> adw::NavigationPage {
     let c = &f.ctx;
     let cfg = c.config.borrow().clone();
     let body = gtk::Box::new(gtk::Orientation::Vertical, 18);
+    body.set_accessible_role(gtk::AccessibleRole::Group);
     let group = |title: &str| adw::PreferencesGroup::builder().title(t(title)).build();
 
     let g = group("Light or dark");
@@ -624,7 +641,7 @@ fn look_page(f: &Rc<Flow>) -> adw::NavigationPage {
     let cc = c.clone();
     g.add(&crate::gallery::gallery(
         &t("When Bible opens"),
-        &t("Click one to see it full size"),
+        &t("Pick one to see it full size"),
         crate::splash::STYLES.iter().filter(|s| ["minimal", "dawn", "scroll", "journey"].contains(&s.0)).map(|s| (s.0, s.1)).collect(),
         &cfg.splash_style,
         |id| crate::splash::thumbnail(id, 92, 64).upcast(),
@@ -660,7 +677,8 @@ fn look_page(f: &Rc<Flow>) -> adw::NavigationPage {
 
     let go = big(&t("Continue"), "setup-look-go");
     let past = quiet(&t("Skip"), "setup-look-skip");
-    let p = page(&t("Make it yours"), &t("Make it yours"), &t("What you pick shows at once."), body.upcast_ref(), Some(&bar(&t("Step 3 of 3"), &past, &go)), "setup-look");
+    let p = page(&t("Make it yours"), &t("Make it yours"), &t(LOOKS), body.upcast_ref(), Some(&bar(&t("Step 3 of 3"), &past, &go)), "setup-look");
+    heard(&body, "Step 3 of 3", LOOKS);
     for b in [&go, &past] {
         let ff = f.clone();
         b.connect_clicked(move |_| ff.nav.push(&ready_page(&ff)));
@@ -675,7 +693,13 @@ fn ready_page(f: &Rc<Flow>) -> adw::NavigationPage {
     still.set_widget_name("setup-still");
     body.append(&still);
     body.append(&note(&t("Open Preferences at any time to change what you picked, or to bring notes over from another Bible app.")));
+    // nothing else says so, and without a mouse there's no finding out
+    let keys = t("By keyboard: F6 goes between the sidebar, the page and the side panel. The Menu key opens a verse’s choices. Ctrl+? lists every key.");
+    let by_keys = note(&keys);
+    by_keys.set_widget_name("setup-keys");
+    body.append(&by_keys);
     let go = big("", "setup-start");
+    go.update_property(&[gtk::accessible::Property::Description(&keys)]);
     let around = guide_button(f);
     let p = page(&t("Ready"), &t("You’re all set"), &t("What you download works offline."), body.upcast_ref(), Some(&bar("", &around, &go)), "setup-ready");
     // it follows the download, which may end while this page is open
@@ -935,6 +959,18 @@ mod tests {
             let choice = |p: &adw::NavigationPage| crate::testutil::find_named(p.upcast_ref(), &id).and_downcast::<gtk::ToggleButton>().unwrap();
             choice(&devotional_page(&f)).set_active(true);
             assert!(choice(&devotional_page(&f)).is_active());
+            win.close();
+        });
+    }
+
+    /// "Can't see": nothing said that F6 and the Menu key are there.
+    #[test]
+    fn the_last_page_gives_the_keys() {
+        gtk_test(|| {
+            let (_c, f, win) = started();
+            let last = ready_page(&f);
+            let keys = crate::testutil::find_named(last.upcast_ref(), "setup-keys").and_downcast::<gtk::Label>().unwrap();
+            assert!(keys.text().contains("F6") && keys.text().contains("Menu key"));
             win.close();
         });
     }

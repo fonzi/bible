@@ -14,6 +14,10 @@ Last release: 0.21.1. What's done is in CHANGELOG.md (by release, and under
 The owner, 27 December 2026. In the Reading room beside the books, not in
 the sidebar. Mocked on the canvas ("Characters and family trees").
 
+- [ ] TIPNR's short descriptions (@Brief, @Short, @Article) were adapted from
+  an AI's output, its own header says: don't show them as fact. Use its data
+  (family, time, tribe, verses) and Wikipedia. Our places show @Brief already:
+  ask the owner.
 - [ ] Characters: everyone named, who they are, their family, a Wikipedia
   article where there is one, and every verse that mentions them. From
   STEPBible's TIPNR (CC BY 4.0), which our places already come from: 3,139
@@ -47,9 +51,7 @@ one who loves the app, one who hates it, one undecided) ran into it.
 
 **From the users before 0.20.1, for 0.21**
 
-- [ ] A tooltip stays over the menu it opened (version, book, ⋮).
-- [ ] The book list opens at Genesis, not at the book you're in.
-- [ ] A key into the side panel, and its switches before what they switch.
+- [ ] The side panel's switches before what they switch (F6 reaches it now).
 - [ ] Tab stops twice on each verse; the notes list's Tab passes a note by.
 - [ ] The verse map, read out as text: which books, how many links.
 - [ ] Search, word study and map count a word three ways: say why.
@@ -124,8 +126,6 @@ one who loves the app, one who hates it, one undecided) ran into it.
 - [x] The same five simulated users again, so the scores compare
   (before: pastor 3, beginner 6, loves it 8, hates it 6, undecided 5).
 - [ ] Coverage: 80% on every file, and raise the CI floor.
-- [ ] A tooltip stays over a menu it has just opened (seen on the
-  player and ⋮).
 - [ ] (0.21) Faster checks, still free: split the tests over three CI machines
   (GTK tests run one at a time in a process, so threads don't help).
 - [ ] (0.21) Push nothing under .github/workflows while a release builds:
@@ -268,6 +268,8 @@ tested or offered.
 
 ## Ideas
 
+- **Order** (the owner, 27 December): sync and add-ons come before passage
+  wallpapers; brainstorm them with him first.
 - **Add-on: sync with your own server** (asked for by the owner,
   December 2026; for later, once add-ons exist). An optional add-on that
   keeps notes, highlights, bookmarks and studies the same on each of your

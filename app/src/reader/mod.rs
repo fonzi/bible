@@ -1156,6 +1156,13 @@ impl Reader {
         l
     }
 
+    /// What the button for a verse's note says: there may be one already, and
+    /// "Add" sounded as if it would be written over.
+    fn note_words(&self, book: &str, chapter: u16, v: u16) -> String {
+        let there = self.ctx.notes().load(book, chapter).notes.get(&v).is_some_and(|n| !n.trim().is_empty());
+        crate::i18n::t(if there { "Edit note" } else { "Add note" })
+    }
+
     /// The verse's own footnotes, and which of its marks each is.
     fn footnotes(&self, book: &str, chapter: u16, v: u16) -> Vec<(usize, String)> {
         let spans = self.primary().and_then(|m| m.verse_spans(book, chapter, v)).unwrap_or_default();
@@ -1962,7 +1969,7 @@ impl Reader {
             colours.append(&clear); // nothing to take off a verse without one
         }
         let actions = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-        let note_b = gtk::Button::with_label(crate::i18n::t("Add note").as_str());
+        let note_b = gtk::Button::with_label(&self.note_words(&book, chapter, v));
         let com_b = gtk::Button::with_label(crate::i18n::t("Commentary").as_str());
         let copy_b = gtk::Button::with_label(crate::i18n::t("Copy").as_str());
         let links_b = gtk::Button::with_label(crate::i18n::t("Cross-references").as_str());
@@ -2072,7 +2079,7 @@ impl Reader {
         let copy_text = item(crate::i18n::t("Copy the text"));
         body.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
         let highlight = item(crate::i18n::t("Highlight…"));
-        let note = item(crate::i18n::t("Add note"));
+        let note = item(self.note_words(&book, chapter, v));
         body.append(&self.bookmark_button(&pop, &book, chapter, v));
         if let Some(b) = body.last_child().and_downcast::<gtk::Button>() {
             // in words, as the rest of this menu
@@ -2417,6 +2424,8 @@ impl Reader {
         self.panel_stack.note("commentary", &c.abbreviation());
         self.com_none.set_text(&format!("{} {} {sel}. {}", c.abbreviation(), crate::i18n::t("has no part of its own on verse"), crate::i18n::t("This is the part before it, which may go on to it.")));
         self.com_none.set_visible(missing);
+        let whole = self.com_text.text();
+        self.com_text.update_property(&[gtk::accessible::Property::Label(crate::sections::words_on(&whole, sel.max(1)))]);
         self.com_to_verse(sel.max(1));
     }
 

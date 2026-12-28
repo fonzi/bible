@@ -31,6 +31,12 @@
 - After you highlight a verse the keyboard is on that verse again.
 - A verse's menu has its footnotes, and a screen reader says a verse has one
   (it read their marks as "star").
+- The first setup tells a screen reader which step it's on, and ends with the
+  keys to get around by.
+- A devotional you picked with no internet is remembered: Today says it's still
+  to come, with a button to get it.
+- A screen reader reads the commentary on your verse, not the whole chapter's.
+  Escape comes out of the side panel, back to your verse.
 - A button's label no longer stays over the menu it opened.
 - Preferences: − and + change the text size again; they always went back to 15.
 - Today's "What's happening" gives a psalm's title whole, not a word a line.

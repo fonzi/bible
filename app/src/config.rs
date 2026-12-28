@@ -159,6 +159,8 @@ pub struct Config {
     pub fathers_place: std::collections::BTreeMap<String, usize>,
     /// Places in Order: each book's chapters and the stops ticked in it
     pub journeys: std::collections::BTreeMap<String, Kept>,
+    /// the devotional picked in the first setup, till it's here: its title
+    pub devotional_wanted: String,
     /// bookmarked verses, "John.3.16", with their tags
     pub bookmarks: Vec<Bookmark>,
 }
@@ -250,6 +252,7 @@ impl Default for Config {
             defaults_version: DEFAULTS_VERSION,
             bookmarks: vec![],
             devotional: String::new(),
+            devotional_wanted: String::new(),
         }
     }
 }

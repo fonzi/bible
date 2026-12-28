@@ -64,7 +64,7 @@ pub(crate) const SHORTCUTS: &[(&str, &str, &str)] = &[
     ("Reading", "Go to a passage", "<Control>l"),
     ("Reading", "Next and previous chapter", "<Alt>Page_Down <Alt>Page_Up"),
     ("Reading", "Verse to verse", "Down Up"),
-    ("Reading", "The verse's menu", "Return <Shift>F10"),
+    ("Reading", "The verse's menu", "Return Menu <Shift>F10"),
     ("Reading", "Back along the reading trail", "<Alt>Left"),
     ("Tabs", "Switch study", "<Control><Shift>s"),
     ("Tabs", "New tab", "<Control>t"),
@@ -89,6 +89,41 @@ pub(crate) fn sidebar_ids(c: &Ctx) -> Vec<&'static str> {
     c.sections.borrow().iter().filter(|s| s.in_sidebar()).map(|s| s.id()).collect()
 }
 
+/// The Bible's side panel, if it's open.
+fn side_panel(c: &Ctx) -> Option<gtk::Widget> {
+    let stack = c.stack.get().filter(|s| s.visible_child_name().as_deref() == Some("bible"))?;
+    let split = crate::ctx::find_type::<adw::OverlaySplitView>(&stack.visible_child()?)?;
+    split.sidebar().filter(|_| split.shows_sidebar())
+}
+
+/// The keyboard is in the side panel, and not in a menu opened there.
+pub(crate) fn in_panel(c: &Ctx) -> bool {
+    let (Some(panel), Some(f)) = (side_panel(c), c.window.get().and_then(gtk::prelude::GtkWindowExt::focus)) else { return false };
+    f.is_ancestor(&panel) && f.ancestor(gtk::Popover::static_type()).is_none()
+}
+
+/// After going to a page by its number: into the text of the Bible, or else
+/// on the page's entry in the sidebar, which says where you are.
+pub(crate) fn arrive(c: &Rc<Ctx>) {
+    let c = c.clone();
+    gtk::glib::timeout_add_local_once(std::time::Duration::from_millis(60), move || {
+        let (Some(list), Some(stack)) = (c.sidebar.get(), c.stack.get()) else { return };
+        if stack.visible_child_name().as_deref() == Some("bible") && c.focus_text() {
+            return;
+        }
+        match list.selected_row().filter(|r| r.is_mapped()) {
+            Some(r) => {
+                r.grab_focus();
+            }
+            None => {
+                if let Some(page) = stack.visible_child() {
+                    page.child_focus(gtk::DirectionType::TabForward);
+                }
+            }
+        }
+    });
+}
+
 /// F6: the focus goes from the sidebar to the page, on to the Bible's side
 /// panel if it's open, and round again; Shift+F6 goes the other way.
 pub(crate) fn next_region(c: &Ctx, back: bool) {
@@ -96,12 +131,7 @@ pub(crate) fn next_region(c: &Ctx, back: bool) {
     let focus = gtk::prelude::GtkWindowExt::focus(win);
     let within = |w: &gtk::Widget| focus.as_ref().is_some_and(|f| f == w || f.is_ancestor(w));
     let on_bible = stack.visible_child_name().as_deref() == Some("bible");
-    let panel = stack
-        .visible_child()
-        .filter(|_| on_bible)
-        .and_then(|p| crate::ctx::find_type::<adw::OverlaySplitView>(&p))
-        .filter(|s| s.shows_sidebar())
-        .and_then(|s| s.sidebar());
+    let panel = side_panel(c);
     let count = if panel.is_some() { 3 } else { 2 };
     let at = if within(list.upcast_ref()) {
         0
@@ -507,9 +537,15 @@ pub fn build(app: &adw::Application, present: bool) -> Rc<Ctx> {
             if let Some(n) = digit(key) {
                 if let Some(id) = sidebar_ids(&c).get(n - 1) {
                     c.go(id);
+                    arrive(&c);
                     return gtk::glib::Propagation::Stop;
                 }
             }
+        }
+        // Escape out of the side panel: back to the verse (a menu of its own
+        // closes first)
+        if key == gdk::Key::Escape && in_panel(&c) && c.focus_text() {
+            return gtk::glib::Propagation::Stop;
         }
         // F6: between the sidebar and the page (Shift+F6 back)
         if key == gdk::Key::F6 {

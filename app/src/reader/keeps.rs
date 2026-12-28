@@ -714,3 +714,17 @@ fn a_colour_of_your_own_for_a_few_words() {
         clean(&c);
     });
 }
+
+/// "Can't see": over a verse with a note the menu still said "Add note".
+#[test]
+fn the_menu_says_a_note_is_there_already() {
+    gtk_test(|| {
+        let (c, r) = fresh();
+        assert_eq!(r.note_words("John", 3, 16), "Add note");
+        let mut n = c.notes().load("John", 3);
+        n.notes.insert(16, "mine".into());
+        c.notes().save("John", 3, &n).unwrap();
+        assert_eq!(r.note_words("John", 3, 16), "Edit note");
+        clean(&c);
+    });
+}

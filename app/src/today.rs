@@ -800,10 +800,16 @@ impl Section for Today {
                     // nothing installed: one quiet line, not a full card
                     c.add_css_class("compact-card");
                     let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-                    let l = label(&crate::i18n::t("Add a daily devotional: Spurgeon’s Morning and Evening, Daily Light and others are free."), &["dim-label"]);
+                    let picked = &cfg.devotional_wanted;
+                    let l = if picked.is_empty() {
+                        label(&crate::i18n::t("Add a daily devotional: Spurgeon’s Morning and Evening, Daily Light and others are free."), &["dim-label"])
+                    } else {
+                        label(&format!("{picked}: {}", crate::i18n::t("you picked it for each day, and it hasn’t been downloaded yet.")), &["dim-label"])
+                    };
                     l.set_hexpand(true);
                     row.append(&l);
-                    let b = gtk::Button::with_label(&crate::i18n::t("Browse"));
+                    let b = gtk::Button::with_label(&crate::i18n::t(if picked.is_empty() { "Browse" } else { "Get It" }));
+                    b.set_widget_name("today-devotional-get");
                     b.add_css_class("flat");
                     b.set_valign(gtk::Align::Center);
                     let ctx = self.ctx.clone();
@@ -946,6 +952,23 @@ mod tests {
             assert_eq!(left, 0);
             // with no Bible there's still the way to one
             assert!(crate::testutil::find_named(t.body.upcast_ref(), "today-empty").is_some() || has_text(t.body.upcast_ref(), "Download a Bible"));
+        });
+    }
+
+    /// "Can't see": picked in setup with no internet, it was offered again as
+    /// if she'd never said.
+    #[test]
+    fn a_devotional_picked_but_not_here_is_remembered() {
+        gtk_test(|| {
+            let ctx = crate::testutil::ctx();
+            if !ctx.lib().of_kind(Kind::Devotional).is_empty() {
+                return;
+            }
+            ctx.config.borrow_mut().devotional_wanted = "Morning and Evening".into();
+            let t = Today::new(&ctx);
+            t.refresh();
+            let said = crate::testutil::label_texts(t.root.upcast_ref()).join("|");
+            assert!(said.contains("Morning and Evening: you picked it") && !said.contains("Add a daily"), "{said}");
         });
     }
 

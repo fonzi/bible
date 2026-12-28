@@ -1079,3 +1079,28 @@ fn the_keyboard_works_after_a_dialog_opened_from_the_menu() {
         w.end();
     });
 }
+
+/// "Can't see": Alt and a number says where you've gone, and Escape comes out
+/// of the side panel.
+#[test]
+fn alt_number_lands_on_the_page_and_escape_leaves_the_panel() {
+    gtk_test(|| {
+        let Some(w) = Walk::start("alt-escape", 1280) else { return };
+        let at = |w: &Walk| gtk::prelude::GtkWindowExt::focus(&w.win);
+        w.side("Bible");
+        w.ctx.move_to(&Ref::new("John", 3, 16));
+        wait(400);
+        crate::window::arrive(&w.ctx);
+        wait(200);
+        assert_eq!(at(&w).map(|f| f.widget_name().to_string()).as_deref(), Some("16"));
+        crate::window::next_region(&w.ctx, false);
+        wait(100);
+        assert!(crate::window::in_panel(&w.ctx), "{:?}", at(&w));
+        w.side("Today");
+        crate::window::arrive(&w.ctx);
+        wait(200);
+        assert!(at(&w).is_some_and(|f| f.is::<gtk::ListBoxRow>()), "{:?}", at(&w));
+        assert!(!crate::window::in_panel(&w.ctx));
+        w.end();
+    });
+}

@@ -166,7 +166,7 @@ impl Prefs {
         // splash and loading animation: pick from live previews, no restart
         opens.add(&crate::gallery::gallery(
             &crate::i18n::t("Splash style"),
-            &crate::i18n::t("Click one to see it full size"),
+            &crate::i18n::t("Pick one to see it full size"),
             crate::splash::STYLES.iter().map(|s| (s.0, s.1)).collect(),
             &cfg.splash_style,
             |id| crate::splash::thumbnail(id, 132, 92).upcast(),
