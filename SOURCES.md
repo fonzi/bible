@@ -1,0 +1,50 @@
+# Where it all comes from
+
+What the app shows as fact should come from a source you can check. This
+page lists each one, and says plainly where the app doesn't do that yet.
+
+**The rule:** facts come from a named source, never from an AI.
+
+## Built in
+
+| What | From | Licence |
+|---|---|---|
+| Places: names, and the verses that mention them | [STEPBible.org](https://www.stepbible.org), Tyndale House, Cambridge: the TIPNR file in [STEPBible-Data](https://github.com/STEPBible/STEPBible-Data) | CC BY 4.0 |
+| Places: where they are on the map | [OpenBible.info](https://www.openbible.info) | CC BY 4.0 |
+| Cross-references | [OpenBible.info](https://www.openbible.info), largely from the Treasury of Scripture Knowledge | CC BY 4.0 |
+| Book introductions: the text | [Wikipedia](https://en.wikipedia.org), credited on each page | CC BY-SA 4.0 |
+| Coastlines, lakes and rivers | [Natural Earth](https://www.naturalearthdata.com) | public domain |
+| Names of languages | Debian's iso-codes | LGPL-2.1+ |
+| The sung Kyrie at the start | Kyrie XI (Orbis Factor), sung by Paterm, [Wikimedia Commons](https://commons.wikimedia.org) | CC BY-SA 3.0 |
+| The other startup sounds | made for this app from public-domain hymn tunes | GPL-3.0-or-later |
+
+STEPBible's file also has short descriptions of people and places. Its own
+notes say those were adapted from an AI's output, so the app doesn't use
+them: only names, verses, and later family, tribe and time.
+
+## Downloaded when you ask
+
+| What | From | Licence |
+|---|---|---|
+| Bibles, commentaries, dictionaries, devotionals, topical indexes | [CrossWire](https://crosswire.org), [eBible.org](https://ebible.org) and the Xiphos repository | each module's own, shown in Downloads |
+| Greek and Hebrew word by word, grammar and lexicons | [STEPBible.org](https://www.stepbible.org), Tyndale House, Cambridge | CC BY 4.0 |
+| Church fathers | [Christian Classics Ethereal Library](https://ccel.org) (Roberts, Donaldson and Schaff) | public domain |
+| Berean Standard Bible audio, read by Bob Souer | [OpenBible.com](https://openbible.com) | public domain |
+| Articles and pictures | [Wikipedia](https://en.wikipedia.org) and [Wikimedia Commons](https://commons.wikimedia.org) | CC BY-SA 4.0; each picture its own |
+| The Quran: text and transliteration | [Tanzil](https://tanzil.net) | Tanzil's terms |
+
+## Written for this app, with no source given yet
+
+This app is written with a lot of help from AI, and so were these. They may
+well be right, but you can't check them, so they are to be replaced from
+named sources or taken out:
+
+- **The timeline:** its events, most dates and the summaries. The reigns of
+  the kings of Israel and Judah follow Edwin R. Thiele's chronology.
+- **Today in church history:** the daily entries.
+- **Book introductions:** the traditional author and date. (The text itself
+  is Wikipedia's.)
+- **The fasting calendar:** what each tradition keeps on which day.
+
+Found something wrong, or a better source?
+[Open an issue](https://github.com/fonzi/bible/issues).

@@ -1121,6 +1121,16 @@ mod tests {
             assert!(p.dialog.parent().is_some());
             assert!(p.present(win.upcast_ref()), "a second call doesn't open it twice");
             p.dialog.close();
+            // it goes away in its own time: the window closed under it crashed
+            // GTK now and then (twice in CI, 27 December 2026)
+            for _ in 0..100 {
+                if p.dialog.parent().is_none() {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(20));
+                crate::testutil::pump();
+            }
+            assert!(p.dialog.parent().is_none(), "it closes");
             win.close();
         });
     }

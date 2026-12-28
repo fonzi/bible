@@ -231,6 +231,7 @@ once its test is in the app's own suite.
 | 192 | On white days the app was gold | owner | medium |
 | 195 | A cross-references drawing under way was stopped and begun again at every repaint, for ever | GitHub's machine | high |
 | 199 | Going Back in the setup and on again quickly did nothing | setup's own test | medium |
+| 230 | Places showed descriptions adapted from an AI's output, as if from STEPBible | owner | high |
 | 229 | A verse with a note still offered "Add note" | can't see | low |
 | 228 | Alt+1 didn't say it had gone to Today | can't see | low |
 | 227 | Escape did nothing in the note's buttons and the side panel | can't see | low |

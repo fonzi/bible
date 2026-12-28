@@ -672,12 +672,7 @@ impl MapView {
         self.list.set_visible(true);
         for (i, p) in pins.iter().enumerate() {
             let vs: Vec<String> = p.verses.iter().map(|v| v.to_string()).collect();
-            let sub = format!(
-                "{}{}v. {}",
-                p.place.brief,
-                if p.place.brief.is_empty() { "" } else { " · " },
-                vs.join(", ")
-            );
+            let sub = format!("v. {}", vs.join(", "));
             let row = adw::ActionRow::builder()
                 .title(glib::markup_escape_text(&p.place.name).as_str())
                 .subtitle(glib::markup_escape_text(&sub).as_str())
@@ -740,8 +735,8 @@ impl MapView {
         t.add_css_class("heading");
         t.set_xalign(0.0);
         b.append(&t);
-        if !p.place.brief.is_empty() {
-            let d = gtk::Label::new(Some(&p.place.brief));
+        if let Some(first) = p.place.first() {
+            let d = gtk::Label::new(Some(&format!("{} {}", crate::i18n::t("First named in"), first)));
             d.set_wrap(true);
             d.set_xalign(0.0);
             d.set_max_width_chars(34);

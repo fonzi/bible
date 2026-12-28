@@ -1,7 +1,8 @@
 //! Biblical places with coordinates, and the base map geography.
 //!
 //! Places come from STEPBible's TIPNR (CC BY 4.0, STEPBible.org / Tyndale House,
-//! geolocations from OpenBible.info). Geography is Natural Earth (public domain),
+//! geolocations from OpenBible.info): names and verses only. Its short
+//! descriptions were adapted from an AI's output, so they're never used. Geography is Natural Earth (public domain),
 //! clipped to the lands of the Bible. Both are converted by tools/ in the source tree.
 
 use crate::refs::parse_osis;
@@ -22,9 +23,16 @@ pub struct Place {
     pub name: String,
     pub lat: f64,
     pub lon: f64,
-    pub brief: String,
     /// OSIS references, "Gen.12.6"
     pub refs: Vec<String>,
+}
+
+impl Place {
+    /// The first verse that names it.
+    pub fn first(&self) -> Option<crate::Ref> {
+        let at = |r: &crate::Ref| crate::v11n::kjv().books.iter().position(|b| b.osis == r.book);
+        self.refs.iter().filter_map(|r| parse_osis(r)).min_by_key(|r| (at(r), r.chapter, r.verse))
+    }
 }
 
 pub struct Places {
@@ -39,13 +47,13 @@ impl Places {
         let mut by_chapter: HashMap<(String, u16), Vec<(usize, Vec<u16>)>> = HashMap::new();
         for line in text.lines() {
             let c: Vec<&str> = line.split('\t').collect();
-            if c.len() < 5 {
+            if c.len() < 4 {
                 continue;
             }
             let (Ok(lat), Ok(lon)) = (c[1].parse(), c[2].parse()) else {
                 continue;
             };
-            let refs: Vec<String> = c[4]
+            let refs: Vec<String> = c[3]
                 .split(' ')
                 .filter(|s| !s.is_empty())
                 .map(String::from)
@@ -63,7 +71,6 @@ impl Places {
                 name: c[0].to_string(),
                 lat,
                 lon,
-                brief: c[3].to_string(),
                 refs,
             });
         }
@@ -160,6 +167,15 @@ pub fn geography() -> &'static [Shape] {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_place_says_where_its_named_first_and_nothing_an_ai_wrote() {
+        let first = |n: &str| places().find(n).iter().filter_map(|p| p.first()).map(|r| r.to_string()).collect::<Vec<_>>();
+        assert!(first("Nineveh").contains(&"Genesis 10:11".to_string()), "{:?}", first("Nineveh"));
+        // names, numbers and verses: no sentence to have been made up
+        let raw = gunzip(include_bytes!("../data/places.tsv.gz"));
+        assert!(raw.lines().all(|l| l.split('\t').count() == 4) && !raw.contains("known for"));
+    }
 
     #[test]
     fn loads_places() {

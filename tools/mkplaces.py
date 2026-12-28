@@ -1,6 +1,8 @@
 # Convert STEPBible TIPNR (CC BY 4.0, STEPBible.org / Tyndale House) places with
 # OpenBible geolocations into the app's compact TSV:
-#   name \t lat \t lon \t brief \t ref ref ref...
+#   name \t lat \t lon \t ref ref ref...
+# Never the @Briefest, @Brief, @Short or @Article lines: TIPNR's header says
+# they were adapted from an AI's output.
 import re, sys
 STEP = dict(Gen="Gen",Exo="Exod",Lev="Lev",Num="Num",Deu="Deut",Jos="Josh",Jdg="Judg",Rut="Ruth",
  **{"1Sa":"1Sam","2Sa":"2Sam","1Ki":"1Kgs","2Ki":"2Kgs","1Ch":"1Chr","2Ch":"2Chr"},Ezr="Ezra",Neh="Neh",
@@ -26,7 +28,7 @@ for raw in lines:
         if cur: recs.append(cur)
         cur = None
         if m:
-            cur = dict(name=cols[0].split('@')[0].replace('_', ' '), lat=float(m.group(1)), lon=float(m.group(2)), brief='', refs=[])
+            cur = dict(name=cols[0].split('@')[0].replace('_', ' '), lat=float(m.group(1)), lon=float(m.group(2)), refs=[])
         continue
     if cur is None: continue
     if line.startswith('–') and len(cols) > 4 and not cols[0].strip().endswith('Total'):
@@ -35,8 +37,6 @@ for raw in lines:
             mm = re.match(r'(\w{3})\.(\d+)\.(\d+)', r)
             if mm and mm.group(1) in STEP:
                 cur['refs'].append(f"{STEP[mm.group(1)]}.{mm.group(2)}.{mm.group(3)}")
-    elif line.startswith('@Brief='):
-        cur['brief'] = line.split('=', 1)[1].strip()
 if cur: recs.append(cur)
 seen = set(); n = 0
 with open(out, 'w') as f:
@@ -46,6 +46,5 @@ with open(out, 'w') as f:
         key = (r['name'], round(r['lat'], 3), round(r['lon'], 3))
         if key in seen: continue
         seen.add(key); n += 1
-        brief = r['brief'].replace('\t', ' ')
-        f.write(f"{r['name']}\t{r['lat']:.4f}\t{r['lon']:.4f}\t{brief}\t{' '.join(refs)}\n")
+        f.write(f"{r['name']}\t{r['lat']:.4f}\t{r['lon']:.4f}\t{' '.join(refs)}\n")
 print(n, 'places')

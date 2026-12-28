@@ -1093,6 +1093,9 @@ fn alt_number_lands_on_the_page_and_escape_leaves_the_panel() {
         crate::window::arrive(&w.ctx);
         wait(200);
         assert_eq!(at(&w).map(|f| f.widget_name().to_string()).as_deref(), Some("16"));
+        // (open whatever is installed: with no commentary it starts closed)
+        crate::ctx::find_type::<adw::OverlaySplitView>(&w.page()).expect("the panel's split").set_show_sidebar(true);
+        wait(300);
         crate::window::next_region(&w.ctx, false);
         wait(100);
         assert!(crate::window::in_panel(&w.ctx), "{:?}", at(&w));

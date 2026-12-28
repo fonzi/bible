@@ -542,11 +542,6 @@ impl Journey {
             names.set_hexpand(true);
             names.set_valign(gtk::Align::Center);
             names.append(&name);
-            if !s.place.brief.is_empty() {
-                let brief = gtk::Label::builder().label(&s.place.brief).xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).max_width_chars(1).hexpand(true).css_classes(["dim-label", "caption"]).build();
-                brief.set_tooltip_text(Some(&s.place.brief));
-                names.append(&brief);
-            }
             let verse = gtk::Label::builder().label(&at).css_classes(["dim-label", "numeric"]).build();
             let b = gtk::Box::new(gtk::Orientation::Horizontal, 8);
             b.append(&tick);
@@ -554,7 +549,7 @@ impl Journey {
             b.append(&names);
             b.append(&verse);
             let row = gtk::ListBoxRow::builder().child(&b).build();
-            row.update_property(&[gtk::accessible::Property::Label(&format!("{}, {at}. {}", s.place.name, s.place.brief))]);
+            row.update_property(&[gtk::accessible::Property::Label(&format!("{}, {at}", s.place.name))]);
             self.list.append(&row);
         }
         if stops.is_empty() {

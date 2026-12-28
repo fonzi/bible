@@ -1281,3 +1281,6 @@ msgstr "lo elegiste para cada día y aún no se ha descargado."
 
 msgid "Edit note"
 msgstr "Editar la nota"
+
+msgid "First named in"
+msgstr "Nombrado por primera vez en"

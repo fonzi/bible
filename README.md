@@ -8,7 +8,8 @@ when you want them. Written in Rust with GTK 4 and libadwaita. Free software
 under the GPL-3.0-or-later.
 
 **Website:** [fonzi.github.io/bible](https://fonzi.github.io/bible/) ·
-**Download:** [latest release](https://github.com/fonzi/bible/releases/latest)
+**Download:** [latest release](https://github.com/fonzi/bible/releases/latest) ·
+**Sources:** [where it all comes from](SOURCES.md)
 
 | Light | Dark |
 |---|---|
@@ -182,19 +183,24 @@ xvfb-run -a cargo test --workspace   # widget tests need a display
 How the code is laid out, and the architecture its tests enforce, are in
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-## Credits
+## Where it all comes from
 
-Data and media come from many generous projects; the full list is on the
-About page in the app.
+The names of places and the verses that mention them, and the Greek and
+Hebrew, come from [STEPBible.org](https://www.stepbible.org) (Tyndale House,
+Cambridge, CC BY 4.0). We use its data only, never the descriptions in it
+that an AI wrote.
 
-- STEP Bible: Tyndale House, Cambridge, CC BY 4.0
-- OpenBible.info: cross-references and places, CC BY 4.0
+- OpenBible.info: cross-references, and where places are, CC BY 4.0
 - Wikipedia: book introductions and articles, CC BY-SA 4.0
-- Wikimedia Commons: pictures, and the sung Kyrie by Paterm, CC BY-SA 3.0
-- Natural Earth: map outlines, public domain
+- CrossWire Bible Society and eBible.org: Bibles, commentaries and books,
+  each under its own licence
+- Christian Classics Ethereal Library: the church fathers, public domain
 - Berean Standard Bible audio: read by Bob Souer, public domain
-- CrossWire Bible Society and eBible.org: SWORD modules, each under its
-  own licence
+- Natural Earth: map outlines, public domain
+- Wikimedia Commons: pictures, and the sung Kyrie by Paterm, CC BY-SA 3.0
+
+**[SOURCES.md](SOURCES.md)** has the full list, and says which parts don't
+have a source yet.
 
 ## Licence
 

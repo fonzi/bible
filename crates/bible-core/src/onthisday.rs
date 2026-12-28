@@ -1,6 +1,6 @@
 //! Today in church history: dated events across the whole church, East and
-//! West, Catholic, Orthodox and Protestant. Compiled for this app from
-//! standard church histories; dates are Gregorian (Julian for events before 1582).
+//! West, Catholic, Orthodox and Protestant. Written for this app, with
+//! no source named yet (SOURCES.md); dates are Gregorian (Julian for events before 1582).
 
 use chrono::{Datelike, NaiveDate};
 

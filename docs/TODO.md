@@ -14,10 +14,13 @@ Last release: 0.21.1. What's done is in CHANGELOG.md (by release, and under
 The owner, 27 December 2026. In the Reading room beside the books, not in
 the sidebar. Mocked on the canvas ("Characters and family trees").
 
-- [ ] TIPNR's short descriptions (@Brief, @Short, @Article) were adapted from
-  an AI's output, its own header says: don't show them as fact. Use its data
-  (family, time, tribe, verses) and Wikipedia. Our places show @Brief already:
-  ask the owner.
+- **Never AI text shown as fact** (the owner, 27 December: "stepbible never
+  AI"). TIPNR's @Briefest, @Brief, @Short and @Article lines were adapted from
+  an AI's output, its own header says. Use its data only: names, family, time,
+  tribe, verses. Places no longer carry them.
+- [ ] First, the parts with no source (SOURCES.md): the timeline's dates and
+  summaries, Today in church history, the introductions' author and date, and
+  the fasting calendar. Replace each from a named source, or take it out.
 - [ ] Characters: everyone named, who they are, their family, a Wikipedia
   article where there is one, and every verse that mentions them. From
   STEPBible's TIPNR (CC BY 4.0), which our places already come from: 3,139
@@ -268,8 +271,13 @@ tested or offered.
 
 ## Ideas
 
-- **Order** (the owner, 27 December): sync and add-ons come before passage
-  wallpapers; brainstorm them with him first.
+- **Sync and add-ons, before passage wallpapers** (the owner, 27 December).
+  Sync: between computers and, one day, an Android app. He uses Syncthing with
+  Obsidian, and Google Drive. First step: the notes folder is synced by
+  Syncthing as it is, so move bookmarks into it, notice a file changed
+  elsewhere, and show both copies of a conflict (never pick one silently).
+  Text size, colours and windows stay per device. Add-ons: packs of files
+  only (themes for the map, plans, colours), none that run code.
 - **Add-on: sync with your own server** (asked for by the owner,
   December 2026; for later, once add-ons exist). An optional add-on that
   keeps notes, highlights, bookmarks and studies the same on each of your

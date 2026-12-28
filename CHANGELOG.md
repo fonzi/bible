@@ -37,6 +37,10 @@
   to come, with a button to get it.
 - A screen reader reads the commentary on your verse, not the whole chapter's.
   Escape comes out of the side panel, back to your verse.
+- Places no longer show a line describing them: our source says an AI wrote
+  those. A place shows the first verse that names it instead.
+- About says where everything comes from, and which parts have no source yet;
+  the full list is in SOURCES.md.
 - A button's label no longer stays over the menu it opened.
 - Preferences: − and + change the text size again; they always went back to 15.
 - Today's "What's happening" gives a psalm's title whole, not a word a line.

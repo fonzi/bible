@@ -1,0 +1,55 @@
+cff-version: 1.2.0
+message: "If you use this app, please cite it, and the sources its data comes from (listed under references, and in full in SOURCES.md)."
+type: software
+title: "Bible: an offline Bible app for GNOME"
+authors:
+  - family-names: Vazquez
+    given-names: Alfonso
+repository-code: "https://github.com/fonzi/bible"
+url: "https://fonzi.github.io/bible/"
+license: GPL-3.0-or-later
+references:
+  - type: data
+    title: "STEPBible-Data: proper names, Greek and Hebrew texts, and lexicons"
+    authors:
+      - name: "STEP Bible, Tyndale House, Cambridge"
+    url: "https://github.com/STEPBible/STEPBible-Data"
+    license: CC-BY-4.0
+  - type: data
+    title: "Bible cross-references and Bible geocoding"
+    authors:
+      - name: "OpenBible.info"
+    url: "https://www.openbible.info"
+    license: CC-BY-4.0
+  - type: website
+    title: "Wikipedia: introductions to the books of the Bible, and articles"
+    authors:
+      - name: "Wikipedia contributors"
+    url: "https://en.wikipedia.org"
+    license: CC-BY-SA-4.0
+  - type: data
+    title: "Natural Earth"
+    authors:
+      - name: "Natural Earth"
+    url: "https://www.naturalearthdata.com"
+  - type: website
+    title: "SWORD modules: Bibles, commentaries and books"
+    authors:
+      - name: "CrossWire Bible Society"
+    url: "https://crosswire.org"
+  - type: website
+    title: "eBible.org: Bibles"
+    authors:
+      - name: "eBible.org"
+    url: "https://ebible.org"
+  - type: website
+    title: "The Ante-Nicene, Nicene and Post-Nicene Fathers"
+    authors:
+      - name: "Christian Classics Ethereal Library"
+    url: "https://ccel.org"
+  - type: sound-recording
+    title: "Berean Standard Bible, read by Bob Souer"
+    authors:
+      - family-names: Souer
+        given-names: Bob
+    url: "https://openbible.com"
