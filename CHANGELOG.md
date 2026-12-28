@@ -41,6 +41,7 @@
   those. A place shows the first verse that names it instead.
 - About says where everything comes from, and which parts have no source yet;
   the full list is in SOURCES.md.
+- The timeline's eras and years stay at the top as you scroll down.
 - A button's label no longer stays over the menu it opened.
 - Preferences: − and + change the text size again; they always went back to 15.
 - Today's "What's happening" gives a psalm's title whole, not a word a line.

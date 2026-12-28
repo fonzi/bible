@@ -233,14 +233,7 @@ impl TimelineView {
         let w = Rc::downgrade(&t);
         click.connect_released(move |_, _, x, y| {
             let Some(t) = w.upgrade() else { return };
-            let (x, y) = t.to_timeline(x, y);
-            let hit = t
-                .hits
-                .borrow()
-                .iter()
-                .find(|h| x >= h.x && x <= h.x + h.w && y >= h.y && y <= h.y + h.h)
-                .copied();
-            match hit {
+            match t.hit(x, y) {
                 Some(h) => t.select(h.idx),
                 None => {
                     t.selected.set(None);
@@ -255,19 +248,7 @@ impl TimelineView {
         let w = Rc::downgrade(&t);
         t.area.connect_query_tooltip(move |_, x, y, _, tip| {
             let Some(t) = w.upgrade() else { return false };
-            let (x, y) = t.to_timeline(x as f64, y as f64);
-            let hit = t
-                .hits
-                .borrow()
-                .iter()
-                .find(|h| {
-                    x >= h.x
-                        && x <= h.x + h.w
-                        && y >= h.y
-                        && y <= h.y + h.h
-                })
-                .copied();
-            let Some(h) = hit else { return false };
+            let Some(h) = t.hit(x as f64, y as f64) else { return false };
             let e = &timeline::timeline().events[h.idx];
             tip.set_markup(Some(&format!(
                 "<b>{}</b>\n{}",
@@ -281,12 +262,7 @@ impl TimelineView {
         let w = Rc::downgrade(&t);
         motion.connect_motion(move |_, x, y| {
             let Some(t) = w.upgrade() else { return };
-            let (x, y) = t.to_timeline(x, y);
-            let over = t
-                .hits
-                .borrow()
-                .iter()
-                .any(|h| x >= h.x && x <= h.x + h.w && y >= h.y && y <= h.y + h.h);
+            let over = t.hit(x, y).is_some();
             t.area
                 .set_cursor_from_name(if over { Some("pointer") } else { None });
         });
@@ -474,6 +450,90 @@ impl TimelineView {
         (out, y + 12.0, tops)
     }
 
+    /// Years between two marks on the axis, at this zoom.
+    fn year_step(&self) -> i32 {
+        [10, 25, 50, 100, 250, 500].into_iter().find(|s| *s as f64 * self.zoom.get() >= 70.0).unwrap_or(500)
+    }
+
+    /// Under the eras and years at the top, which stay as you scroll down.
+    fn under_top(&self, y: f64) -> bool {
+        y < self.scroll.vadjustment().value() + ERA_H + AXIS_H
+    }
+
+    /// The eras, the years and what you're reading, over the rest and always
+    /// at the top of the view: further down there was no telling when you were.
+    fn draw_top(&self, cr: &gtk::cairo::Context, pl: &pango::Layout, width: f64, dark: bool) {
+        let tl = timeline::timeline();
+        let fg = if dark { 1.0 } else { 0.0 };
+        let left = self.scroll.hadjustment().value();
+        let view_w = self.scroll.hadjustment().page_size();
+        let top = self.scroll.vadjustment().value();
+        cr.save().ok();
+        cr.translate(0.0, top);
+        if top > 0.0 {
+            let bg = if dark { 0.14 } else { 0.98 };
+            cr.set_source_rgb(bg, bg, bg);
+            cr.rectangle(0.0, 0.0, width, ERA_H + AXIS_H);
+            let _ = cr.fill();
+            cr.set_source_rgba(fg, fg, fg, 0.15);
+            cr.rectangle(0.0, ERA_H + AXIS_H, width, 1.0);
+            let _ = cr.fill();
+        }
+        let mut font = pango::FontDescription::from_string("Sans 9.5");
+        font.set_weight(pango::Weight::Bold);
+        pl.set_font_description(Some(&font));
+        for (i, era) in tl.eras.iter().enumerate() {
+            let (x0, x1) = (self.x_of(era.start), self.x_of(era.end));
+            let eras = crate::colours::eras();
+            let (r, g, b) = eras[i % eras.len()];
+            cr.set_source_rgba(r, g, b, if dark { 0.35 } else { 0.55 });
+            cr.rectangle(x0, 0.0, x1 - x0, ERA_H);
+            let _ = cr.fill();
+            pl.set_text(&era.title);
+            let (tw, th) = pl.pixel_size();
+            if (tw as f64) < x1 - x0 - 8.0 {
+                // keep the title in view while its era is on screen
+                let tx = (x0 + 6.0).max(left + 8.0).min(x1 - tw as f64 - 6.0);
+                cr.set_source_rgba(fg, fg, fg, 0.85);
+                cr.move_to(tx, (ERA_H - th as f64) / 2.0);
+                pangocairo::functions::show_layout(cr, pl);
+            }
+        }
+        font.set_weight(pango::Weight::Normal);
+        pl.set_font_description(Some(&font));
+        let (first, last) = (self.year_of(left - 200.0), self.year_of(left + view_w + 200.0));
+        let step = self.year_step();
+        for yr in ((FIRST / step) * step..=LAST).step_by(step as usize).filter(|y| (first..=last).contains(&(*y as f64))) {
+            pl.set_text(&if yr == 0 { "BC | AD".to_string() } else { timeline::year(yr, false) });
+            cr.set_source_rgba(fg, fg, fg, 0.55);
+            cr.move_to(self.x_of(yr) - pl.pixel_size().0 as f64 / 2.0, ERA_H + 5.0);
+            pangocairo::functions::show_layout(cr, pl);
+        }
+        if let Some((s, _, label)) = self.marker.borrow().as_ref() {
+            let (r, g, b) = rgb(0x3584e4);
+            pl.set_markup(&format!("<b>{}</b>", glib::markup_escape_text(&format!("You are reading {label}"))));
+            let (tw, th) = pl.pixel_size();
+            let tx = self.x_of(*s) + 6.0;
+            cr.set_source_rgb(r, g, b);
+            rounded(cr, tx - 4.0, ERA_H + AXIS_H - 6.0, tw as f64 + 8.0, th as f64 + 4.0, 6.0);
+            let _ = cr.fill();
+            cr.set_source_rgb(1.0, 1.0, 1.0);
+            cr.move_to(tx, ERA_H + AXIS_H - 4.0);
+            pangocairo::functions::show_layout(cr, pl);
+            pl.set_attributes(None);
+        }
+        cr.restore().ok();
+    }
+
+    /// What's under the pointer, if it isn't behind the top.
+    fn hit(&self, x: f64, y: f64) -> Option<Hit> {
+        let (x, y) = self.to_timeline(x, y);
+        if self.under_top(y) {
+            return None;
+        }
+        self.hits.borrow().iter().find(|h| x >= h.x && x <= h.x + h.w && y >= h.y && y <= h.y + h.h).copied()
+    }
+
     fn draw(&self, area: &gtk::DrawingArea, cr: &gtk::cairo::Context, width: f64, height: f64) {
         let tl = timeline::timeline();
         let dark = adw::StyleManager::default().is_dark();
@@ -500,34 +560,14 @@ impl TimelineView {
             let x1 = self.x_of(era.end);
             let eras = crate::colours::eras();
             let (r, g, b) = eras[i % eras.len()];
-            cr.set_source_rgba(r, g, b, if dark { 0.35 } else { 0.55 });
-            cr.rectangle(x0, 0.0, x1 - x0, ERA_H);
-            let _ = cr.fill();
             // a faint wash down the whole canvas
             cr.set_source_rgba(r, g, b, if dark { 0.05 } else { 0.08 });
             cr.rectangle(x0, ERA_H, x1 - x0, height - ERA_H);
             let _ = cr.fill();
-            pl.set_text(&era.title);
-            font.set_weight(pango::Weight::Bold);
-            pl.set_font_description(Some(&font));
-            let (tw, th) = pl.pixel_size();
-            if (tw as f64) < x1 - x0 - 8.0 {
-                // keep the title in view while its era is on screen
-                let tx = (x0 + 6.0).max(left + 8.0).min(x1 - tw as f64 - 6.0);
-                cr.set_source_rgba(fg.0, fg.1, fg.2, 0.85);
-                cr.move_to(tx, (ERA_H - th as f64) / 2.0);
-                pangocairo::functions::show_layout(cr, &pl);
-            }
         }
-        font.set_weight(pango::Weight::Normal);
-        pl.set_font_description(Some(&font));
 
-        // axis
-        let z = self.zoom.get();
-        let step = [10, 25, 50, 100, 250, 500]
-            .into_iter()
-            .find(|s| *s as f64 * z >= 70.0)
-            .unwrap_or(500);
+        // a line down from each year
+        let step = self.year_step();
         let mut yr = (FIRST / step) * step;
         while yr <= LAST {
             if (yr as f64) >= first_vis && (yr as f64) <= last_vis {
@@ -535,22 +575,12 @@ impl TimelineView {
                 cr.set_source_rgba(fg.0, fg.1, fg.2, 0.12);
                 cr.rectangle(x, ERA_H, 1.0, height - ERA_H);
                 let _ = cr.fill();
-                let label = if yr == 0 {
-                    "BC | AD".to_string()
-                } else {
-                    timeline::year(yr, false)
-                };
-                pl.set_text(&label);
-                let (tw, _) = pl.pixel_size();
-                cr.set_source_rgba(fg.0, fg.1, fg.2, 0.55);
-                cr.move_to(x - tw as f64 / 2.0, ERA_H + 5.0);
-                pangocairo::functions::show_layout(cr, &pl);
             }
             yr += step;
         }
 
         // the passage being read
-        if let Some((s, e, label)) = self.marker.borrow().as_ref() {
+        if let Some((s, e, _)) = self.marker.borrow().as_ref() {
             let x0 = self.x_of(*s);
             let x1 = self.x_of(*e).max(x0 + 3.0);
             cr.set_source_rgba(ar, ag, ab, 0.16);
@@ -559,26 +589,6 @@ impl TimelineView {
             cr.set_source_rgba(ar, ag, ab, 0.9);
             cr.rectangle(x0, ERA_H, 2.0, height - ERA_H);
             let _ = cr.fill();
-            pl.set_markup(&format!(
-                "<b>{}</b>",
-                glib::markup_escape_text(&format!("You are reading {label}"))
-            ));
-            let (tw, th) = pl.pixel_size();
-            let tx = x0 + 6.0;
-            cr.set_source_rgba(ar, ag, ab, 1.0);
-            rounded(
-                cr,
-                tx - 4.0,
-                ERA_H + AXIS_H - 6.0,
-                tw as f64 + 8.0,
-                th as f64 + 4.0,
-                6.0,
-            );
-            let _ = cr.fill();
-            cr.set_source_rgb(1.0, 1.0, 1.0);
-            cr.move_to(tx, ERA_H + AXIS_H - 4.0);
-            pangocairo::functions::show_layout(cr, &pl);
-            pl.set_attributes(None);
         }
 
         // lanes
@@ -695,7 +705,7 @@ impl TimelineView {
             cr.move_to(tx, ty);
             pangocairo::functions::show_layout(cr, &pl);
         }
-        let _ = width;
+        self.draw_top(cr, &pl, width, dark);
         *self.hits.borrow_mut() = hits;
     }
 
@@ -1112,6 +1122,40 @@ mod tests {
                 t.zoom_by(0.5, None);
             }
             assert!(t.zoom.get() > 0.0);
+        });
+    }
+
+    /// The owner: further down, the eras and years were gone.
+    #[test]
+    fn the_eras_and_years_stay_at_the_top_as_you_scroll_down() {
+        gtk_test(|| {
+            let (_c, t) = page_reading("1Kgs", 12);
+            let adj = t.scroll.vadjustment();
+            let band = || {
+                let mut surface = gtk::cairo::ImageSurface::create(gtk::cairo::Format::ARgb32, 900, 80).unwrap();
+                {
+                    let cr = gtk::cairo::Context::new(&surface).unwrap();
+                    let (x, y) = t.offset();
+                    cr.translate(-x, -y);
+                    let (cw, ch) = t.canvas.size_request();
+                    t.draw(&t.area, &cr, cw as f64, ch as f64);
+                }
+                surface.flush();
+                let stride = surface.stride() as usize;
+                let data = surface.data().unwrap();
+                // the band of eras, alpha and all
+                (0..900).map(|x| data[10 * stride + x * 4 + 3]).filter(|a| *a > 0).count()
+            };
+            let eras = band();
+            adj.set_value(adj.upper() - adj.page_size());
+            assert!(adj.value() > 100.0, "there's more below: {}", adj.value());
+            settle();
+            assert!(eras > 800 && band() >= eras, "{eras} then {}", band());
+            // and nothing behind it is clicked
+            let (ox, oy) = t.offset();
+            let behind = Hit { x: ox + 100.0, y: oy + 10.0, w: 50.0, h: 20.0, idx: 0 };
+            t.hits.borrow_mut().insert(0, behind);
+            assert!(t.hit(120.0, 20.0).is_none());
         });
     }
 
