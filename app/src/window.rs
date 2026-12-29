@@ -128,6 +128,7 @@ pub(crate) fn arrive(c: &Rc<Ctx>) {
 /// panel if it's open, and round again; Shift+F6 goes the other way.
 pub(crate) fn next_region(c: &Ctx, back: bool) {
     let (Some(list), Some(stack), Some(win)) = (c.sidebar.get(), c.stack.get(), c.window.get()) else { return };
+    c.sent.set(c.sent.get() + 1);
     let focus = gtk::prelude::GtkWindowExt::focus(win);
     let within = |w: &gtk::Widget| focus.as_ref().is_some_and(|f| f == w || f.is_ancestor(w));
     let on_bible = stack.visible_child_name().as_deref() == Some("bible");

@@ -91,6 +91,8 @@ fn links(of: &Person, ties: &[Tie]) -> String {
             let name = if p.unnamed() { format!("{name} ({})", t("not named")) } else { name };
             if supposed(of, p) {
                 format!("{name} ({})", t("“as was supposed”, Luke 3:23"))
+            } else if of.siblings.iter().any(|t| t.who == x.who) && people().half(of, p) {
+                format!("{name} ({})", t("half"))
             } else if x.perhaps {
                 format!("{name} ({})", t("perhaps"))
             } else {
@@ -163,7 +165,9 @@ pub fn in_words(p: &Person) -> String {
     };
     if !p.people && !p.unsaid {
         say(if p.woman { "Daughter of" } else { "Son of" }, &p.parents);
-        say(if p.woman { "Sister of" } else { "Brother of" }, &p.siblings);
+        let (halves, whole): (Vec<Tie>, Vec<Tie>) = p.siblings.iter().partition(|x| people().half(p, &list[x.who]));
+        say(if p.woman { "Sister of" } else { "Brother of" }, &whole);
+        say(if p.woman { "Half-sister of" } else { "Half-brother of" }, &halves);
         say(if p.woman { "Wife of" } else { "Husband of" }, &p.mates);
         say(if p.woman { "Mother of" } else { "Father of" }, &p.children);
     }

@@ -82,6 +82,8 @@ impl Section for CharactersView {
         self.characters.arrived();
         if self.tabs[0].is_active() && self.characters.root.visible_child_name().as_deref() == Some("list") {
             self.characters.start();
+        } else if self.tabs[1].is_active() {
+            self.family.start();
         }
     }
 }

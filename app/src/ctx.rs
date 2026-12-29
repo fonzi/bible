@@ -99,6 +99,8 @@ pub struct Ctx {
     /// the verse last read in each chapter, and whether Back is what's asked
     pub left_at: RefCell<std::collections::HashMap<(String, u16), u16>>,
     pub back: Cell<bool>,
+    /// how often F6 has moved the keyboard
+    pub sent: Cell<u32>,
     /// the page someone's page was opened from, for its Back
     pub character_from: RefCell<String>,
     journey_cb: RefCell<Option<Box<dyn Fn(&str, u16)>>>,
@@ -159,6 +161,7 @@ impl Ctx {
             word_asked: RefCell::default(),
             left_at: RefCell::default(),
             back: Cell::new(false),
+            sent: Default::default(),
             character_from: RefCell::default(),
             journey_cb: RefCell::new(None),
             character_cb: RefCell::new(None),

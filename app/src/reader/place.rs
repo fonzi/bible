@@ -39,6 +39,7 @@ impl Reader {
         let w = Rc::downgrade(self);
         self.split.connect_show_sidebar_notify(move |s| {
             if let Some(r) = w.upgrade() {
+                r.mark_selected();
                 if !s.is_collapsed() {
                     r.keep_place();
                 }

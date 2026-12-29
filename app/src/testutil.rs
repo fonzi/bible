@@ -109,6 +109,9 @@ pub fn ctx() -> Rc<Ctx> {
     let c = Ctx::new();
     // most tests look at the panel; how it starts has one of its own
     c.config.borrow_mut().side_panel = true;
+    // (nor on what the test before this one left it on: GitHub runs them all
+    // in one go, and one failed there for that)
+    c.config.borrow_mut().side_panel_on.clear();
     c
 }
 

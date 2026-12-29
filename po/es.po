@@ -1264,10 +1264,10 @@ msgstr "Entre la barra lateral, la página y el panel lateral"
 msgid "Use this colour"
 msgstr "Usar este color"
 
-msgid "Has a footnote"
+msgid "Has a footnote, in its menu"
 msgstr "Tiene una nota al pie"
 
-msgid "Has footnotes"
+msgid "Has footnotes, in its menu"
 msgstr "Tiene notas al pie"
 
 msgid "Footnote:"
@@ -1668,3 +1668,33 @@ msgstr "a"
 
 msgid "Greek and Hebrew under the text"
 msgstr "Griego y hebreo bajo el texto"
+
+msgid "half"
+msgstr "de un solo padre"
+
+msgid "Half-sister of"
+msgstr "Medio hermana de"
+
+msgid "Half-brother of"
+msgstr "Medio hermano de"
+
+msgid "Did you mean"
+msgstr "¿Querías decir"
+
+msgid "Opened in the Bible:"
+msgstr "Abierto en la Biblia:"
+
+msgid "The voice didn’t answer"
+msgstr "La voz no respondió"
+
+msgid "Your computer’s voice couldn’t read this."
+msgstr "La voz de tu computadora no pudo leer esto."
+
+msgid "Choose a Voice"
+msgstr "Elegir una voz"
+
+msgid "Modern English, with the Deuterocanon"
+msgstr "Inglés moderno, con los deuterocanónicos"
+
+msgid "Your computer’s voice, until the recording is downloaded"
+msgstr "La voz de tu computadora, hasta que se descargue la grabación"

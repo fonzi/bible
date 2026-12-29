@@ -19,7 +19,7 @@ use std::sync::Arc;
 /// is taken), its title, what it is, and Psalm 23:1 as it has it.
 const FIRST: [(&[&str], &str, &str, &str); 2] = [
     (&["KJV", "engKJV2006eb"], "King James Version", "Traditional English", "The LORD is my shepherd; I shall not want."),
-    (&["engWEB2015eb", "WEB"], "World English Bible", "Modern English", "Yahweh is my shepherd; I shall lack nothing."),
+    (&["engWEB2015eb", "WEB"], "World English Bible", "Modern English, with the Deuterocanon", "Yahweh is my shepherd; I shall lack nothing."),
 ];
 
 const DEVOTIONALS: [(&[&str], &str, &str); 2] = [
@@ -452,9 +452,15 @@ fn other_page(f: &Rc<Flow>) -> adw::NavigationPage {
     body.append(&said);
     let p = page(&t("Another Bible"), &t("Another Bible"), &t("All free. Pick one and it downloads while you carry on."), body.upcast_ref(), None, "setup-other-bibles");
     let shown: Rc<RefCell<Rc<Vec<RemoteModule>>>> = Rc::default();
+    // why there's nothing to look through, if there isn't: "nothing by that
+    // name" said there was no Spanish Bible, and no Greek
+    let lost: Rc<RefCell<String>> = Rc::default();
     let fill = {
-        let (f, list, said, shown, find) = (f.clone(), list.clone(), said.clone(), shown.clone(), find.clone());
+        let (f, list, said, shown, find, lost) = (f.clone(), list.clone(), said.clone(), shown.clone(), find.clone(), lost.clone());
         Rc::new(move || {
+            if !lost.borrow().is_empty() {
+                return; // it's said already, and stays
+            }
             list.remove_all();
             let all = shown.borrow().clone();
             let (some, more) = matching(&all, &find.text(), &crate::i18n::pick(&f.ctx.config.borrow().language));
@@ -510,8 +516,10 @@ fn other_page(f: &Rc<Flow>) -> adw::NavigationPage {
                 fill();
             }
             Ok(Err(e)) => {
-                said.set_label(&crate::ctx::download_error(&e.to_string()));
+                let why = crate::ctx::download_error(&e.to_string());
+                said.set_label(&why);
                 said.set_visible(true);
+                *lost.borrow_mut() = why;
             }
             Err(_) => {
                 said.set_label(&t("The download stopped."));
@@ -769,6 +777,30 @@ mod tests {
         f.dialog.present(Some(&win));
         pump();
         (ctx, f, win)
+    }
+
+    /// Rosa and Nikos, offline: "Nothing by that name", for "Spanish" and for
+    /// "Greek". The list never came, and that's what it says.
+    #[test]
+    fn a_list_that_never_came_isn_t_a_name_not_found() {
+        gtk_test(|| {
+            let (ctx, f, win) = started();
+            ctx.config.borrow_mut().sources = vec![crate::config::SourceCfg { name: "none".into(), url: "http://127.0.0.1:9/none".into(), enabled: true, custom: true }];
+            f.nav.push(&other_page(&f));
+            let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
+            let (_, page) = on(&f);
+            let find: gtk::SearchEntry = find_named(&page, "setup-find").unwrap().downcast().unwrap();
+            while has_text(&page, "Looking at what there is…") && std::time::Instant::now() < until {
+                pump();
+            }
+            find.set_text("Spanish");
+            for _ in 0..60 {
+                pump();
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            assert!(!has_text(&page, "Nothing by that name. Try the language, or part of the title."));
+            win.destroy();
+        });
     }
 
     /// The owner: adding a devotional closed the intro and left him in

@@ -417,13 +417,22 @@ fn menus(r: &Rc<Reader>, ctx: &Rc<Ctx>, c: &Controls) {
                 let st = r.state.borrow();
                 (st.book.clone(), st.chapter.max(1))
             };
-            let verses = m.chapter(&bk, c).into_iter().filter_map(|(v, _)| m.verse_plain(&bk, c, v).map(|t| (v, t))).collect();
+            let mut verses: Vec<(u16, String)> = m.chapter(&bk, c).into_iter().filter_map(|(v, _)| m.verse_plain(&bk, c, v).map(|t| (v, t))).collect();
+            // from where you are, not from the top; the last verse is the end
+            let sel = r.state.borrow().sel;
+            if sel > 1 && verses.last().is_some_and(|l| l.0 > sel) {
+                verses.retain(|(v, _)| *v >= sel);
+            }
             (verses, m.lang())
         });
         let w = Rc::downgrade(r);
         r.player.set_on_verse(move |v| {
             if let Some(r) = w.upgrade() {
                 r.mark_reading(v);
+                // stopped and started again, it goes on from here
+                if v > 0 {
+                    r.state.borrow_mut().sel = v;
+                }
             }
         });
         let w = Rc::downgrade(r);

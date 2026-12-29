@@ -396,6 +396,17 @@ impl Reader {
     /// F6 into the text: the verse being read, or the first one in sight.
     pub(super) fn focus_text(&self) -> bool {
         let verse = self.state.borrow().sel;
+        // back to the verse the arrows had reached, unless another was
+        // picked since: coming back from the sidebar began again at the top
+        if verse == 0 || self.picked.get() != verse {
+            let at = self.key_row.upgrade().filter(|r| r.is_mapped() && r.widget_name().parse::<u16>().is_ok());
+            let seen = |r: &gtk::Widget| {
+                r.compute_bounds(&self.scroller).is_some_and(|b| b.y() + b.height() > 0.0 && (b.y() as i32) < self.scroller.height())
+            };
+            if let Some(r) = at.filter(seen) {
+                return r.grab_focus();
+            }
+        }
         let mut first_seen = None;
         let top = self.scroller.vadjustment().value();
         let mut ch = self.list.first_child();

@@ -982,6 +982,42 @@ fn the_side_panel_comes_back_on_what_it_was_on() {
     });
 }
 
+/// Rosa: "Add note" on the Annunciation opened Matthew Henry beside it, whom
+/// she never asked. The panel opens on what's asked for, and nothing else.
+#[test]
+fn a_note_opens_no_commentary_with_it() {
+    gtk_test(|| {
+        let (c, r) = fresh();
+        let win = crate::testutil::in_window(&r.root);
+        r.open(&Ref::new("Luke", 1, 28));
+        r.split.set_show_sidebar(false);
+        wait(300);
+        assert!(!r.panel_stack.any_on());
+        let row = r.row_for(28).unwrap();
+        r.show_verse_popover(&row, 28);
+        let pop = r.menu.upgrade().unwrap();
+        crate::testutil::descendants(pop.upcast_ref()).iter().find_map(|x| crate::testutil::button(x, "Add note")).expect("Add note").emit_clicked();
+        wait(500);
+        assert!(r.split.shows_sidebar() && r.panel_stack.is_on("notes") && !r.panel_stack.is_on("commentary"));
+        win.close();
+        clean(&c);
+    });
+}
+
+/// Rosa and Marcus: Listen began at verse 1, wherever they were.
+#[test]
+fn the_voice_reads_from_the_verse_you_re_on() {
+    gtk_test(|| {
+        let (c, r) = fresh();
+        r.open(&Ref::new("John", 3, 16));
+        let first = r.player.to_read().first().map(|v| v.0);
+        assert_eq!(first, Some(16));
+        r.open(&Ref::new("John", 3, 0));
+        assert_eq!(r.player.to_read().first().map(|v| v.0), Some(1));
+        clean(&c);
+    });
+}
+
 /// QA: the initial is a picture, and the label begins "here was": picking the
 /// first word asked what "here" means.
 #[test]

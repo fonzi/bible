@@ -20,6 +20,17 @@
   is or what it means.
 - All of it from STEPBible's data, checked against the text and marked where
   it isn't certain. Nothing written by an AI.
+- Add note opens your note, and no commentary with it.
+- Listen reads from the verse you're on. If the computer's voice doesn't
+  answer, it says so. When a recording isn't downloaded, or can't be, the
+  computer's voice reads instead.
+- Search offers the word you meant when it's misspelt, and a passage typed
+  there opens in a Bible that has it.
+- Search finds the psalms' titles too, such as "Song of degrees".
+- By keyboard, Tab no longer stays on a verse for ever, and F6 to the sidebar
+  and back returns to your verse.
+- The Orthodox calendar marks every strict fast as one, and says when fish
+  stops before Christmas.
 - **Word study** starts with the word you pressed and its meaning in plain
   English, before the Greek or Hebrew.
 

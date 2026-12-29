@@ -366,7 +366,25 @@ impl Search {
             .next()
             .filter(|f| f.start == 0 && f.end >= q.trim().len())
         {
-            self.ctx.open_ref(&r.r);
+            // in the Bible chosen here, or the first that has the book
+            let lib = self.ctx.lib();
+            let has = |n: &String| lib.get(n).is_some_and(|m| m.books().contains(&r.r.book));
+            let names = self.names.borrow().clone();
+            let here = names.get(self.dd.selected() as usize).cloned();
+            let bible = here.filter(|n| has(n)).or_else(|| names.iter().find(|n| has(n)).cloned()).unwrap_or_default();
+            // nothing left under it from the search before
+            self.gen.set(self.gen.get() + 1);
+            self.bar.set_visible(false);
+            self.show_people("");
+            self.others.set_visible(false);
+            self.pagers.iter().for_each(|p| p.0.set_visible(false));
+            self.drawn.set(self.drawn.get() + 1);
+            while let Some(c) = self.results.first_child() {
+                self.results.remove(&c);
+            }
+            self.results.set_visible(false);
+            self.status.set_text(&format!("{} {}", crate::i18n::t("Opened in the Bible:"), r.r));
+            self.ctx.open_ref_in(&r.r, &bible);
             return;
         }
         let Some(name) = self
@@ -448,6 +466,16 @@ impl Search {
             if !none || is_strong(&q) {
                 return;
             }
+            // a slip of the spelling: said, with the word it's near
+            let (m2, q2) = (s.ctx.lib().get(&name), q.clone());
+            let meant = if exact_only { None } else { gio::spawn_blocking(move || m2.and_then(|m| m.respelt(&q2))).await.ok().flatten() };
+            if s.gen.get() != gen {
+                return;
+            }
+            if let Some(word) = meant {
+                s.did_you_mean(&word);
+                return;
+            }
             // not said here: is it in another Bible you have?
             let lib = s.ctx.lib();
             let others: Vec<_> = s.names.borrow().iter().filter(|n| **n != name).take(6).filter_map(|n| lib.get(n).map(|m| (n.clone(), m))).collect();
@@ -461,6 +489,24 @@ impl Search {
                 s.offer_others();
             }
         });
+    }
+
+    /// "Did you mean divorce?", in place of the other Bibles to look in.
+    fn did_you_mean(&self, words: &str) {
+        self.others.remove_all();
+        let said = format!("{} “{words}”?", crate::i18n::t("Did you mean"));
+        let b = gtk::Button::builder().label(&said).css_classes(["pill", "suggested-action"]).build();
+        b.set_widget_name("search-meant");
+        let (w, words) = (self.me.borrow().clone(), words.to_string());
+        b.connect_clicked(move |_| {
+            if let Some(s) = w.upgrade() {
+                s.entry.set_text(&words);
+                s.run();
+            }
+        });
+        self.others.insert(&b, -1);
+        self.others.set_visible(true);
+        self.ctx.say(&said);
     }
 
     /// The people of that name, up to four, over the verses.

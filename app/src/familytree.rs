@@ -61,6 +61,8 @@ pub struct FamilyTree {
     /// each layer's top and bottom row, as the data has it
     spans: Vec<(f64, f64)>,
     flight: RefCell<Option<adw::TimedAnimation>>,
+    /// where each name was last written: what's pressed is the name there
+    written: RefCell<Vec<(f64, f64, f64, f64, usize)>>,
 }
 
 impl FamilyTree {
@@ -159,6 +161,7 @@ impl FamilyTree {
             selected: Cell::new(None),
             spans,
             flight: RefCell::new(None),
+            written: RefCell::default(),
         });
         me.wire(&whole, &inn, &out);
         me
@@ -429,7 +432,7 @@ impl FamilyTree {
         self.side.set_reveal_child(true);
         self.placed.set(true);
         // (the panel came up in silence)
-        let kin = crate::characters::family(p).iter().map(|(w, t)| format!("{w}: {}", t.iter().map(|x| if crate::characters::supposed(p, &people().list[x.who]) { format!("{} {}", people().list[x.who].name, crate::i18n::t("“as was supposed”, Luke 3:23")) } else if x.perhaps { format!("{} {}", crate::i18n::t("perhaps"), people().list[x.who].name) } else { people().list[x.who].name.clone() }).collect::<Vec<_>>().join(", "))).collect::<Vec<_>>().join(". ");
+        let kin = crate::characters::family(p).iter().map(|(w, t)| format!("{w}: {}", t.iter().map(|x| if crate::characters::supposed(p, &people().list[x.who]) { format!("{} {}", people().list[x.who].name, crate::i18n::t("“as was supposed”, Luke 3:23")) } else if people().half(p, &people().list[x.who]) && p.siblings.iter().any(|s| s.who == x.who) { format!("{} ({})", people().list[x.who].name, crate::i18n::t("half")) } else if x.perhaps { format!("{} {}", crate::i18n::t("perhaps"), people().list[x.who].name) } else { people().list[x.who].name.clone() }).collect::<Vec<_>>().join(", "))).collect::<Vec<_>>().join(". ");
         self.ctx.say(&format!("{}. {}. {kin}", told_apart(p), who(p)));
         let s = self.view.get().s.max(0.95);
         let (w, h) = self.size();
@@ -551,6 +554,11 @@ impl FamilyTree {
         if y < HEAD {
             return None;
         }
+        // a name first: from afar they're written over the dots, and pressing
+        // Moses opened whoever's dot was nearest
+        if let Some(b) = self.written.borrow().iter().rev().find(|b| (b.0..b.0 + b.2).contains(&x) && (b.1 - 3.0..b.1 + b.3 + 3.0).contains(&y)) {
+            return Some(b.4);
+        }
         let wide = if self.named() { 110.0 * self.view.get().s } else { 0.0 };
         let near = |p: &Person| {
             let (px, py) = self.at(p);
@@ -571,6 +579,7 @@ impl FamilyTree {
     }
 
     fn draw(&self, area: &gtk::DrawingArea, cr: &gtk::cairo::Context, w: f64, h: f64) {
+        self.written.borrow_mut().clear();
         let list = &people().list;
         let v = self.view.get();
         let dark = adw::StyleManager::default().is_dark();
@@ -687,6 +696,7 @@ impl FamilyTree {
             pl.set_text(&label(p));
             let (tw, th) = pl.pixel_size();
             let (tw, th) = (tw as f64, th as f64);
+            self.written.borrow_mut().push((x - 2.0, y - th / 2.0, tw + 5.0, th, i));
             set(paper, 0.86);
             cr.rectangle(x - 2.0, y - th / 2.0, tw + 5.0, th);
             let _ = cr.fill();
@@ -900,6 +910,18 @@ mod tests {
                 let cr = gtk::cairo::Context::new(&surface).unwrap();
                 tree.draw(&tree.area, &cr, 900.0, 700.0);
                 assert!(cr.status().is_ok(), "at {s}");
+            }
+            // from afar, a name pressed is that one (Moses opened Rehabiah)
+            tree.look(View { s: LEAST, ..tree.view.get() });
+            tree.fit(false);
+            let surface = gtk::cairo::ImageSurface::create(gtk::cairo::Format::ARgb32, 900, 700).unwrap();
+            tree.draw(&tree.area, &gtk::cairo::Context::new(&surface).unwrap(), 900.0, 700.0);
+            let names = tree.written.borrow().clone();
+            assert!(!tree.named() && names.len() > 4, "{}", names.len());
+            for (x, y, w, h, i) in names.iter().filter(|n| n.1 > HEAD) {
+                for along in [0.1, 0.5, 0.9] {
+                    assert_eq!(tree.hit(x + w * along, y + h / 2.0), Some(*i), "{}", people().list[*i].name);
+                }
             }
             tree.look(View { x: 0.0, y: 0.0, s: 0.5 });
             let under = |v: View| (v.x + 100.0 / v.s, v.y + 80.0 / v.s);

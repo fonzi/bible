@@ -329,6 +329,21 @@ once its test is in the app's own suite.
 | 290 | A typed apostrophe, "Judea" or two spaces found nothing | bug hunt | high |
 | 291 | Searching "forest" by its sense matched every "for" | bug hunt | medium |
 | 292 | A plan with a skipped day, and today read, said "on track" | bug hunt | low |
+| 293 | Any section of the side panel opened from the verse’s menu brought the commentary with it | new users | high |
+| 294 | Offline, the setup’s list of Bibles said “Nothing by that name” | new users | medium |
+| 295 | Listen began at verse 1, wherever you were; a voice that didn’t answer said nothing lasting | new users | high |
+| 296 | Tab on a verse did nothing, for ever, by keyboard | new users | high |
+| 297 | F6 to the sidebar and back lost the verse the arrows had reached | new users | medium |
+| 298 | “Follow the church year” looked switched off on a white day, in light | new users | low |
+| 299 | “Read” in Today’s church history did nothing offline | new users | medium |
+| 300 | A slip of the spelling (“divorse”) found nothing and offered nothing | new users | medium |
+| 301 | A passage typed in Search opened in a Bible without it, the last search still under it | new users | medium |
+| 302 | Orthodox days called strict were marked as ordinary fasts; no word on fish after 17 December | new users | high |
+| 303 | Pressing a name painted on the tree from afar opened no one; half-siblings were called full | new users | medium |
+| 304 | The verse in the middle of the page looked highlighted though nobody picked it | new users | low |
+| 305 | Play was greyed out when a recording couldn’t download, with a voice there to read | new users | high |
+| 306 | F6 while a chapter was still opening: the page took the keyboard back | GitHub’s tests | medium |
+| 307 | The psalms’ titles (“Song of degrees”) weren’t searched | bug hunt | medium |
 
 ## Open
 

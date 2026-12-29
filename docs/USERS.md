@@ -18,6 +18,12 @@ people: they find things to check, they don't prove what people think.
 One user of each kind, doing different things each time: a point up or down
 means little. What they ran into means more.
 
+**Six new ones** (29 December, simulated by another model than the one that
+writes the app, exploring freely with no errands): a Spanish-speaking
+Catholic 5, a student who isn't Christian 4, a dyslexic listener 4, an e-Sword
+teacher 6, an Orthodox seminarian 7, a blind choir director 6. They found bugs
+293 to 304.
+
 **Before 0.23** (0.22 was never released on its own), *can't see* gave 3:
 Preferences opened from the main menu, closed with Escape, left the whole
 keyboard dead. On the fixed build she gave 8, her best yet. The fix itself then broke the

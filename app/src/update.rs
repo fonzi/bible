@@ -147,28 +147,29 @@ pub fn check(ctx: &Rc<Ctx>, banner: &adw::Banner, force: bool, report: Option<Bo
     });
 }
 
-fn offer(_ctx: &Rc<Ctx>, banner: &adw::Banner, r: Release) {
+fn offer(ctx: &Rc<Ctx>, banner: &adw::Banner, r: Release) {
     // Flatpaks are updated by GNOME Software or `flatpak update`
     if std::path::Path::new("/.flatpak-info").exists() {
         return;
     }
     let can_install = r.deb.is_some() && glib::find_program_in_path("pkexec").is_some();
-    show_offer(banner, r, can_install);
+    show_offer(ctx, banner, r, can_install);
 }
 
 /// The banner offering a newer version: Update (installs the .deb) when it
 /// can, else Download (opens the release page).
-fn show_offer(banner: &adw::Banner, r: Release, can_install: bool) {
+fn show_offer(ctx: &Rc<Ctx>, banner: &adw::Banner, r: Release, can_install: bool) {
     banner.set_title(&crate::i18n::t("Bible {} is available. You have {}.").replacen("{}", &r.version, 1).replacen("{}", CURRENT, 1));
     banner.set_button_label(Some(&crate::i18n::t(if can_install { "Update" } else { "Download" })));
     banner.set_revealed(true);
     // 0: offering, 1: updating, 2: updated and ready to restart
     let state = Rc::new(std::cell::Cell::new(0u8));
+    let web = ctx.clone();
     banner.connect_button_clicked(move |b| match state.get() {
         2 => restart(),
         1 => {}
         _ if !can_install => {
-            gtk::UriLauncher::new(&r.page).launch(gtk::Window::NONE, gio::Cancellable::NONE, |_| {});
+            web.open_web(&r.page);
             b.set_revealed(false);
         }
         _ => {
@@ -328,7 +329,7 @@ mod tests {
     fn the_banner_offers_an_update_it_can_install() {
         crate::testutil::gtk_test(|| {
             let b = adw::Banner::new("");
-            show_offer(&b, release(Some("https://x/deb")), true);
+            show_offer(&crate::testutil::ctx(), &b, release(Some("https://x/deb")), true);
             assert!(b.is_revealed());
             assert_eq!(b.title(), format!("Bible 9.9.9 is available. You have {CURRENT}."));
             assert_eq!(b.button_label().as_deref(), Some("Update"));
@@ -339,7 +340,7 @@ mod tests {
     fn without_a_package_to_install_the_banner_offers_the_download_page() {
         crate::testutil::gtk_test(|| {
             let b = adw::Banner::new("");
-            show_offer(&b, release(None), false);
+            show_offer(&crate::testutil::ctx(), &b, release(None), false);
             assert_eq!(b.button_label().as_deref(), Some("Download"));
             assert!(b.is_revealed());
         });
@@ -389,7 +390,7 @@ mod tests {
     fn an_update_that_fails_says_so_and_can_be_tried_again() {
         crate::testutil::gtk_test(|| {
             let b = adw::Banner::new("");
-            show_offer(&b, release(Some("http://127.0.0.1:9/bible-app_9.9.9_amd64.deb")), true);
+            show_offer(&crate::testutil::ctx(), &b, release(Some("http://127.0.0.1:9/bible-app_9.9.9_amd64.deb")), true);
             b.emit_by_name::<()>("button-clicked", &[]);
             assert_eq!(b.title(), "Updating to 9.9.9…");
             assert!(b.button_label().is_none_or(|l| l.is_empty()), "nothing to press while it updates");

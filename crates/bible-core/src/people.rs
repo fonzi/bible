@@ -194,6 +194,18 @@ impl People {
     }
 
     /// Who a verse names.
+    /// Brother or sister by one parent only: both have two that are given, and
+    /// share one. And Abraham and Sarah, by his own word (Genesis 20:12).
+    pub fn half(&self, a: &Person, b: &Person) -> bool {
+        let sure = |p: &Person| -> Vec<usize> { p.parents.iter().filter(|t| !t.perhaps && !t.ancestor).map(|t| t.who).collect() };
+        let (x, y) = (sure(a), sure(b));
+        if x.len() == 2 && y.len() == 2 {
+            return x.iter().filter(|p| y.contains(p)).count() == 1;
+        }
+        let two = [a.id.as_str(), b.id.as_str()];
+        two.contains(&"Abraham@Gen.11.26") && two.contains(&"Sarah@Gen.11.29")
+    }
+
     pub fn in_verse(&self, book: &str, chapter: u16, verse: u16) -> &[usize] {
         self.by_verse.get(&(book.to_string(), chapter, verse)).map(Vec::as_slice).unwrap_or_default()
     }
@@ -386,6 +398,15 @@ mod tests {
         for (id, e) in EASTON.iter() {
             assert!(!e.join(" ").contains("(2.)"), "{id}: two people in one");
         }
+    }
+
+    /// A teacher: Sarah was his half-sister, and the page said "sister".
+    #[test]
+    fn half_brothers_and_sisters_are_called_that() {
+        let half = |a: &str, b: &str| people().half(who(a), who(b));
+        assert!(half("Sarah@Gen.11.29", "Abraham@Gen.11.26") && half("Joseph@Gen.30.24", "Reuben@Gen.29.32") && half("Isaac@Gen.17.19", "Ishmael@Gen.16.11"));
+        assert!(half("Tamar@2Sa.13.1", "Amnon@2Sa.3.2") && !half("Tamar@2Sa.13.1", "Absalom@2Sa.3.3"));
+        assert!(!half("Joseph@Gen.30.24", "Benjamin@Gen.35.18") && !half("Moses@Exo.2.10", "Aaron@Exo.4.14"));
     }
 
     /// Never the wrong Mary: each entry cites a verse of the one it's given to.

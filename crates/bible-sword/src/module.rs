@@ -497,10 +497,18 @@ impl Module {
             // "Mary" before "summary": the word itself first, each in the
             // Bible's order
             let (mut whole, mut inside) = (vec![], vec![]);
+            let titles = self.psalm_titles();
             for (r, text) in self.plain_verses(&mut progress) {
-                let low = fold(text);
+                let mut low = fold(text);
+                let mut found = text.clone();
+                if !low.contains(&q) {
+                    // a psalm's title is found too, and shown with its verse
+                    let Some(t) = titles.get(&r.chapter).filter(|_| r.verse == 1 && r.book == "Ps") else { continue };
+                    found = format!("{t} {text}");
+                    low = fold(&found);
+                }
                 if low.contains(&q) {
-                    if has_word(&low, &q) { &mut whole } else { &mut inside }.push((r.clone(), text.clone()));
+                    if has_word(&low, &q) { &mut whole } else { &mut inside }.push((r.clone(), found));
                 }
             }
             whole.append(&mut inside);
@@ -566,6 +574,30 @@ pub fn fold(text: &str) -> String {
         }
     }
     out
+}
+
+/// How many letters to change, add or take away (or two to swap) to get from
+/// one word to the other.
+fn edits(a: &str, b: &str) -> usize {
+    let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
+    let mut d = vec![vec![0usize; b.len() + 1]; a.len() + 1];
+    for (i, row) in d.iter_mut().enumerate() {
+        row[0] = i;
+    }
+    for (j, c) in d[0].iter_mut().enumerate() {
+        *c = j;
+    }
+    for i in 1..=a.len() {
+        for j in 1..=b.len() {
+            let same = usize::from(a[i - 1] != b[j - 1]);
+            let mut n = (d[i - 1][j] + 1).min(d[i][j - 1] + 1).min(d[i - 1][j - 1] + same);
+            if i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1] {
+                n = n.min(d[i - 2][j - 2] + 1);
+            }
+            d[i][j] = n;
+        }
+    }
+    d[a.len()][b.len()]
 }
 
 /// Whether `text` has `q` as words of its own, not inside a longer one.
@@ -699,6 +731,19 @@ impl Module {
         })
     }
 
+    /// The psalms' own titles ("A Song of degrees."), by psalm: part of the
+    /// text, though they have no verse. Headings an editor added aren't.
+    fn psalm_titles(&self) -> HashMap<u16, String> {
+        let Some(b) = self.v11n.book("Ps") else { return HashMap::new() };
+        let one = |c: u16| {
+            let raw = self.raw_entry("Ps", c, 1).filter(|raw| raw.contains("type=\"psalm\""))?;
+            let words: String = self.render(&raw).iter().filter(|s| s.title && s.note.is_none()).map(|s| s.text.as_str()).collect();
+            let words = words.split_whitespace().collect::<Vec<_>>().join(" ");
+            (!words.is_empty()).then_some((c, words))
+        };
+        (1..=b.chapters()).filter_map(one).collect()
+    }
+
     /// Verses with all the words of a search but one ("quiet small voice"),
     /// closest together first: for one half remembered.
     pub fn search_most(&self, query: &str, limit: usize) -> Vec<(Ref, String)> {
@@ -720,6 +765,33 @@ impl Module {
         out.into_iter().take(limit).map(|(_, r, t)| (r, t)).collect()
     }
 
+    /// The same words as this Bible spells them, when one isn't in it:
+    /// "divorse" is "divorce". None when they all are, or nothing is near.
+    pub fn respelt(&self, query: &str) -> Option<String> {
+        let mut seen: HashMap<String, usize> = HashMap::new();
+        for (_, t) in self.plain_verses(&mut |_| {}) {
+            for w in fold(t).split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()) {
+                *seen.entry(w.to_string()).or_default() += 1;
+            }
+        }
+        let mut changed = false;
+        let out: Vec<String> = fold(query)
+            .split_whitespace()
+            .map(|w| {
+                if w.len() < 4 || seen.contains_key(w) || !w.chars().all(char::is_alphabetic) {
+                    return w.to_string();
+                }
+                let far = if w.chars().count() < 7 { 1 } else { 2 };
+                let near = seen.iter().filter(|(s, _)| s.len().abs_diff(w.len()) <= far).filter_map(|(s, n)| Some((edits(w, s)).min(9)).filter(|d| *d <= far).map(|d| (d, std::cmp::Reverse(*n), s))).min();
+                near.map_or(w.to_string(), |(_, _, s)| {
+                    changed = true;
+                    s.clone()
+                })
+            })
+            .collect();
+        changed.then(|| out.join(" "))
+    }
+
     /// Verses with every word of a search in any of its forms, in any order,
     /// the ones that have them closest together first: for a phrase no verse
     /// has word for word.
@@ -729,9 +801,15 @@ impl Module {
             return vec![];
         }
         let mut out: Vec<(usize, Ref, String)> = vec![];
+        let titles = self.psalm_titles();
         for (r, text) in self.plain_verses(&mut |_| {}) {
             if let Some(n) = closeness(&roots_of(text), &want) {
                 out.push((n, r.clone(), text.clone()));
+            } else if let Some(t) = titles.get(&r.chapter).filter(|_| r.verse == 1 && r.book == "Ps") {
+                let all = format!("{t} {text}");
+                if let Some(n) = closeness(&roots_of(&all), &want) {
+                    out.push((n, r.clone(), all));
+                }
             }
         }
         // (a stable sort: as close as each other, they stay in the Bible's order)
@@ -854,6 +932,13 @@ impl Library {
 mod tests {
     /// QA: a typed apostrophe found nothing, "Judea" one verse of 31, and
     /// "forest" every "for".
+    #[test]
+    fn letters_apart() {
+        for (a, b, n) in [("divorse", "divorce", 1), ("sheperd", "shepherd", 1), ("recieve", "receive", 1), ("same", "same", 0), ("abc", "xyz", 3)] {
+            assert_eq!(super::edits(a, b), n, "{a} {b}");
+        }
+    }
+
     #[test]
     fn words_are_matched_as_people_type_them() {
         assert_eq!(super::fold("The  LORD’s Judæa"), "the lord's judaea");

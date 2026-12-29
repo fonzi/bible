@@ -201,7 +201,7 @@ impl Speaker {
                 // never finishes (no sound on this computer) ends the reading
                 let started = std::time::Instant::now();
                 let cap = longest(&text);
-                let mut stuck = false;
+                let stuck;
                 loop {
                     if started.elapsed() > cap {
                         if let Some(mut c) = child.lock().unwrap_or_else(|e| e.into_inner()).take() {

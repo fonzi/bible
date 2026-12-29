@@ -24,14 +24,15 @@ pub const ACCENTS: [(&str, &str); 7] = [
 
 /// The accent for a liturgical colour: (background with white text, text on
 /// the page), tuned for contrast in light and dark. White days are white
-/// where the page is dark, with dark words on it, and grey where it's light.
+/// where the page is dark, with dark words on it, and nearly black where it's
+/// light: a middle grey looked switched off. (Never gold: the owner.)
 pub fn season_accent(colour: &str, dark: bool) -> (&'static str, &'static str) {
     match (colour, dark) {
         ("purple", false) => ("#7340a8", "#6a3a9e"),
         ("purple", true) => ("#7d4bb5", "#c4a3ee"),
         ("gold", false) => ("#946600", "#835a00"),
         ("gold", true) => ("#946600", "#e6c06a"),
-        ("white", false) => ("#6b6b6b", "#565656"),
+        ("white", false) => ("#3a3a3a", "#3a3a3a"),
         ("white", true) => ("#dedede", "#f2f2f2"),
         ("red", false) => ("#b02a25", "#a3241f"),
         ("red", true) => ("#b8322c", "#f5958f"),

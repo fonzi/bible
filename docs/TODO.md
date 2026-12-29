@@ -38,7 +38,7 @@ one who loves the app, one who hates it, one undecided) ran into it.
 **From the users before 0.20.1, for 0.21**
 
 - [ ] The side panel's switches before what they switch (F6 reaches it now).
-- [ ] Tab stops twice on each verse; the notes list's Tab passes a note by.
+- [x] Tab stops twice on each verse; the notes list's Tab passes a note by.
 - [ ] The verse map, read out as text: which books, how many links.
 - [ ] Search, word study and map count a word three ways: say why.
 
@@ -355,4 +355,8 @@ tested or offered.
   it opens (hates it); a beginner's plan that doesn't open on a list of names
   (noob); a note's words as large as the text (middle); the open tree takes a
   new accent only when you come back to it (loves it).
-- [ ] Search in the psalms' titles ("Song of degrees" finds nothing; bug hunt, 29 December).
+- [x] Search in the psalms' titles ("Song of degrees" finds nothing; bug hunt, 29 December).
+- [ ] From the six new users (29 December): the Flood isn't on the timeline;
+  psalms by their Septuagint numbers; bringing things from a Windows computer
+  that's somewhere else; a named source for the fasting calendar, the timeline and the
+  introductions.

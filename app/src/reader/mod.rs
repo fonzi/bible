@@ -118,6 +118,8 @@ pub struct Reader {
     tabs_wide: Cell<i32>,
     /// the verse you opened or picked yourself, wherever you've scrolled to
     picked: Cell<u16>,
+    /// the verse the keyboard was on when it last left the text
+    key_row: glib::WeakRef<gtk::Widget>,
     /// what the whole header needs, while it's folded down to fit
     squeezed: Cell<Option<i32>>,
     /// the window's narrow layout (half a screen)
@@ -351,6 +353,7 @@ impl Reader {
             seen: Cell::new(false),
             tabs_wide: Cell::new(0),
             picked: Cell::new(0),
+            key_row: glib::WeakRef::new(),
             squeezed: Cell::new(None),
             narrow_layout: Cell::new(false),
             flick: Cell::new(None),
@@ -386,6 +389,16 @@ impl Reader {
         r.restore_front();
         r.wire_tabs();
         r.wire_studies();
+        {
+            let k = gtk::EventControllerFocus::new();
+            let w = Rc::downgrade(&r);
+            k.connect_leave(move |_| {
+                if let Some(r) = w.upgrade() {
+                    r.key_row.set(r.list.focus_child().as_ref());
+                }
+            });
+            r.list.add_controller(k);
+        }
         // the panel shows while any section is on; closing it (or a narrow
         // window's overlay) switches them off, opening brings the last back
         {
@@ -744,6 +757,8 @@ impl Reader {
     pub(super) fn land(&self) {
         let turn = self.landing.get() + 1;
         self.landing.set(turn);
+        // F6 pressed before it's done: the keyboard stays where that went
+        let sent = self.ctx.sent.get();
         let (w, tries, steady) = (self.me.borrow().clone(), Cell::new(0), Cell::new((0, f64::NAN)));
         glib::timeout_add_local(std::time::Duration::from_millis(50), move || {
             let Some(r) = w.upgrade().filter(|r| r.landing.get() == turn && !r.user_scrolled.get()) else { return glib::ControlFlow::Break };
@@ -759,12 +774,12 @@ impl Reader {
             if (steady.get().0 < 2 || r.scroller.vadjustment().upper() <= 1.0) && tries.get() < 40 {
                 return glib::ControlFlow::Continue;
             }
-            r.landed();
+            r.landed(r.ctx.sent.get() != sent);
             glib::ControlFlow::Break
         });
     }
 
-    fn landed(&self) {
+    fn landed(&self, left: bool) {
         let Some(win) = self.root.root().and_downcast::<gtk::Window>() else { return };
         // on an arrow, you're turning chapters; in a box or another
         // window's page, you're doing something else
@@ -772,7 +787,7 @@ impl Reader {
         if self.state.borrow().chapter > 0 {
             self.ctx.say(&self.passage_names.borrow().0.clone());
         }
-        if !busy && self.menu.upgrade().is_none() {
+        if !busy && !left && self.menu.upgrade().is_none() {
             self.hold_still();
             self.focus_text();
         }
@@ -1170,7 +1185,7 @@ impl Reader {
             // and that there's a footnote (its menu reads it)
             let marks = self.footnotes(&book, chapter, v).len();
             if marks > 0 {
-                said.push(crate::i18n::t(if marks == 1 { "Has a footnote" } else { "Has footnotes" }));
+                said.push(crate::i18n::t(if marks == 1 { "Has a footnote, in its menu" } else { "Has footnotes, in its menu" }));
                 if par.is_none() {
                     row.update_property(&[gtk::accessible::Property::Label(&heard)]);
                 }
@@ -1518,9 +1533,13 @@ impl Reader {
     fn mark_selected(&self) {
         self.name_verse(self.state.borrow().sel);
         let sel = self.state.borrow().sel;
+        // the verse you picked, or the one the side panel is about; with the
+        // panel shut, a mark that moves as you scroll says nothing, and
+        // looked like a highlight nobody had made
+        let means = self.split.shows_sidebar() || self.picked.get() == sel;
         let mut child = self.list.first_child();
         while let Some(c) = child {
-            if c.widget_name() == sel.to_string() && sel > 0 {
+            if c.widget_name() == sel.to_string() && sel > 0 && means {
                 c.add_css_class("verse-selected");
             } else {
                 c.remove_css_class("verse-selected");
@@ -1614,7 +1633,11 @@ impl Reader {
         // the verse's row has the keyboard; its text would be a second stop
         // for every verse, where the arrows and the menu key do nothing. Only
         // a footnote or a link in it needs reaching
-        l.set_focusable(l.label().contains("<a "));
+        let links = l.label().contains("<a ");
+        l.set_focusable(links);
+        // (and nothing for Tab to try: a label it can't enter still says it
+        // went in, and Tab stayed on the verse for ever)
+        l.set_can_focus(links);
         // a right click opens the verse menu, in place of the label's
         // text-editing menu (Cut, Paste and Delete do nothing here)
         let rc = gtk::GestureClick::new();
@@ -1883,8 +1906,8 @@ impl Reader {
         let me = self.clone();
         note_b.connect_clicked(move |_| {
             p.popdown();
-            me.split.set_show_sidebar(true);
             me.panel_stack.set_visible_child_name("notes");
+            me.split.set_show_sidebar(true);
             let buf = me.note_view.buffer();
             let mut end = buf.end_iter();
             let quote = format!(
@@ -2176,23 +2199,23 @@ impl Reader {
         let p = pop.clone();
         links_b.connect_clicked(move |_| {
             p.popdown();
-            me.split.set_show_sidebar(true);
             me.panel_stack.set_visible_child_name("xrefs");
+            me.split.set_show_sidebar(true);
         });
         let me = self.clone();
         let p = pop.clone();
         note_b.connect_clicked(move |_| {
             p.popdown();
-            me.split.set_show_sidebar(true);
             me.panel_stack.set_visible_child_name("notes");
+            me.split.set_show_sidebar(true);
             me.note_view.grab_focus();
         });
         let me = self.clone();
         let p = pop.clone();
         com_b.connect_clicked(move |_| {
             p.popdown();
-            me.split.set_show_sidebar(true);
             me.panel_stack.set_visible_child_name("commentary");
+            me.split.set_show_sidebar(true);
         });
         let me = self.clone();
         let p = pop.clone();
@@ -2486,9 +2509,11 @@ impl Reader {
         self.state.borrow_mut().sel = v;
         self.mark_selected();
         self.update_panel();
+        // (first: the panel opens on what's asked for, and nothing else. It
+        // opened the commentary too, on someone who only wanted to write)
+        self.panel_stack.set_visible_child_name("notes");
         self.panel_toggle.set_active(true);
         self.split.set_show_sidebar(true);
-        self.panel_stack.set_visible_child_name("notes");
         self.note_view.grab_focus();
     }
 

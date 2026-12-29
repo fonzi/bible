@@ -43,7 +43,7 @@ impl Walk {
             assert!(std::env::var_os("BIBLE_WALKS_MUST_RUN").is_none(), "the walks need the King James and World English Bibles installed");
             return None;
         }
-        let mut cfg = crate::config::Config { welcomed: true, defaults_version: 3, side_panel: true, bible: bible.into(), book: "John".into(), chapter: 3, ..Default::default() };
+        let mut cfg = crate::config::Config { welcomed: true, defaults_version: 3, side_panel: !bible.is_empty(), bible: bible.into(), book: "John".into(), chapter: 3, ..Default::default() };
         cfg.notes_dir = std::env::temp_dir().join(format!("bible-walk-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&cfg.notes_dir);
         cfg.save();
@@ -1131,6 +1131,189 @@ fn back_from_a_person_goes_where_you_asked() {
             wait(300);
             assert_eq!(showing(&w), "characters");
         }
+        w.end();
+    });
+}
+
+/// Dev: "divorse" found nothing, and said to look in other Bibles.
+#[test]
+fn a_slip_of_the_spelling_is_offered_the_word() {
+    gtk_test(|| {
+        let Some(w) = Walk::start("spelling", 1280) else { return };
+        w.search("divorsement");
+        w.until(|w| find_named(&w.page(), "search-meant").is_some());
+        let b = find_named(&w.page(), "search-meant").and_downcast::<gtk::Button>().unwrap();
+        assert_eq!(b.label().unwrap(), "Did you mean “divorcement”?");
+        w.look("did you mean");
+        b.emit_clicked();
+        w.until(|w| !has_text(&w.page(), "Searching…"));
+        wait(300);
+        assert!(find_named(&w.page(), "search-meant").is_none_or(|b| !b.is_mapped()), "asked once");
+        w.result("Deuteronomy 24:1");
+        w.end();
+    });
+}
+
+/// Nikos: "Sirach 2" typed in Search opened in a Bible without it, with the
+/// last search still written underneath.
+#[test]
+fn a_place_typed_in_search_opens_in_a_bible_that_has_it() {
+    gtk_test(|| {
+        let Some(w) = Walk::start("placetyped", 1280) else { return };
+        let has = |n: &str| w.ctx.lib().get(n).is_some_and(|m| m.books().iter().any(|b| b == "Sir"));
+        let Some(with) = w.ctx.lib().modules.iter().map(|m| m.name.clone()).find(|n| has(n)) else { return w.end() };
+        w.search("shepherd");
+        w.search("Sirach 2");
+        w.until(|w| w.header().first().is_some_and(|h| h.starts_with("Sirach")));
+        assert!(descendants(&w.page()).iter().any(|x| x.has_css_class("verse-row") && x.is_mapped()), "its text is there: {with} has it");
+        w.ctx.go("search");
+        wait(300);
+        let said = label_texts(&w.page()).join("|");
+        assert!(!said.contains("shepherd") && said.contains("Sirach 2"), "{said:.300}");
+        w.end();
+    });
+}
+
+/// Amara: Tab on a verse did nothing, however often, and nothing was said.
+/// It goes on from the text to what comes after it, and Shift+Tab before it.
+#[test]
+fn tab_leaves_the_text() {
+    gtk_test(|| {
+        let Some(w) = Walk::start("tab", 1280) else { return };
+        w.side("Bible");
+        w.ctx.move_to(&Ref::new("John", 3, 2));
+        wait(400);
+        w.ctx.focus_text();
+        wait(100);
+        let text = {
+            let f = gtk::prelude::GtkWindowExt::focus(&w.win).unwrap();
+            assert_eq!(f.widget_name(), "2");
+            f.parent().unwrap()
+        };
+        let on_text = || gtk::prelude::GtkWindowExt::focus(&w.win).is_some_and(|f| f.is_ancestor(&text));
+        // from the sidebar, back to the verse the arrows had reached
+        w.ctx.move_to(&Ref::new("John", 3, 0));
+        wait(1500);
+        w.ctx.focus_text();
+        let two = descendants(&text).into_iter().find(|x| x.widget_name() == "3" && x.is::<gtk::ListBoxRow>()).expect("verse 3");
+        two.grab_focus();
+        crate::window::next_region(&w.ctx, true);
+        wait(100);
+        assert!(!on_text());
+        crate::window::next_region(&w.ctx, false);
+        wait(100);
+        assert_eq!(gtk::prelude::GtkWindowExt::focus(&w.win).unwrap().widget_name(), "3");
+        // on through what's after the text, round the window, back to it
+        for d in [gtk::DirectionType::TabForward, gtk::DirectionType::TabBackward] {
+            w.ctx.focus_text();
+            wait(100);
+            assert!(on_text());
+            let mut n = 0;
+            while on_text() && n < 60 {
+                w.win.emit_by_name::<()>("move-focus", &[&d]);
+                wait(30);
+                n += 1;
+            }
+            assert!(!on_text(), "{d:?}: still in the text after {n}");
+        }
+        w.end();
+    });
+}
+
+/// The same in the side panel, with everything in it open, and on the pages
+/// people read and look things up on.
+#[test]
+fn tab_is_never_stuck() {
+    gtk_test(|| {
+        let Some(w) = Walk::start("tabs", 1280) else { return };
+        w.side("Bible");
+        w.ctx.move_to(&Ref::new("John", 3, 16));
+        wait(1500);
+        for b in descendants(&w.page()).into_iter().filter_map(|x| x.downcast::<gtk::ToggleButton>().ok()).filter(|b| b.is_mapped() && b.tooltip_text().is_some_and(|t| ["Commentary", "Notes", "Cross-references", "Map"].iter().any(|n| t.starts_with(n)))) {
+            b.set_active(true);
+        }
+        wait(800);
+        let mut stuck = vec![];
+        for id in ["bible", "today", "search", "characters", "notes"] {
+            w.ctx.go(id);
+            wait(400);
+            let start = if id == "bible" {
+                crate::ctx::find_type::<adw::OverlaySplitView>(&w.page()).and_then(|s| s.sidebar()).unwrap()
+            } else {
+                w.page()
+            };
+            start.child_focus(gtk::DirectionType::TabForward);
+            for n in 0..40 {
+                let was = gtk::prelude::GtkWindowExt::focus(&w.win);
+                w.win.emit_by_name::<()>("move-focus", &[&gtk::DirectionType::TabForward]);
+                pump();
+                let now = gtk::prelude::GtkWindowExt::focus(&w.win);
+                if was == now {
+                    stuck.push(format!("{id} after {n}: {:?} {:?}", now.as_ref().map(|f| (f.type_(), f.widget_name(), f.tooltip_text())), now.map(|f| label_texts(&f).into_iter().take(2).collect::<Vec<_>>())));
+                    break;
+                }
+            }
+        }
+        assert!(stuck.is_empty(), "{stuck:#?}");
+        w.end();
+    });
+}
+
+/// GitHub's slower machine: F6 while a chapter was still coming in, and the
+/// page took the keyboard back.
+#[test]
+fn f6_while_a_chapter_opens_stays_where_it_went() {
+    gtk_test(|| {
+        let Some(w) = Walk::start("f6early", 1280) else { return };
+        w.side("Bible");
+        w.ctx.move_to(&Ref::new("John", 3, 16));
+        wait(1500);
+        w.ctx.focus_text();
+        w.ctx.move_to(&Ref::new("Rom", 8, 1));
+        crate::window::next_region(&w.ctx, true);
+        wait(1500);
+        let f = gtk::prelude::GtkWindowExt::focus(&w.win).unwrap();
+        assert!(f.is_ancestor(w.ctx.sidebar.get().unwrap()), "back in the text: {}", f.widget_name());
+        w.end();
+    });
+}
+
+/// A psalm's title is part of it, and "Song of degrees" found nothing.
+#[test]
+fn a_psalm_is_found_by_its_title() {
+    gtk_test(|| {
+        let Some(w) = Walk::start("psalmtitle", 1280) else { return };
+        let m = w.ctx.lib().get(KJV).unwrap();
+        let hits = m.search("song of degrees", 100, |_| {});
+        assert_eq!(hits.len(), 15, "Psalms 120 to 134");
+        assert!(hits.iter().all(|(r, t)| r.book == "Ps" && r.verse == 1 && t.contains("Song of degrees")));
+        assert!(hits[0].1.contains("In my distress"), "with its verse: {}", hits[0].1);
+        w.search("song of degrees");
+        w.result("Psalms 121:1");
+        assert_eq!(w.header()[0], "Psalms 121");
+        w.end();
+    });
+}
+
+/// By keyboard, every note in the list is reached.
+#[test]
+fn tab_reaches_every_note() {
+    gtk_test(|| {
+        let Some(w) = Walk::start("notestab", 1280) else { return };
+        for c in 1..=5 {
+            w.ctx.notes().update("John", c, |n| { n.notes.insert(1, format!("note {c}")); }).unwrap();
+        }
+        w.ctx.go("notes");
+        wait(500);
+        let list = descendants(&w.page()).into_iter().filter_map(|x| x.downcast::<gtk::ListBox>().ok()).find(|l| l.has_css_class("navigation-sidebar")).unwrap();
+        list.row_at_index(0).unwrap().grab_focus();
+        let mut seen = vec![];
+        while let Some(r) = gtk::prelude::GtkWindowExt::focus(&w.win).and_then(|f| f.downcast::<gtk::ListBoxRow>().ok()).filter(|r| r.is_ancestor(&list) && seen.len() < 9) {
+            seen.push(r.index());
+            w.win.emit_by_name::<()>("move-focus", &[&gtk::DirectionType::TabForward]);
+            wait(50);
+        }
+        assert_eq!(seen, [0, 1, 2, 3, 4]);
         w.end();
     });
 }

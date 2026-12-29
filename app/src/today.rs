@@ -455,6 +455,7 @@ impl Today {
             wiki.set_tooltip_text(Some(&crate::i18n::t("Read about this, from Wikipedia")));
             let q = e.text.trim_end_matches('.').to_string();
             let saved = crate::history::load().remove(&crate::history::key(e.month, e.day, e.year));
+            let web = self.ctx.clone();
             wiki.connect_clicked(move |b| {
                 let win = b.root().and_downcast::<gtk::Window>();
                 let online = |title: Option<&str>| match title {
@@ -473,16 +474,16 @@ impl Today {
                         d.add_response("full", &crate::i18n::t("Read the full article"));
                         d.set_default_response(Some("close"));
                         let url = online(Some(&a.title));
-                        d.connect_response(None, move |d, r| {
+                        let web2 = web.clone();
+                        d.connect_response(None, move |_, r| {
                             if r == "full" {
-                                let w = d.root().and_downcast::<gtk::Window>();
-                                gtk::UriLauncher::new(&url).launch(w.as_ref(), gtk::gio::Cancellable::NONE, |_| {});
+                                web2.open_web(&url);
                             }
                         });
                         d.present(win.as_ref());
                     }
                     None => {
-                        gtk::UriLauncher::new(&online(None)).launch(win.as_ref(), gtk::gio::Cancellable::NONE, |_| {});
+                        web.open_web(&online(None));
                     }
                 }
             });

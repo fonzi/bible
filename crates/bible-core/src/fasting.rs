@@ -235,19 +235,19 @@ fn orthodox(date: NaiveDate) -> Option<FastDay> {
     match (m, d) {
         (8, 29) => {
             return day(
-                Kind::Fast,
+                Kind::Strict,
                 "Beheading of St John the Baptist",
                 "A strict fast day.",
             )
         }
         (9, 14) => {
             return day(
-                Kind::Fast,
+                Kind::Strict,
                 "Exaltation of the Holy Cross",
                 "A strict fast day.",
             )
         }
-        (1, 5) => return day(Kind::Fast, "Eve of Theophany", "A strict fast day."),
+        (1, 5) => return day(Kind::Strict, "Eve of Theophany", "A strict fast day."),
         _ => {}
     }
     // the Apostles' Fast: Monday after All Saints (Pascha + 57) to June 28
@@ -275,8 +275,15 @@ fn orthodox(date: NaiveDate) -> Option<FastDay> {
         );
     }
     if (m == 11 && d >= 15) || (m == 12 && d <= 24) {
+        if (m, d) == (12, 24) {
+            return day(Kind::Strict, "Eve of the Nativity", "A strict fast day.");
+        }
+        // Greek practice has no fish after the 17th; the Typikon, as the
+        // Orthodox Church in America gives it, from the 20th
         let detail = if m == 12 && d >= 20 {
             "No meat, dairy or fish in the last days before Nativity."
+        } else if m == 12 && d >= 18 {
+            "No meat or dairy; in Greek practice no fish either, elsewhere fish until the 19th."
         } else {
             "No meat or dairy; fish, wine and oil on many days."
         };
@@ -344,6 +351,24 @@ mod tests {
         );
         assert!(fast_day(ymd(2026, 3, 4), Tradition::Lutheran).is_some());
         assert!(fast_day(ymd(2026, 7, 1), Tradition::Reformed).is_none());
+    }
+
+    /// Nikos: days the page calls strict were marked as ordinary ones.
+    #[test]
+    fn what_is_called_strict_is_marked_strict() {
+        for y in 2024..2030 {
+            for m in 1..=12 {
+                for (d, f) in month(y, m, Tradition::Orthodox) {
+                    if f.detail.contains("strict fast") {
+                        assert_eq!(f.kind, Kind::Strict, "{d} {}", f.title);
+                    }
+                }
+            }
+            let eve = fast_day(NaiveDate::from_ymd_opt(y, 12, 24).unwrap(), Tradition::Orthodox).unwrap();
+            assert_eq!(eve.kind, Kind::Strict);
+            let fish = fast_day(NaiveDate::from_ymd_opt(y, 12, 18).unwrap(), Tradition::Orthodox).unwrap();
+            assert!(fish.detail.contains("no fish"), "{}", fish.detail);
+        }
     }
 
     #[test]

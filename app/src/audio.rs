@@ -153,6 +153,9 @@ pub struct Player {
     /// reading aloud with the desktop's voice, where no recording reads
     /// this translation (or recordings are off)
     voice: Cell<bool>,
+    /// The recording reads this version but isn't on this computer: Play
+    /// reads with the voice until it is.
+    stands_in: Cell<bool>,
     /// back and forward 15 seconds: for recordings only
     skips: [gtk::Button; 2],
     /// the voice's speed, in the player: for reading aloud only
@@ -426,6 +429,7 @@ impl Player {
             on_prev: RefCell::new(None),
             me: RefCell::new(std::rc::Weak::new()),
             voice: Cell::new(false),
+            stands_in: Cell::new(false),
             skips: [back.clone(), fwd.clone()],
             speed_row: speed_row.clone(),
             other_row,
@@ -528,12 +532,17 @@ impl Player {
         *self.verses.borrow_mut() = Some(Box::new(f));
     }
 
+    #[cfg(test)]
+    pub fn to_read(&self) -> Vec<(u16, String)> {
+        self.verses.borrow().as_ref().map(|f| f().0).unwrap_or_default()
+    }
+
     /// Told each verse as the voice starts it, and 0 when it stops.
     pub fn set_on_verse(&self, f: impl Fn(u16) + 'static) {
         *self.on_verse.borrow_mut() = Some(Box::new(f));
     }
 
-    /// Reads the chapter aloud from its first verse.
+    /// Reads the chapter aloud, from the verse you're on.
     fn speak(&self) {
         let Some((verses, lang)) = self.verses.borrow().as_ref().map(|f| f()) else { return };
         if verses.is_empty() {
@@ -550,11 +559,18 @@ impl Player {
             let failed = v == crate::speech::FAILED;
             let v = if failed { 0 } else { v };
             if failed {
-                p.ctx.toast(&crate::i18n::t("Your computer’s voice couldn’t read this. Look at the voice in Preferences."));
+                let c = p.ctx.clone();
+                p.ctx.toast_action(&crate::i18n::t("Your computer’s voice couldn’t read this."), &crate::i18n::t("Choose a Voice"), move || {
+                    c.prefs_page.set(Some("reading"));
+                    c.go("prefs");
+                });
             }
             // "Reading 3:16" while it reads, the chapter when it stops
             let (_, book, chapter, _) = p.current.borrow().clone();
-            p.title.set_text(&if v > 0 {
+            p.title.set_text(&if failed {
+                // (it stays said: the message is gone in a moment)
+                crate::i18n::t("The voice didn’t answer")
+            } else if v > 0 {
                 format!("Reading {chapter}:{v}")
             } else {
                 format!("{} {chapter}", bible_core::Ref::new(&book, chapter, 0).book_name())
@@ -583,6 +599,11 @@ impl Player {
             f();
         }
         self.autoplay.set(false);
+    }
+
+    /// Whether Play is the computer's voice now.
+    fn by_voice(&self) -> bool {
+        self.voice.get() || self.stands_in.get()
     }
 
     fn stop_voice(&self) {
@@ -619,7 +640,7 @@ impl Player {
             C::Play => self.start(),
             C::Pause => {
                 // the voice stops: it can't wait in the middle
-                if self.voice.get() {
+                if self.by_voice() {
                     self.stop_voice();
                 } else if self.media.borrow().as_ref().is_some_and(|m| m.is_playing()) {
                     self.toggle();
@@ -723,7 +744,12 @@ impl Player {
         self.voice.set(voice);
         self.offer_other_reader(src, module, available);
         if voice {
+            self.stands_in.set(false);
             self.set_voice_chapter(module, book, chapter, moved);
+            return;
+        }
+        // the same page drawn again: the voice reads on
+        if !moved && self.stands_in.get() && self.speaker.is_speaking() {
             return;
         }
         self.stop_voice();
@@ -742,17 +768,17 @@ impl Player {
         self.tip.set_reveal_child(show_tip);
         let name = bible_core::Ref::new(book, chapter, 0).book_name();
         self.title.set_text(&format!("{name} {chapter}"));
-        let note = if src.reads(module) {
-            String::new()
-        } else {
-            format!(" · reads the {}", src.versions[0])
-        };
-        self.sub
-            .set_text(&format!("{}, read by {}{note}", src.title, src.narrator));
-        if same && (self.media.borrow().is_some() || self.pending.borrow().is_some()) {
+        if same && !self.stands_in.get() && (self.media.borrow().is_some() || self.pending.borrow().is_some()) {
             return;
         }
         self.load(available);
+    }
+
+    /// The recording and who reads it.
+    fn reader_line(&self) -> String {
+        let src = self.source();
+        let note = if src.reads(&self.module.borrow()) { String::new() } else { format!(" · reads the {}", src.versions[0]) };
+        format!("{}, read by {}{note}", src.title, src.narrator)
     }
 
     /// The player's way to the other reader: the recording, while the voice
@@ -820,18 +846,39 @@ impl Player {
         let path = audio::path(src, &book, chapter);
         let have = path.is_file();
         self.controls.set_visible(have);
-        self.play.set_sensitive(have);
+        // no recording here (or it can't be had, offline): the voice reads
+        let c = self.ctx.config.borrow();
+        let stands_in = !have && c.read_aloud && crate::speech::available();
+        drop(c);
+        self.stands_in.set(stands_in);
+        self.speed_row.set_visible(stands_in);
+        for b in &self.skips {
+            b.set_visible(!stands_in);
+        }
+        self.play.set_sensitive(have || stands_in);
         self.dl.set_visible(!have && available && !self.busy.get());
         self.dl_book.set_visible(!have && available && !self.busy.get());
         if !available {
             self.sub.set_text("No recording of this book yet");
+        } else if stands_in {
+            self.sub.set_text(&crate::i18n::t("Your computer’s voice, until the recording is downloaded"));
+        } else {
+            self.sub.set_text(&self.reader_line());
         }
         self.set_playing_icon(false);
         self.scale.set_value(0.0);
         self.time.set_text("0:00");
         *self.pending.borrow_mut() = have.then_some(path);
         if !have {
-            self.autoplay.set(false);
+            if self.autoplay.replace(false) && stands_in {
+                // into the next chapter: read on once it's on screen
+                let w = self.me.borrow().clone();
+                glib::idle_add_local_once(move || {
+                    if let Some(p) = w.upgrade().filter(|p| p.stands_in.get()) {
+                        p.speak();
+                    }
+                });
+            }
             return;
         }
         if self.autoplay.replace(false) {
@@ -889,7 +936,7 @@ impl Player {
     }
 
     fn start(&self) {
-        if self.voice.get() {
+        if self.by_voice() {
             if !self.speaker.is_speaking() {
                 self.speak();
             }
@@ -927,7 +974,7 @@ impl Player {
     }
 
     pub fn toggle(&self) {
-        if self.voice.get() {
+        if self.by_voice() {
             if self.speaker.is_speaking() {
                 self.stop_voice();
             } else {
@@ -1025,7 +1072,7 @@ impl Player {
             p.progress.set_visible(false);
             // what's being heard now goes on: the bar changes only if nothing is
             let now = p.current.borrow().clone();
-            let quiet = !p.voice.get() && !p.media.borrow().as_ref().is_some_and(|m| m.is_playing());
+            let quiet = !p.voice.get() && !p.speaker.is_speaking() && !p.media.borrow().as_ref().is_some_and(|m| m.is_playing());
             let load = |play: bool| {
                 if quiet {
                     p.autoplay.set(play && (&now.0, &now.1, now.2) == (&sid, &book, chapter));
@@ -1192,6 +1239,42 @@ mod tests {
         });
     }
 
+    /// Marcus: a recording that couldn't download left Play greyed out, with
+    /// a voice in the computer that could have read.
+    #[cfg(unix)]
+    #[test]
+    fn without_its_recording_the_voice_reads() {
+        with_voice(|p| {
+            voice("standsin", "sleep 5");
+            // a chapter whose recording isn't downloaded, in the version it reads
+            p.ctx.config.borrow_mut().read_aloud = true;
+            p.ctx.config.borrow_mut().use_recordings = true;
+            p.stop_voice();
+            let src = &bible_core::audio::SOURCES[0];
+            assert!(!bible_core::audio::is_downloaded(src, "Lev", 27));
+            p.set_chapter(src.versions[0], "Lev", 27, 27, false);
+            if !crate::speech::available() {
+                return; // no voice on this computer at all
+            }
+            assert!(!p.voice.get() && p.play.is_sensitive(), "Play works");
+            assert!(p.dl.get_visible(), "and the recording is still offered");
+            assert!(p.sub.text().contains("voice"), "{}", p.sub.text());
+            p.toggle();
+            wait(200);
+            assert!(p.speaker.is_speaking());
+            p.set_chapter(src.versions[0], "Lev", 27, 27, false);
+            assert!(p.speaker.is_speaking(), "the page drawn again: it reads on");
+            p.toggle();
+            assert!(!p.speaker.is_speaking());
+            // on into the next chapter, which has none either
+            p.autoplay.set(true);
+            p.set_chapter(src.versions[0], "Num", 1, 36, false);
+            wait(300);
+            assert!(p.speaker.is_speaking(), "the next chapter too");
+            p.stop_voice();
+        });
+    }
+
     #[cfg(unix)]
     #[test]
     fn a_voice_that_cant_speak_doesnt_turn_the_pages() {
@@ -1208,9 +1291,14 @@ mod tests {
                 });
                 p.speak();
                 wait(1500);
+                let said = p.title.text();
                 p.set_on_next(|| {});
                 p.stop_voice();
                 assert_eq!(n.get(), 1, "{body}: nothing was heard");
+                if body == "exit 1" {
+                    // Marcus: it went back to Play, and nothing said why
+                    assert_eq!(said, "The voice didn’t answer");
+                }
             }
         });
     }
