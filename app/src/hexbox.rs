@@ -166,6 +166,11 @@ impl HexBox {
         (root, me)
     }
 
+    /// As if Enter were pressed in it.
+    pub fn use_it(&self) {
+        self.code.emit_activate();
+    }
+
     fn took(&self, hex: &str, picked: &Rc<dyn Fn(&str)>) {
         if *self.now.borrow() != hex || self.code.text().is_empty() {
             self.colour(hex);

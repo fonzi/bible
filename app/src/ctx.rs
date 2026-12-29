@@ -432,8 +432,16 @@ impl Ctx {
     }
 
     /// The id of a highlight colour of your own, ready to use everywhere.
-    pub fn own_colour(&self, hex: &str) -> String {
-        let id = self.config.borrow_mut().own_colour(hex);
+    /// `name` is what you call it; its code, if that's empty.
+    pub fn own_colour(&self, hex: &str, name: &str) -> String {
+        let id = {
+            let mut c = self.config.borrow_mut();
+            let id = c.own_colour(hex);
+            if let Some(own) = c.palette.iter_mut().find(|p| p.id == id && p.is_own() && !name.is_empty()) {
+                own.name = name.to_string();
+            }
+            id
+        };
         self.palette_changed();
         id
     }
@@ -807,6 +815,18 @@ pub fn find_named(root: &gtk::Widget, name: &str) -> Option<gtk::Widget> {
         c = w.next_sibling();
     }
     None
+}
+
+/// The arrows move the keyboard through a list and leave its open row the
+/// selected one. (GTK moves the selection with them, so the page that's open
+/// lost its highlight, and a screen reader said "selected" on every row.)
+pub fn arrows_only_move(list: &gtk::ListBox) {
+    list.connect_move_cursor(|l, step, count, extend, only_move| {
+        if !only_move {
+            gtk::glib::signal::signal_stop_emission_by_name(l, "move-cursor");
+            l.emit_move_cursor(step, count, extend, true);
+        }
+    });
 }
 
 /// The first widget of this type under `root`.

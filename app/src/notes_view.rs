@@ -125,7 +125,7 @@ impl NotesView {
         let text_btn = gtk::ToggleButton::new();
         text_btn.set_icon_name("document-edit-symbolic");
         text_btn.set_widget_name("notes-as-text");
-        text_btn.set_tooltip_text(Some(crate::i18n::t("Edit the file as text (Markdown)").as_str()));
+        text_btn.set_tooltip_text(Some(crate::i18n::t("Edit the file as text").as_str()));
         let title = adw::WindowTitle::new("Notes", "");
         // its word gives way before the page would need more than half a
         // screen (fonts differ a little from one computer to the next)

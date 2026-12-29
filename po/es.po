@@ -159,8 +159,8 @@ msgstr "Carpeta de notas"
 msgid "Nothing recorded for this week yet."
 msgstr "Todavía no hay nada registrado para esta semana."
 
-msgid "Obsidian-compatible links"
-msgstr "Enlaces compatibles con Obsidian"
+msgid "Links for Obsidian"
+msgstr "Enlaces para Obsidian"
 
 msgid "Old-style type like an early printed Bible, with a large initial letter opening each chapter"
 msgstr "Letra antigua como en las primeras Biblias impresas, con una gran letra capital al comienzo de cada capítulo"
@@ -216,8 +216,8 @@ msgstr "Reiniciar"
 msgid "Restore default sources"
 msgstr "Restaurar las fuentes predeterminadas"
 
-msgid "Save references as bible:// links"
-msgstr "Guardar las referencias como enlaces bible://"
+msgid "Verses in your notes open here from Obsidian and other note apps"
+msgstr "Los versículos de tus notas se abren aquí desde Obsidian y otras aplicaciones de notas"
 
 msgid "Search"
 msgstr "Buscar"
@@ -1509,3 +1509,18 @@ msgstr "Árbol genealógico. Intro empieza en Adán. Luego Izquierda va al padre
 
 msgid "No one further that way"
 msgstr "No hay nadie más por ahí"
+
+msgid "Edit the file as text"
+msgstr "Editar el archivo como texto"
+
+msgid "Show the signs behind the formatting"
+msgstr "Mostrar los signos del formato"
+
+msgid "Name it, if you like"
+msgstr "Ponle nombre, si quieres"
+
+msgid "The colour’s name"
+msgstr "El nombre del color"
+
+msgid "Go to a passage, or down to the books"
+msgstr "Ir a un pasaje, o baja a los libros"

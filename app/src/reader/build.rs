@@ -111,8 +111,10 @@ pub(super) fn picker(passage_popover: &gtk::Popover) -> Picker {
     picker_stack.set_transition_type(gtk::StackTransitionType::SlideLeftRight);
     let go_entry = gtk::SearchEntry::new();
     go_entry.set_placeholder_text(Some(crate::i18n::t("Go to… John 3:16").as_str()));
+    go_entry.update_property(&[gtk::accessible::Property::Label(&crate::i18n::t("Go to a passage, or down to the books"))]);
     let book_list = gtk::ListBox::new();
     book_list.add_css_class("navigation-sidebar");
+    crate::ctx::arrows_only_move(&book_list);
     let books_scroll = gtk::ScrolledWindow::builder()
         .child(&book_list)
         .min_content_height(380)
@@ -637,7 +639,7 @@ pub(super) fn study_panel(ctx: &Rc<Ctx>, parts: PanelParts) -> StudyPanel {
     let note_status_row = gtk::Box::new(gtk::Orientation::Horizontal, 10);
     note_status_row.append(&note_status);
     note_status_row.append(&note_files);
-    let note_marks = adw::SwitchRow::builder().title(crate::i18n::t("Show the Markdown marks").as_str()).active(ctx.config.borrow().note_marks).build();
+    let note_marks = adw::SwitchRow::builder().title(crate::i18n::t("Show the signs behind the formatting").as_str()).active(ctx.config.borrow().note_marks).build();
     note_marks.set_widget_name("note-marks");
     let marks_list = gtk::ListBox::new();
     marks_list.add_css_class("boxed-list");

@@ -355,6 +355,7 @@ pub fn build(app: &adw::Application, present: bool) -> Rc<Ctx> {
     let list = gtk::ListBox::new();
     list.add_css_class("navigation-sidebar");
     list.set_widget_name("sidebar");
+    crate::ctx::arrows_only_move(&list);
     let listed: Vec<Rc<dyn Section>> = sections
         .iter()
         .filter(|s| s.in_sidebar())
@@ -618,6 +619,28 @@ mod tests {
             b.emit_by_name::<()>("button-clicked", &[]);
             assert!(!crate::fresh::is_on(), "Turn Off turns it off for next time");
             assert!(b.title().contains("your own Bibles and notes"));
+        });
+    }
+
+    /// "Can't see" heard "selected" on every page the arrows passed: the
+    /// highlight went with them, off the page that's open.
+    #[test]
+    fn arrows_in_the_sidebar_leave_the_open_page_selected() {
+        crate::testutil::gtk_test(|| {
+            let app = adw::Application::builder().application_id("org.test.arrows").build();
+            let ctx = build(&app, false);
+            ctx.go("bible");
+            let list = ctx.sidebar.get().unwrap().clone();
+            let win = ctx.window.get().unwrap().clone();
+            win.present();
+            gtk::glib::MainContext::default().block_on(gtk::glib::timeout_future(std::time::Duration::from_millis(300)));
+            let open = list.selected_row().unwrap();
+            open.grab_focus();
+            list.emit_move_cursor(gtk::MovementStep::DisplayLines, 1, false, false);
+            let on = gtk::prelude::GtkWindowExt::focus(&win).and_downcast::<gtk::ListBoxRow>().unwrap();
+            assert_eq!(on.index(), open.index() + 1, "the keyboard moved");
+            assert_eq!(list.selected_row(), Some(open), "the open page is still the selected one");
+            win.close();
         });
     }
 

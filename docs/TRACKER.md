@@ -276,6 +276,10 @@ once its test is in the app's own suite.
 | 196 | About, closed on Details, opened there again, 200 px high | owner | low |
 | 194 | The player covered the end of the row of tabs | owner's picture | medium |
 | 193 | On GTK 4.16 and later the accent reached only half the app | owner's picture | medium |
+| 240 | The arrows moved the sidebar's highlight off the page that's open, and a screen reader said "selected" on every row | users 6 | medium |
+| 241 | Each look in the first setup took two Tabs | users 6 | low |
+| 242 | The box that opens with Ctrl+L had no name for a screen reader (that it read out every book was the test's own stand-in, not Orca) | own check | medium |
+| 243 | The side panel said "MHCC", and the notes' settings "Markdown" | users 3 and 5 | low |
 
 ## Open
 

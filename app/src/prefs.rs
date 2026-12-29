@@ -312,8 +312,8 @@ impl Prefs {
         g.add(&folder_row);
         g.add(&switch(
             ctx,
-            &crate::i18n::t("Obsidian-compatible links"),
-            &crate::i18n::t("Save references as bible:// links"),
+            &crate::i18n::t("Links for Obsidian"),
+            &crate::i18n::t("Verses in your notes open here from Obsidian and other note apps"),
             cfg.obsidian_links,
             Box::new(|c, v| c.config.borrow_mut().obsidian_links = v),
         ));

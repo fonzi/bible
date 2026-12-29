@@ -79,8 +79,31 @@ pub fn gallery(
         });
         b.add_controller(click);
         h.append(&b);
+        if let Some(cell) = b.parent() {
+            cell.set_focusable(false); // the button is what's reached
+        }
     }
     v.append(&h);
     row.set_child(Some(&v));
     row
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// "Can't see" pressed Tab twice for every look: once for the cell and
+    /// once for the button in it.
+    #[test]
+    fn a_look_takes_one_tab() {
+        crate::testutil::gtk_test(|| {
+            let row = gallery("Looks", "", vec![("a", "A"), ("b", "B")], "a", |_| gtk::Label::new(None).upcast(), |_| {});
+            let flow = crate::ctx::find_type::<gtk::FlowBox>(row.upcast_ref()).unwrap();
+            for i in 0..2 {
+                let cell = flow.child_at_index(i).unwrap();
+                assert!(!cell.is_focusable(), "the cell");
+                assert!(cell.child().unwrap().is_focusable(), "the button");
+            }
+        });
+    }
 }

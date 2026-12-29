@@ -1590,17 +1590,28 @@ impl Reader {
         plus.update_property(&[gtk::accessible::Property::Label(&tip)]);
         colours.append(&plus);
         let (me, p, use_it) = (self.clone(), pop.clone(), Rc::new(use_it));
+        let name = gtk::Entry::builder().placeholder_text(crate::i18n::t("Name it, if you like")).max_length(40).build();
+        name.set_widget_name("highlight-name");
+        name.update_property(&[gtk::accessible::Property::Label(&crate::i18n::t("The colour’s name"))]);
+        let named = name.clone();
         let (own_root, own) = crate::hexbox::HexBox::asking("highlight", move |hex| {
             close_popover(&p);
-            let (me, use_it, hex) = (me.clone(), use_it.clone(), hex.to_string());
+            let (me, use_it, hex, called) = (me.clone(), use_it.clone(), hex.to_string(), named.text().trim().to_string());
             glib::idle_add_local_once(move || {
-                let id = me.ctx.own_colour(&hex);
+                let id = me.ctx.own_colour(&hex, &called);
                 use_it(&me, id);
             });
         });
         let rev = gtk::Revealer::builder().child(&own_root).visible(false).build();
         let r = rev.clone();
         let own = Rc::downgrade(&own);
+        own_root.append(&name);
+        let o = own.clone();
+        name.connect_activate(move |_| {
+            if let Some(o) = o.upgrade() {
+                o.use_it();
+            }
+        });
         plus.connect_toggled(move |b| {
             r.set_visible(b.is_active());
             r.set_reveal_child(b.is_active());
@@ -2428,7 +2439,7 @@ impl Reader {
             self.note_ref.set_text("Select a verse to write a note");
             self.note_view.buffer().set_text("");
             self.note_view.set_sensitive(false);
-            self.note_status.set_text("Notes are plain Markdown files, one per chapter. Point Obsidian at the folder and they appear there too.");
+            self.note_status.set_text("Your notes are files of your own, one for each chapter. Any text editor opens them, and note apps like Obsidian.");
             self.note_files.set_visible(false);
         }
         while let Some(c) = self.hl_box.first_child() {
@@ -2453,7 +2464,7 @@ impl Reader {
             (st.book.clone(), st.chapter, st.sel)
         };
         if chapter == 0 {
-            self.com_ref.set_text(&c.abbreviation());
+            self.com_ref.set_text(&self.ctx.plain_name(&c.name));
             self.com_none.set_visible(false);
             self.com_text.set_markup("<i>The book’s introduction is shown in the main view. Open a chapter to see the commentary for each verse.</i>");
             return;
@@ -2462,8 +2473,9 @@ impl Reader {
         self.com_ref.set_text(&head);
         self.com_text.set_markup(&text);
         let missing = sel > 0 && crate::sections::no_part_on(&self.com_text.text(), sel);
-        self.panel_stack.note("commentary", &c.abbreviation());
-        self.com_none.set_text(&format!("{} {} {sel}. {}", c.abbreviation(), crate::i18n::t("has no part of its own on verse"), crate::i18n::t("This is the part before it, which may go on to it.")));
+        let whose = self.ctx.plain_name(&c.name);
+        self.panel_stack.note("commentary", &whose);
+        self.com_none.set_text(&format!("{whose} {} {sel}. {}", crate::i18n::t("has no part of its own on verse"), crate::i18n::t("This is the part before it, which may go on to it.")));
         self.com_none.set_visible(missing);
         let whole = self.com_text.text();
         self.com_text.update_property(&[gtk::accessible::Property::Label(crate::sections::words_on(&whole, sel.max(1)))]);

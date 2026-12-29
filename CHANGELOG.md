@@ -28,6 +28,7 @@
 - Highlights and studies take any colour too: press + after their colours and
   type a hex code, or pick from the wheel. In Preferences, Reading, each
   highlight colour can be renamed, changed and put back, and new ones added.
+  A colour can be named right where you make it.
 - Every card on Today can be switched off, in Preferences or by
   right-clicking it.
 - Four new opening screens: Lamp, Dawn, Scroll and Journey, which follows
@@ -60,6 +61,9 @@
 - Today's "What's happening" gives a psalm's title whole, not a word a line.
 - Closing the main menu with Escape gives the keyboard back to the text.
 - A study's only tab no longer shows a × that did nothing.
+- With the arrow keys in the sidebar, the page that's open stays highlighted.
+- The side panel says "Matthew Henry's Concise Commentary", not "MHCC", and
+  the notes' settings say what they do without "Markdown".
 
 ## 0.21.1
 

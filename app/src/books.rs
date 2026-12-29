@@ -200,6 +200,7 @@ impl Books {
         let cats = gtk::ListBox::new();
         cats.add_css_class("navigation-sidebar");
         cats.set_selection_mode(gtk::SelectionMode::Single);
+        crate::ctx::arrows_only_move(&cats);
         let cat_scroll = gtk::ScrolledWindow::builder()
             .child(&cats)
             .hscrollbar_policy(gtk::PolicyType::Never)
@@ -242,6 +243,7 @@ impl Books {
             .vexpand(true)
             .build();
         toc.set_selection_mode(gtk::SelectionMode::Single);
+        crate::ctx::arrows_only_move(&toc);
         let side = gtk::Box::new(gtk::Orientation::Vertical, 8);
         toc_search.set_margin_top(8);
         toc_search.set_margin_start(8);

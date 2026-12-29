@@ -549,12 +549,15 @@ fn the_panel_says_whose_words_and_when_no_part_is_on_the_verse() {
         r.panel_stack.toggle("commentary").unwrap().set_active(true);
         let note = |r: &Reader| r.panel_stack.items.iter().find(|i| i.name == "commentary").unwrap().note.text().to_string();
         r.open(&Ref::new("John", 3, 16)); // his one part here is headed Verses 1-8
+        // its name, not "MHCC" (a newcomer didn't know whose words they were)
+        let full = c.plain_name("MHCC");
+        assert!(full.contains("Henry"), "{full}");
         let none = (note(&r), r.com_none.get_visible(), r.com_none.text().to_string());
         r.open(&Ref::new("John", 3, 5));
         let named = (note(&r), r.com_none.get_visible());
         clean(&c);
-        assert_eq!(none, ("MHCC".into(), true, "MHCC has no part of its own on verse 16. This is the part before it, which may go on to it.".into()));
-        assert_eq!(named, ("MHCC".into(), false));
+        assert_eq!(none, (full.clone(), true, format!("{full} has no part of its own on verse 16. This is the part before it, which may go on to it.")));
+        assert_eq!(named, (full, false));
     });
 }
 #[test]
@@ -707,9 +710,13 @@ fn a_colour_of_your_own_for_a_few_words() {
         assert!(r.menu.upgrade().is_some_and(|p| p.is_visible()), "still open");
         let code = find_named(pop.upcast_ref(), "highlight-code").and_downcast::<gtk::Entry>().unwrap();
         code.set_text("#0F8B8D");
-        code.emit_activate();
+        // named where it's made, and Enter in the name is enough
+        let name = find_named(pop.upcast_ref(), "highlight-name").and_downcast::<gtk::Entry>().unwrap();
+        name.set_text(" Grace ");
+        name.emit_activate();
         wait(400);
         assert_eq!(c.notes().load("John", 3).ranges[0].color, "own-0f8b8d");
+        assert_eq!(c.config.borrow().colour("own-0f8b8d").unwrap().name, "Grace");
         win.close();
         clean(&c);
     });
