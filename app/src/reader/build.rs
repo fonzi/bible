@@ -447,7 +447,7 @@ pub(super) fn header(ctx: &Rc<Ctx>) -> Header {
     let arcs_b = gtk::Button::from_icon_name("adw-external-link-symbolic");
     arcs_b.add_css_class("flat");
     tip(arcs_b.upcast_ref(), "Open in cross-references", "See this verse’s links drawn across the whole Bible");
-    let export_b = menu_item("Export chapter as Markdown", "document-save-symbolic");
+    let export_b = menu_item("Save the chapter as a text file", "document-save-symbolic");
     let copy_ch_b = menu_item("Copy chapter", "edit-copy-symbolic");
     // text size lives here now, with its shortcuts shown so they can be learnt
     let with_key = |b: &gtk::Button, key: &str| {
@@ -639,7 +639,7 @@ pub(super) fn study_panel(ctx: &Rc<Ctx>, parts: PanelParts) -> StudyPanel {
     let note_status_row = gtk::Box::new(gtk::Orientation::Horizontal, 10);
     note_status_row.append(&note_status);
     note_status_row.append(&note_files);
-    let note_marks = adw::SwitchRow::builder().title(crate::i18n::t("Show the signs behind the formatting").as_str()).active(ctx.config.borrow().note_marks).build();
+    let note_marks = adw::SwitchRow::builder().title(crate::i18n::t("Show the * and # that make bold and headings").as_str()).active(ctx.config.borrow().note_marks).build();
     note_marks.set_widget_name("note-marks");
     let marks_list = gtk::ListBox::new();
     marks_list.add_css_class("boxed-list");
@@ -807,7 +807,7 @@ pub(super) fn study_panel(ctx: &Rc<Ctx>, parts: PanelParts) -> StudyPanel {
     let spec = |name, title, icon, what, body: &gtk::Widget, extra: Option<gtk::Widget>| crate::sections::Spec { name, title, icon, what, body: body.clone(), extra };
     let specs = vec![
         spec("commentary", "Commentary", "bibleapp-book-symbolic", "What Bible teachers wrote about this verse", com_stack.upcast_ref(), None),
-        spec("fathers", "Church fathers", "avatar-default-symbolic", "What early Christian writers said on this verse", fathers.root.upcast_ref(), None),
+        spec("fathers", "Church fathers", "bibleapp-fathers-symbolic", "What early Christian writers said on this verse", fathers.root.upcast_ref(), None),
         spec("notes", "Notes", "document-edit-symbolic", "Write your own note on this verse", notes_body.upcast_ref(), None),
         spec("xrefs", "Cross-references", "emblem-shared-symbolic", "Other verses that speak of the same thing", xref_scroll.upcast_ref(), Some(arcs_b.clone().upcast())),
         spec("map", "Map", "mark-location-symbolic", "The places named in this chapter", map.root.upcast_ref(), Some(map.order_icon.clone().upcast())),

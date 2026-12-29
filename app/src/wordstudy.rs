@@ -26,6 +26,8 @@ pub struct WordStudy {
     body: gtk::Box,
     scroll: gtk::ScrolledWindow,
     gen: Cell<u64>,
+    /// the word pressed in the Bible, and its verse
+    asked: RefCell<Option<(String, String)>>,
     me: RefCell<std::rc::Weak<WordStudy>>,
 }
 
@@ -230,6 +232,31 @@ pub fn mark(text: &str, gloss: &str) -> String {
     }
 }
 
+/// The English words Strong's ends an entry with (after ":--"), without its
+/// signs: "desire, be disposed, intend, list, love".
+fn in_english(entry: &str) -> Option<String> {
+    let mut out = String::new();
+    let mut deep = 0;
+    for c in entry.split_once(":--")?.1.chars() {
+        match c {
+            '(' | '[' => deep += 1,
+            ')' | ']' => deep -= 1,
+            '+' | '×' => {}
+            '.' if deep == 0 => break,
+            _ if deep == 0 => out.push(c),
+            _ => {}
+        }
+    }
+    let mut words: Vec<String> = vec![];
+    for w in out.split([',', ';']) {
+        let w = w.split_whitespace().filter(|w| *w != "X" && !w.starts_with('-')).collect::<Vec<_>>().join(" ");
+        if w.chars().any(char::is_alphabetic) && !words.contains(&w) {
+            words.push(w);
+        }
+    }
+    (!words.is_empty()).then(|| words.join(", "))
+}
+
 /// A dictionary's text without the Greek it repeats in letters and marks for
 /// old computers ("A)GAPA/W"), beside the word itself.
 fn without_beta(t: &str) -> String {
@@ -270,6 +297,7 @@ impl WordStudy {
             body,
             scroll,
             gen: Cell::new(0),
+            asked: RefCell::default(),
             me: Default::default(),
         });
         *w.me.borrow_mut() = Rc::downgrade(&w);
@@ -300,6 +328,7 @@ impl WordStudy {
             Pack::GreekNt
         };
         self.clear();
+        *self.asked.borrow_mut() = self.ctx.word_asked.take();
         self.title.set_title("Word study");
         self.title.set_subtitle(&strong);
         if !bible_step::is_installed(pack) {
@@ -350,7 +379,10 @@ impl WordStudy {
             }
             w.clear();
             match res {
-                Ok(Some((lex, occ, counted))) => w.show_counted(&strong, lex, occ, counted),
+                Ok(Some((lex, occ, counted))) => {
+                    w.say_asked();
+                    w.show_counted(&strong, lex, occ, counted)
+                }
                 _ => w
                     .body
                     .append(&heading("Couldn’t read the interlinear data.")),
@@ -393,7 +425,8 @@ impl WordStudy {
                 return;
             }
             w.clear();
-            // said first, with the way to the rest
+            w.say_asked();
+            // the way to the rest
             let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
             row.set_widget_name("word-from-bible");
             let l = gtk::Label::new(Some(&format!("From the {name}. The free {} download adds the original word itself, its meaning and its grammar.", if strong.starts_with('H') { "Hebrew" } else { "Greek" })));
@@ -414,6 +447,12 @@ impl WordStudy {
                 d.set_xalign(0.0);
                 d.set_selectable(true);
                 w.body.append(&heading("What it means"));
+                if let Some(e) = in_english(e.trim()) {
+                    let l = gtk::Label::builder().label(e).xalign(0.0).wrap(true).selectable(true).css_classes(["word-english"]).build();
+                    l.set_widget_name("word-english");
+                    w.body.append(&l);
+                    d.add_css_class("dim-label");
+                }
                 w.body.append(&d);
             }
             w.show_counted(&strong, None, vec![], counted);
@@ -718,16 +757,16 @@ impl WordStudy {
         self.body.append(&rows);
         if puts.len() > PUTS {
             let reveal = gtk::Revealer::builder().child(&rest).build();
-            let more = gtk::Button::with_label(&format!("{} ({})", t("Show the rarer ones"), puts.len() - PUTS));
-            more.add_css_class("flat");
-            more.set_halign(gtk::Align::Start);
-            more.set_widget_name("word-puts-more");
+            let open = gtk::Button::with_label(&format!("{} ({})", t("Show the rarer ones"), puts.len() - PUTS));
+            open.add_css_class("flat");
+            open.set_halign(gtk::Align::Start);
+            open.set_widget_name("word-puts-more");
             let r = reveal.clone();
-            more.connect_clicked(move |b| {
+            open.connect_clicked(move |b| {
                 r.set_reveal_child(true);
                 b.set_visible(false);
             });
-            self.body.append(&more);
+            self.body.append(&open);
             self.body.append(&reveal);
         }
 
@@ -872,8 +911,26 @@ impl WordStudy {
                 d(i);
             });
         }
-        if let Some(b) = group {
+        // the word you pressed, or the most used
+        let asked = self.asked.borrow().as_ref().map(|a| a.0.to_lowercase());
+        let at = asked.and_then(|a| puts.iter().position(|p| p.word.to_lowercase() == a).or_else(|| puts.iter().position(|p| p.word.to_lowercase().split_whitespace().any(|w| w == a)))).unwrap_or(0);
+        if let Some((b, _)) = buttons.get(at) {
+            // at the top, not down among the rare ones
+            if let Some(was) = b.parent().and_downcast::<gtk::Box>().filter(|_| at > 0) {
+                was.remove(b);
+                rows.prepend(b);
+            }
             b.set_active(true);
+        }
+    }
+
+    /// The word you pressed heads the page: "listeth", and where it was.
+    fn say_asked(&self) {
+        if let Some((word, at)) = &*self.asked.borrow() {
+            let l = gtk::Label::builder().label(format!("“{word}”")).xalign(0.0).css_classes(["title-1"]).build();
+            l.set_widget_name("word-asked");
+            self.body.append(&l);
+            self.body.append(&gtk::Label::builder().label(format!("{} {at}", crate::i18n::t("in"))).xalign(0.0).css_classes(["dim-label"]).build());
         }
     }
 
@@ -1282,6 +1339,27 @@ mod tests {
             let said = crate::testutil::label_texts(w.body.upcast_ref());
             assert!(said.iter().any(|t| t.starts_with("Used 116 times in 1")), "the Bible's own count, not 0: {said:?}");
             assert!(!crate::testutil::has_text(w.body.upcast_ref(), bible_step::CREDIT), "nothing here is STEP's");
+        });
+    }
+
+    /// A nurse pressed "listeth" and got small print beginning in Greek.
+    #[test]
+    fn the_word_pressed_heads_the_page_in_plain_english() {
+        let e = "θέλω thélō thel'-o; apparently strengthened (as an active option), to be about to:--desire, be disposed (forward), intend, list, X love, + have rather, (be) will (have, -ling, - ling(-ly)). Compare G1014.";
+        assert_eq!(in_english(e).unwrap(), "desire, be disposed, intend, list, love, have rather, will");
+        assert_eq!(in_english("no list in this one"), None);
+        crate::testutil::gtk_test(|| {
+            let ctx = crate::testutil::ctx_with_books();
+            let Some(m) = ctx.lib().get("engKJV2006eb") else { return };
+            let w = WordStudy::new(&ctx);
+            *w.asked.borrow_mut() = Some(("listeth".into(), "John 3:8".into()));
+            let puts = translations::puts(&m, "G2309");
+            w.say_asked();
+            w.show_counted("G2309", None, vec![], Some((m, puts)));
+            let body: &gtk::Widget = w.body.upcast_ref();
+            assert!(crate::testutil::has_text(body, "“listeth”"));
+            let caption = crate::testutil::find_named(body, "word-caption").and_downcast::<gtk::Label>().unwrap();
+            assert!(caption.text().contains("“listeth”"), "her word, not “would”: {}", caption.text());
         });
     }
 

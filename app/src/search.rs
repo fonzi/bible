@@ -169,6 +169,7 @@ impl Search {
         let entry = gtk::SearchEntry::new();
         entry.set_placeholder_text(Some(crate::i18n::t("Words, a phrase, or a Strong’s number like G25").as_str()));
         entry.set_hexpand(true);
+        entry.update_property(&[gtk::accessible::Property::Label(&crate::i18n::t("Search the Bible"))]);
         let dd = gtk::DropDown::from_strings(&[]);
         let top = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         top.append(&entry);
@@ -345,6 +346,10 @@ impl Search {
         self.bar.set_visible(true);
         self.bar.set_fraction(0.0);
         self.status.set_text("Searching…");
+        // the last search's verses aren't this one's
+        while let Some(c) = self.results.first_child() {
+            self.results.remove(&c);
+        }
         let (tx, rx) = std::sync::mpsc::channel::<f64>();
         let barc = self.bar.clone();
         let tick = glib::timeout_add_local(std::time::Duration::from_millis(80), move || {

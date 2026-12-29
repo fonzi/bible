@@ -101,6 +101,8 @@ fn find_class(root: &gtk::Widget, class: &str) -> Option<gtk::Widget> {
 pub struct Tour {
     ctx: Rc<Ctx>,
     at: Cell<usize>,
+    /// goes up when a bubble closes: one still on its way isn't shown then
+    turn: Cell<u32>,
     pop: RefCell<Option<gtk::Popover>>,
     me: RefCell<std::rc::Weak<Tour>>,
 }
@@ -108,7 +110,7 @@ pub struct Tour {
 impl Tour {
     /// Start at the first step.
     pub fn start(ctx: &Rc<Ctx>) -> Rc<Tour> {
-        let t = Rc::new(Tour { ctx: ctx.clone(), at: Cell::new(0), pop: RefCell::new(None), me: RefCell::new(std::rc::Weak::new()) });
+        let t = Rc::new(Tour { ctx: ctx.clone(), at: Cell::new(0), turn: Cell::new(0), pop: RefCell::new(None), me: RefCell::new(std::rc::Weak::new()) });
         *t.me.borrow_mut() = Rc::downgrade(&t);
         t.show(0, 1);
         t
@@ -122,6 +124,24 @@ impl Tour {
 
     fn target(&self, i: usize) -> Option<gtk::Widget> {
         let win = self.ctx.window.get()?;
+        // a verse in sight: the first of the chapter had scrolled away, and
+        // the bubble on it never showed
+        if let Some(class) = STEPS[i].target.strip_prefix('.') {
+            let seen = |w: &gtk::Widget| {
+                let page = w.ancestor(gtk::ScrolledWindow::static_type())?;
+                let y = w.compute_point(&page, &gtk::graphene::Point::new(0.0, 0.0))?.y();
+                Some(y >= 0.0 && y + 40.0 < page.height() as f32)
+            };
+            let first = find(win.upcast_ref(), STEPS[i].target)?;
+            let mut row = Some(first.clone());
+            while let Some(w) = row {
+                if w.has_css_class(class) && seen(&w) == Some(true) {
+                    return Some(w);
+                }
+                row = w.next_sibling();
+            }
+            return Some(first);
+        }
         find(win.upcast_ref(), STEPS[i].target)
     }
 
@@ -134,8 +154,23 @@ impl Tour {
             self.target(i).is_some_and(|w| w.is_drawable() || w.is_visible())
         };
         let Some(i) = next_shown(from, by, shown) else { return };
-        let Some(target) = self.target(i) else { return };
         self.at.set(i);
+        // a verse: once the page it's on stands still
+        if STEPS[i].target.starts_with('.') {
+            let turn = self.turn.get();
+            let w = self.me.borrow().clone();
+            gtk::glib::timeout_add_local_once(std::time::Duration::from_millis(180), move || {
+                if let Some(t) = w.upgrade().filter(|t| t.turn.get() == turn) {
+                    t.point(i);
+                }
+            });
+            return;
+        }
+        self.point(i);
+    }
+
+    fn point(&self, i: usize) {
+        let Some(target) = self.target(i) else { return };
         let pop = self.popover(i);
         if STEPS[i].beside {
             pop.set_position(gtk::PositionType::Right);
@@ -148,13 +183,11 @@ impl Tour {
             let Some(p) = p.upgrade().filter(|p| t.root().is_none() && p.parent().as_ref() == Some(t.upcast_ref())) else { return };
             p.unparent();
             let w = w.clone();
-            gtk::glib::idle_add_local_once(move || {
+            gtk::glib::timeout_add_local_once(std::time::Duration::from_millis(200), move || {
                 let Some(t) = w.upgrade() else { return };
                 if t.pop.borrow().as_ref() == Some(&p) {
                     *t.pop.borrow_mut() = None;
-                    if t.target(i).is_some_and(|x| x.is_drawable()) {
-                        t.show(i, 1);
-                    }
+                    t.point(i);
                 }
             });
         });
@@ -211,7 +244,10 @@ impl Tour {
                 if last {
                     t.close();
                     // where it began, not on the page it last pointed at
-                    t.ctx.go("today");
+                    // (once the click is over: the sidebar's row under the
+                    // bubble took it too, and stayed lit)
+                    let c = t.ctx.clone();
+                    gtk::glib::timeout_add_local_once(std::time::Duration::from_millis(60), move || c.go("today"));
                 } else {
                     t.show(t.at.get() + 1, 1);
                 }
@@ -254,6 +290,7 @@ impl Tour {
 
     /// End the tour.
     pub fn close(&self) {
+        self.turn.set(self.turn.get() + 1);
         if let Some(p) = self.pop.borrow_mut().take() {
             p.popdown();
             p.unparent();
@@ -310,6 +347,13 @@ mod tests {
             let t = Tour::start(&ctx);
             let mut seen = vec![];
             for _ in 0..STEPS.len() {
+                for _ in 0..40 {
+                    if t.pop.borrow().is_some() {
+                        break;
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(10));
+                    pump();
+                }
                 let Some(i) = t.at() else { break };
                 seen.push(i);
                 let pop = t.pop.borrow().clone().unwrap();
@@ -354,12 +398,22 @@ mod tests {
             let t = Tour::start(&ctx);
             let i = STEPS.iter().position(|s| s.target == ".verse-row").unwrap();
             t.show(i, 1);
-            wait(200);
+            wait(500);
             if t.at() != Some(i) {
                 return; // no Bible here to show a verse of
             }
-            let pop = t.pop.borrow().clone().unwrap();
-            let row = pop.parent().unwrap().downgrade();
+            // partway down a chapter it points at a verse you can see
+            t.close();
+            ctx.open_ref(&bible_core::Ref::new("Ps", 119, 90));
+            wait(900);
+            t.show(i, 1);
+            wait(500);
+            let pop2 = t.pop.borrow().clone().unwrap();
+            let (on, page) = (pop2.parent().unwrap(), pop2.parent().unwrap().ancestor(gtk::ScrolledWindow::static_type()).unwrap());
+            let y = on.compute_point(&page, &gtk::graphene::Point::new(0.0, 0.0)).unwrap().y();
+            assert!(pop2.is_mapped() && y >= 0.0 && y < page.height() as f32, "verse {} at {y}", on.widget_name());
+            let (row, pop) = (on.downgrade(), pop2);
+            drop(on);
             ctx.open_ref(&bible_core::Ref::new("Gen", 2, 0));
             assert!(row.upgrade().is_none_or(|r| pop.parent().as_ref() != Some(&r)), "off the verse that went");
             wait(500);

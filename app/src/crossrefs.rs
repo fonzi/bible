@@ -2435,7 +2435,7 @@ impl CrossRefs {
             }
             (Some((b, c, v)), Some(m)) => {
                 let (head, text) = crate::sections::commentary_entry(&m, b, *c, *v, adw::StyleManager::default().is_dark());
-                self.com_head.set_text(&head);
+                self.com_head.set_text(&format!("{} · {head}", m.abbreviation()));
                 self.com_text.set_markup(&text);
             }
         }

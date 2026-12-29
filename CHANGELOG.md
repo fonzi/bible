@@ -12,8 +12,12 @@
   it is.
 - Press a verse, and who it names is there to open: that Zechariah, and not
   another.
-- All of it from STEPBible's data, and marked where it isn't certain. Nothing
-  written by an AI.
+- A character's page opens with the verse that first names them, and shows
+  what your Bible dictionary says about them, if you have one.
+- All of it from STEPBible's data, checked against the text and marked where
+  it isn't certain. Nothing written by an AI.
+- **Word study** starts with the word you pressed and its meaning in plain
+  English, before the Greek or Hebrew.
 
 - A new install starts with one question: which Bible reads best to you, the
   King James or the World English Bible, each with a verse to compare. It
@@ -60,6 +64,20 @@
 - Preferences: − and + change the text size again; they always went back to 15.
 - Today's "What's happening" gives a psalm's title whole, not a word a line.
 - Closing the main menu with Escape gives the keyboard back to the text.
+- "Exodus 99" says how many chapters Exodus has, and you stay where you are.
+  It used to open a page for it.
+- By keyboard, the next and previous chapter say their name and put you on
+  verse 1. They left you on the last verse, or said nothing.
+- "Pick up where you left off" no longer jumps to a chapter's last verse.
+- A reading plan counts the days you tick at once.
+- Guide Me works from partway down a chapter, and ends on Today.
+- "Remove Study" can be seen in a study's menu: it was white on white.
+- A right click no longer opens the side panel by itself on a new install.
+  Preferences, Reader has the switch.
+- Church fathers has its own icon, a scroll, not a person.
+- With no internet, looking someone up on Wikipedia or getting a theme says so,
+  and you can try again.
+- A new search clears the last one's verses at once.
 - A study's only tab no longer shows a × that did nothing.
 - With the arrow keys in the sidebar, the page that's open stays highlighted.
 - The side panel says "Matthew Henry's Concise Commentary", not "MHCC", and

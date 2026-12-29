@@ -1513,8 +1513,8 @@ msgstr "No hay nadie más por ahí"
 msgid "Edit the file as text"
 msgstr "Editar el archivo como texto"
 
-msgid "Show the signs behind the formatting"
-msgstr "Mostrar los signos del formato"
+msgid "Show the * and # that make bold and headings"
+msgstr "Mostrar los * y # que hacen la negrita y los títulos"
 
 msgid "Name it, if you like"
 msgstr "Ponle nombre, si quieres"
@@ -1524,3 +1524,57 @@ msgstr "El nombre del color"
 
 msgid "Go to a passage, or down to the books"
 msgstr "Ir a un pasaje, o baja a los libros"
+
+msgid "You’re not connected to the internet. Try again when you’re online."
+msgstr "No tienes conexión a internet. Inténtalo cuando la tengas."
+
+msgid "Your browser didn’t open."
+msgstr "No se abrió tu navegador."
+
+msgid "Its entry for everyone named"
+msgstr "Su entrada para todos los llamados"
+
+msgid "Read It All"
+msgstr "Leerlo entero"
+
+msgid "A Bible dictionary tells you more about people, places and things. Several are free."
+msgstr "Un diccionario bíblico cuenta más de personas, lugares y cosas. Hay varios gratis."
+
+msgid "Get One"
+msgstr "Conseguir uno"
+
+msgid "Married to"
+msgstr "Casado con"
+
+msgid "has one chapter"
+msgstr "tiene un capítulo"
+
+msgid "has"
+msgstr "tiene"
+
+msgid "chapters"
+msgstr "capítulos"
+
+msgid "Saved in"
+msgstr "Guardado en"
+
+msgid "Save the chapter as a text file"
+msgstr "Guardar el capítulo como archivo de texto"
+
+msgid "Save the bookmarks shown as a text file in your notes folder"
+msgstr "Guardar los marcadores mostrados como archivo de texto en tu carpeta de notas"
+
+msgid "Search the Bible"
+msgstr "Buscar en la Biblia"
+
+msgid "found"
+msgstr "encontrados"
+
+msgid "in"
+msgstr "en"
+
+msgid "That’s this colour’s name."
+msgstr "Así se llama este color."
+
+msgid "Rename"
+msgstr "Cambiar nombre"

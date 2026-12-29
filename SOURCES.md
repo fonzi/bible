@@ -9,7 +9,7 @@ page lists each one, and says plainly where the app doesn't do that yet.
 
 | What | From | Licence |
 |---|---|---|
-| Characters and family trees: names, family, tribe, time and verses | [STEPBible.org](https://www.stepbible.org), Tyndale House, Cambridge: the same TIPNR file | CC BY 4.0 |
+| Characters and family trees: names, family, tribe, time and verses | [STEPBible.org](https://www.stepbible.org), Tyndale House, Cambridge: the same TIPNR file. We changed a few things, each written down in `tools/mkpeople.py`: people first named in 1 Chronicles 11 to 29 are in David’s time, those in the lists before have no time, no parent lives after their child, and what is a reading of the text says “perhaps” | CC BY 4.0 |
 | Places: names, and the verses that mention them | [STEPBible.org](https://www.stepbible.org), Tyndale House, Cambridge: the TIPNR file in [STEPBible-Data](https://github.com/STEPBible/STEPBible-Data) | CC BY 4.0 |
 | Places: where they are on the map | [OpenBible.info](https://www.openbible.info) | CC BY 4.0 |
 | Cross-references | [OpenBible.info](https://www.openbible.info), largely from the Treasury of Scripture Knowledge | CC BY 4.0 |

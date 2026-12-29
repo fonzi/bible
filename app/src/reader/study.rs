@@ -171,8 +171,13 @@ impl Reader {
         let keys = gtk::EventControllerKey::new();
         let m = mark.clone();
         let w = Rc::downgrade(self);
-        keys.connect_key_pressed(move |_, k, _, _| {
+        keys.connect_key_pressed(move |_, k, _, held| {
             use gtk::gdk::Key;
+            // Alt+Page Down is the next chapter, not a scroll: taken for one,
+            // the keyboard was left on the last verse, and nothing was said
+            if held.intersects(gtk::gdk::ModifierType::ALT_MASK | gtk::gdk::ModifierType::CONTROL_MASK) {
+                return glib::Propagation::Proceed;
+            }
             // from verse to verse with the arrows: the verse you come to is
             // the one you're on, whatever the page does to show it
             if [Key::Down, Key::Up].contains(&k) {
@@ -331,6 +336,8 @@ mod tests {
         crate::testutil::gtk_test(|| {
             let Some((ctx, r, win)) = reader_in_window() else { return };
             r.panel_stack.set_open(false);
+            assert!(!ctx.config.borrow().right_click_panel, "only if you asked for it");
+            ctx.config.borrow_mut().right_click_panel = true;
             let row = r.row_for(16).expect("John 3:16 on the page");
             let pop = r.show_verse_menu(row.upcast_ref(), 16, Some("loved".into()), None);
             assert_eq!(r.state.borrow().sel, 16, "the verse is picked");

@@ -50,13 +50,22 @@ def doubt(k, field, other):
     p = P[k][field]
     assert other in p, (k, field, other)
     P[k][field] = re.sub(r'(' + re.escape(other) + r'[^,+ (]*)(\([^)]*\))?', r'\1(?)', p)
-# 2 Samuel 17:25 says only "the daughter of Nahash": not whose husband or wife,
-# nor whether a man or a woman
-jesse = ['David@Rut.4.17', 'Eliab@1Sa.16.6', 'Abinadab@1Sa.16.8', 'Shimeah@1Sa.16.9', 'Nethanel@1Ch.2.14', 'Raddai@1Ch.2.14', 'Ozem@1Ch.2.15', 'Elihu@1Ch.27.18', 'Zeruiah@1Sa.26.6']
-for k in jesse: doubt(k, 'par', 'Nahash@2Sa.17.25')
-doubt('Jesse@Rut.4.17', 'mate', 'Nahash@2Sa.17.25')
-P['Nahash@2Sa.17.25']['mate'] = P['Nahash@2Sa.17.25']['mate'].strip() + '(?)'
-P['Nahash@2Sa.17.25'].update(type='', desc='Person living at the time of United Monarchy')
+# 2 Samuel 17:25 says only "Abigail the daughter of Nahash, sister to Zeruiah":
+# not whose husband or wife, nor whether a man or a woman, nor David's parent
+def find(k): return next(x for x in P if x.startswith(k))
+def without(k, field, other):
+    k = find(k)
+    assert other in P[k][field], (k, field, other)
+    P[k][field] = re.sub(r'[,+]?\s*' + re.escape(other) + r'[^,+ (]*(\([^)]*\))*', '', P[k][field])
+for k in list(P):
+    if 'Nahash@2Sa.17.25' in P[k]['par'] and not k.startswith('Abigail@2Sa.17.25'): without(k, 'par', 'Nahash@2Sa.17.25')
+without('Jesse@Rut.4.17', 'mate', 'Nahash@2Sa.17.25')
+P[find('Nahash@2Sa.17.25')].update(type='', desc='Person living at the time of United Monarchy', mate='')
+P[find('Nahash@2Sa.17.25')]['kids'] = 'Abigail@2Sa.17.25-1Ch'
+# Matthew 1:5: Salmon begat Booz of Rachab. That she's the Rahab of Jericho is
+# a reading, for his wife as much as for Boaz's mother
+doubt(find('Salmon@Rut'), 'mate', 'Rahab@Jos.2.1')
+if 'Salmon@' in P[find('Rahab@Jos')]['mate']: doubt(find('Rahab@Jos'), 'mate', 'Salmon@Rut.4.20')
 # Jesus' "brethren" (Matthew 13:55): churches differ on whose children they are
 for k in ['James', 'Joses', 'Simon', 'Jude']:
     for q in ('Joseph@Mat.1.16', 'Mary@Mat.1.16'):
@@ -68,6 +77,18 @@ entry('Adam@Gen.2.19')['sib'] = entry('Eve@Gen.3.20')['sib'] = ''
 entry('Lappidoth@Jdg.4.4').update(type='Male', desc=entry('Lappidoth@Jdg.4.4')['desc'].replace('Woman', 'Man'))
 # Mary's tribe isn't given
 next(p for k, p in P.items() if k.startswith('Mary@Mat.1.16'))['tribe'] = '>'
+
+# ---- when ----
+# TIPNR puts nearly everyone first named in 1 Chronicles in the divided
+# monarchy. Chapters 11 to 29 tell of David's reign: they're his people. The
+# lists before them give no time, and neither do we.
+DM = 'at the time of Divided Monarchy'
+for k, p in P.items():
+    m = re.search(r'@1Ch\.(\d+)', k)
+    if m and DM in p['desc']:
+        p['desc'] = p['desc'].replace(DM, 'at the time of United Monarchy') if int(m[1]) >= 11 else p['desc'].replace(' living ' + DM, '').replace(' ' + DM, '')
+# Nahshon stood by Moses in the wilderness (Numbers 1:7)
+P[find('Nahshon@Exo')]['desc'] = 'Man living at the time of Egypt and Wilderness'
 
 # ---- the tree ----
 # (its places with a founder, "the father of Tekoa", are towns, not people)
@@ -122,10 +143,26 @@ for i,s in enumerate(spine[:-1]):  # the line runs through this parent
         if s in par: kids[par[s]].remove(s); second[s]=par[s]
         par[s]=spine[i+1]; kids[spine[i+1]].append(s)
 ERA=[('before the Flood',1),('the Patriarchs',2),('Egypt and Wilderness',3),('Conquest',4),("before Israel's Monarchy",4),('United Monarchy',5),('Divided Monarchy',6),('Exile and Return',7),('New Testament',8)]
+FIX={}
 def era0(k):
+    if k in FIX: return FIX[k]
     if k.startswith(('Adam@Gen','Eve@')): return 0   # in Eden
     x=[e for t,e in ERA if t in P[k]['desc']]
     return x[0] if x else None
+# nobody lives in a later time than their own child: TIPNR has Ram, seven
+# generations before David, in David's time, and all his line stood there.
+# (Those who came back from Babylon are sure; their sons came after.)
+SURE=('Zerubbabel@','Shealtiel@','Jozadak@')
+for _ in range(60):
+    moved=0
+    for k in pp:
+        a=par.get(k)
+        if not a or a not in pp or era0(a) is None or era0(k) is None or era0(a)<=era0(k): continue
+        if a.startswith(SURE): FIX[k]=era0(a)
+        else: FIX[a]=era0(k)
+        moved=1
+    if not moved: break
+print('time put right:',', '.join(f'{k.split("-")[0]} {e}' for k,e in FIX.items()))
 sys.setrecursionlimit(20000)
 eff={}
 def setera(k,e):
@@ -270,6 +307,16 @@ unc |= {k for k in pos if k.startswith('Mary@Mat.1.16')}
 # Eve beside Adam
 eve = next(k for k in pos if k.startswith('Eve@Gen'))
 pos[eve] = (pos[adam][0], pos[adam][1] + 1)
+
+# and a wife of the line beside her husband there, not off with her first
+# husband's family: Ruth by Boaz
+for k in spine:
+    for w in dict.fromkeys(w for w, t in adj[k] if t == 'm'):
+        if w in par or w not in pos or w in S or abs(pos[w][1] - pos[k][1]) < 30: continue
+        y = pos[k][1] + 1
+        while any(d == pos[k][0] and abs(q - y) < .9 for d, q in pos.values()): y += 1
+        print('beside', k.split('@')[0], ':', w, pos[w], '->', y)
+        pos[w] = (pos[k][0], y)
 
 pos_used = set()
 for k, (d, y) in sorted(pos.items(), key=lambda t: t[0] not in S):

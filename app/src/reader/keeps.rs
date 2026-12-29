@@ -772,3 +772,49 @@ fn the_verse_menu_says_who_is_named() {
         clean(&c);
     });
 }
+
+/// A tester typed "exodus 99" and got a page for it, saying another Bible had
+/// no Exodus.
+#[test]
+fn a_chapter_that_isn_t_there_is_said_and_you_stay() {
+    gtk_test(|| {
+        let (c, r) = fresh();
+        let win = crate::testutil::in_window(&r.root);
+        r.open(&Ref::new("John", 3, 16));
+        r.open(&Ref::new("Exod", 99, 0));
+        let at = (r.state.borrow().book.clone(), r.state.borrow().chapter);
+        assert_eq!(at, ("John".to_string(), 3), "still where you were");
+        r.open(&Ref::new("John", 5, 999));
+        assert_eq!((r.state.borrow().chapter, r.state.borrow().sel), (5, 0), "the chapter is there, the verse isn't");
+        win.close();
+        clean(&c);
+    });
+}
+
+/// "Pick up where you left off" said John 3:36: out of sight, the page is
+/// drawn again with no height.
+#[test]
+fn out_of_sight_the_place_you_left_stays() {
+    gtk_test(|| {
+        let (c, r) = fresh();
+        let pages = gtk::Stack::new();
+        pages.add_named(&r.root, Some("bible"));
+        pages.add_named(&gtk::Label::new(Some("Today")), Some("today"));
+        let win = crate::testutil::in_window(&pages);
+        r.shown();
+        r.open(&Ref::new("John", 3, 9));
+        wait(700);
+        r.keep();
+        let was = c.config.borrow().verse;
+        assert_eq!(was, 9);
+        pages.set_visible_child_name("today");
+        wait(400);
+        r.refresh();
+        r.state.borrow_mut().sel = 0;
+        wait(100);
+        r.keep();
+        assert_eq!(c.config.borrow().verse, was);
+        win.close();
+        clean(&c);
+    });
+}

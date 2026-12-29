@@ -6,14 +6,14 @@ people: they find things to check, they don't prove what people think.
 
 ## Scores
 
-| | round 1 | round 2 | round 3 | 0.20.0 | before 0.20.1 | with the lenses | before 0.23 | Characters |
-|---|---|---|---|---|---|---|---|---|
-| pastor | 3 | | 7 | 6 | 7 | 8 | 8 | 6 |
-| noob | 6 | | 7 | 5 | 5 | 7 | 7 | 7 |
-| loves it | 8 | | 9 | 8 | 8 | 8 | 9 | |
-| hates it | 6 | 4 | 5 | 6 | 5 | 6 | 6 | |
-| middle | 5 | | 7 | 6 | 7 | 7 | 7 | |
-| can't see | | | 6 | 4 | 6 | 6 | 3, then 8 | 7 |
+| | round 1 | round 2 | round 3 | 0.20.0 | before 0.20.1 | with the lenses | before 0.23 | Characters | all of 0.23 |
+|---|---|---|---|---|---|---|---|---|---|
+| pastor | 3 | | 7 | 6 | 7 | 8 | 8 | 6 | 7 |
+| noob | 6 | | 7 | 5 | 5 | 7 | 7 | 7 | 6 |
+| loves it | 8 | | 9 | 8 | 8 | 8 | 9 | | 8 |
+| hates it | 6 | 4 | 5 | 6 | 5 | 6 | 6 | | 6 |
+| middle | 5 | | 7 | 6 | 7 | 7 | 7 | | 7 |
+| can't see | | | 6 | 4 | 6 | 6 | 3, then 8 | 7 | 6 |
 
 One user of each kind, doing different things each time: a point up or down
 means little. What they ran into means more.
@@ -29,6 +29,13 @@ links against the text and found readings said as fact. A source's data is
 checked against itself (two of a kind married, a wife who's a sister) before
 anyone sees it. The *noob* and he both met a layout broken by a last change
 made after I'd looked: look again after the last change.
+
+**All of 0.23** (all six, before the fixes): nobody went up but the *pastor*.
+Four of them wanted the same thing: who is this, and what does this word mean,
+in a sentence. The *pastor*'s doubt about one name led to a rule of the
+source's that had misplaced hundreds: when one fact is wrong, ask what rule
+made it. *Can't see*'s stand-in for a screen reader made two complaints of its
+own; it's checked against Orca's code now.
 
 ## What went wrong in 0.20.0
 

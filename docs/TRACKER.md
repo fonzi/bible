@@ -280,6 +280,22 @@ once its test is in the app's own suite.
 | 241 | Each look in the first setup took two Tabs | users 6 | low |
 | 242 | The box that opens with Ctrl+L had no name for a screen reader (that it read out every book was the test's own stand-in, not Orca) | own check | medium |
 | 243 | The side panel said "MHCC", and the notes' settings "Markdown" | users 3 and 5 | low |
+| 244 | David's line stood in the united monarchy; 634 people had a time the text doesn't give (402) or a wrong one (232) | pastor | high |
+| 245 | Nahash and Jesse were each the other's wife, and Nahash David's parent | pastor | high |
+| 246 | Ruth stood far from Boaz on the tree | pastor | medium |
+| 247 | Alt+Page Down left the keyboard on the last verse, and Alt+Page Up said nothing | can't see | high |
+| 248 | "Exodus 99" opened as a page, and said another Bible had no Exodus | hates it | high |
+| 249 | "Pick up where you left off" gave the chapter's last verse | middle, noob | high |
+| 250 | A plan's count stayed at 0 as days were ticked | noob | high |
+| 251 | Guide Me ended by itself at step 3, partway down a chapter; Done left Downloads lit | noob | medium |
+| 252 | "Remove Study" was white on white | loves it | high |
+| 253 | Look Up on Wikipedia did nothing offline | middle, noob, hates it | medium |
+| 254 | A theme's download offline showed a raw error and couldn't be tried again | loves it | medium |
+| 255 | A right click opened Cross-references by itself | middle, hates it, loves it | medium |
+| 256 | The person icon was the church fathers | pastor, noob, hates it, loves it | medium |
+| 257 | Mary Magdalene "not named in the text" | noob | medium |
+| 258 | A word's meaning was buried in Greek; the page picked another word | middle | medium |
+| 259 | The last search's verses stayed under a new one | hates it | low |
 
 ## Open
 

@@ -229,7 +229,8 @@ impl People {
 impl Person {
     /// In the text, but never by name: "Father of Lazarus".
     pub fn unnamed(&self) -> bool {
-        self.id.split('@').next().is_some_and(|n| n.contains('_'))
+        // (Mary_Magdalene is a name; wife_of_Potiphar isn't)
+        self.id.split('@').next().is_some_and(|n| n.contains('_') && n.split('_').any(|w| w.starts_with(char::is_lowercase)))
     }
 
     /// The first verse that names them.
@@ -314,6 +315,42 @@ mod tests {
         let baptist = who("Zechariah@Luk.1.5");
         assert_eq!(names(&baptist.children), ["John"]);
         assert!(baptist.refs.iter().all(|r| r.starts_with("Luke.")));
+    }
+
+    /// A pastor found David's line standing in the united monarchy, Jesse as
+    /// someone's wife, and Ruth nowhere near Boaz.
+    #[test]
+    fn everyone_stands_in_their_own_time() {
+        let p = people();
+        let column = |q: &Person| (0..ERAS.len()).rfind(|e| q.x >= p.columns[*e]).unwrap();
+        for a in &p.list {
+            if let Some(e) = a.era {
+                for t in a.parents.iter().filter(|t| !t.perhaps && !t.ancestor) {
+                    let b = &p.list[t.who];
+                    // (a mother's date is TIPNR's own; the line goes by the first parent)
+                    if a.up == Some(t.who) {
+                        assert!(b.era.is_none_or(|x| x <= e), "{} lives after {}, their child", b.id, a.id);
+                    }
+                }
+            }
+        }
+        for a in p.list.iter().filter(|a| a.spine) {
+            if let Some(e) = a.era {
+                assert_eq!(column(a), e, "{} stands under {}", a.id, ERAS[column(a)]);
+            }
+        }
+        let (ruth, boaz) = (who("Ruth@Rut.1.4"), who("Boaz@Rut.2.1"));
+        assert!(ruth.x == boaz.x && (ruth.y - boaz.y).abs() < 3.0, "beside each other");
+        assert_eq!(ERAS[who("Nahshon@Exo.6.23").era.unwrap()], "Egypt and the wilderness");
+        // 1 Chronicles 11 and 12: David's own men
+        assert!(p.list.iter().filter(|a| a.id.contains("@1Ch.12.")).all(|a| a.era.is_none_or(|e| ERAS[e] == "United monarchy")));
+        // 2 Samuel 17:25 names a daughter of Nahash, no more
+        let nahash = who("Nahash@2Sa.17.25");
+        assert!(nahash.mates.is_empty());
+        assert_eq!(names(&nahash.children), ["Abigail"]);
+        assert_eq!(names(&who("David@Rut.4.17").parents), ["Jesse"]);
+        assert!(who("Salmon@Rut.4.20").mates[0].perhaps);
+        assert!(!who("Mary_Magdalene@Mat.27.56").unnamed());
     }
 
     #[test]

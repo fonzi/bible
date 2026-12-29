@@ -94,6 +94,8 @@ pub struct Ctx {
     open_time_cb: RefCell<Option<Box<dyn Fn(i32, i32, &str)>>>,
     play_audio_cb: RefCell<Option<Box<dyn Fn(&str, u16)>>>,
     word_study_cb: RefCell<Option<Box<dyn Fn(&str)>>>,
+    /// the word pressed for a word study, and its verse
+    pub word_asked: RefCell<Option<(String, String)>>,
     journey_cb: RefCell<Option<Box<dyn Fn(&str, u16)>>>,
     character_cb: RefCell<Option<Box<dyn Fn(usize)>>>,
     zoom_listeners: RefCell<Vec<Box<dyn Fn(f64)>>>,
@@ -149,6 +151,7 @@ impl Ctx {
             open_time_cb: RefCell::new(None),
             play_audio_cb: RefCell::new(None),
             word_study_cb: RefCell::new(None),
+            word_asked: RefCell::default(),
             journey_cb: RefCell::new(None),
             character_cb: RefCell::new(None),
             zoom_listeners: RefCell::new(Vec::new()),
@@ -575,6 +578,20 @@ impl Ctx {
         if let Some(f) = self.open_volume_cb.borrow().as_ref() {
             f(id);
         }
+    }
+
+    /// Opens a page in the browser, or says why it didn't: with no internet
+    /// a button that opened nothing looked broken.
+    pub fn open_web(self: &Rc<Self>, url: &str) {
+        if !gtk::gio::NetworkMonitor::default().is_network_available() {
+            return self.toast(&crate::i18n::t("You’re not connected to the internet. Try again when you’re online."));
+        }
+        let c = Rc::downgrade(self);
+        gtk::UriLauncher::new(url).launch(self.window.get(), gtk::gio::Cancellable::NONE, move |r| {
+            if let (Err(_), Some(c)) = (r, c.upgrade()) {
+                c.toast(&crate::i18n::t("Your browser didn’t open."));
+            }
+        });
     }
 
     pub fn set_open_word_study(&self, f: impl Fn(&str) + 'static) {

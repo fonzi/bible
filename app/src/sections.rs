@@ -271,9 +271,9 @@ pub fn commentary_entry(c: &Module, book: &str, chapter: u16, v: u16, dark: bool
             // name the verses the entry covers, not just where it starts
             let last = bible_core::v11n::kjv().book(book).map(|b| b.verse_count(chapter)).unwrap_or(v);
             let end = entry_end(at, v, last, |x| c.commentary_for(book, chapter, x).map(|(a, _)| a));
-            (format!("{} · {}", c.abbreviation(), verse_range(book, chapter, at, end)), long_markup(&spans, dark))
+            (verse_range(book, chapter, at, end), long_markup(&spans, dark))
         }
-        None => (format!("{} · {}", c.abbreviation(), Ref::new(book, chapter, v)), "<i>Nothing on this verse in this commentary.</i>".into()),
+        None => (Ref::new(book, chapter, v).to_string(), "<i>Nothing on this verse in this commentary.</i>".into()),
     }
 }
 

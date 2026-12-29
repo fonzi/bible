@@ -53,6 +53,7 @@ assets = [
   ["../data/icons/hicolor/symbolic/apps/bibleapp-book-symbolic.svg", "usr/share/icons/hicolor/symbolic/apps/", "644"],
   ["../data/icons/hicolor/symbolic/apps/bibleapp-books-symbolic.svg", "usr/share/icons/hicolor/symbolic/apps/", "644"],
   ["../data/icons/hicolor/symbolic/apps/bibleapp-words-symbolic.svg", "usr/share/icons/hicolor/symbolic/apps/", "644"],
+  ["../data/icons/hicolor/symbolic/apps/bibleapp-fathers-symbolic.svg", "usr/share/icons/hicolor/symbolic/apps/", "644"],
   ["../data/io.github.fonzi.Bible.search-provider.ini", "usr/share/gnome-shell/search-providers/", "644"],
   ["../data/io.github.fonzi.Bible.service", "usr/share/dbus-1/services/", "644"],
 ]

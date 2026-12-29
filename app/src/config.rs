@@ -193,7 +193,7 @@ impl Default for Config {
             feature_tips: true,
             show_trail: true,
             follow_verse: true,
-            right_click_panel: true,
+            right_click_panel: false,
             notes_dir: notes,
             obsidian_links: true,
             note_marks: true,

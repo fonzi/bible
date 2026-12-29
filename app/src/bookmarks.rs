@@ -108,7 +108,7 @@ impl BookmarksView {
         let (root, hb) = page(ctx, "Bookmarks", "", &stack);
         let export = gtk::Button::with_label(crate::i18n::t("Export").as_str());
         export.set_tooltip_text(Some(
-            "Save the bookmarks shown as a Markdown file in your notes folder",
+            "Save the bookmarks shown as a text file in your notes folder",
         ));
         hb.pack_end(&export);
         let v = Rc::new(BookmarksView {

@@ -60,8 +60,11 @@ pub fn family(p: &Person) -> Vec<(String, Vec<Tie>)> {
     };
     row("Parent", "Parents", parents);
     row("Ancestor", "Ancestors", before);
-    let wives = !p.woman;
-    row(if wives { "Wife" } else { "Husband" }, if wives { "Wives" } else { "Husbands" }, p.mates.clone());
+    // by who they are: Jesse was once a wife, for someone the text calls
+    // neither man nor woman
+    let of = |f: fn(&Person) -> bool| p.mates.iter().all(|t| f(&list[t.who]));
+    let (one, many) = if of(|m| m.woman) { ("Wife", "Wives") } else if of(|m| !m.woman && !m.unsaid) { ("Husband", "Husbands") } else { ("Married to", "Married to") };
+    row(one, many, p.mates.clone());
     let child = |t: &Tie| list[t.who].woman;
     row(if p.children.iter().all(child) { "Daughter" } else { "Son" }, "Children", p.children.clone());
     row(if p.siblings.iter().all(child) { "Sister" } else { "Brother" }, "Brothers and sisters", p.siblings.clone());
@@ -118,6 +121,55 @@ fn small(text: &str) -> gtk::Label {
     gtk::Label::builder().label(text).xalign(0.0).wrap(true).css_classes(["dim-label"]).build()
 }
 
+/// How much of a dictionary's entry a page shows.
+const ENTRY: usize = 420;
+
+/// `text` cut after a whole word, if it's longer than `most` letters.
+fn cut(text: &str, most: usize) -> Option<String> {
+    let at = text.char_indices().nth(most)?.0;
+    let end = text[..at].rfind(char::is_whitespace).unwrap_or(at);
+    Some(format!("{}…", text[..end].trim_end_matches([',', ';', ':', ' '])))
+}
+
+/// What your own Bible dictionary says under this name, in its words; or
+/// where to get one. An entry goes by the name, so it can be about others too.
+fn dictionary(ctx: &Rc<Ctx>, p: &Person, shared: bool, narrow: bool) -> gtk::Box {
+    let b = gtk::Box::new(gtk::Orientation::Vertical, 6);
+    b.set_widget_name("character-dictionary");
+    let plain: Vec<_> = ctx.lib().of_kind(bible_sword::Kind::Lexicon).into_iter().filter(|m| m.strongs_lang().is_none() && m.is_readable()).collect();
+    let entry = plain.iter().find_map(|m| {
+        let (key, raw) = m.ld()?.get(&p.name)?;
+        let text = bible_sword::markup::plain(m.source_type(), &raw).split_whitespace().collect::<Vec<_>>().join(" ");
+        (key.trim().eq_ignore_ascii_case(&p.name) && !text.is_empty()).then(|| (m.clone(), key, text))
+    });
+    if let Some((m, key, text)) = entry {
+        b.append(&gtk::Label::builder().label(m.description()).xalign(0.0).wrap(true).css_classes(["heading"]).build());
+        if shared {
+            b.append(&small(&format!("{} {}.", t("Its entry for everyone named"), p.name)));
+        }
+        let short = cut(&text, ENTRY);
+        b.append(&gtk::Label::builder().label(short.as_deref().unwrap_or(&text)).xalign(0.0).wrap(true).selectable(true).build());
+        if short.is_some() {
+            let all = gtk::Button::builder().label(t("Read It All")).halign(gtk::Align::Start).build();
+            let c = ctx.clone();
+            all.connect_clicked(move |_| c.open_book(&m.name, Some(&key)));
+            b.append(&all);
+        }
+    } else if plain.is_empty() && !narrow {
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+        row.append(&gtk::Label::builder().label(t("A Bible dictionary tells you more about people, places and things. Several are free.")).xalign(0.0).wrap(true).hexpand(true).css_classes(["dim-label"]).build());
+        let get = gtk::Button::builder().label(t("Get One")).valign(gtk::Align::Center).build();
+        get.set_widget_name("character-get-dictionary");
+        let c = ctx.clone();
+        get.connect_clicked(move |_| c.open_downloads(bible_sword::Kind::Lexicon));
+        row.append(&get);
+        b.append(&row);
+    } else {
+        b.set_visible(false);
+    }
+    b
+}
+
 /// The verses that name them: the first, and more as asked.
 fn verses(ctx: &Rc<Ctx>, i: usize, narrow: bool) -> gtk::Box {
     let p = &people().list[i];
@@ -159,7 +211,7 @@ fn verses(ctx: &Rc<Ctx>, i: usize, narrow: bool) -> gtk::Box {
     head.append(&gtk::Label::builder().label(count(n)).css_classes(["dim-label"]).build());
     b.append(&head);
     if !narrow {
-        let books: Vec<String> = p.books().into_iter().map(|(b, n)| format!("{b} {n}")).collect();
+        let books: Vec<String> = p.books().into_iter().map(|(b, n)| format!("{n} {} {b}", t("in"))).collect();
         if books.len() > 1 {
             b.append(&small(&books.join(", ")));
         }
@@ -191,9 +243,21 @@ pub fn about(ctx: &Rc<Ctx>, i: usize, narrow: bool, go: Rc<dyn Fn(usize)>, tree:
     }
     if let Some(r) = p.first().filter(|_| p.kind != Kind::God) {
         b.append(&small(&format!("{} {r}", t(if p.unnamed() { "Not named in the text. First mentioned in" } else { "First named in" }))));
+        // that verse often says who they are: "a man of the Pharisees, named
+        // Nicodemus, a ruler of the Jews"
+        let text = parse_osis(&p.refs[0]).and_then(|r| ctx.bible()?.verse_plain(&r.book, r.chapter, r.verse)).filter(|x| !x.trim().is_empty());
+        if let Some(text) = text {
+            let l = gtk::Label::builder().use_markup(true).label(verse_markup(p, text.trim())).xalign(0.0).wrap(true).css_classes(["character-first"]).build();
+            l.set_widget_name("character-first");
+            b.append(&l);
+        }
     }
     // others of the same name: which one is this?
-    let same: Vec<usize> = (0..people().list.len()).filter(|o| *o != i && people().list[*o].name == p.name).collect();
+    let same: Vec<usize> = (0..people().list.len()).filter(|o| {
+        // (Mary Magdalene is another Mary)
+        let n = &people().list[*o];
+        *o != i && (n.name == p.name || (!n.unnamed() && p.kind == n.kind && n.name.strip_prefix(p.name.as_str()).is_some_and(|r| r.starts_with(' '))))
+    }).collect();
     if !same.is_empty() {
         let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["navigation-sidebar"]).build();
         for o in &same {
@@ -204,13 +268,14 @@ pub fn about(ctx: &Rc<Ctx>, i: usize, narrow: bool, go: Rc<dyn Fn(usize)>, tree:
         let pop = gtk::Popover::builder()
             .child(&gtk::ScrolledWindow::builder().child(&list).propagate_natural_height(true).propagate_natural_width(true).max_content_height(360).hscrollbar_policy(gtk::PolicyType::Never).build())
             .build();
+        let of_them = same.clone();
         let words = if same.len() == 1 { format!("{} {}", t("There’s another"), p.name) } else { format!("{} {} {}", same.len(), t("others are called"), p.name) };
         let menu = gtk::MenuButton::builder().label(words).popover(&pop).halign(gtk::Align::Start).build();
         menu.set_widget_name("character-same");
         let go = go.clone();
         list.connect_row_activated(move |_, r| {
             pop.popdown();
-            let (go, o) = (go.clone(), same[r.index() as usize]);
+            let (go, o) = (go.clone(), of_them[r.index() as usize]);
             glib::idle_add_local_once(move || go(o));
         });
         b.append(&menu);
@@ -294,12 +359,15 @@ pub fn about(ctx: &Rc<Ctx>, i: usize, narrow: bool, go: Rc<dyn Fn(usize)>, tree:
         let (c, words) = (ctx.clone(), format!("{} Bible {}", p.name, p.books().first().map(|b| b.0.clone()).unwrap_or_default()));
         wiki.connect_clicked(move |_| {
             let uri = format!("https://en.wikipedia.org/w/index.php?search={}", glib::Uri::escape_string(&words, None, true));
-            gtk::UriLauncher::new(&uri).launch(c.window.get(), gtk::gio::Cancellable::NONE, |_| {});
+            c.open_web(&uri);
         });
         does.append(&wiki);
     }
     if does.first_child().is_some() {
         b.append(&does);
+    }
+    if !p.people && !p.unnamed() && p.kind != Kind::God {
+        b.append(&dictionary(ctx, p, !same.is_empty(), narrow));
     }
     if p.kind != Kind::God {
         b.append(&verses(ctx, i, narrow));
@@ -560,6 +628,9 @@ impl Characters {
     }
 
     fn put(self: &Rc<Self>, i: usize) {
+        // whose page this is (a screen reader heard only "Back, button")
+        let p = &people().list[i];
+        self.ctx.say(&format!("{}. {}", told_apart(p), who(p)));
         self.open.set(Some(i));
         let w = Rc::downgrade(self);
         let go = Rc::new(move |i| {
@@ -601,7 +672,9 @@ impl Characters {
 
     /// The keyboard goes to the search.
     pub fn start(&self) {
+        // what was typed before is picked, so typing starts again
         self.search.grab_focus();
+        self.search.select_region(0, -1);
     }
 
     /// The list, as it was.
@@ -678,6 +751,24 @@ mod tests {
             c.fill();
             assert!(!c.list.is_visible() && c.place.label() == "No one by that name");
             win.close();
+        });
+    }
+
+    #[test]
+    fn a_page_opens_with_the_verse_that_says_who_they_are() {
+        assert_eq!(cut("one two three", 9).as_deref(), Some("one two…"));
+        assert_eq!(cut("one two", 9), None);
+        gtk_test(|| {
+            let ctx = crate::testutil::ctx_with_books();
+            if ctx.bible().is_none() {
+                return;
+            }
+            let c = Characters::new(&ctx);
+            c.show(id("Nicodemus@Jhn.3.1"));
+            let first = find_named(c.root.upcast_ref(), "character-first").and_downcast::<gtk::Label>().unwrap();
+            assert!(first.text().contains("Pharisees"), "{}", first.text());
+            let none = ctx.lib().of_kind(bible_sword::Kind::Lexicon).iter().all(|m| m.strongs_lang().is_some());
+            assert_eq!(find_named(c.root.upcast_ref(), "character-get-dictionary").is_some(), none, "offers a dictionary only when there's none");
         });
     }
 

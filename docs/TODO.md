@@ -349,3 +349,9 @@ tested or offered.
   Sources: GABC scores from GregoBase (gregobase.selapa.net), public-domain
   Liber Usualis and Graduale scans, freely licensed recordings on Wikimedia
   Commons; downloaded when the user clicks.
+- [ ] From the round of 29 December (0.23, all six): put a character, the
+  family tree or a map in a study, and print them (loves it); two different
+  chapters side by side (hates it); the panel's icons move under the mouse as
+  it opens (hates it); a beginner's plan that doesn't open on a list of names
+  (noob); a note's words as large as the text (middle); the open tree takes a
+  new accent only when you come back to it (loves it).

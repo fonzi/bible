@@ -178,9 +178,9 @@ impl FamilyTree {
             m.fit(true);
         });
         whole.connect_clicked(move |_| f());
-        let f = with(|m| m.zoom(1.5, None));
+        let f = with(|m| m.zoom(1.25, None));
         inn.connect_clicked(move |_| f());
-        let f = with(|m| m.zoom(1.0 / 1.5, None));
+        let f = with(|m| m.zoom(0.8, None));
         out.connect_clicked(move |_| f());
         for b in &self.layers {
             let f = with(|m| {
@@ -307,6 +307,15 @@ impl FamilyTree {
             }
         });
         let w = Rc::downgrade(self);
+        // Down goes to who was found (it went on to the tree)
+        let down = gtk::EventControllerKey::new();
+        down.set_propagation_phase(gtk::PropagationPhase::Capture);
+        down.connect_key_pressed(move |_, k, _, _| {
+            let first = w.upgrade().filter(|m| k == gdk::Key::Down && m.hits_pop.is_visible()).and_then(|m| m.hits.row_at_index(0));
+            if first.is_some_and(|r| r.grab_focus()) { glib::Propagation::Stop } else { glib::Propagation::Proceed }
+        });
+        self.search.add_controller(down);
+        let w = Rc::downgrade(self);
         self.search.connect_activate(move |_| {
             let Some(m) = w.upgrade() else { return };
             m.look_for();
@@ -370,6 +379,13 @@ impl FamilyTree {
             b.append(&gtk::Label::builder().label(who(p)).xalign(0.0).css_classes(["caption", "dim-label"]).build());
             self.hits.append(&b);
         }
+        if self.search.is_mapped() && !self.search.text().trim().is_empty() {
+            self.ctx.say(&match found.len() {
+                0 => t("No one by that name"),
+                1 => told_apart(&people().list[found[0]]),
+                n => format!("{n} {}", t("found")),
+            });
+        }
         if found.is_empty() || !self.search.is_mapped() {
             self.hits_pop.popdown();
         } else {
@@ -412,7 +428,7 @@ impl FamilyTree {
         self.side.set_reveal_child(true);
         self.placed.set(true);
         // (the panel came up in silence)
-        let kin = crate::characters::family(p).iter().map(|(w, t)| format!("{w}: {}", t.iter().map(|x| people().list[x.who].name.as_str()).collect::<Vec<_>>().join(", "))).collect::<Vec<_>>().join(". ");
+        let kin = crate::characters::family(p).iter().map(|(w, t)| format!("{w}: {}", t.iter().map(|x| if x.perhaps { format!("{} {}", crate::i18n::t("perhaps"), people().list[x.who].name) } else { people().list[x.who].name.clone() }).collect::<Vec<_>>().join(", "))).collect::<Vec<_>>().join(". ");
         self.ctx.say(&format!("{}. {}. {kin}", told_apart(p), who(p)));
         let s = self.view.get().s.max(0.95);
         let (w, h) = self.size();
@@ -526,7 +542,7 @@ impl FamilyTree {
 
     /// Close enough for names; else they're dots.
     fn named(&self) -> bool {
-        self.view.get().s * GY >= 14.0
+        self.view.get().s * GY >= 12.0
     }
 
     /// Who is at a point: the nearest name, or dot.

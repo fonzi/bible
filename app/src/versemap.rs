@@ -568,7 +568,7 @@ impl VerseMap {
             b.connect_clicked(move |b| {
                 if let Some(v) = w.upgrade() {
                     b.set_sensitive(false);
-                    v.download_topical(name);
+                    v.download_topical(name, b.clone());
                 }
             });
         }
@@ -933,7 +933,7 @@ impl VerseMap {
     }
 
     /// Fetch a topical index from CrossWire and install it, off the main thread.
-    fn download_topical(&self, name: &'static str) {
+    fn download_topical(&self, name: &'static str, asked: gtk::Button) {
         self.dl_status.set_text(&crate::i18n::t("Downloading…"));
         let w = self.me.borrow().clone();
         glib::spawn_future_local(async move {
@@ -944,6 +944,7 @@ impl VerseMap {
                 bible_sword::install::install(m, |_, _| {}).map(|_| ()).map_err(|e| e.to_string())
             })
             .await;
+            asked.set_sensitive(true); // to try again
             let Some(v) = w.upgrade() else { return };
             match res {
                 Ok(Ok(())) => {
@@ -951,7 +952,7 @@ impl VerseMap {
                     v.ctx.rescan();
                     v.fill_sources();
                 }
-                Ok(Err(e)) => v.dl_status.set_text(&format!("Couldn't download: {e}")),
+                Ok(Err(e)) => v.dl_status.set_text(&crate::ctx::download_error(&e.to_string())),
                 Err(_) => v.dl_status.set_text("Couldn't download."),
             }
         });

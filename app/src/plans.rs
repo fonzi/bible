@@ -30,6 +30,20 @@ pub fn start(ctx: &Ctx, id: &str) {
     ctx.refresh_all();
 }
 
+/// "Day 3 of 30 · 2 done · on track"
+fn how_far(st: &plans::PlanState, now: chrono::NaiveDate, n: usize) -> String {
+    let (done, behind) = (st.done.len(), st.behind(now, n));
+    if done >= n {
+        return "Finished. Well done!".into();
+    }
+    let day = st.today(now, n) + 1;
+    if behind > 0 {
+        format!("Day {day} of {n} · {done} done · {behind} day{} behind, no rush", if behind == 1 { "" } else { "s" })
+    } else {
+        format!("Day {day} of {n} · {done} done · on track")
+    }
+}
+
 /// Mark a day finished or not.
 fn set_done(ctx: &Ctx, day: usize, done: bool) {
     ctx.config.borrow_mut().set_plan_day(day, done);
@@ -76,21 +90,7 @@ impl PlansView {
             let done = st.done.len();
             let g = adw::PreferencesGroup::new();
             g.set_title(plan.title);
-            let behind = st.behind(now, n);
-            let status = if done >= n {
-                "Finished. Well done!".to_string()
-            } else if behind > 0 {
-                format!(
-                    "Day {} of {n} · {done} done · {behind} day{} behind, no rush",
-                    st.today(now, n) + 1,
-                    if behind == 1 { "" } else { "s" }
-                )
-            } else {
-                format!(
-                    "Day {} of {n} · {done} done · on track",
-                    st.today(now, n) + 1
-                )
-            };
+            let status = how_far(&st, now, n);
             g.set_description(Some(&status));
             let stop = gtk::Button::with_label(crate::i18n::t("Stop plan").as_str());
             stop.add_css_class("flat");
@@ -125,8 +125,14 @@ impl PlansView {
                 check.set_valign(gtk::Align::Center);
                 check.set_tooltip_text(Some(crate::i18n::t("Done").as_str()));
                 let ctx = self.ctx.clone();
+                let (group, bar) = (g.downgrade(), bar.downgrade());
                 check.connect_toggled(move |c| {
                     set_done(&ctx, i, c.is_active());
+                    // the count above says so too (it stayed at 0)
+                    if let (Some(g), Some(bar), Some(st)) = (group.upgrade(), bar.upgrade(), ctx.config.borrow().plan.as_ref()) {
+                        g.set_description(Some(&how_far(st, now, n)));
+                        bar.set_fraction(st.done.len() as f64 / n.max(1) as f64);
+                    }
                     // other sections (Today) show progress too
                     let ctx = ctx.clone();
                     glib::idle_add_local_once(move || ctx.refresh_except("plans"));
@@ -265,6 +271,20 @@ mod tests {
             stop.emit_clicked();
             assert!(ctx.config.borrow().plan.is_none());
             ctx.save_config();
+        });
+    }
+
+    /// A newcomer ticked two days, and it still said "0 done".
+    #[test]
+    fn a_day_ticked_is_counted_at_once() {
+        crate::testutil::gtk_test(|| {
+            let ctx = crate::testutil::ctx();
+            start(&ctx, PLANS[0].id);
+            let v = PlansView::new(&ctx);
+            let tick = crate::testutil::descendants(v.root.upcast_ref()).into_iter().find_map(|w| w.downcast::<gtk::CheckButton>().ok()).unwrap();
+            tick.set_active(true);
+            let said = crate::testutil::label_texts(v.root.upcast_ref());
+            assert!(said.iter().any(|t| t.contains("1 done")), "{said:?}");
         });
     }
 

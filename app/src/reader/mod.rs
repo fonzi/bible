@@ -114,6 +114,8 @@ pub struct Reader {
     landing: Cell<u32>,
     /// the page has been on screen: its passage is one you were at
     seen: Cell<bool>,
+    /// whether it's been said, since opening, that colours have names
+    told_names: Cell<bool>,
     /// the width the tabs were last fitted to
     tabs_wide: Cell<i32>,
     /// the verse you opened or picked yourself, wherever you've scrolled to
@@ -345,6 +347,7 @@ impl Reader {
             place_turn: Cell::new(0),
             landing: Cell::new(0),
             seen: Cell::new(false),
+            told_names: Cell::new(false),
             tabs_wide: Cell::new(0),
             picked: Cell::new(0),
             squeezed: Cell::new(None),
@@ -687,6 +690,18 @@ impl Reader {
     }
 
     pub fn open(&self, r: &Ref) {
+        // "Exodus 99" isn't a page: it says how many there are, and you stay
+        let there = self.primary().and_then(|m| m.versification().book(&r.book).map(|b| (b.chapters(), b.verses.get(r.chapter.max(1) as usize - 1).copied().unwrap_or(0))));
+        if let Some((chapters, _)) = there.filter(|(n, _)| r.chapter > *n) {
+            let name = r.book_name();
+            return self.ctx.toast(&if chapters == 1 { format!("{name} {}", crate::i18n::t("has one chapter")) } else { format!("{name} {} {chapters} {}", crate::i18n::t("has"), crate::i18n::t("chapters")) });
+        }
+        let mut r = r.clone();
+        if let Some((_, verses)) = there.filter(|(_, n)| r.chapter > 0 && *n > 0 && r.verse > *n) {
+            self.ctx.toast(&format!("{} {} {} {verses} {}", r.book_name(), r.chapter, crate::i18n::t("has"), crate::i18n::t("verses")));
+            r.verse = 0;
+        }
+        let r = &r;
         self.step_to(r);
         self.open_quietly(r);
         self.land();
@@ -929,7 +944,7 @@ impl Reader {
                 })
             };
             for mm in [&m, p] {
-                let text = if Arc::ptr_eq(mm, p) && !has_book(mm) {
+                let text = if Arc::ptr_eq(mm, p) && !has_book(mm) && !mm.books().contains(&book) {
                     format!("{} doesn’t include {book_name}", mm.abbreviation())
                 } else {
                     mm.description()
@@ -1951,7 +1966,8 @@ impl Reader {
                 b.add_css_class("swatch-current");
             }
             b.set_tooltip_text(Some(&c.name));
-            b.update_property(&[gtk::accessible::Property::Label(&format!("{} {}", crate::i18n::t("Highlight as"), c.name))]);
+            let on = current.as_deref() == Some(c.id.as_str());
+            b.update_property(&[gtk::accessible::Property::Label(&format!("{} {}", crate::i18n::t(if on { "Highlighted as" } else { "Highlight as" }), c.name))]);
             let me = self.clone();
             let p = pop.clone();
             let id = c.id.clone();
@@ -1960,19 +1976,14 @@ impl Reader {
                 let (me, id) = (me.clone(), id.clone());
                 glib::idle_add_local_once(move || {
                     me.set_highlight(v, &id);
-                    let name = me.ctx.config.borrow().colour(&id).map(|c| c.name.clone());
-                    if let Some(n) = name {
-                        me.ctx.toast(&format!("{} “{n}”", crate::i18n::t("Highlighted as")));
-                    }
+                    me.say_highlighted(&id);
                 });
             });
             colours.append(&b);
         }
         let own = self.own_colour(&pop, &colours, move |me, id| {
             me.set_highlight(v, &id);
-            if let Some(c) = me.ctx.config.borrow().colour(&id) {
-                me.ctx.toast(&format!("{} “{}”", crate::i18n::t("Highlighted as"), c.name));
-            }
+            me.say_highlighted(&id);
         });
         let clear = gtk::Button::from_icon_name("edit-clear-symbolic");
         clear.add_css_class("flat");
@@ -2258,7 +2269,10 @@ impl Reader {
             // the Bible may carry the word's number itself, as the King James does
             let own = self.primary().and_then(|m| m.verse_spans(&book, chapter, v)).and_then(|s| strong_in(&s, word));
             match own {
-                Some(s) => self.ctx.open_word_study(&s),
+                Some(s) => {
+                    self.ctx.word_asked.replace(Some((word.to_string(), Ref::new(&book, chapter, v).to_string())));
+                    self.ctx.open_word_study(&s)
+                }
                 None => {
                     let c = self.ctx.clone();
                     let what = if pack == bible_step::Pack::HebrewOt { "Word study here needs the Hebrew download" } else { "Word study here needs the Greek download" };
@@ -2271,11 +2285,30 @@ impl Reader {
         let word = word.to_lowercase();
         glib::spawn_future_local(async move {
             let il = gtk::gio::spawn_blocking(move || bible_step::Interlinear::get(pack)).await.ok().flatten();
+            let at = Ref::new(&book, chapter, v).to_string();
             let strong = il.and_then(|il| strong_for(il.verse(&book, chapter, v), &word));
             match strong {
-                Some(s) => me.ctx.open_word_study(&s),
+                Some(s) => {
+                    me.ctx.word_asked.replace(Some((word, at)));
+                    me.ctx.open_word_study(&s)
+                }
                 None => me.ctx.toast(&format!("{} “{word}”", crate::i18n::t("No original word found for"))),
             }
+        });
+    }
+
+    /// "Highlighted as “Promises”": the colour's own name, which nobody
+    /// chose. The first time, with the way to change it.
+    fn say_highlighted(&self, id: &str) {
+        let Some(c) = self.ctx.config.borrow().colour(id) else { return };
+        let said = format!("{} “{}”", crate::i18n::t("Highlighted as"), c.name);
+        if c.is_own() || self.told_names.replace(true) {
+            return self.ctx.toast(&said);
+        }
+        let ctx = self.ctx.clone();
+        self.ctx.toast_action(&format!("{said}. {}", crate::i18n::t("That’s this colour’s name.")), &crate::i18n::t("Rename"), move || {
+            ctx.prefs_page.set(Some("reading"));
+            ctx.go("prefs");
         });
     }
 
@@ -2430,7 +2463,7 @@ impl Reader {
                 .map(|p| format!("~/{}", p.display()))
                 .unwrap_or_else(|_| path.display().to_string());
             self.note_status.set_text(&match readable {
-                Ok(_) => format!("Saved as Markdown in {shown}"),
+                Ok(_) => format!("{} {shown}", crate::i18n::t("Saved in")),
                 Err(e) => format!("This chapter’s notes can’t be opened, so they’re left as they are: {e}. The file is {shown}"),
             });
             self.note_files.set_visible(true);
@@ -2641,8 +2674,9 @@ impl Section for Reader {
     }
     fn keep(&self) {
         self.flush_note();
-        // where you are, for "Continue reading"
-        if self.seen.get() && self.state.borrow().chapter > 0 {
+        // where you are, for "Continue reading". (Drawn again out of sight,
+        // the verses have no height: that said you were on the last one.)
+        if self.seen.get() && self.scroller.is_mapped() && self.state.borrow().chapter > 0 {
             let at = self.scroller.vadjustment().value();
             let (rows, sel) = (self.verse_rows(), self.state.borrow().sel);
             // the verse you're on while it's in sight, as the header says it
