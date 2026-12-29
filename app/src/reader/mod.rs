@@ -223,6 +223,15 @@ struct Unsaved {
     had: String,
 }
 
+/// Who a verse names, up to six, the one pressed first: this Ruth, and not
+/// another of the name.
+fn named_in(book: &str, chapter: u16, v: u16, pressed: Option<&str>) -> Vec<(usize, String)> {
+    let all = bible_core::people::people();
+    let mut named: Vec<usize> = all.in_verse(book, chapter, v).iter().copied().filter(|i| all.list[*i].kind != bible_core::people::Kind::God).collect();
+    named.sort_by_key(|i| !pressed.is_some_and(|w| all.list[*i].name == w || all.list[*i].also.iter().any(|a| a == w)));
+    named.into_iter().take(6).map(|i| (i, all.list[i].name.clone())).collect()
+}
+
 /// Close a popover and detach it from its parent before that parent can be destroyed.
 fn close_popover(p: &gtk::Popover) {
     p.popdown();
@@ -2016,6 +2025,26 @@ impl Reader {
         body.append(&colours);
         body.append(&own);
         body.append(&actions);
+        let named = named_in(&book, chapter, v, None);
+        if !named.is_empty() {
+            let who = gtk::FlowBox::builder().selection_mode(gtk::SelectionMode::None).max_children_per_line(4).column_spacing(2).halign(gtk::Align::Start).build();
+            who.set_widget_name("verse-named");
+            for (i, name) in named {
+                let b = gtk::Button::builder().child(&adw::ButtonContent::builder().icon_name("avatar-default-symbolic").label(&name).build()).css_classes(["flat"]).build();
+                b.set_tooltip_text(Some(&format!("{} {name}", crate::i18n::t("Who is"))));
+                let (c, p) = (self.ctx.clone(), pop.clone());
+                b.connect_clicked(move |_| {
+                    p.popdown();
+                    let c = c.clone();
+                    glib::idle_add_local_once(move || c.open_character(i));
+                });
+                who.append(&b);
+                if let Some(cell) = b.parent() {
+                    cell.set_focusable(false); // the button is what's reached
+                }
+            }
+            body.append(&who);
+        }
         pop.set_child(Some(&body));
         self.hang(&pop);
         self.ctx.say(&format!("{} {}", crate::i18n::t("Menu for"), Ref::new(&book, chapter, v)));
@@ -2110,6 +2139,17 @@ impl Reader {
                         l.announce(&words, gtk::AccessibleAnnouncementPriority::Medium);
                     }
                 });
+            });
+        }
+        // who the verse names, the one pressed first: this Ruth, not another
+        for (i, name) in named_in(&book, chapter, v, word.as_deref()) {
+            let b = item(format!("{} {name}", crate::i18n::t("Who is")));
+            b.set_widget_name("menu-character");
+            let (c, p) = (self.ctx.clone(), pop.clone());
+            b.connect_clicked(move |_| {
+                p.popdown();
+                let c = c.clone();
+                glib::idle_add_local_once(move || c.open_character(i));
             });
         }
         if let Some(word) = word.clone() {

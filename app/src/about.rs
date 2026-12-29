@@ -26,7 +26,7 @@ const WHY: [&str; 3] = [
 const CREDITS: [(&str, &str); 13] = [
     ("CrossWire Bible Society · SWORD modules", "Bibles, commentaries and books. Each module keeps its own licence, shown in Downloads."),
     ("STEP Bible · Tyndale House, Cambridge", "Interlinear Greek and Hebrew, glosses, grammar and brief lexicons (TAGNT, TAHOT, TBESG, TBESH). CC BY 4.0 · www.STEPBible.org"),
-    ("Places · STEPBible TIPNR and OpenBible.info", "The names of places and the verses that mention them (TIPNR, CC BY 4.0, www.STEPBible.org), without its AI-written descriptions; locations from OpenBible.info (CC BY 4.0)."),
+    ("Places · STEPBible TIPNR and OpenBible.info", "Characters, families and places, and the verses that mention them (TIPNR, CC BY 4.0, www.STEPBible.org), without its AI-written descriptions; locations from OpenBible.info (CC BY 4.0)."),
     ("Church fathers", "The Ante-Nicene and Nicene and Post-Nicene Fathers (Roberts, Donaldson and Schaff, public domain), downloaded on request from the Christian Classics Ethereal Library, ccel.org."),
     ("Book introductions", "Overviews from Wikipedia (CC BY-SA 4.0), each credited on its page. The traditional author and date were added for this app and don’t name a source yet."),
     ("Audio", "Berean Standard Bible narrated by Bob Souer, public domain, from OpenBible.com. Downloaded only when you ask."),

@@ -728,3 +728,34 @@ fn the_menu_says_a_note_is_there_already() {
         clean(&c);
     });
 }
+
+/// Who a verse names is in its menu, the name pressed first, and opens them:
+/// that Ruth or that Zechariah, never another of the name.
+#[test]
+fn the_verse_menu_says_who_is_named() {
+    gtk_test(|| {
+        let (c, r) = fresh();
+        let win = crate::testutil::in_window(&r.root);
+        let opened = std::rc::Rc::new(std::cell::Cell::new(None));
+        let o = opened.clone();
+        c.set_open_character(move |i| o.set(Some(i)));
+        r.open(&Ref::new("Luke", 1, 5));
+        wait(300);
+        let row = r.row_for(5).unwrap();
+        let pop = r.show_verse_menu(row.upcast_ref(), 5, Some("Elisabeth".into()), None);
+        let names: Vec<gtk::Button> = crate::testutil::descendants(pop.upcast_ref()).into_iter().filter(|w| w.widget_name() == "menu-character").filter_map(|w| w.downcast().ok()).collect();
+        assert!(!names.is_empty() && names.len() <= 6);
+        let z = names.iter().find(|b| crate::testutil::has_text(b.upcast_ref(), "Who is Zechariah")).expect("Zechariah is offered");
+        z.emit_clicked();
+        wait(200);
+        assert_eq!(opened.take(), bible_core::people::people().find("Zechariah@Luk.1.5"));
+        // and on a plain press of the verse
+        r.show_verse_popover(&row, 5);
+        wait(100);
+        let pop = r.menu.upgrade().unwrap();
+        let who = find_named(pop.upcast_ref(), "verse-named").expect("who it names");
+        assert!(crate::testutil::has_text(&who, "Zechariah"), "{:?}", crate::testutil::label_texts(&who));
+        win.close();
+        clean(&c);
+    });
+}

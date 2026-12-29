@@ -185,8 +185,8 @@ How the code is laid out, and the architecture its tests enforce, are in
 
 ## Where it all comes from
 
-The names of places and the verses that mention them, and the Greek and
-Hebrew, come from [STEPBible.org](https://www.stepbible.org) (Tyndale House,
+The people and places of the Bible, their families and the verses that
+mention them, and the Greek and Hebrew, come from [STEPBible.org](https://www.stepbible.org) (Tyndale House,
 Cambridge, CC BY 4.0). We use its data only, never the descriptions in it
 that an AI wrote.
 

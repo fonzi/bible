@@ -10,6 +10,7 @@ pub mod fasting;
 pub mod intros;
 pub mod notes;
 pub mod onthisday;
+pub mod people;
 pub mod places;
 pub mod plans;
 pub mod refs;

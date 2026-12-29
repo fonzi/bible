@@ -95,6 +95,7 @@ pub struct Ctx {
     play_audio_cb: RefCell<Option<Box<dyn Fn(&str, u16)>>>,
     word_study_cb: RefCell<Option<Box<dyn Fn(&str)>>>,
     journey_cb: RefCell<Option<Box<dyn Fn(&str, u16)>>>,
+    character_cb: RefCell<Option<Box<dyn Fn(usize)>>>,
     zoom_listeners: RefCell<Vec<Box<dyn Fn(f64)>>>,
 }
 
@@ -149,6 +150,7 @@ impl Ctx {
             play_audio_cb: RefCell::new(None),
             word_study_cb: RefCell::new(None),
             journey_cb: RefCell::new(None),
+            character_cb: RefCell::new(None),
             zoom_listeners: RefCell::new(Vec::new()),
         })
     }
@@ -576,6 +578,18 @@ impl Ctx {
         self.go("wordstudy");
         if let Some(f) = self.word_study_cb.borrow().as_ref() {
             f(strong);
+        }
+    }
+
+    pub fn set_open_character(&self, f: impl Fn(usize) + 'static) {
+        *self.character_cb.borrow_mut() = Some(Box::new(f));
+    }
+
+    /// Someone's page, in the Reading room: their place in `people().list`.
+    pub fn open_character(&self, i: usize) {
+        self.go("books");
+        if let Some(f) = self.character_cb.borrow().as_ref() {
+            f(i);
         }
     }
 

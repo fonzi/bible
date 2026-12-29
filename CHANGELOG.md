@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **Characters** in the Reading room: everyone the Bible names, 3,161 of them,
+  with angels, demons and other gods. Each has a page: who they are, their
+  family, and every verse that names them. People who share a name are never
+  mixed: the first verse that names them is beside it.
+- **Family trees**: everyone on one tree, over time, from Adam to Jesus and
+  all the families beside them. Drag, zoom, or find someone by name.
+- Press a verse, and who it names is there to open: that Zechariah, and not
+  another.
+- All of it from STEPBible's data, and marked where it isn't certain. Nothing
+  written by an AI.
+
 - A new install starts with one question: which Bible reads best to you, the
   King James or the World English Bible, each with a verse to compare. It
   downloads while you carry on. Then a daily devotional if you'd like one, the

@@ -14,6 +14,7 @@ it writes.
 | `intros_part1.py`, `intros_part2.py`, `intros_part3.py` | data only: the opening of each book's Wikipedia article, read by `mkintros.py` | Wikipedia, CC BY-SA 4.0 |
 | `intros_apocrypha.py` | the same for the 18 deuterocanonical books, written into `intros.json` | Wikipedia, CC BY-SA 4.0 |
 | `mkplaces.py` | the places list: name, position and the verses (never its descriptions, which an AI wrote) | STEP Bible's TIPNR (CC BY 4.0), with OpenBible.info's locations |
+| `mkpeople.py` | everyone the Bible names, their family and verses, and the family tree's layout (never its descriptions) | STEP Bible's TIPNR (CC BY 4.0) |
 | `mkgeo.py` | the map outlines, in a compact text format | Natural Earth, public domain |
 | `mktimeline.py` | the timeline's people and events | written for this app |
 | `mksounds.py` | the optional startup sounds, synthesised note by note (no recordings) | public-domain hymn tunes |

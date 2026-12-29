@@ -1284,3 +1284,216 @@ msgstr "Editar la nota"
 
 msgid "First named in"
 msgstr "Nombrado por primera vez en"
+
+msgid "Characters"
+msgstr "Personajes"
+
+msgid "Family trees"
+msgstr "Árboles genealógicos"
+
+msgid "Everyone"
+msgstr "Todos"
+
+msgid "Angels"
+msgstr "Ángeles"
+
+msgid "Demons"
+msgstr "Demonios"
+
+msgid "Other gods"
+msgstr "Otros dioses"
+
+msgid "Angel"
+msgstr "Ángel"
+
+msgid "Demon"
+msgstr "Demonio"
+
+msgid "A god of the nations"
+msgstr "Un dios de las naciones"
+
+msgid "A people"
+msgstr "Un pueblo"
+
+msgid "Man"
+msgstr "Hombre"
+
+msgid "Woman"
+msgstr "Mujer"
+
+msgid "In the beginning God created the heaven and the earth"
+msgstr "En el principio creó Dios los cielos y la tierra"
+
+msgid "Parent"
+msgstr "Padre o madre"
+
+msgid "Parents"
+msgstr "Padres"
+
+msgid "Ancestor"
+msgstr "Antepasado"
+
+msgid "Ancestors"
+msgstr "Antepasados"
+
+msgid "Wife"
+msgstr "Esposa"
+
+msgid "Wives"
+msgstr "Esposas"
+
+msgid "Husband"
+msgstr "Marido"
+
+msgid "Husbands"
+msgstr "Maridos"
+
+msgid "Daughter"
+msgstr "Hija"
+
+msgid "Son"
+msgstr "Hijo"
+
+msgid "Children"
+msgstr "Hijos"
+
+msgid "Sister"
+msgstr "Hermana"
+
+msgid "Brother"
+msgstr "Hermano"
+
+msgid "Brothers and sisters"
+msgstr "Hermanos y hermanas"
+
+msgid "perhaps"
+msgstr "quizá"
+
+msgid "Mentioned in"
+msgstr "Se menciona en"
+
+msgid "1 verse"
+msgstr "1 versículo"
+
+msgid "verses"
+msgstr "versículos"
+
+msgid "Also called"
+msgstr "También llamado"
+
+msgid "There’s another"
+msgstr "Hay otro"
+
+msgid "others are called"
+msgstr "más se llaman"
+
+msgid "Why does the line come from God?"
+msgstr "¿Por qué la línea viene de Dios?"
+
+msgid "The line means made by him, not born of him. The verses:"
+msgstr "La línea significa hecho por él, no nacido de él. Los versículos:"
+
+msgid "Family Tree"
+msgstr "Árbol genealógico"
+
+msgid "Look Up on Wikipedia"
+msgstr "Buscar en Wikipedia"
+
+msgid "Searches Wikipedia in your browser"
+msgstr "Busca en Wikipedia con tu navegador"
+
+msgid "Find someone"
+msgstr "Busca a alguien"
+
+msgid "A to Z"
+msgstr "De la A a la Z"
+
+msgid "Names starting with a letter"
+msgstr "Nombres que empiezan por una letra"
+
+msgid "No one by that name"
+msgstr "Nadie con ese nombre"
+
+msgid "1 character"
+msgstr "1 personaje"
+
+msgid "characters"
+msgstr "personajes"
+
+msgid "Find someone in the tree"
+msgstr "Busca a alguien en el árbol"
+
+msgid "Whole Tree"
+msgstr "Árbol entero"
+
+msgid "Also show"
+msgstr "Mostrar también"
+
+msgid "Families without a line"
+msgstr "Familias sin línea"
+
+msgid "People named alone"
+msgstr "Personas nombradas solas"
+
+msgid "Families whose line to Adam isn’t given"
+msgstr "Familias cuya línea hasta Adán no se da"
+
+msgid "People named without a family"
+msgstr "Personas nombradas sin familia"
+
+msgid "Gods of the nations"
+msgstr "Dioses de las naciones"
+
+msgid "Each person stands under the time they lived in. Dotted isn’t certain."
+msgstr "Cada persona está bajo la época en que vivió. Los puntos indican duda."
+
+msgid "Unknown"
+msgstr "Desconocida"
+
+msgid "Eden"
+msgstr "Edén"
+
+msgid "Before the Flood"
+msgstr "Antes del Diluvio"
+
+msgid "The Patriarchs"
+msgstr "Los patriarcas"
+
+msgid "Egypt and the wilderness"
+msgstr "Egipto y el desierto"
+
+msgid "Before the monarchy"
+msgstr "Antes de la monarquía"
+
+msgid "United monarchy"
+msgstr "Monarquía unida"
+
+msgid "Divided monarchy"
+msgstr "Monarquía dividida"
+
+msgid "Exile and return"
+msgstr "Exilio y regreso"
+
+msgid "Who is"
+msgstr "Quién es"
+
+msgid "Show More"
+msgstr "Mostrar más"
+
+msgid "of"
+msgstr "de"
+
+msgid "Previous page"
+msgstr "Página anterior"
+
+msgid "Next page"
+msgstr "Página siguiente"
+
+msgid "Zoom in"
+msgstr "Acercar"
+
+msgid "Back"
+msgstr "Atrás"
+
+msgid "Who or what this is, churches read in different ways."
+msgstr "Quién o qué es esto, las iglesias lo leen de distintas maneras."

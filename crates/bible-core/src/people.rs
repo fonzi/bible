@@ -1,0 +1,353 @@
+//! Everyone the Bible names: who they are, their family, and the verses.
+//!
+//! From STEPBible's TIPNR (CC BY 4.0, STEPBible.org / Tyndale House,
+//! Cambridge), converted by tools/mkpeople.py: names, family, time, tribe and
+//! verses only, never its descriptions, which were adapted from an AI's
+//! output. Someone is TIPNR's own entry, never a name: 29 share "Zechariah".
+
+use crate::refs::{parse_osis, Ref};
+use once_cell::sync::Lazy;
+use std::collections::HashMap;
+use std::io::Read;
+
+pub const CREDIT: &str = "Names, family and verses: STEPBible.org TIPNR (CC BY 4.0).";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    Person,
+    Angel,
+    Demon,
+    /// a god of the nations
+    OtherGod,
+    God,
+}
+
+/// Someone's tie to another, by their place in the list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Tie {
+    pub who: usize,
+    /// not certain: TIPNR's own doubt, or a reading rather than the text
+    pub perhaps: bool,
+    /// further back than a parent
+    pub ancestor: bool,
+}
+
+#[derive(Debug)]
+pub struct Person {
+    /// "Ruth@Rut.1.4": TIPNR's name for them, and never another's
+    pub id: String,
+    pub name: String,
+    /// other names the text calls them by
+    pub also: Vec<String>,
+    pub kind: Kind,
+    pub woman: bool,
+    /// a people rather than a person ("Arvadites")
+    pub people: bool,
+    /// "King", "Prophet": what TIPNR lists them as ("" for most)
+    pub role: String,
+    /// an index into [`ERAS`]
+    pub era: Option<usize>,
+    pub tribe: String,
+    pub parents: Vec<Tie>,
+    pub mates: Vec<Tie>,
+    pub siblings: Vec<Tie>,
+    pub children: Vec<Tie>,
+    /// where they stand on the whole tree: columns run by time
+    pub x: f64,
+    pub y: f64,
+    /// who their line comes from on the tree
+    pub up: Option<usize>,
+    pub second: Option<usize>,
+    /// on the line from Adam to Jesus
+    pub spine: bool,
+    pub up_perhaps: bool,
+    pub second_perhaps: bool,
+    /// 0: Adam's line, and the angels and demons; 1: families without a line;
+    /// 2: people named alone; 3: other gods
+    pub layer: usize,
+    /// OSIS references, in the Bible's order
+    pub refs: Vec<String>,
+}
+
+/// The times TIPNR puts people in, with Eden before the Fall.
+pub const ERAS: [&str; 9] = [
+    "Eden",
+    "Before the Flood",
+    "The Patriarchs",
+    "Egypt and the wilderness",
+    "Before the monarchy",
+    "United monarchy",
+    "Divided monarchy",
+    "Exile and return",
+    "New Testament",
+];
+
+pub struct People {
+    pub list: Vec<Person>,
+    /// the first column of each era on the tree, and the end
+    pub columns: Vec<f64>,
+    by_id: HashMap<String, usize>,
+    /// how many go by each name
+    named: HashMap<String, usize>,
+    by_verse: HashMap<(String, u16, u16), Vec<usize>>,
+}
+
+fn ties(s: &str) -> Vec<Tie> {
+    s.split(' ')
+        .filter_map(|t| {
+            let who = t.trim_end_matches(['?', 'a']).parse().ok()?;
+            Some(Tie { who, perhaps: t.contains('?'), ancestor: t.contains('a') })
+        })
+        .collect()
+}
+
+impl People {
+    fn parse(text: &str) -> People {
+        let mut lines = text.lines();
+        let columns: Vec<f64> = lines.next().unwrap_or("").split('\t').skip(1).take(10).filter_map(|c| c.parse().ok()).collect();
+        let mut list = Vec::new();
+        for l in lines {
+            let c: Vec<&str> = l.split('\t').collect();
+            if c.len() != 18 {
+                continue;
+            }
+            let flags: u8 = c[15].parse().unwrap_or(0);
+            let role = c[5].to_string();
+            list.push(Person {
+                id: c[0].into(),
+                name: c[1].into(),
+                also: c[2].split(", ").filter(|s| !s.is_empty()).map(String::from).collect(),
+                kind: match c[3] {
+                    "a" => Kind::Angel,
+                    "d" => Kind::Demon,
+                    "o" => Kind::OtherGod,
+                    "G" => Kind::God,
+                    _ => Kind::Person,
+                },
+                woman: c[4] == "f",
+                people: c[4] == "g",
+                role: if ["Man", "Woman"].contains(&role.as_str()) { String::new() } else { role },
+                era: c[6].parse().ok(),
+                tribe: c[7].into(),
+                parents: ties(c[8]),
+                mates: ties(c[9]),
+                siblings: ties(c[10]),
+                children: vec![],
+                x: c[11].parse().unwrap_or(0.0),
+                y: c[12].parse().unwrap_or(0.0),
+                up: c[13].parse().ok(),
+                second: c[14].parse().ok(),
+                spine: flags & 1 > 0,
+                up_perhaps: flags & 2 > 0,
+                second_perhaps: flags & 4 > 0,
+                layer: c[16].parse().unwrap_or(0),
+                refs: c[17].split(' ').filter(|s| !s.is_empty()).map(String::from).collect(),
+            });
+        }
+        // a doubt about the line is a doubt about the parent
+        for p in &mut list {
+            for t in &mut p.parents {
+                t.perhaps |= (p.up_perhaps && p.up == Some(t.who)) || (p.second_perhaps && p.second == Some(t.who));
+            }
+        }
+        // the other way round: children, and a marriage told from one side
+        let mut kids: Vec<Vec<Tie>> = vec![vec![]; list.len()];
+        let mut wed: Vec<Vec<Tie>> = vec![vec![]; list.len()];
+        for (i, p) in list.iter().enumerate() {
+            for t in p.parents.iter().filter(|t| !t.ancestor) {
+                kids[t.who].push(Tie { who: i, ..*t });
+            }
+            for t in &p.mates {
+                wed[t.who].push(Tie { who: i, ..*t });
+            }
+        }
+        for (p, (k, w)) in list.iter_mut().zip(kids.into_iter().zip(wed)) {
+            p.children = k;
+            for t in w {
+                if !p.mates.iter().any(|m| m.who == t.who) {
+                    p.mates.push(t);
+                }
+            }
+        }
+        let mut named = HashMap::new();
+        let mut by_verse: HashMap<_, Vec<usize>> = HashMap::new();
+        for (i, p) in list.iter().enumerate() {
+            *named.entry(p.name.clone()).or_default() += 1;
+            for r in p.refs.iter().filter_map(|r| parse_osis(r)) {
+                by_verse.entry((r.book, r.chapter, r.verse)).or_default().push(i);
+            }
+        }
+        let by_id = list.iter().enumerate().map(|(i, p)| (p.id.clone(), i)).collect();
+        People { list, columns, by_id, named, by_verse }
+    }
+
+    pub fn find(&self, id: &str) -> Option<usize> {
+        self.by_id.get(id).copied()
+    }
+
+    /// How many people go by this name.
+    pub fn sharing(&self, name: &str) -> usize {
+        self.named.get(name).copied().unwrap_or(0)
+    }
+
+    /// Who a verse names.
+    pub fn in_verse(&self, book: &str, chapter: u16, verse: u16) -> &[usize] {
+        self.by_verse.get(&(book.to_string(), chapter, verse)).map(Vec::as_slice).unwrap_or_default()
+    }
+
+    /// Those whose name, or another name of theirs, has these words: names
+    /// that start with it first, then the most mentioned.
+    pub fn search(&self, words: &str) -> Vec<usize> {
+        let q = words.trim().to_lowercase();
+        if q.is_empty() {
+            return vec![];
+        }
+        let rank = |p: &Person| {
+            let n = p.name.to_lowercase();
+            let also = |f: &dyn Fn(&str) -> bool| p.also.iter().any(|a| f(&a.to_lowercase()));
+            if n == q {
+                Some(0)
+            } else if also(&|a| a == q) {
+                Some(1)
+            } else if n.starts_with(&q) {
+                Some(2)
+            } else if n.contains(&q) || also(&|a| a.contains(&q)) {
+                Some(3)
+            } else {
+                None
+            }
+        };
+        let mut hits: Vec<(u8, usize)> = self.list.iter().enumerate().filter_map(|(i, p)| rank(p).map(|r| (r, i))).collect();
+        hits.sort_by_key(|(r, i)| (*r, std::cmp::Reverse(self.list[*i].refs.len()), *i));
+        hits.into_iter().map(|(_, i)| i).collect()
+    }
+}
+
+impl Person {
+    /// The first verse that names them.
+    pub fn first(&self) -> Option<Ref> {
+        self.refs.first().and_then(|r| parse_osis(r))
+    }
+
+    /// How many verses name them in each book: ("Ruth", 12).
+    pub fn books(&self) -> Vec<(String, usize)> {
+        let mut out: Vec<(String, usize)> = vec![];
+        for r in self.refs.iter().filter_map(|r| parse_osis(r)) {
+            let b = r.book_name();
+            match out.last_mut() {
+                Some((n, c)) if *n == b => *c += 1,
+                _ => out.push((b, 1)),
+            }
+        }
+        out
+    }
+}
+
+pub fn people() -> &'static People {
+    static P: Lazy<People> = Lazy::new(|| {
+        let mut s = String::new();
+        let _ = flate2::read::GzDecoder::new(&include_bytes!("../data/people.tsv.gz")[..]).read_to_string(&mut s);
+        People::parse(&s)
+    });
+    &P
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn who(id: &str) -> &'static Person {
+        &people().list[people().find(id).unwrap_or_else(|| panic!("no {id}"))]
+    }
+
+    fn names(t: &[Tie]) -> Vec<&'static str> {
+        t.iter().map(|t| people().list[t.who].name.as_str()).collect()
+    }
+
+    #[test]
+    fn ruth_and_her_family() {
+        let r = who("Ruth@Rut.1.4");
+        assert_eq!((r.woman, r.tribe.as_str(), r.era.map(|e| ERAS[e])), (true, "Moab", Some("Before the monarchy")));
+        assert_eq!(names(&r.mates), ["Mahlon", "Boaz"]);
+        assert_eq!(names(&r.children), ["Obed"]);
+        assert_eq!(r.books(), [("Ruth".to_string(), 12), ("Matthew".to_string(), 1)]);
+        assert_eq!(r.first().unwrap().to_string(), "Ruth 1:4");
+    }
+
+    /// The owner: "very careful with same names". Everyone who shares a name
+    /// is told apart by where they're named first, or by who their family is,
+    /// and no one is their own parent, husband or child.
+    #[test]
+    fn people_who_share_a_name_are_never_mixed_up() {
+        let p = people();
+        assert_eq!(p.sharing("Zechariah"), 29);
+        let mut seen = HashMap::new();
+        for (i, a) in p.list.iter().enumerate() {
+            assert!(a.first().is_some(), "{} has a first verse", a.id);
+            if let Some(b) = seen.insert(a.id.as_str(), i) {
+                panic!("{} and {}", a.id, p.list[b].id);
+            }
+            for t in a.parents.iter().chain(&a.mates).chain(&a.siblings).chain(&a.children) {
+                assert_ne!(t.who, i, "{} is not their own family", a.id);
+            }
+            assert!(!a.parents.iter().any(|t| a.children.iter().any(|c| c.who == t.who)), "{}: a parent isn't a child", a.id);
+        }
+        // John the Baptist's father isn't the prophet, nor the king
+        let baptist = who("Zechariah@Luk.1.5");
+        assert_eq!(names(&baptist.children), ["John"]);
+        assert!(baptist.refs.iter().all(|r| r.starts_with("Luke.")));
+    }
+
+    #[test]
+    fn satan_is_not_the_sons_of_belial() {
+        let s = who("Satan@Deu.13.13");
+        assert_eq!(s.kind, Kind::Demon);
+        assert!(s.refs.contains(&"Job.1.6".into()) && !s.refs.iter().any(|r| r.starts_with("Judg.") || r.starts_with("1Sam.")));
+    }
+
+    #[test]
+    fn the_line_runs_from_adam_to_jesus_under_god() {
+        let p = people();
+        let mut at = p.find("Jesus@Isa.7.14").unwrap();
+        let mut line = vec![];
+        while let Some(up) = p.list[at].up {
+            assert!(line.len() < 200, "a loop");
+            line.push(p.list[at].name.as_str());
+            at = up;
+        }
+        assert_eq!(p.list[at].kind, Kind::God);
+        assert_eq!(line.last(), Some(&"Adam"));
+        assert!(line.contains(&"David") && line.contains(&"Jacob"));
+        // every line ends: none goes round
+        for i in 0..p.list.len() {
+            let (mut at, mut n) = (i, 0);
+            while let Some(up) = p.list[at].up {
+                (at, n) = (up, n + 1);
+                assert!(n < 200, "{} goes round", p.list[i].id);
+            }
+        }
+    }
+
+    #[test]
+    fn what_isnt_certain_says_so() {
+        let mary = who("Mary@Mat.1.16");
+        assert!(mary.parents.iter().all(|t| t.perhaps), "Heli as her father is a reading of Luke, not the text");
+    }
+
+    #[test]
+    fn a_verse_knows_who_it_names_and_a_search_finds_them() {
+        let p = people();
+        let ruth_1_4: Vec<&str> = p.in_verse("Ruth", 1, 4).iter().map(|i| p.list[*i].name.as_str()).collect();
+        assert!(ruth_1_4.contains(&"Ruth") && ruth_1_4.contains(&"Orpah"), "{ruth_1_4:?}");
+        assert_eq!(p.list[p.search("ruth")[0]].id, "Ruth@Rut.1.4");
+        assert_eq!(p.list[p.search("abram")[0]].name, "Abraham", "by another name");
+        assert!(p.search("").is_empty());
+    }
+
+    /// No sentence an AI wrote: the file has names, numbers and verses.
+    #[test]
+    fn the_data_has_no_descriptions() {
+        assert!(people().list.iter().all(|p| p.role.split(' ').count() < 9 && !p.role.contains('.')), "roles are a few words");
+        assert_eq!(people().list.len(), 3161);
+    }
+}

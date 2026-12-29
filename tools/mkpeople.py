@@ -1,0 +1,302 @@
+# Everyone the Bible names, from STEPBible's TIPNR (CC BY 4.0, STEPBible.org /
+# Tyndale House, Cambridge), and where each stands on the family tree.
+#   python3 tools/mkpeople.py "TIPNR ....txt" crates/bible-core/data/people.tsv.gz
+#
+# Only the data: names, family, time, tribe and verses. Never the @Briefest,
+# @Brief, @Short or @Article lines: TIPNR's header says they were adapted from
+# an AI's output.
+#
+# Someone is TIPNR's own entry, never a name: 29 people are called Zechariah.
+# One line each, tab-separated:
+#   id  name  other-names  kind  sex  role  era  tribe  parents  mates  siblings  x  y
+#   tree-parent  second-parent  flags  layer  refs
+# People point at each other by line number; "?" after one is TIPNR's own
+# doubt, "a" an ancestor rather than a parent.
+import collections as C, gzip, re, sys
+sys.setrecursionlimit(20000)
+STEP = dict(Gen="Gen",Exo="Exod",Lev="Lev",Num="Num",Deu="Deut",Jos="Josh",Jdg="Judg",Rut="Ruth",
+ **{"1Sa":"1Sam","2Sa":"2Sam","1Ki":"1Kgs","2Ki":"2Kgs","1Ch":"1Chr","2Ch":"2Chr"},Ezr="Ezra",Neh="Neh",
+ Est="Esth",Job="Job",Psa="Ps",Pro="Prov",Ecc="Eccl",Sng="Song",Isa="Isa",Jer="Jer",Lam="Lam",Ezk="Ezek",
+ Dan="Dan",Hos="Hos",Jol="Joel",Amo="Amos",Oba="Obad",Jon="Jonah",Mic="Mic",Nam="Nah",Hab="Hab",Zep="Zeph",
+ Hag="Hag",Zec="Zech",Mal="Mal",Mat="Matt",Mrk="Mark",Luk="Luke",Jhn="John",Act="Acts",Rom="Rom",
+ **{"1Co":"1Cor","2Co":"2Cor"},Gal="Gal",Eph="Eph",Php="Phil",Col="Col",**{"1Th":"1Thess","2Th":"2Thess",
+ "1Ti":"1Tim","2Ti":"2Tim"},Tit="Titus",Phm="Phlm",Heb="Heb",Jas="Jas",**{"1Pe":"1Pet","2Pe":"2Pet",
+ "1Jn":"1John","2Jn":"2John","3Jn":"3John"},Jud="Jude",Rev="Rev")
+BOOKS = list(STEP)
+
+# ---- read TIPNR ----
+P = {}; sec = ''; cur = None
+for i, l in enumerate(open(sys.argv[1], encoding='utf8').read().split('\n')):
+    if l.startswith('$='):
+        sec = l.split('=')[-1].strip().split('\t')[0].strip(); cur = None; continue
+    if l.startswith('$'): continue
+    f = l.split('\t')
+    if '@' in f[0] and '=' in f[0] and not l.startswith(('–', '@')) and i > 160 and len(f) > 8:
+        k = f[0].split('=')[0]
+        cur = dict(desc=f[1], par=f[2], sib=f[3], mate=f[4], kids=f[5], tribe=f[6], type=f[8].strip(), sec=sec, all='', names=C.Counter())
+        P[k] = cur
+    # "sons of Belial" are worthless men, not Satan: that word's verses aren't his
+    elif cur and l.startswith('–') and not l.startswith('– Total') and len(f) > 4 and '.' in f[4] and '«H1100=' not in f[2]:
+        cur['all'] += '; ' + f[4]
+        # the other names it goes by there: "Jacob|Israel@Gen.25.26-Rev"
+        n = f[1].split('|')[0].split('@')[0] if '|' in f[1] else k.split('@')[0]
+        cur['names'][n] += len(f[4].split(';'))
+
+# ---- the tree ----
+pp = {k: p for k, p in P.items() if p['sec'].startswith(('PERSON', 'PLACE+'))}
+OUT={'wife_of_Heli@Luk.1.5','father_of_Elizabeth@Luk.1.5'}
+idre=re.compile(r"([^,+]+@[^,+\s(]+)((?:\([^)]*\))*)")
+def ids(s): return [(a.strip(),b) for a,b in idre.findall(s) if a.strip() in pp]
+par={};unc=set();uns=set();kids=C.defaultdict(list);adj=C.defaultdict(list);second={}
+for k,p in pp.items():
+    f=[(a,b) for a,b in ids(p['par']) if '(d' not in b]
+    if f:
+        par[k]=f[0][0]; kids[f[0][0]].append(k)
+        if '?' in f[0][1]: unc.add(k)
+        if '(a)' in f[0][1]: unc.add(k)
+        if len(f)>1:
+            second[k]=f[1][0]
+            if '?' in f[1][1]: uns.add(k)
+    for a,b in ids(p['mate']): adj[k].append((a,'m')); adj[a].append((k,'m'))
+for k,p in pp.items():
+    for a,b in ids(p['sib']): adj[k].append((a,'s')); adj[a].append((k,'s'))
+    for a,b in ids(p['par'])[1:]:
+        if '(d' not in b: adj[k].append((a,'p')); adj[a].append((k,'c'))
+def root(k):
+    s=set()
+    while k in par and k not in s: s.add(k);k=par[k]
+    return k
+for k in list(pp):
+    if k in OUT or 'Unnamed#' in k: 
+        continue
+    while k in par and 'Unnamed#' in par[k]:
+        u=par[k]; kids[u].remove(k)
+        if u in par: par[k]=par[u]; kids[par[u]].append(k); unc.add(k)
+        else: del par[k]
+for k in [k for k in pp if k in OUT or 'Unnamed#' in k]:
+    if k in par: kids[par[k]].remove(k); del par[k]
+    for c in kids[k]: par.pop(c,None)
+    del pp[k]; kids.pop(k,None); adj.pop(k,None)
+for k in adj: adj[k]=[(a,t) for a,t in adj[k] if a in pp]
+second={k:v for k,v in second.items() if v in pp}
+adam=next(k for k in pp if k.startswith('Adam@Gen')); J=next(k for k in pp if k.startswith('Jesus@Isa'))
+spine=[J]
+# Joseph's line, whichever parent the list gives
+x=J
+while True:
+    f=[a for a,b in ids(pp[x]['par']) if '(d' not in b]
+    nxt=next((a for a in ([par[x]] if x in par else [])+f if a in pp and root(a)==adam),None)
+    if not nxt: break
+    spine.append(nxt);x=nxt
+S=set(spine)
+for i,s in enumerate(spine[:-1]):  # the line runs through this parent
+    if par.get(s)!=spine[i+1]:
+        if s in par: kids[par[s]].remove(s); second[s]=par[s]
+        par[s]=spine[i+1]; kids[spine[i+1]].append(s)
+ERA=[('before the Flood',1),('the Patriarchs',2),('Egypt and Wilderness',3),('Conquest',4),("before Israel's Monarchy",4),('United Monarchy',5),('Divided Monarchy',6),('Exile and Return',7),('New Testament',8)]
+def era0(k):
+    if k.startswith(('Adam@Gen','Eve@')): return 0   # in Eden
+    x=[e for t,e in ERA if t in P[k]['desc']]
+    return x[0] if x else None
+sys.setrecursionlimit(20000)
+eff={}
+def setera(k,e):
+    m=era0(k); eff[k]=e if m is None else max(e,m)
+    for c in kids[k]: setera(c,eff[k])
+setera(adam,0)
+W=[0]*9
+def chain(k,n):
+    W[eff[k]]=max(W[eff[k]],n)
+    for c in kids[k]: chain(c,n+1 if eff[c]==eff[k] else 1)
+chain(adam,1)
+W[8]=max(W[8],6); W[4]=max(W[4],8);W[3]=max(W[3],7);W[0]=6
+ST=[sum(W[:i]) for i in range(10)]
+COL={}
+def down(k,c):
+    COL[k]=c
+    for x in kids[k]:
+        if x not in COL: down(x,max(c+1,ST[eff.get(x,0)]))
+down(adam,0)
+def assign(rt,a,c):
+    # a stands beside someone already placed; those before him go back from there
+    path=[a]
+    while path[-1]!=rt and path[-1] in par: path.append(par[path[-1]])
+    for i,x in enumerate(path): COL[x]=c-i
+    def go(x,e):
+        m=era0(x); e=max(e,m) if m is not None else e
+        for y in kids[x]:
+            ey=era0(y); ey=max(e,ey) if ey is not None else e
+            if y not in COL: COL[y]=max(COL[x]+1,ST[ey])
+            go(y,ey)
+    go(rt,era0(rt) or 0)
+done=set()
+def merge(A,B,sh):
+    na,ca=A;nb,cb=B
+    for k,y in nb.items(): na[k]=y+sh
+    for d,(l,h) in cb.items():
+        l+=sh;h+=sh
+        ca[d]=(min(ca[d][0],l),max(ca[d][1],h)) if d in ca else (l,h)
+def shifts(A,B):
+    # how far B must go down, or up, to clear A at every depth they share
+    ca,cb=A[1],B[1]; com=[d for d in cb if d in ca]
+    if not com: return 0,0
+    return max(ca[d][1]-cb[d][0] for d in com)+1, min(ca[d][0]-cb[d][1] for d in com)-1
+def beside(A,B,y,want):
+    # B's point y as near to want as it goes, above or below
+    dn,up=shifts(A,B)
+    if want-y>=dn: sh=want-y
+    elif want-y<=up: sh=want-y
+    else: sh=dn if abs(dn+y-want)<=abs(up+y-want) else up
+    merge(A,B,sh)
+def rel(k,d):
+    out=[]
+    for a,t in adj[k]:
+        r=root(a)
+        if a in done or r in done or r==adam: continue
+        if a not in COL: assign(r,a,d+(1 if t=='c' else -1 if t=='p' else 0))
+        out.append((a,build(r,COL[r])))
+    return out
+def build(k,d):
+    done.add(k)
+    cs=[c for c in kids[k] if c not in done]
+    d=COL[k]
+    blocks=[]
+    for c in cs:
+        B=build(c,COL[c]); y=B[0][c]
+        for q in range(d+1,COL[c]):   # its line runs along here
+            l,h=B[1].get(q,(y,y)); B[1][q]=(min(l,y),max(h,y))
+        blocks.append((c,B))
+    A=({},{});y=0
+    sp=[x for x in blocks if x[0] in S]; o=[x for x in blocks if x[0] not in S]
+    if sp:
+        c,B=sp[0]; merge(A,B,-B[0][c]); 
+        for c,B in sorted(o,key=lambda x:len(x[1][0])): beside(A,B,B[0][c],0)
+    elif o:
+        for c,B in o:
+            dn,_=shifts(A,B) if A[1] else (0,0)
+            merge(A,B,dn)
+        y=(A[0][o[0][0]]+A[0][o[-1][0]])/2
+    K0=({k:0},{d:(0,0)})
+    if k in S or not A[1]: merge(A,K0,y)
+    else:
+        beside(A,K0,0,y); y=A[0][k]
+    if k in S and k in par: A[1][d-1]=(min(0,A[1].get(d-1,(0,0))[0]),max(0,A[1].get(d-1,(0,0))[1]))
+    for a,B in rel(k,d): beside(A,B,B[0][a],y)
+    dep.update({n:None for n in ()})
+    D[k]=d
+    return A
+D={};dep={}
+N0,_c=build(adam,0)
+mn=min(N0.values())
+pos={k:(D[k],y-mn) for k,y in N0.items()}
+row=[int(max(N0.values())-mn)+1]
+for k in second:
+    if second[k].startswith('Nahash@'): uns.add(k)
+LK=[k for k in P if k.startswith('LORD@')][0]
+SP=[k for k in P if k.startswith(('Gabriel@','Seraph@','Abaddon@','Satan@','Legion@','Lucifer@','Azazel@'))]
+MI=next(k for k in pp if k.startswith('Michael@Dan'))
+top=min(y for d,y in pos.values() if d<=6)
+pos[LK]=(-9,pos[adam][1]); par[adam]=LK
+order=[x for n in('Gabriel','Michael','Seraph','Abaddon','Azazel','Lucifer','Satan','Legion') for x in SP+[MI] if x.startswith(n+'@')]
+for i,k in enumerate(order): pos[k]=(-7,pos[adam][1]-14-(len(order)-1-i)*6); par[k]=LK
+# who or what these are, churches read in different ways
+for k in order:
+    if k.startswith(('Azazel@', 'Lucifer@')): unc.add(k)
+# everyone whose line isn't given: small families first, then one by one
+main=len(pos); fam=[];one=[]
+for k in sorted(pp,key=str.lower):
+    if k in pos or k in done: continue
+    rt=root(k)
+    if rt in done or rt in pos: rt=k
+    e=era0(rt)
+    if rt not in COL: assign(rt,rt,-12 if e is None else ST[e])
+    N=build(rt,COL[rt]); (fam if len(N[0])>1 else one).append(N)
+Z=[(-12,0)]+[(ST[i],ST[i+1]) for i in range(9)]
+def zone(e): return Z[0 if e is None else e+1]
+bot=max(y for d,y in pos.values()); lay={}; LAYER={}
+def pack(items,y0,L):
+    sky=C.defaultdict(lambda:y0); 
+    for nodes,cont in items:
+        lo=min(cont);hi=max(cont); m=min(nodes.values())
+        best=None
+        k0=min(nodes,key=lambda q:D[q]); e=era0(k0) if k0 in pp else ERAX[k0]; za,zb=zone(e); w=hi-lo+1
+        for x in range(za,max(za+1,zb-w+1)):
+            y=max(sky[x+c-lo]-(cont[c][0]-m) for c in cont)
+            if best is None or y<best[0]: best=(y,x)
+        y,x=best
+        for q,v in nodes.items(): pos[q]=(x+D[q]-lo,y+v-m); LAYER[q]=L
+        for c in cont: sky[x+c-lo]=y+cont[c][1]-m+(2 if len(nodes)>1 else 1)
+    return max(sky.values())
+fam.sort(key=lambda b:-len(b[0]))
+y1=bot+8; e1=pack(fam,y1,1)
+y2=e1+7; e2=pack(one,y2,2)
+BOOKERA={'Gen':2,'Exo':3,'Lev':3,'Num':3,'Deu':3,'Jos':4,'Jdg':4,'1Sa':5,'2Sa':5,'1Ki':5,'2Ki':6,'Isa':6,'Amo':6,'Jer':6,'Nam':6,'Ezk':7,'Mat':8,'Mrk':8,'Luk':8,'Jhn':8,'Act':8,'Rom':8}
+GD=sorted([k for k,p in P.items() if p['type']=='Supernatural' and 'deit' in p['desc'] and k not in order and k!=LK],key=str.lower)
+ERAX={k:BOOKERA.get(k.split('@')[1][:3]) for k in GD}
+for k in GD: D[k]=0
+y3=e2+7; e3=pack([({k:0},{0:(0,0)}) for k in GD],y3,3)
+
+# Mary as Heli's daughter is a reading of Luke 3:23, not the text
+unc |= {k for k in pos if k.startswith('Mary@Mat.1.16')}
+
+pos_used = set()
+for k, (d, y) in sorted(pos.items(), key=lambda t: t[0] not in S):
+    while (d, round(y, 2)) in pos_used: y += .5
+    pos_used.add((d, round(y, 2))); pos[k] = (d, y)
+
+# ---- write ----
+DEMONS = ('Lucifer@', 'Satan@', 'Legion@')
+def kind(k):
+    if k == LK: return 'G'
+    if k in order: return 'd' if k.startswith(DEMONS) else 'a'
+    return 'o' if k in GD else 'p'
+def name(k):
+    n = k.split('@')[0]
+    n = {'LORD': 'God', 'Seraph': 'Seraphim'}.get(n, n)
+    if k.startswith('Israel@Gen.25'): return 'Jacob'  # TIPNR files him under Israel; Genesis names him Jacob
+    if '_' in n:
+        n = re.sub(r'(\w)([12])_of', r'\1_of', n).replace('_', ' ')
+        n = re.sub(r'^a ', '', n).replace('motherInLaw', 'mother-in-law')
+        n = n[0].upper() + n[1:]
+    return n
+def also(k):
+    return ', '.join(n for n in dict.fromkeys([k.split('@')[0], *(n for n, _ in P[k]['names'].most_common())]) if n != name(k) and n not in ('God', 'LORD', 'Lord') and re.match(r"^[A-Z][\w'’ -]+$", n.replace('_', ' ')) and '_' not in n)
+def role(p):
+    if p['sec'].startswith('PLACE') or p['desc'].startswith('Word'): return ''
+    r = re.split(r'(?: of)? living| at the time| in the (?:Old|New) Test| of the time| in the time', p['desc'])[0].strip(' ,')
+    r = re.sub(r' (?:from or )?of$', '', r)
+    return re.sub(r'\s*\(\?\)$', '', r) if 0 < len(r) < 48 and '@' not in r else ''
+def refs(k):
+    o = []; b = c = None
+    for part in re.split(r'[;,]\s*', P[k]['all']):
+        if part.startswith('LXX'): continue  # in the Greek Old Testament only
+        m = re.match(r'(?:([1-3]?[A-Z][a-z]+)\.)?(?:(\d+)\.)?(\d+)', re.sub(r'\(.*?\)', '', part).strip())
+        if not m: continue
+        b, c = m[1] or b, m[2] or c
+        # (a psalm's title is verse 0 there)
+        if b in STEP and c: o.append((BOOKS.index(b), int(c), max(1, int(m[3]))))
+    return ' '.join(f'{STEP[BOOKS[b]]}.{c}.{v}' for b, c, v in sorted(set(o)))
+ks = sorted((k for k in pos if k == LK or refs(k)), key=lambda k: (name(k).lower(), BOOKS.index(k.split('@')[1][:3]) if k.split('@')[1][:3] in BOOKS else 99, k))
+ix = {k: i for i, k in enumerate(ks)}
+def many(s, k):
+    out = []
+    for a, b in ids(s):
+        if a in ix and a != k and '(d' not in b: out.append(f"{ix[a]}{'a' if '(a)' in b else ''}{'?' if '?' in b else ''}")
+    return ' '.join(dict.fromkeys(out))
+rows = []
+for k in ks:
+    p = P[k]; d, y = pos[k]
+    e = None if kind(k) in 'adG' else era0(k) if k in pp else ERAX.get(k)
+    flags = (1 if k in S else 0) | (2 if k in unc else 0) | (4 if k in uns else 0)
+    tribe = p['tribe'].strip()
+    tribe = '' if tribe.startswith('>') or kind(k) != 'p' or tribe == 'Early Patriarch' else re.sub(r'\?? \(in.*', '', tribe)
+    fam = kind(k) == 'p'
+    r = 'Gen.1.1' if k == LK else refs(k)
+    rows.append([re.sub(r'-\w*$', '', k), name(k), also(k), kind(k), {'Male': 'm', 'Female': 'f', 'Group': 'g'}.get(p['type'], ''), role(p) if fam else '',
+        '' if e is None else str(e), tribe, many(p['par'], k) if fam else '', many(p['mate'], k) if fam else '', many(p['sib'], k) if fam else '',
+        str(d), f'{y:g}' if y == int(y) else f'{y:.1f}', str(ix.get(par.get(k), '')), str(ix.get(second.get(k), '')), str(flags), str(LAYER.get(k, 0)), r])
+assert len({r[0] for r in rows}) == len(rows), 'two people with one id'
+with open(sys.argv[2], 'wb') as h, gzip.GzipFile(filename='', mode='wb', fileobj=h, mtime=0) as g:
+    g.write(('\t'.join(['#', *map(str, ST), *map(str, W)]) + '\n').encode())
+    g.write('\n'.join('\t'.join(r) for r in rows).encode() + b'\n')
+print(len(rows), 'characters;', C.Counter(r[3] for r in rows), '; without verses:', [r[1] for r in rows if not r[-1]][:20], '; layers', C.Counter(r[16] for r in rows))

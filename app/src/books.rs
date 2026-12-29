@@ -17,12 +17,19 @@ enum Pos {
     Key(String),
 }
 
+/// Characters and Family trees, after "All" in the section list.
+const OWN: i32 = 2;
+
 pub struct Books {
     ctx: Rc<Ctx>,
     root: gtk::Stack,
     list: adw::PreferencesPage,
     groups: RefCell<Vec<adw::PreferencesGroup>>,
     cats: gtk::ListBox,
+    characters: Rc<crate::characters::Characters>,
+    family: Rc<crate::familytree::FamilyTree>,
+    /// the books, the characters or the family tree
+    sides: gtk::Stack,
     /// None: every section; Some(i): only section i
     cat: std::cell::Cell<Option<usize>>,
     // reader
@@ -110,29 +117,24 @@ impl Books {
         };
         let all = add("All", None);
         let mut sel = all;
+        // ours, always there: who's in the Bible, and their families
+        let at = self.sides.visible_child_name().map(|n| n.to_string()).unwrap_or_default();
+        for (name, title) in [("characters", "Characters"), ("family", "Family trees")] {
+            let r = add(&crate::i18n::t(title), None);
+            r.set_widget_name(name);
+            if at == name {
+                sel = r;
+            }
+        }
         for (i, g) in groups.iter().enumerate() {
             let title = g.title();
             let r = add(if title.is_empty() { crate::i18n::ts("Get started") } else { title.as_str() }, Some(rows(g.upcast_ref())));
-            if self.cat.get() == Some(i) {
+            if self.cat.get() == Some(i) && at == "books" {
                 sel = r;
             }
             g.set_visible(self.cat.get().is_none_or(|c| c == i));
         }
         self.cats.select_row(Some(&sel));
-        // with only one section, "All" and that section say the same thing: hide the list
-        let many = groups.len() > 1;
-        if let Some(sc) = self.cats.ancestor(gtk::ScrolledWindow::static_type()) {
-            sc.set_visible(many);
-            if let Some(sep) = sc.next_sibling() {
-                sep.set_visible(many);
-            }
-        }
-    }
-
-    /// Whether the section list is showing.
-    #[cfg(test)]
-    fn cats_shown(&self) -> bool {
-        self.cats.ancestor(gtk::ScrolledWindow::static_type()).is_some_and(|w| w.is_visible())
     }
 
     /// Show the pictures an entry refers to (maps, illustrations), each
@@ -201,13 +203,20 @@ impl Books {
         let cat_scroll = gtk::ScrolledWindow::builder()
             .child(&cats)
             .hscrollbar_policy(gtk::PolicyType::Never)
-            .width_request(250)
+            .width_request(215)
             .build();
         let list_page = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         list_page.append(&cat_scroll);
         list_page.append(&gtk::Separator::new(gtk::Orientation::Vertical));
         list.set_hexpand(true);
-        list_page.append(&list);
+        let characters = crate::characters::Characters::new(ctx);
+        let family = crate::familytree::FamilyTree::new(ctx);
+        let sides = gtk::Stack::new();
+        sides.set_hexpand(true);
+        sides.add_named(&list, Some("books"));
+        sides.add_named(&characters.root, Some("characters"));
+        sides.add_named(&family.root, Some("family"));
+        list_page.append(&sides);
         list_tv.set_content(Some(&list_page));
 
         // reader page
@@ -308,6 +317,9 @@ impl Books {
             list,
             groups: RefCell::new(vec![]),
             cats: cats.clone(),
+            characters,
+            family,
+            sides,
             cat: std::cell::Cell::new(None),
             title,
             toc_split,
@@ -325,7 +337,15 @@ impl Books {
         let w = Rc::downgrade(&b);
         b.cats.connect_row_activated(move |_, row| {
             let Some(b) = w.upgrade() else { return };
-            let pick = row.index().checked_sub(1).map(|i| i as usize);
+            match row.widget_name().as_str() {
+                "characters" => {
+                    b.characters.list_again();
+                    return b.sides.set_visible_child_name("characters");
+                }
+                "family" => return b.sides.set_visible_child_name("family"),
+                _ => b.sides.set_visible_child_name("books"),
+            }
+            let pick = usize::try_from(row.index() - OWN - 1).ok();
             b.cat.set(pick);
             for (i, g) in b.groups.borrow().iter().enumerate() {
                 g.set_visible(pick.is_none_or(|c| c == i));
@@ -392,8 +412,35 @@ impl Books {
                 b.open(name, key);
             }
         });
+        let w = Rc::downgrade(&b);
+        b.characters.set_tree(move |i| {
+            if let Some(b) = w.upgrade() {
+                b.pick("family");
+                b.family.show(i);
+            }
+        });
+        let w = Rc::downgrade(&b);
+        ctx.set_open_character(move |i| {
+            if let Some(b) = w.upgrade() {
+                b.root.set_visible_child_name("list");
+                b.pick("characters");
+                b.characters.show_from_reader(i);
+            }
+        });
         b.refresh();
         b
+    }
+
+    /// Show Characters or Family trees, and mark it in the section list.
+    fn pick(&self, name: &str) {
+        self.sides.set_visible_child_name(name);
+        let mut c = self.cats.first_child();
+        while let Some(row) = c.and_downcast::<gtk::ListBoxRow>() {
+            if row.widget_name() == name {
+                self.cats.select_row(Some(&row));
+            }
+            c = row.next_sibling();
+        }
     }
 
     fn modules(&self) -> Vec<Arc<Module>> {
@@ -841,17 +888,21 @@ mod tests {
     }
 
     #[test]
-    fn the_section_list_hides_when_there_is_only_one_section() {
+    fn characters_and_family_trees_are_always_there() {
         gtk_test(|| {
-            let b = page();
-            if b.groups.borrow().len() > 1 {
-                assert!(b.cats_shown());
-            }
-            b.groups.borrow_mut().truncate(1);
-            b.fill_cats();
-            assert!(!b.cats_shown(), "one section: nothing to choose");
+            let ctx = crate::testutil::ctx();
+            let b = Books::new(&ctx);
+            let ruth = bible_core::people::people().find("Ruth@Rut.1.4").unwrap();
+            let side = || (b.sides.visible_child_name().unwrap().to_string(), b.cats.selected_row().unwrap().widget_name().to_string());
+            ctx.open_character(ruth);
+            assert_eq!(side(), ("characters".to_string(), "characters".to_string()));
+            // her page's button goes to the tree, and the list says so
+            crate::testutil::find_named(b.characters.root.upcast_ref(), "character-tree").and_downcast::<gtk::Button>().unwrap().emit_clicked();
+            assert_eq!(side(), ("family".to_string(), "family".to_string()));
             b.refresh();
-            assert_eq!(b.cats_shown(), b.groups.borrow().len() > 1);
+            assert_eq!(side(), ("family".to_string(), "family".to_string()), "a refresh leaves you there");
+            b.cats.emit_by_name::<()>("row-activated", &[&b.cats.row_at_index(0).unwrap()]);
+            assert_eq!(b.sides.visible_child_name().as_deref(), Some("books"));
         });
     }
 

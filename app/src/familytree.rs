@@ -1,0 +1,805 @@
+//! The whole family tree in one, over time: everyone with a line to Adam,
+//! under God; the angels and demons beside them; and, when switched on, the
+//! families without a line, the people named alone and the gods of the
+//! nations. Drag to move, scroll or + and − to zoom, press a name to see who
+//! it is.
+//!
+//! Where everyone stands is worked out once, by tools/mkpeople.py; this draws
+//! it. The list of characters says the same in words, for a screen reader.
+
+use crate::characters::{about, told_apart, who};
+use crate::ctx::Ctx;
+use crate::i18n::t;
+use adw::prelude::*;
+use bible_core::people::{people, Kind, Person, ERAS};
+use gtk::{gdk, glib, pango};
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+
+/// The drawing's units: a column (a generation) and a row.
+const GX: f64 = 205.0;
+const GY: f64 = 21.0;
+/// The times at the top, which stay.
+const HEAD: f64 = 30.0;
+/// Columns before Adam: God, the angels and demons, and those whose time
+/// isn't known.
+const UNKNOWN: f64 = -12.0;
+const LEAST: f64 = 0.02;
+const MOST: f64 = 2.2;
+const LAYERS: [&str; 3] = ["Families without a line", "People named alone", "Other gods"];
+const LAYER_HEADS: [&str; 3] = ["Families whose line to Adam isn’t given", "People named without a family", "Gods of the nations"];
+/// The eras in a word, where the whole name doesn't fit.
+const SHORT: [&str; 10] = ["Unknown", "Eden", "Flood", "Patriarchs", "Egypt", "Judges", "United", "Divided", "Exile", "NT"];
+/// Named from afar, when the rest are dots.
+const LANDMARKS: [&str; 19] = [
+    "LORD@Gen.1.1", "Lucifer@Isa.14.12", "Adam@Gen.2.19", "Noah@Gen.5.29", "Shem@Gen.5.32", "Ham@Gen.5.32", "Japheth@Gen.5.32", "Abraham@Gen.11.26", "Israel@Gen.25.26", "Esau@Gen.25.25",
+    "Judah@Gen.29.35", "Levi@Gen.29.34", "Moses@Exo.2.10", "Aaron@Exo.4.14", "Saul@1Sa.9.2", "David@Rut.4.17", "Hezekiah@2Ki.16.20", "Zerubbabel@1Ch.3.19", "Jesus@Isa.7.14",
+];
+
+/// Where the view is: the point at its top left, and its scale.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct View {
+    x: f64,
+    y: f64,
+    s: f64,
+}
+
+pub struct FamilyTree {
+    ctx: Rc<Ctx>,
+    pub root: gtk::Box,
+    area: gtk::DrawingArea,
+    search: gtk::SearchEntry,
+    hits: gtk::ListBox,
+    hits_pop: gtk::Popover,
+    found: RefCell<Vec<usize>>,
+    layers: Vec<gtk::ToggleButton>,
+    side: gtk::Revealer,
+    side_scroll: gtk::ScrolledWindow,
+    view: Rc<Cell<View>>,
+    placed: Cell<bool>,
+    selected: Cell<Option<usize>>,
+    /// each layer's top and bottom row, as the data has it
+    spans: Vec<(f64, f64)>,
+    flight: RefCell<Option<adw::TimedAnimation>>,
+}
+
+impl FamilyTree {
+    pub fn new(ctx: &Rc<Ctx>) -> Rc<FamilyTree> {
+        let search = gtk::SearchEntry::builder().placeholder_text(t("Find someone in the tree")).hexpand(true).width_request(120).build();
+        search.set_widget_name("tree-search");
+        let hits = gtk::ListBox::builder().css_classes(["navigation-sidebar"]).selection_mode(gtk::SelectionMode::None).build();
+        let hits_pop = gtk::Popover::builder()
+            .child(&gtk::ScrolledWindow::builder().child(&hits).propagate_natural_height(true).max_content_height(420).min_content_width(320).hscrollbar_policy(gtk::PolicyType::Never).build())
+            .autohide(false)
+            .has_arrow(false)
+            .position(gtk::PositionType::Bottom)
+            .build();
+        hits_pop.set_parent(&search);
+        let whole = gtk::Button::with_label(&t("Whole Tree"));
+        whole.set_widget_name("tree-whole");
+        let zoom = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        zoom.add_css_class("linked");
+        let out = gtk::Button::from_icon_name("zoom-out-symbolic");
+        out.set_tooltip_text(Some(&t("Zoom out")));
+        let inn = gtk::Button::from_icon_name("zoom-in-symbolic");
+        inn.set_tooltip_text(Some(&t("Zoom in")));
+        zoom.append(&out);
+        zoom.append(&inn);
+        let bar = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        bar.append(&search);
+        bar.append(&whole);
+        bar.append(&zoom);
+        // (wraps, on half a screen)
+        let chips = gtk::FlowBox::builder().selection_mode(gtk::SelectionMode::None).column_spacing(4).row_spacing(4).max_children_per_line(4).halign(gtk::Align::Start).build();
+        chips.append(&gtk::Label::builder().label(t("Also show")).css_classes(["dim-label"]).build());
+        let layers: Vec<gtk::ToggleButton> = LAYERS
+            .iter()
+            .map(|l| {
+                let b = gtk::ToggleButton::with_label(&t(l));
+                b.add_css_class("pill-small");
+                chips.append(&b);
+                if let Some(cell) = b.parent() {
+                    cell.set_focusable(false); // the button is what's reached
+                }
+                b
+            })
+            .collect();
+        let top = gtk::Box::new(gtk::Orientation::Vertical, 8);
+        top.set_margin_top(10);
+        top.set_margin_bottom(10);
+        top.set_margin_start(12);
+        top.set_margin_end(12);
+        top.append(&bar);
+        top.append(&chips);
+
+        let area = gtk::DrawingArea::builder().hexpand(true).vexpand(true).focusable(true).build();
+        area.set_widget_name("family-tree");
+        area.update_property(&[gtk::accessible::Property::Label(&t("The family tree, drawn. Characters has everyone in words, with their family."))]);
+        let side_scroll = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).width_request(330).vexpand(true).css_classes(["view"]).build();
+        let side = gtk::Revealer::builder().child(&side_scroll).transition_type(gtk::RevealerTransitionType::SlideLeft).halign(gtk::Align::End).build();
+        let over = gtk::Overlay::builder().child(&area).build();
+        over.add_overlay(&side);
+        let note = gtk::Label::builder()
+            .label(format!("{} {}", t("Each person stands under the time they lived in. Dotted isn’t certain."), bible_core::people::CREDIT))
+            .css_classes(["caption", "dim-label"])
+            .wrap(true)
+            .xalign(0.0)
+            .margin_start(12)
+            .margin_end(12)
+            .margin_top(6)
+            .margin_bottom(6)
+            .build();
+        let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        root.set_hexpand(true);
+        root.append(&top);
+        root.append(&over);
+        root.append(&note);
+
+        let spans = (0..4)
+            .map(|l| people().list.iter().filter(|p| p.layer == l).fold((f64::MAX, f64::MIN), |(a, b), p| (a.min(p.y), b.max(p.y))))
+            .collect();
+        let me = Rc::new(FamilyTree {
+            ctx: ctx.clone(),
+            root,
+            area,
+            search,
+            hits,
+            hits_pop,
+            found: RefCell::new(vec![]),
+            layers,
+            side,
+            side_scroll,
+            view: Rc::new(Cell::new(View { x: 0.0, y: 0.0, s: 0.05 })),
+            placed: Cell::new(false),
+            selected: Cell::new(None),
+            spans,
+            flight: RefCell::new(None),
+        });
+        me.wire(&whole, &inn, &out);
+        me
+    }
+
+    fn wire(self: &Rc<Self>, whole: &gtk::Button, inn: &gtk::Button, out: &gtk::Button) {
+        let weak = Rc::downgrade(self);
+        let with = move |f: fn(&Rc<FamilyTree>)| {
+            let w = weak.clone();
+            move || {
+                if let Some(m) = w.upgrade() {
+                    f(&m);
+                }
+            }
+        };
+        let f = with(|m| {
+            m.close();
+            m.fit(true);
+        });
+        whole.connect_clicked(move |_| f());
+        let f = with(|m| m.zoom(1.5, None));
+        inn.connect_clicked(move |_| f());
+        let f = with(|m| m.zoom(1.0 / 1.5, None));
+        out.connect_clicked(move |_| f());
+        for b in &self.layers {
+            let f = with(|m| {
+                if m.selected.get().is_some_and(|i| !m.shows(&people().list[i])) {
+                    m.close();
+                }
+                m.fit(true);
+            });
+            b.connect_toggled(move |_| f());
+        }
+        let w = Rc::downgrade(self);
+        self.area.set_draw_func(move |area, cr, w_, h_| {
+            if let Some(m) = w.upgrade() {
+                m.draw(area, cr, w_ as f64, h_ as f64);
+            }
+        });
+        let f = with(|m| {
+            // whole at first; then where it was left
+            if !m.placed.replace(true) {
+                m.fit(false);
+            }
+        });
+        self.area.connect_resize(move |_, w, h| {
+            if w > 50 && h > 50 {
+                f();
+            }
+        });
+        // the pointer: move, zoom where it is, press a name
+        let at = Rc::new(Cell::new((0.0, 0.0)));
+        let motion = gtk::EventControllerMotion::new();
+        let (w, a) = (Rc::downgrade(self), at.clone());
+        motion.connect_motion(move |_, x, y| {
+            a.set((x, y));
+            if let Some(m) = w.upgrade() {
+                m.area.set_cursor_from_name(Some(if m.hit(x, y).is_some() { "pointer" } else { "grab" }));
+            }
+        });
+        self.area.add_controller(motion);
+        let wheel = gtk::EventControllerScroll::new(gtk::EventControllerScrollFlags::VERTICAL);
+        let (w, a) = (Rc::downgrade(self), at);
+        wheel.connect_scroll(move |_, _, dy| {
+            if let Some(m) = w.upgrade() {
+                m.zoom((-dy * 0.18).exp(), Some(a.get()));
+            }
+            glib::Propagation::Stop
+        });
+        self.area.add_controller(wheel);
+        let drag = gtk::GestureDrag::new();
+        let from = Rc::new(Cell::new(self.view.get()));
+        let (w, f) = (Rc::downgrade(self), from.clone());
+        drag.connect_drag_begin(move |_, _, _| {
+            if let Some(m) = w.upgrade() {
+                m.land();
+                f.set(m.view.get());
+                m.area.grab_focus();
+            }
+        });
+        let (w, f) = (Rc::downgrade(self), from);
+        drag.connect_drag_update(move |g, dx, dy| {
+            if let Some(m) = w.upgrade().filter(|_| dx.hypot(dy) > 4.0) {
+                g.set_state(gtk::EventSequenceState::Claimed);
+                let v = f.get();
+                m.look(View { x: v.x - dx / v.s, y: v.y - dy / v.s, s: v.s });
+            }
+        });
+        let w = Rc::downgrade(self);
+        drag.connect_drag_end(move |g, dx, dy| {
+            let (Some(m), Some((x, y))) = (w.upgrade(), g.start_point()) else { return };
+            if dx.hypot(dy) <= 4.0 {
+                match m.hit(x, y) {
+                    Some(i) => m.show(i),
+                    None => m.close(),
+                }
+            }
+        });
+        self.area.add_controller(drag);
+        let keys = gtk::EventControllerKey::new();
+        let w = Rc::downgrade(self);
+        keys.connect_key_pressed(move |_, k, _, _| {
+            let Some(m) = w.upgrade() else { return glib::Propagation::Proceed };
+            let v = m.view.get();
+            let by = |dx: f64, dy: f64| m.look(View { x: v.x + dx / v.s, y: v.y + dy / v.s, s: v.s });
+            match k {
+                gdk::Key::Left => by(-60.0, 0.0),
+                gdk::Key::Right => by(60.0, 0.0),
+                gdk::Key::Up => by(0.0, -60.0),
+                gdk::Key::Down => by(0.0, 60.0),
+                gdk::Key::plus | gdk::Key::equal | gdk::Key::KP_Add => m.zoom(1.3, None),
+                gdk::Key::minus | gdk::Key::KP_Subtract => m.zoom(1.0 / 1.3, None),
+                gdk::Key::Escape if m.selected.get().is_some() => m.close(),
+                _ => return glib::Propagation::Proceed,
+            }
+            glib::Propagation::Stop
+        });
+        self.area.add_controller(keys);
+        // find someone
+        let w = Rc::downgrade(self);
+        self.search.connect_search_changed(move |_| {
+            if let Some(m) = w.upgrade() {
+                m.look_for();
+            }
+        });
+        let w = Rc::downgrade(self);
+        self.search.connect_activate(move |_| {
+            let Some(m) = w.upgrade() else { return };
+            m.look_for();
+            let first = m.found.borrow().first().copied();
+            if let Some(i) = first {
+                m.show(i);
+            }
+        });
+        let w = Rc::downgrade(self);
+        self.search.connect_stop_search(move |_| {
+            if let Some(m) = w.upgrade() {
+                m.hits_pop.popdown();
+            }
+        });
+        let w = Rc::downgrade(self);
+        self.hits.connect_row_activated(move |_, r| {
+            let Some(m) = w.upgrade() else { return };
+            let i = m.found.borrow().get(r.index() as usize).copied();
+            if let Some(i) = i {
+                m.show(i);
+            }
+        });
+        let pop = self.hits_pop.downgrade();
+        self.search.connect_unmap(move |_| {
+            if let Some(p) = pop.upgrade() {
+                p.popdown();
+            }
+        });
+        let pop = self.hits_pop.downgrade();
+        self.search.connect_destroy(move |_| {
+            if let Some(p) = pop.upgrade() {
+                p.unparent();
+            }
+        });
+        let a = self.area.downgrade();
+        adw::StyleManager::default().connect_dark_notify(move |_| {
+            if let Some(a) = a.upgrade() {
+                a.queue_draw();
+            }
+        });
+    }
+
+    fn look_for(&self) {
+        while let Some(c) = self.hits.first_child() {
+            self.hits.remove(&c);
+        }
+        let mut found = people().search(&self.search.text());
+        found.truncate(40);
+        for i in &found {
+            let p = &people().list[*i];
+            let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
+            b.append(&gtk::Label::builder().label(told_apart(p)).xalign(0.0).build());
+            b.append(&gtk::Label::builder().label(who(p)).xalign(0.0).css_classes(["caption", "dim-label"]).build());
+            self.hits.append(&b);
+        }
+        if found.is_empty() || !self.search.is_mapped() {
+            self.hits_pop.popdown();
+        } else {
+            self.hits_pop.popup();
+        }
+        *self.found.borrow_mut() = found;
+    }
+
+    /// Go to someone, and say who they are at the side.
+    pub fn show(self: &Rc<Self>, i: usize) {
+        let p = &people().list[i];
+        self.hits_pop.popdown();
+        self.selected.set(Some(i));
+        if p.layer > 0 && !self.layers[p.layer - 1].is_active() {
+            self.layers[p.layer - 1].set_active(true);
+        }
+        let w = Rc::downgrade(self);
+        let go = Rc::new(move |i| {
+            if let Some(m) = w.upgrade() {
+                m.show(i);
+            }
+        });
+        let col = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        let shut = gtk::Button::builder().icon_name("window-close-symbolic").css_classes(["flat", "circular"]).halign(gtk::Align::End).tooltip_text(t("Close")).build();
+        shut.set_widget_name("tree-close");
+        let w = Rc::downgrade(self);
+        shut.connect_clicked(move |_| {
+            if let Some(m) = w.upgrade() {
+                m.close();
+                m.area.grab_focus();
+            }
+        });
+        col.append(&shut);
+        col.append(&about(&self.ctx, i, true, go, None));
+        col.set_margin_start(14);
+        col.set_margin_end(14);
+        col.set_margin_top(8);
+        col.set_margin_bottom(18);
+        self.side_scroll.set_child(Some(&col));
+        self.side.set_reveal_child(true);
+        self.placed.set(true);
+        let s = self.view.get().s.max(0.95);
+        let (w, h) = self.size();
+        // to the left of the panel, with the family round it
+        self.fly(View { x: p.x * GX + 45.0 - (w - 330.0).max(200.0) * 0.45 / s, y: self.row(p) * GY - h * 0.48 / s, s }, true);
+    }
+
+    fn close(&self) {
+        self.selected.set(None);
+        self.side.set_reveal_child(false);
+        self.area.queue_draw();
+    }
+
+    fn size(&self) -> (f64, f64) {
+        let (w, h) = (self.area.width() as f64, self.area.height() as f64);
+        if w > 50.0 { (w, h) } else { (800.0, 600.0) }
+    }
+
+    fn shows(&self, p: &Person) -> bool {
+        p.layer == 0 || self.layers[p.layer - 1].is_active()
+    }
+
+    /// Rows taken out above this layer, by the layers that are off.
+    fn above(&self, layer: usize) -> f64 {
+        (1..layer).filter(|l| !self.layers[l - 1].is_active()).map(|l| self.spans[l].1 - self.spans[l - 1].1).sum()
+    }
+
+    fn row(&self, p: &Person) -> f64 {
+        p.y - self.above(p.layer)
+    }
+
+    /// The whole of what's on.
+    fn fit(&self, fly: bool) {
+        let shown = || people().list.iter().filter(|p| self.shows(p));
+        let (a, b) = shown().fold((f64::MAX, f64::MIN), |(a, b), p| (a.min(p.x), b.max(p.x)));
+        let (c, d) = shown().fold((f64::MAX, f64::MIN), |(c, d), p| (c.min(self.row(p)), d.max(self.row(p))));
+        let (w, h) = self.size();
+        let (tw, th) = ((b - a + 1.0) * GX, (d - c + 1.0) * GY);
+        let s = ((w - 24.0) / tw).min((h - HEAD - 24.0) / th).clamp(LEAST, 1.0);
+        self.fly(View { x: a * GX + tw / 2.0 - w / 2.0 / s, y: c * GY + th / 2.0 - (h + HEAD) / 2.0 / s, s }, fly);
+    }
+
+    fn look(&self, v: View) {
+        self.view.set(v);
+        self.area.queue_draw();
+    }
+
+    /// Stop a flight where it is.
+    fn land(&self) {
+        if let Some(f) = self.flight.take() {
+            f.pause();
+        }
+    }
+
+    fn fly(&self, to: View, fly: bool) {
+        self.land();
+        if !fly || !self.area.is_mapped() {
+            return self.look(to);
+        }
+        let f = self.view.get();
+        let (w, h) = self.size();
+        let mid = |v: View| (v.x + w / 2.0 / v.s, v.y + h / 2.0 / v.s);
+        let ((ax, ay), (bx, by)) = (mid(f), mid(to));
+        let area = self.area.downgrade();
+        let view = self.view.clone();
+        let target = adw::CallbackAnimationTarget::new(move |e| {
+            let s = (f.s.ln() + (to.s.ln() - f.s.ln()) * e).exp();
+            view.set(View { s, x: ax + (bx - ax) * e - w / 2.0 / s, y: ay + (by - ay) * e - h / 2.0 / s });
+            if let Some(a) = area.upgrade() {
+                a.queue_draw();
+            }
+        });
+        // (follows the desktop's "Reduce animation" by itself)
+        let a = adw::TimedAnimation::new(&self.area, 0.0, 1.0, 600, target);
+        a.set_easing(adw::Easing::EaseInOutCubic);
+        a.play();
+        *self.flight.borrow_mut() = Some(a);
+    }
+
+    fn zoom(&self, by: f64, at: Option<(f64, f64)>) {
+        self.land();
+        let v = self.view.get();
+        let (w, h) = self.size();
+        let (px, py) = at.unwrap_or((w / 2.0, h / 2.0));
+        let s = (v.s * by).clamp(LEAST, MOST);
+        self.look(View { s, x: v.x + px / v.s - px / s, y: v.y + py / v.s - py / s });
+    }
+
+    /// Where someone is in the view.
+    fn at(&self, p: &Person) -> (f64, f64) {
+        let v = self.view.get();
+        ((p.x * GX - v.x) * v.s, (self.row(p) * GY - v.y) * v.s)
+    }
+
+    /// Close enough for names; else they're dots.
+    fn named(&self) -> bool {
+        self.view.get().s * GY >= 10.5
+    }
+
+    /// Who is at a point: the nearest name, or dot.
+    fn hit(&self, x: f64, y: f64) -> Option<usize> {
+        if y < HEAD {
+            return None;
+        }
+        let wide = if self.named() { 110.0 * self.view.get().s } else { 0.0 };
+        let near = |p: &Person| {
+            let (px, py) = self.at(p);
+            let dx = if x < px { px - x } else { (x - px - wide).max(0.0) };
+            dx.hypot(y - py)
+        };
+        people().list.iter().enumerate().filter(|(_, p)| self.shows(p)).map(|(i, p)| (near(p), i)).min_by(|a, b| a.0.total_cmp(&b.0)).filter(|(d, _)| *d < 12.0).map(|(_, i)| i)
+    }
+
+    /// Everyone from this one back to where the line starts.
+    fn line(&self, mut i: usize) -> Vec<usize> {
+        let mut out = vec![i];
+        while let Some(up) = people().list[i].up.filter(|u| !out.contains(u)) {
+            out.push(up);
+            i = up;
+        }
+        out
+    }
+
+    fn draw(&self, area: &gtk::DrawingArea, cr: &gtk::cairo::Context, w: f64, h: f64) {
+        let list = &people().list;
+        let v = self.view.get();
+        let dark = adw::StyleManager::default().is_dark();
+        #[allow(deprecated)]
+        let accent = area.style_context().lookup_color("accent_color").map(|c| (c.red() as f64, c.green() as f64, c.blue() as f64)).unwrap_or((0.2, 0.5, 0.9));
+        let ink = if dark { (1.0, 1.0, 1.0) } else { (0.0, 0.0, 0.0) };
+        // God, the angels and demons; and husband to wife
+        let gold = if dark { (0.94, 0.76, 0.42) } else { (0.58, 0.38, 0.0) };
+        let paper = if dark { (0.14, 0.14, 0.14) } else { (0.98, 0.98, 0.98) };
+        let set = |c: (f64, f64, f64), a: f64| cr.set_source_rgba(c.0, c.1, c.2, a);
+        let named = self.named();
+        let pl = area.create_pango_layout(None);
+        let font = |px: f64, bold: bool| {
+            let mut f = area.pango_context().font_description().unwrap_or_default();
+            f.set_absolute_size(px * pango::SCALE as f64);
+            f.set_weight(if bold { pango::Weight::Semibold } else { pango::Weight::Normal });
+            f
+        };
+        let cols = &people().columns;
+        // each era: its first column, the next one's, and its name
+        let eras: Vec<(f64, f64, String)> = std::iter::once((UNKNOWN, 0.0, t("Unknown"))).chain(ERAS.iter().enumerate().map(|(i, e)| (cols[i], cols[i + 1], t(e)))).collect();
+        let edge = |c: f64| (c * GX - 12.0 - v.x) * v.s;
+        for (a, b, _) in eras.iter().step_by(2) {
+            set(ink, 0.035);
+            cr.rectangle(edge(*a), 0.0, edge(*b) - edge(*a), h);
+            let _ = cr.fill();
+        }
+        let size = (v.s * GY * 0.7).min(17.0);
+        let sel = self.selected.get();
+        let line = sel.map(|i| self.line(i));
+        let holy = |p: &Person| [Kind::God, Kind::Angel, Kind::Demon].contains(&p.kind);
+        let hot = |i: usize| line.as_ref().map_or(list[i].spine || holy(&list[i]), |l| l.contains(&i));
+        let label = |p: &Person| if people().sharing(&p.name) > 1 && named { told_apart(p) } else { p.name.clone() };
+        let wide = |p: &Person, bold: bool| {
+            pl.set_font_description(Some(&font(size, bold)));
+            pl.set_text(&label(p));
+            pl.pixel_size().0 as f64
+        };
+        // a line from a parent to a child: a curve over the first gap, then
+        // straight on to where the child stands
+        let link = |a: &Person, ia: usize, b: &Person, strong: bool, dotted: bool| {
+            let ((ax, y0), (bx, y1)) = (self.at(a), self.at(b));
+            let far = bx - 3.0;
+            let bend = if b.x > a.x + 1.0 { ((a.x + 1.0) * GX - v.x) * v.s - 3.0 } else { far };
+            if ax.max(far) < -20.0 || ax.min(far) > w + 20.0 || y0.max(y1) < -20.0 || y0.min(y1) > h + 20.0 {
+                return;
+            }
+            let x0 = if named { (ax + wide(a, hot(ia)) + 5.0).min(bend.max(ax)) } else { ax + 3.0 };
+            cr.set_dash(if dotted { &[3.0, 4.0] } else { &[] }, 0.0);
+            match (holy(b), strong) {
+                (true, _) => set(gold, if strong || line.is_none() { 1.0 } else { 0.4 }),
+                (_, true) => set(accent, 1.0),
+                _ => set(ink, 0.3),
+            }
+            cr.set_line_width(if strong { 2.0 } else { (v.s * 1.6).clamp(0.5, 1.2) });
+            let m = (x0 + bend) / 2.0;
+            cr.move_to(x0, y0);
+            cr.curve_to(m, y0, m, y1, bend, y1);
+            if far > bend {
+                cr.line_to(far, y1);
+            }
+            let _ = cr.stroke();
+        };
+        let shown: Vec<usize> = (0..list.len()).filter(|i| self.shows(&list[*i])).collect();
+        for i in &shown {
+            let p = &list[*i];
+            if let Some(up) = p.up.filter(|_| !hot(*i)) {
+                link(&list[up], up, p, false, p.up_perhaps);
+            }
+            if let Some(o) = p.second.filter(|o| named && self.shows(&list[*o])) {
+                link(&list[o], o, p, false, p.second_perhaps);
+            }
+        }
+        if named {
+            // husband and wife, side by side in a column
+            for i in &shown {
+                let p = &list[*i];
+                for m in p.mates.iter().filter(|m| m.who < *i && self.shows(&list[m.who]) && list[m.who].x == p.x) {
+                    let o = &list[m.who];
+                    let ((x, y), (_, oy)) = (self.at(p), self.at(o));
+                    if !(-40.0..w + 40.0).contains(&x) || (y - oy).abs() > 500.0 || y.max(oy) < 0.0 || y.min(oy) > h {
+                        continue;
+                    }
+                    let mine = sel == Some(*i) || sel == Some(m.who);
+                    set(gold, if mine { 1.0 } else { 0.5 });
+                    cr.set_line_width(if mine { 2.0 } else { 1.0 });
+                    cr.set_dash(if m.perhaps { &[3.0, 4.0] } else { &[] }, 0.0);
+                    // (several wives: each its own rail, so the lines don't merge)
+                    let rail = x - 9.0 - (if o.mates.len() > p.mates.len() { m.who } else { *i } % 4) as f64 * 5.0;
+                    cr.move_to(x - 5.0, y);
+                    cr.line_to(rail, y);
+                    cr.line_to(rail, oy);
+                    cr.line_to(x - 5.0, oy);
+                    let _ = cr.stroke();
+                }
+            }
+        }
+        for i in &shown {
+            if let Some(up) = list[*i].up.filter(|_| hot(*i)) {
+                link(&list[up], up, &list[*i], true, list[*i].up_perhaps);
+            }
+        }
+        cr.set_dash(&[], 0.0);
+        let write = |i: usize, x: f64, size: f64, bold: bool| -> f64 {
+            let p = &list[i];
+            let (_, y) = self.at(p);
+            pl.set_font_description(Some(&font(size, bold)));
+            pl.set_text(&label(p));
+            let (tw, th) = pl.pixel_size();
+            let (tw, th) = (tw as f64, th as f64);
+            set(paper, 0.86);
+            cr.rectangle(x - 2.0, y - th / 2.0, tw + 5.0, th);
+            let _ = cr.fill();
+            if holy(p) || p.kind == Kind::OtherGod {
+                set(gold, 1.0);
+            } else if bold && sel != Some(i) {
+                set(accent, 1.0);
+            } else {
+                set(ink, 0.92);
+            }
+            cr.move_to(x, y - th / 2.0);
+            pangocairo::functions::show_layout(cr, &pl);
+            if sel == Some(i) {
+                set(accent, 1.0);
+                cr.set_line_width(1.5);
+                cr.rectangle(x - 5.0, y - th / 2.0 - 2.0, tw + 10.0, th + 4.0);
+                let _ = cr.stroke();
+            }
+            tw
+        };
+        if named {
+            for i in &shown {
+                let (x, y) = self.at(&list[*i]);
+                if (-260.0..w).contains(&x) && (-12.0..h + 12.0).contains(&y) {
+                    write(*i, x, size, hot(*i) || sel == Some(*i));
+                }
+            }
+        } else {
+            for i in &shown {
+                let p = &list[*i];
+                let (x, y) = self.at(p);
+                let strong = hot(*i) || holy(p);
+                let r = if strong { 2.0 } else { 1.2 };
+                if holy(p) {
+                    set(gold, 1.0);
+                } else if strong {
+                    set(accent, 1.0);
+                } else {
+                    set(ink, 0.55);
+                }
+                cr.rectangle(x - r, y - r, 2.0 * r, 2.0 * r);
+                let _ = cr.fill();
+            }
+            // the best known by name, where there's room
+            let mut taken: Vec<(f64, f64, f64)> = vec![];
+            for i in sel.into_iter().chain(LANDMARKS.iter().filter_map(|l| people().find(l))) {
+                let (x, y) = self.at(&list[i]);
+                pl.set_font_description(Some(&font(13.0, true)));
+                pl.set_text(&list[i].name);
+                let tw = pl.pixel_size().0 as f64 + 8.0;
+                let x = x.min(w - tw);
+                if !(-20.0..w).contains(&x) || taken.iter().any(|(tx, ty, t)| x < tx + t && *tx < x + tw && (y - ty).abs() < 17.0) {
+                    continue;
+                }
+                taken.push((x, y, tw));
+                write(i, x, 13.0, true);
+            }
+        }
+        // what each layer is
+        pl.set_font_description(Some(&font(if named { 15.0 } else { 12.0 }, true)));
+        for l in 1..=3 {
+            if self.layers[l - 1].is_active() {
+                let y = ((self.spans[l].0 - 3.0 - self.above(l)) * GY - v.y) * v.s;
+                pl.set_text(&t(LAYER_HEADS[l - 1]));
+                let (tw, th) = pl.pixel_size();
+                let x = edge(-1.0).max(14.0);
+                set(paper, 0.9);
+                cr.rectangle(x - 3.0, y - th as f64 / 2.0, tw as f64 + 6.0, th as f64);
+                let _ = cr.fill();
+                set(ink, 0.9);
+                cr.move_to(x, y - th as f64 / 2.0);
+                pangocairo::functions::show_layout(cr, &pl);
+            }
+        }
+        // the times stay at the top
+        set(paper, 1.0);
+        cr.rectangle(0.0, 0.0, w, HEAD);
+        let _ = cr.fill();
+        pl.set_font_description(Some(&font(12.0, true)));
+        for (i, (a, b, name)) in eras.iter().enumerate() {
+            let (a, b) = (edge(*a).max(0.0), edge(*b).min(w));
+            if b - a < 8.0 {
+                continue;
+            }
+            set(ink, if i % 2 == 0 { 0.13 } else { 0.07 });
+            cr.rectangle(a, 0.0, b - a, HEAD);
+            let _ = cr.fill();
+            // whole, or cut short where it doesn't fit
+            pl.set_width(-1);
+            pl.set_text(name);
+            if pl.pixel_size().0 as f64 > b - a - 8.0 {
+                pl.set_text(&t(SHORT[i]));
+            }
+            pl.set_width(((b - a - 8.0) * pango::SCALE as f64) as i32);
+            pl.set_ellipsize(pango::EllipsizeMode::End);
+            if b - a > 24.0 {
+                set(ink, 0.9);
+                cr.move_to(a + 5.0, (HEAD - pl.pixel_size().1 as f64) / 2.0);
+                pangocairo::functions::show_layout(cr, &pl);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testutil::{find_named, gtk_test, has_text, pump};
+
+    fn page() -> (Rc<FamilyTree>, gtk::Window) {
+        let ctx = crate::testutil::ctx();
+        let tree = FamilyTree::new(&ctx);
+        let win = crate::testutil::in_window(&tree.root);
+        wait(200);
+        (tree, win)
+    }
+
+    fn wait(ms: u64) {
+        for _ in 0..ms / 10 {
+            pump();
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+    }
+
+    fn id(s: &str) -> usize {
+        people().find(s).unwrap()
+    }
+
+    #[test]
+    fn it_opens_whole_and_someone_is_found_and_shown() {
+        gtk_test(|| {
+            let (tree, win) = page();
+            let (w, h) = tree.size();
+            for who in ["LORD@Gen.1.1", "Jesus@Isa.7.14", "Adam@Gen.2.19"] {
+                let (x, y) = tree.at(&people().list[id(who)]);
+                assert!((0.0..w).contains(&x) && (0.0..h).contains(&y), "{who} is in sight: {x}, {y} of {w}, {h}");
+            }
+            assert!(!tree.named(), "dots from afar");
+            tree.search.set_text("ruth");
+            tree.look_for();
+            assert_eq!(tree.found.borrow()[0], id("Ruth@Rut.1.4"));
+            tree.search.emit_activate();
+            wait(900);
+            assert!(tree.named(), "near enough to read");
+            let (x, y) = tree.at(&people().list[id("Ruth@Rut.1.4")]);
+            assert!((0.0..w - 330.0).contains(&x) && (HEAD..h).contains(&y), "beside the panel: {x}, {y}");
+            assert_eq!(tree.hit(x + 5.0, y), Some(id("Ruth@Rut.1.4")));
+            assert!(has_text(tree.side_scroll.upcast_ref(), "Mahlon") || find_named(tree.side_scroll.upcast_ref(), "character-family").is_some());
+            win.close();
+        });
+    }
+
+    #[test]
+    fn the_layers_switch_on_below_and_the_rest_stays() {
+        gtk_test(|| {
+            let (tree, win) = page();
+            let adam = tree.row(&people().list[id("Adam@Gen.2.19")]);
+            let god = people().list.iter().find(|p| p.kind == Kind::OtherGod).unwrap();
+            assert!(!tree.shows(god));
+            tree.layers[2].set_active(true);
+            assert!(tree.shows(god));
+            let alone = tree.row(god);
+            tree.layers[0].set_active(true);
+            assert!(tree.row(god) > alone, "the families go in above");
+            assert_eq!(tree.row(&people().list[id("Adam@Gen.2.19")]), adam);
+            win.close();
+        });
+    }
+
+    #[test]
+    fn it_draws_near_and_far_and_zooms_where_the_pointer_is() {
+        gtk_test(|| {
+            let (tree, win) = page();
+            for l in &tree.layers {
+                l.set_active(true);
+            }
+            wait(700);
+            for s in [LEAST, 0.2, 0.6, 1.0, MOST] {
+                tree.look(View { s, ..tree.view.get() });
+                let surface = gtk::cairo::ImageSurface::create(gtk::cairo::Format::ARgb32, 900, 700).unwrap();
+                let cr = gtk::cairo::Context::new(&surface).unwrap();
+                tree.draw(&tree.area, &cr, 900.0, 700.0);
+                assert!(cr.status().is_ok(), "at {s}");
+            }
+            tree.look(View { x: 0.0, y: 0.0, s: 0.5 });
+            let under = |v: View| (v.x + 100.0 / v.s, v.y + 80.0 / v.s);
+            let was = under(tree.view.get());
+            tree.zoom(1.5, Some((100.0, 80.0)));
+            let now = under(tree.view.get());
+            assert!((was.0 - now.0).abs() < 0.01 && (was.1 - now.1).abs() < 0.01);
+            win.close();
+        });
+    }
+}

@@ -1,0 +1,668 @@
+//! Characters: everyone the Bible names, in the Reading room. The list (by
+//! letter, by kind, by search), and a page for each: who they are, their
+//! family and every verse that names them. Also what the family tree and the
+//! reader say about someone.
+//!
+//! Only what the source's data gives. Someone is always their own entry:
+//! where a name is shared, the first verse that names them is beside it.
+
+use crate::ctx::Ctx;
+use crate::i18n::t;
+use adw::prelude::*;
+use bible_core::people::{people, Kind, Person, Tie, ERAS};
+use bible_core::refs::parse_osis;
+use gtk::glib;
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+
+/// How many a page of the list, or a step of the verses, holds.
+const PAGE: usize = 50;
+
+/// The filters over the list: a name, and the kind (None: everyone).
+const KINDS: [(&str, Option<Kind>); 4] = [("Everyone", None), ("Angels", Some(Kind::Angel)), ("Demons", Some(Kind::Demon)), ("Other gods", Some(Kind::OtherGod))];
+
+/// In a line: what they were, when, and which tribe or people.
+pub fn who(p: &Person) -> String {
+    let what = match p.kind {
+        Kind::God => return t("In the beginning God created the heaven and the earth"),
+        Kind::Angel => return t("Angel"),
+        Kind::Demon => return t("Demon"),
+        Kind::OtherGod => return t("A god of the nations"),
+        Kind::Person if p.people => t("A people"),
+        Kind::Person if p.role.is_empty() => t(if p.woman { "Woman" } else { "Man" }),
+        Kind::Person => p.role.clone(),
+    };
+    let mut out = vec![what];
+    out.extend(p.tribe.is_empty().then_some(None).unwrap_or(Some(p.tribe.clone())));
+    out.extend(p.era.map(|e| t(ERAS[e])));
+    out.join(" · ")
+}
+
+/// Their name, with the first verse beside it where others share it.
+pub fn told_apart(p: &Person) -> String {
+    match p.first() {
+        Some(r) if people().sharing(&p.name) > 1 => format!("{} ({r})", p.name),
+        _ => p.name.clone(),
+    }
+}
+
+/// Their family, as rows: what they are to them, and who.
+pub fn family(p: &Person) -> Vec<(String, Vec<Tie>)> {
+    let list = &people().list;
+    let mut out = vec![];
+    let (parents, before): (Vec<Tie>, Vec<Tie>) = p.parents.iter().partition(|t| !t.ancestor);
+    let mut row = |one: &str, many: &str, ties: Vec<Tie>| {
+        if !ties.is_empty() {
+            out.push((t(if ties.len() == 1 { one } else { many }), ties));
+        }
+    };
+    row("Parent", "Parents", parents);
+    row("Ancestor", "Ancestors", before);
+    let wives = p.mates.iter().all(|m| list[m.who].woman);
+    row(if wives { "Wife" } else { "Husband" }, if wives { "Wives" } else { "Husbands" }, p.mates.clone());
+    let child = |t: &Tie| list[t.who].woman;
+    row(if p.children.iter().all(child) { "Daughter" } else { "Son" }, "Children", p.children.clone());
+    row(if p.siblings.iter().all(child) { "Sister" } else { "Brother" }, "Brothers and sisters", p.siblings.clone());
+    out
+}
+
+/// Some of the family as links, `person:12`; `perhaps` where it isn't certain.
+fn links(ties: &[Tie]) -> String {
+    ties.iter()
+        .map(|x| {
+            let p = &people().list[x.who];
+            let name = format!("<a href=\"person:{}\">{}</a>", x.who, glib::markup_escape_text(&p.name));
+            if x.perhaps {
+                format!("{} {name}", t("perhaps"))
+            } else {
+                name
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// A verse with their names in bold.
+fn verse_markup(p: &Person, text: &str) -> String {
+    let mut out = String::new();
+    let mut rest = text;
+    'text: while !rest.is_empty() {
+        let starts = !out.ends_with(|c: char| c.is_alphanumeric());
+        for n in std::iter::once(&p.name).chain(&p.also) {
+            if starts && rest.starts_with(n.as_str()) && !rest[n.len()..].starts_with(|c: char| c.is_alphanumeric()) {
+                out.push_str(&format!("<b>{}</b>", glib::markup_escape_text(n)));
+                rest = &rest[n.len()..];
+                continue 'text;
+            }
+        }
+        let c = rest.chars().next().unwrap();
+        out.push_str(&glib::markup_escape_text(&c.to_string()));
+        rest = &rest[c.len_utf8()..];
+    }
+    out
+}
+
+/// Why a line comes from God to the angels and demons, in verses.
+const MADE: &[&str] = &["Col.1.16", "Gen.1.31"];
+const FELL: &[&str] = &["Col.1.16", "Gen.1.31", "2Pet.2.4", "Jude.1.6"];
+
+fn small(text: &str) -> gtk::Label {
+    gtk::Label::builder().label(text).xalign(0.0).wrap(true).css_classes(["dim-label"]).build()
+}
+
+/// The verses that name them: the first, and more as asked.
+fn verses(ctx: &Rc<Ctx>, i: usize, narrow: bool) -> gtk::Box {
+    let p = &people().list[i];
+    let b = gtk::Box::new(gtk::Orientation::Vertical, 8);
+    let list = gtk::ListBox::new();
+    list.add_css_class("boxed-list");
+    list.set_selection_mode(gtk::SelectionMode::None);
+    list.set_widget_name("character-verses");
+    let more = gtk::Button::builder().css_classes(["flat"]).halign(gtk::Align::Center).build();
+    more.set_widget_name("character-more");
+    let shown = Rc::new(Cell::new(0));
+    let fill = {
+        let (ctx, list, more, shown) = (ctx.clone(), list.downgrade(), more.downgrade(), shown.clone());
+        move || {
+            let (Some(list), Some(more)) = (list.upgrade(), more.upgrade()) else { return };
+            let p = &people().list[i];
+            let to = (shown.get() + if narrow { PAGE / 5 } else { PAGE }).min(p.refs.len());
+            let bible = ctx.bible();
+            for r in p.refs[shown.get()..to].iter().filter_map(|r| parse_osis(r)) {
+                let text = bible.as_ref().and_then(|m| m.verse_plain(&r.book, r.chapter, r.verse)).unwrap_or_default();
+                let row = adw::ActionRow::builder().title(glib::markup_escape_text(&r.to_string())).subtitle(verse_markup(p, &text)).activatable(true).build();
+                row.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
+                row.set_tooltip_text(Some(&t("Read it in the Bible")));
+                let c = ctx.clone();
+                row.connect_activated(move |_| c.open_ref(&r));
+                list.append(&row);
+            }
+            shown.set(to);
+            let left = p.refs.len() - to;
+            more.set_visible(left > 0);
+            more.set_label(&format!("{} ({left})", t("Show More")));
+        }
+    };
+    fill();
+    more.connect_clicked(move |_| fill());
+    let n = p.refs.len();
+    let head = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    head.append(&gtk::Label::builder().label(t("Mentioned in")).css_classes(["heading"]).build());
+    head.append(&gtk::Label::builder().label(count(n)).css_classes(["dim-label"]).build());
+    b.append(&head);
+    if !narrow {
+        let books: Vec<String> = p.books().into_iter().map(|(b, n)| format!("{b} {n}")).collect();
+        if books.len() > 1 {
+            b.append(&small(&books.join(", ")));
+        }
+    }
+    b.append(&list);
+    b.append(&more);
+    b
+}
+
+pub fn count(n: usize) -> String {
+    if n == 1 {
+        t("1 verse")
+    } else {
+        format!("{n} {}", t("verses"))
+    }
+}
+
+/// All there is on someone: on their page, and (narrower) beside the tree.
+/// `go` opens someone else; `tree` shows them there.
+pub fn about(ctx: &Rc<Ctx>, i: usize, narrow: bool, go: Rc<dyn Fn(usize)>, tree: Option<Rc<dyn Fn(usize)>>) -> gtk::Box {
+    let p = &people().list[i];
+    let b = gtk::Box::new(gtk::Orientation::Vertical, if narrow { 10 } else { 16 });
+    let name = gtk::Label::builder().label(&p.name).xalign(0.0).wrap(true).css_classes([if narrow { "title-2" } else { "title-1" }]).build();
+    name.set_widget_name("character-name");
+    b.append(&name);
+    b.append(&small(&who(p)));
+    if !p.also.is_empty() {
+        b.append(&small(&format!("{} {}", t("Also called"), p.also.join(", "))));
+    }
+    if let Some(r) = p.first().filter(|_| p.kind != Kind::God) {
+        b.append(&small(&format!("{} {r}", t("First named in"))));
+    }
+    // others of the same name: which one is this?
+    let same: Vec<usize> = (0..people().list.len()).filter(|o| *o != i && people().list[*o].name == p.name).collect();
+    if !same.is_empty() {
+        let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["navigation-sidebar"]).build();
+        for o in &same {
+            let q = &people().list[*o];
+            let row = gtk::ListBoxRow::builder().child(&gtk::Label::builder().label(format!("{}\n{}", told_apart(q), who(q))).xalign(0.0).build()).build();
+            list.append(&row);
+        }
+        let pop = gtk::Popover::builder()
+            .child(&gtk::ScrolledWindow::builder().child(&list).propagate_natural_height(true).propagate_natural_width(true).max_content_height(360).hscrollbar_policy(gtk::PolicyType::Never).build())
+            .build();
+        let words = if same.len() == 1 { format!("{} {}", t("There’s another"), p.name) } else { format!("{} {} {}", same.len(), t("others are called"), p.name) };
+        let menu = gtk::MenuButton::builder().label(words).popover(&pop).halign(gtk::Align::Start).build();
+        menu.set_widget_name("character-same");
+        let go = go.clone();
+        list.connect_row_activated(move |_, r| {
+            pop.popdown();
+            let (go, o) = (go.clone(), same[r.index() as usize]);
+            glib::idle_add_local_once(move || go(o));
+        });
+        b.append(&menu);
+    }
+
+    let fam = family(p);
+    let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).build();
+    list.set_widget_name("character-family");
+    for (what, ties) in &fam {
+        let l = gtk::Label::builder().use_markup(true).label(links(ties)).xalign(0.0).wrap(true).hexpand(true).build();
+        let go = go.clone();
+        l.connect_activate_link(move |_, uri| {
+            if let Some(i) = uri.strip_prefix("person:").and_then(|i| i.parse().ok()) {
+                let go = go.clone();
+                glib::idle_add_local_once(move || go(i));
+            }
+            glib::Propagation::Stop
+        });
+        let r = gtk::Box::new(gtk::Orientation::Vertical, 2);
+        for (side, by) in [(12, 0), (12, 1)] {
+            if by == 0 {
+                r.set_margin_start(side);
+                r.set_margin_end(side);
+            } else {
+                r.set_margin_top(8);
+                r.set_margin_bottom(8);
+            }
+        }
+        r.append(&gtk::Label::builder().label(what).xalign(0.0).css_classes(["caption", "dim-label"]).build());
+        r.append(&l);
+        list.append(&gtk::ListBoxRow::builder().child(&r).activatable(false).build());
+    }
+    if !fam.is_empty() {
+        b.append(&list);
+    }
+    if [Kind::Angel, Kind::Demon].contains(&p.kind) {
+        if p.up_perhaps {
+            b.append(&small(&t("Who or what this is, churches read in different ways.")));
+        }
+        let fell = p.kind == Kind::Demon;
+        let note = gtk::Expander::new(Some(&t("Why does the line come from God?")));
+        note.set_widget_name("character-why");
+        let inside = gtk::Box::new(gtk::Orientation::Vertical, 6);
+        inside.set_margin_top(6);
+        inside.append(&small(&t("The line means made by him, not born of him. The verses:")));
+        let bible = ctx.bible();
+        for r in (if fell { FELL } else { MADE }).iter().filter_map(|r| parse_osis(r)) {
+            let text = bible.as_ref().and_then(|m| m.verse_plain(&r.book, r.chapter, r.verse)).unwrap_or_default();
+            let row = gtk::Button::builder().css_classes(["flat"]).child(&gtk::Label::builder().use_markup(true).label(format!("<b>{}</b> {}", glib::markup_escape_text(&r.to_string()), glib::markup_escape_text(&text))).wrap(true).xalign(0.0).build()).build();
+            let c = ctx.clone();
+            row.connect_clicked(move |_| c.open_ref(&r));
+            inside.append(&row);
+        }
+        note.set_child(Some(&inside));
+        b.append(&note);
+    }
+    let does = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    if let Some(tree) = tree {
+        let see = gtk::Button::with_label(&t("Family Tree"));
+        see.set_widget_name("character-tree");
+        see.connect_clicked(move |_| tree(i));
+        does.append(&see);
+    }
+    if p.kind != Kind::God && !p.people {
+        // which article is about this one, and not another of the name, is
+        // for the reader to see: the app doesn't guess
+        let wiki = gtk::Button::with_label(&t("Look Up on Wikipedia"));
+        wiki.set_tooltip_text(Some(&t("Searches Wikipedia in your browser")));
+        let (c, words) = (ctx.clone(), format!("{} Bible {}", p.name, p.books().first().map(|b| b.0.clone()).unwrap_or_default()));
+        wiki.connect_clicked(move |_| {
+            let uri = format!("https://en.wikipedia.org/w/index.php?search={}", glib::Uri::escape_string(&words, None, true));
+            gtk::UriLauncher::new(&uri).launch(c.window.get(), gtk::gio::Cancellable::NONE, |_| {});
+        });
+        does.append(&wiki);
+    }
+    if does.first_child().is_some() {
+        b.append(&does);
+    }
+    if p.kind != Kind::God {
+        b.append(&verses(ctx, i, narrow));
+    }
+    b.append(&gtk::Label::builder().label(bible_core::people::CREDIT).xalign(0.0).wrap(true).css_classes(["caption", "dim-label"]).build());
+    b
+}
+
+pub struct Characters {
+    ctx: Rc<Ctx>,
+    pub root: gtk::Stack,
+    search: gtk::SearchEntry,
+    kinds: Vec<gtk::ToggleButton>,
+    letter: gtk::DropDown,
+    list: gtk::ListBox,
+    scroll: gtk::ScrolledWindow,
+    prev: gtk::Button,
+    next: gtk::Button,
+    place: gtk::Label,
+    page: gtk::ScrolledWindow,
+    back: gtk::Button,
+    /// who the list holds now, and from which one the page starts
+    found: RefCell<Vec<usize>>,
+    from: Cell<usize>,
+    open: Cell<Option<usize>>,
+    /// who was open before, for Back
+    trail: RefCell<Vec<usize>>,
+    tree: RefCell<Option<Rc<dyn Fn(usize)>>>,
+    quiet: Cell<bool>,
+    /// opened from a verse: Back goes there
+    from_reader: Cell<bool>,
+}
+
+impl Characters {
+    pub fn new(ctx: &Rc<Ctx>) -> Rc<Characters> {
+        let search = gtk::SearchEntry::builder().placeholder_text(t("Find someone")).hexpand(true).build();
+        search.set_widget_name("character-search");
+        let kinds_box = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        kinds_box.add_css_class("linked");
+        let mut kinds: Vec<gtk::ToggleButton> = vec![];
+        for (name, _) in KINDS {
+            let b = gtk::ToggleButton::with_label(&t(name));
+            b.set_group(kinds.first());
+            b.set_active(kinds.is_empty());
+            kinds_box.append(&b);
+            kinds.push(b);
+        }
+        let letters: Vec<String> = std::iter::once(t("A to Z")).chain(('A'..='Z').map(String::from)).collect();
+        let letter = gtk::DropDown::from_strings(&letters.iter().map(String::as_str).collect::<Vec<_>>());
+        letter.set_tooltip_text(Some(&t("Names starting with a letter")));
+        letter.set_widget_name("character-letter");
+        let bar = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        bar.append(&search);
+        bar.append(&letter);
+        let list = gtk::ListBox::new();
+        list.add_css_class("boxed-list");
+        list.set_selection_mode(gtk::SelectionMode::None);
+        list.set_widget_name("character-list");
+        let icon = |name: &str, tip: &str| {
+            let b = gtk::Button::from_icon_name(name);
+            b.set_tooltip_text(Some(&t(tip)));
+            b
+        };
+        let (prev, next) = (icon("go-previous-symbolic", "Previous page"), icon("go-next-symbolic", "Next page"));
+        prev.set_widget_name("character-prev");
+        next.set_widget_name("character-next");
+        let place = gtk::Label::new(None);
+        place.add_css_class("dim-label");
+        let foot = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+        foot.set_halign(gtk::Align::Center);
+        foot.append(&prev);
+        foot.append(&place);
+        foot.append(&next);
+        let col = gtk::Box::new(gtk::Orientation::Vertical, 12);
+        kinds_box.set_halign(gtk::Align::Start);
+        col.append(&bar);
+        col.append(&kinds_box);
+        col.append(&list);
+        col.append(&foot);
+        let wrap = |child: &gtk::Box| {
+            let c = adw::Clamp::builder().maximum_size(760).child(child).margin_top(18).margin_bottom(36).margin_start(18).margin_end(18).build();
+            gtk::ScrolledWindow::builder().child(&c).hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).hexpand(true).build()
+        };
+        let scroll = wrap(&col);
+        let page = wrap(&gtk::Box::new(gtk::Orientation::Vertical, 0));
+        let back = gtk::Button::builder().child(&adw::ButtonContent::builder().icon_name("go-previous-symbolic").label(t("Back")).build()).css_classes(["flat"]).halign(gtk::Align::Start).margin_start(12).margin_top(6).build();
+        back.set_widget_name("character-back");
+        let one = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        one.append(&back);
+        one.append(&page);
+        let root = gtk::Stack::new();
+        root.set_hexpand(true);
+        root.add_named(&scroll, Some("list"));
+        root.add_named(&one, Some("one"));
+        let me = Rc::new(Characters {
+            ctx: ctx.clone(),
+            root,
+            search,
+            kinds,
+            letter,
+            list,
+            scroll,
+            prev,
+            next,
+            place,
+            page,
+            back,
+            found: RefCell::new(vec![]),
+            from: Cell::new(0),
+            open: Cell::new(None),
+            trail: RefCell::new(vec![]),
+            tree: RefCell::new(None),
+            quiet: Cell::new(false),
+            from_reader: Cell::new(false),
+        });
+        let w = Rc::downgrade(&me);
+        let again = move || {
+            if let Some(m) = w.upgrade().filter(|m| !m.quiet.get()) {
+                m.fill();
+            }
+        };
+        for k in &me.kinds {
+            let a = again.clone();
+            k.connect_toggled(move |k| {
+                if k.is_active() {
+                    a();
+                }
+            });
+        }
+        let a = again.clone();
+        me.letter.connect_selected_notify(move |_| a());
+        let a = again;
+        me.search.connect_search_changed(move |_| a());
+        let w = Rc::downgrade(&me);
+        me.search.connect_activate(move |_| {
+            if let Some(m) = w.upgrade() {
+                m.fill(); // Enter before the typing settled
+                let first = m.found.borrow().first().copied();
+                if let Some(i) = first {
+                    m.show(i);
+                }
+            }
+        });
+        for (b, by) in [(&me.prev, -1i64), (&me.next, 1)] {
+            let w = Rc::downgrade(&me);
+            b.connect_clicked(move |_| {
+                if let Some(m) = w.upgrade() {
+                    m.turn(by);
+                }
+            });
+        }
+        let w = Rc::downgrade(&me);
+        me.list.connect_row_activated(move |_, r| {
+            if let Some(m) = w.upgrade() {
+                let i = m.found.borrow().get(m.from.get() + r.index() as usize).copied();
+                if let Some(i) = i {
+                    m.show(i);
+                }
+            }
+        });
+        let w = Rc::downgrade(&me);
+        me.back.connect_clicked(move |_| {
+            if let Some(m) = w.upgrade() {
+                m.go_back();
+            }
+        });
+        me.fill();
+        me
+    }
+
+    /// What "Family Tree" on someone's page does.
+    pub fn set_tree(&self, f: impl Fn(usize) + 'static) {
+        *self.tree.borrow_mut() = Some(Rc::new(f));
+    }
+
+    /// Who the search, the kind and the letter leave.
+    fn fill(&self) {
+        let list = &people().list;
+        let words = self.search.text().trim().to_string();
+        let kind = self.kinds.iter().position(|k| k.is_active()).and_then(|i| KINDS[i].1);
+        let letter = self.letter.selected().checked_sub(1).map(|n| (b'A' + n as u8) as char);
+        let mut found = if words.is_empty() { (0..list.len()).collect() } else { people().search(&words) };
+        found.retain(|i| {
+            let p = &list[*i];
+            kind.is_none_or(|k| k == p.kind) && letter.is_none_or(|l| p.name.starts_with(l))
+        });
+        *self.found.borrow_mut() = found;
+        self.from.set(0);
+        self.draw();
+    }
+
+    fn turn(&self, by: i64) {
+        let last = self.found.borrow().len().saturating_sub(1) / PAGE;
+        let at = (self.from.get() / PAGE) as i64 + by;
+        self.from.set(at.clamp(0, last as i64) as usize * PAGE);
+        self.draw();
+        self.scroll.vadjustment().set_value(0.0);
+        if let Some(r) = self.list.row_at_index(0) {
+            r.grab_focus();
+        }
+    }
+
+    fn draw(&self) {
+        while let Some(r) = self.list.first_child() {
+            self.list.remove(&r);
+        }
+        let found = self.found.borrow();
+        let from = self.from.get();
+        for i in found.iter().skip(from).take(PAGE) {
+            let p = &people().list[*i];
+            let row = adw::ActionRow::builder().title(glib::markup_escape_text(&told_apart(p))).subtitle(glib::markup_escape_text(&who(p))).activatable(true).build();
+            if p.kind != Kind::God {
+                row.add_suffix(&gtk::Label::builder().label(count(p.refs.len())).css_classes(["dim-label", "numeric"]).build());
+            }
+            row.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
+            self.list.append(&row);
+        }
+        let n = found.len();
+        self.list.set_visible(n > 0);
+        self.prev.set_visible(n > PAGE);
+        self.next.set_visible(n > PAGE);
+        self.prev.set_sensitive(from > 0);
+        self.next.set_sensitive(from + PAGE < n);
+        self.place.set_label(&match n {
+            0 => t("No one by that name"),
+            _ if n > PAGE => format!("{}–{} {} {n}", from + 1, (from + PAGE).min(n), t("of")),
+            1 => t("1 character"),
+            _ => format!("{n} {}", t("characters")),
+        });
+    }
+
+    /// Someone's page.
+    pub fn show(self: &Rc<Self>, i: usize) {
+        if let Some(was) = self.open.get().filter(|w| *w != i) {
+            self.trail.borrow_mut().push(was);
+        }
+        self.put(i);
+    }
+
+    fn put(self: &Rc<Self>, i: usize) {
+        self.open.set(Some(i));
+        let w = Rc::downgrade(self);
+        let go = Rc::new(move |i| {
+            if let Some(m) = w.upgrade() {
+                m.show(i);
+            }
+        });
+        let col = about(&self.ctx, i, false, go, self.tree.borrow().clone());
+        if let Some(c) = self.page.child().and_then(|v| v.first_child()).and_downcast::<adw::Clamp>().or_else(|| crate::ctx::find_type::<adw::Clamp>(self.page.upcast_ref())) {
+            c.set_child(Some(&col));
+        }
+        self.page.vadjustment().set_value(0.0);
+        self.root.set_visible_child_name("one");
+        self.back.grab_focus();
+    }
+
+    fn go_back(self: &Rc<Self>) {
+        let was = self.trail.borrow_mut().pop();
+        match was {
+            Some(i) => self.put(i),
+            None if self.from_reader.get() => {
+                self.list_again();
+                self.ctx.go("bible");
+                self.ctx.focus_text();
+            }
+            None => {
+                self.list_again();
+                self.search.grab_focus();
+            }
+        }
+    }
+
+    /// Someone's page, from a verse in the reader.
+    pub fn show_from_reader(self: &Rc<Self>, i: usize) {
+        self.list_again();
+        self.from_reader.set(true);
+        self.put(i);
+    }
+
+    /// The list, as it was.
+    pub fn list_again(&self) {
+        self.from_reader.set(false);
+        self.open.set(None);
+        self.trail.borrow_mut().clear();
+        self.root.set_visible_child_name("list");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testutil::{descendants, find_named, gtk_test, has_text, label_texts};
+
+    fn id(s: &str) -> usize {
+        people().find(s).unwrap()
+    }
+
+    #[test]
+    fn who_they_are_comes_from_the_data() {
+        let p = &people().list;
+        assert_eq!(who(&p[id("Ruth@Rut.1.4")]), "Woman · Moab · Before the monarchy");
+        assert_eq!(who(&p[id("David@Rut.4.17")]), "King · Tribe of Judah · United monarchy");
+        assert_eq!(who(&p[id("Gabriel@Dan.8.16")]), "Angel");
+        assert_eq!(told_apart(&p[id("Zechariah@Luk.1.5")]), "Zechariah (Luke 1:5)");
+        assert_eq!(told_apart(&p[id("Ruth@Rut.1.4")]), "Ruth");
+    }
+
+    #[test]
+    fn family_is_named_for_what_it_is() {
+        let of = |s: &str| family(&people().list[id(s)]).into_iter().map(|(w, t)| (w, t.len())).collect::<Vec<_>>();
+        assert_eq!(of("Ruth@Rut.1.4"), [("Husbands".to_string(), 2), ("Son".into(), 1)]);
+        assert!(links(&people().list[id("Mary@Mat.1.16")].parents).contains("perhaps <a"));
+    }
+
+    #[test]
+    fn a_name_is_bold_in_its_verse_and_only_as_a_word() {
+        let p = &people().list[id("Ruth@Rut.1.4")];
+        assert_eq!(verse_markup(p, "So Naomi & Ruth, not Ruthless"), "So Naomi &amp; <b>Ruth</b>, not Ruthless");
+    }
+
+    #[test]
+    fn the_list_is_paged_searched_and_filtered() {
+        gtk_test(|| {
+            let ctx = crate::testutil::ctx();
+            let c = Characters::new(&ctx);
+            let win = crate::testutil::in_window(&c.root);
+            let rows = || descendants(c.list.upcast_ref()).into_iter().filter(|w| w.is::<adw::ActionRow>()).count();
+            assert_eq!(rows(), PAGE);
+            assert!(c.place.label().starts_with("1–50 of 3161"), "{}", c.place.label());
+            c.next.emit_clicked();
+            assert!(c.place.label().starts_with("51–100"));
+            c.kinds[1].set_active(true);
+            assert_eq!(rows(), 5, "{:?}", label_texts(c.list.upcast_ref()));
+            c.kinds[2].set_active(true);
+            assert!(has_text(c.list.upcast_ref(), "Satan") && has_text(c.list.upcast_ref(), "Lucifer"));
+            c.kinds[0].set_active(true);
+            c.search.set_text("zechariah");
+            c.fill();
+            assert!(c.found.borrow().len() >= 29 && has_text(c.list.upcast_ref(), "Zechariah (Luke 1:5)"));
+            c.search.set_text("nobody at all");
+            c.fill();
+            assert!(!c.list.is_visible() && c.place.label() == "No one by that name");
+            win.close();
+        });
+    }
+
+    #[test]
+    fn a_page_leads_to_their_family_and_back() {
+        gtk_test(|| {
+            let ctx = crate::testutil::ctx();
+            let c = Characters::new(&ctx);
+            let win = crate::testutil::in_window(&c.root);
+            let name = || find_named(c.root.upcast_ref(), "character-name").and_downcast::<gtk::Label>().unwrap().label().to_string();
+            c.show(id("Ruth@Rut.1.4"));
+            assert_eq!(name(), "Ruth");
+            assert!(has_text(c.root.upcast_ref(), "13 verses") && has_text(c.root.upcast_ref(), "Ruth 1:4"));
+            c.show(id("Boaz@Rut.2.1"));
+            assert_eq!(name(), "Boaz");
+            c.back.emit_clicked();
+            assert_eq!(name(), "Ruth");
+            c.back.emit_clicked();
+            assert_eq!(c.root.visible_child_name().as_deref(), Some("list"));
+            // many verses come in steps
+            c.show(id("David@Rut.4.17"));
+            let list = find_named(c.root.upcast_ref(), "character-verses").unwrap();
+            let rows = || descendants(&list).into_iter().filter(|w| w.is::<adw::ActionRow>()).count();
+            assert_eq!(rows(), PAGE);
+            find_named(c.root.upcast_ref(), "character-more").and_downcast::<gtk::Button>().unwrap().emit_clicked();
+            assert_eq!(rows(), 2 * PAGE);
+            // from a verse, Back goes to the verse
+            c.show_from_reader(id("Ruth@Rut.1.4"));
+            c.show(id("Boaz@Rut.2.1"));
+            c.back.emit_clicked();
+            assert!(name() == "Ruth" && c.from_reader.get());
+            c.back.emit_clicked();
+            assert!(!c.from_reader.get() && c.root.visible_child_name().as_deref() == Some("list"));
+            // Lucifer's page doesn't settle what the churches don't
+            c.show(id("Lucifer@Isa.14.12"));
+            assert!(has_text(c.root.upcast_ref(), "churches read in different ways"));
+            // Satan's page says why, in verses
+            c.show(id("Satan@Deu.13.13"));
+            assert!(find_named(c.root.upcast_ref(), "character-why").is_some());
+            win.close();
+        });
+    }
+}

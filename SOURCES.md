@@ -9,6 +9,7 @@ page lists each one, and says plainly where the app doesn't do that yet.
 
 | What | From | Licence |
 |---|---|---|
+| Characters and family trees: names, family, tribe, time and verses | [STEPBible.org](https://www.stepbible.org), Tyndale House, Cambridge: the same TIPNR file | CC BY 4.0 |
 | Places: names, and the verses that mention them | [STEPBible.org](https://www.stepbible.org), Tyndale House, Cambridge: the TIPNR file in [STEPBible-Data](https://github.com/STEPBible/STEPBible-Data) | CC BY 4.0 |
 | Places: where they are on the map | [OpenBible.info](https://www.openbible.info) | CC BY 4.0 |
 | Cross-references | [OpenBible.info](https://www.openbible.info), largely from the Treasury of Scripture Knowledge | CC BY 4.0 |
@@ -20,7 +21,7 @@ page lists each one, and says plainly where the app doesn't do that yet.
 
 STEPBible's file also has short descriptions of people and places. Its own
 notes say those were adapted from an AI's output, so the app doesn't use
-them: only names, verses, and later family, tribe and time.
+them: only names, family, tribe, time and verses.
 
 ## Downloaded when you ask
 
