@@ -26,7 +26,7 @@ const HEAD: f64 = 30.0;
 const UNKNOWN: f64 = -12.0;
 const LEAST: f64 = 0.02;
 const MOST: f64 = 2.2;
-const LAYERS: [&str; 3] = ["Families without a line", "People named alone", "Other gods"];
+const LAYERS: [&str; 3] = ["Families not linked to Adam", "People without family", "Other gods"];
 const LAYER_HEADS: [&str; 3] = ["Families whose line to Adam isn’t given", "People named without a family", "Gods of the nations"];
 /// The eras in a word, where the whole name doesn't fit.
 const SHORT: [&str; 10] = ["Unknown", "Eden", "Flood", "Patriarchs", "Egypt", "Judges", "United", "Divided", "Exile", "NT"];
@@ -52,7 +52,7 @@ pub struct FamilyTree {
     hits: gtk::ListBox,
     hits_pop: gtk::Popover,
     found: RefCell<Vec<usize>>,
-    layers: Vec<gtk::ToggleButton>,
+    layers: Vec<gtk::CheckButton>,
     side: gtk::Revealer,
     side_scroll: gtk::ScrolledWindow,
     view: Rc<Cell<View>>,
@@ -67,6 +67,7 @@ impl FamilyTree {
     pub fn new(ctx: &Rc<Ctx>) -> Rc<FamilyTree> {
         let search = gtk::SearchEntry::builder().placeholder_text(t("Find someone in the tree")).hexpand(true).width_request(120).build();
         search.set_widget_name("tree-search");
+        search.update_property(&[gtk::accessible::Property::Label(&t("Find someone in the tree"))]);
         let hits = gtk::ListBox::builder().css_classes(["navigation-sidebar"]).selection_mode(gtk::SelectionMode::None).build();
         let hits_pop = gtk::Popover::builder()
             .child(&gtk::ScrolledWindow::builder().child(&hits).propagate_natural_height(true).max_content_height(420).min_content_width(320).hscrollbar_policy(gtk::PolicyType::Never).build())
@@ -89,17 +90,17 @@ impl FamilyTree {
         bar.append(&search);
         bar.append(&whole);
         bar.append(&zoom);
-        // (wraps, on half a screen)
-        let chips = gtk::FlowBox::builder().selection_mode(gtk::SelectionMode::None).column_spacing(4).row_spacing(4).max_children_per_line(4).halign(gtk::Align::Start).build();
-        chips.append(&gtk::Label::builder().label(t("Also show")).css_classes(["dim-label"]).build());
-        let layers: Vec<gtk::ToggleButton> = LAYERS
+        // ticks, so that it's plain which are on; they wrap on half a screen
+        let chips = gtk::FlowBox::builder().selection_mode(gtk::SelectionMode::None).column_spacing(8).max_children_per_line(4).build();
+        chips.set_widget_name("tree-layers");
+        chips.append(&gtk::Label::builder().label(t("Also show")).xalign(0.0).css_classes(["dim-label"]).build());
+        let layers: Vec<gtk::CheckButton> = LAYERS
             .iter()
             .map(|l| {
-                let b = gtk::ToggleButton::with_label(&t(l));
-                b.add_css_class("pill-small");
+                let b = gtk::CheckButton::with_label(&t(l));
                 chips.append(&b);
                 if let Some(cell) = b.parent() {
-                    cell.set_focusable(false); // the button is what's reached
+                    cell.set_focusable(false); // the tick is what's reached
                 }
                 b
             })
@@ -112,15 +113,15 @@ impl FamilyTree {
         top.append(&bar);
         top.append(&chips);
 
-        let area = gtk::DrawingArea::builder().hexpand(true).vexpand(true).focusable(true).build();
+        let area = gtk::DrawingArea::builder().hexpand(true).vexpand(true).focusable(true).accessible_role(gtk::AccessibleRole::Img).build();
         area.set_widget_name("family-tree");
-        area.update_property(&[gtk::accessible::Property::Label(&t("The family tree, drawn. Characters has everyone in words, with their family."))]);
+        area.update_property(&[gtk::accessible::Property::Label(&t("Family tree. Enter starts at Adam. Then Left goes to the parent, Right to the first child, Up and Down to brothers and sisters. Escape lets go."))]);
         let side_scroll = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).width_request(330).vexpand(true).css_classes(["view"]).build();
         let side = gtk::Revealer::builder().child(&side_scroll).transition_type(gtk::RevealerTransitionType::SlideLeft).halign(gtk::Align::End).build();
         let over = gtk::Overlay::builder().child(&area).build();
         over.add_overlay(&side);
         let note = gtk::Label::builder()
-            .label(format!("{} {}", t("Each person stands under the time they lived in. Dotted isn’t certain."), bible_core::people::CREDIT))
+            .label(format!("{} {}", t("Each stands under the time they lived in. The thick line runs from Adam to Jesus, or to whoever you pick. A gold bracket joins husband and wife. Dotted isn’t certain."), bible_core::people::CREDIT))
             .css_classes(["caption", "dim-label"])
             .wrap(true)
             .xalign(0.0)
@@ -259,7 +260,30 @@ impl FamilyTree {
             let Some(m) = w.upgrade() else { return glib::Propagation::Proceed };
             let v = m.view.get();
             let by = |dx: f64, dy: f64| m.look(View { x: v.x + dx / v.s, y: v.y + dy / v.s, s: v.s });
+            // with someone picked the arrows walk the family; else they move
+            // the drawing
+            if let Some(i) = m.selected.get() {
+                let step = match k {
+                    gdk::Key::Left => Some(m.kin(i, -1, 0)),
+                    gdk::Key::Right => Some(m.kin(i, 1, 0)),
+                    gdk::Key::Up => Some(m.kin(i, 0, -1)),
+                    gdk::Key::Down => Some(m.kin(i, 0, 1)),
+                    _ => None,
+                };
+                if let Some(to) = step {
+                    match to {
+                        Some(to) => m.show(to),
+                        None => m.ctx.say(&t("No one further that way")),
+                    }
+                    return glib::Propagation::Stop;
+                }
+            }
             match k {
+                gdk::Key::Return | gdk::Key::KP_Enter if m.selected.get().is_none() => {
+                    if let Some(adam) = people().find("Adam@Gen.2.19") {
+                        m.show(adam);
+                    }
+                }
                 gdk::Key::Left => by(-60.0, 0.0),
                 gdk::Key::Right => by(60.0, 0.0),
                 gdk::Key::Up => by(0.0, -60.0),
@@ -291,6 +315,9 @@ impl FamilyTree {
         let w = Rc::downgrade(self);
         self.search.connect_stop_search(move |_| {
             if let Some(m) = w.upgrade() {
+                if !m.hits_pop.is_visible() {
+                    m.close();
+                }
                 m.hits_pop.popdown();
             }
         });
@@ -320,6 +347,11 @@ impl FamilyTree {
                 a.queue_draw();
             }
         });
+    }
+
+    /// The keyboard goes to the tree, not on through every section.
+    pub fn start(&self) {
+        self.area.grab_focus();
     }
 
     fn look_for(&self) {
@@ -376,10 +408,30 @@ impl FamilyTree {
         self.side_scroll.set_child(Some(&col));
         self.side.set_reveal_child(true);
         self.placed.set(true);
+        // (the panel came up in silence)
+        let kin = crate::characters::family(p).iter().map(|(w, t)| format!("{w}: {}", t.iter().map(|x| people().list[x.who].name.as_str()).collect::<Vec<_>>().join(", "))).collect::<Vec<_>>().join(". ");
+        self.ctx.say(&format!("{}. {}. {kin}", told_apart(p), who(p)));
         let s = self.view.get().s.max(0.95);
         let (w, h) = self.size();
         // to the left of the panel, with the family round it
         self.fly(View { x: p.x * GX + 45.0 - (w - 330.0).max(200.0) * 0.45 / s, y: self.row(p) * GY - h * 0.48 / s, s }, true);
+    }
+
+    /// The next in the family: a parent, the first child, or the brother or
+    /// sister above or below on the drawing.
+    fn kin(&self, i: usize, along: i32, down: i32) -> Option<usize> {
+        let list = &people().list;
+        let p = &list[i];
+        if along < 0 {
+            return p.up.or_else(|| p.parents.first().map(|t| t.who));
+        }
+        if along > 0 {
+            // down the line to Jesus where it goes this way
+            return p.children.iter().map(|t| t.who).find(|c| list[*c].spine).or_else(|| p.children.first().map(|t| t.who)).or_else(|| (0..list.len()).find(|c| list[*c].up == Some(i)));
+        }
+        let up = p.up?;
+        let near = (0..list.len()).filter(|o| *o != i && list[*o].up == Some(up) && (list[*o].y - p.y) * down as f64 > 0.0);
+        near.min_by(|a, b| (list[*a].y - p.y).abs().total_cmp(&(list[*b].y - p.y).abs()))
     }
 
     fn close(&self) {
@@ -471,7 +523,7 @@ impl FamilyTree {
 
     /// Close enough for names; else they're dots.
     fn named(&self) -> bool {
-        self.view.get().s * GY >= 10.5
+        self.view.get().s * GY >= 14.0
     }
 
     /// Who is at a point: the nearest name, or dot.
@@ -526,7 +578,8 @@ impl FamilyTree {
             cr.rectangle(edge(*a), 0.0, edge(*b) - edge(*a), h);
             let _ = cr.fill();
         }
-        let size = (v.s * GY * 0.7).min(17.0);
+        // (never too small to read)
+        let size = (v.s * GY * 0.7).clamp(11.0, 17.0);
         let sel = self.selected.get();
         let line = sel.map(|i| self.line(i));
         let holy = |p: &Person| [Kind::God, Kind::Angel, Kind::Demon].contains(&p.kind);
@@ -540,6 +593,11 @@ impl FamilyTree {
         // a line from a parent to a child: a curve over the first gap, then
         // straight on to where the child stands
         let link = |a: &Person, ia: usize, b: &Person, strong: bool, dotted: bool| {
+            // (TIPNR has a few parents in a later time than their child: a line
+            // back across the tree says nothing; their pages say who they are)
+            if b.x <= a.x {
+                return;
+            }
             let ((ax, y0), (bx, y1)) = (self.at(a), self.at(b));
             let far = bx - 3.0;
             let bend = if b.x > a.x + 1.0 { ((a.x + 1.0) * GX - v.x) * v.s - 3.0 } else { far };
@@ -747,6 +805,14 @@ mod tests {
                 assert!((0.0..w).contains(&x) && (0.0..h).contains(&y), "{who} is in sight: {x}, {y} of {w}, {h}");
             }
             assert!(!tree.named(), "dots from afar");
+            // a newcomer: the switches lay under the drawing
+            let layers = find_named(tree.root.upcast_ref(), "tree-layers").unwrap();
+            for b in &tree.layers {
+                let b = b.compute_bounds(&tree.root).unwrap();
+                let a = tree.area.compute_bounds(&tree.root).unwrap();
+                assert!(b.y() + b.height() <= a.y(), "a switch is over the drawing: {b:?}, {a:?}");
+            }
+            assert!(layers.height() < 60, "one line where there's room: {}", layers.height());
             tree.search.set_text("ruth");
             tree.look_for();
             assert_eq!(tree.found.borrow()[0], id("Ruth@Rut.1.4"));
@@ -757,6 +823,28 @@ mod tests {
             assert!((0.0..w - 330.0).contains(&x) && (HEAD..h).contains(&y), "beside the panel: {x}, {y}");
             assert_eq!(tree.hit(x + 5.0, y), Some(id("Ruth@Rut.1.4")));
             assert!(has_text(tree.side_scroll.upcast_ref(), "Mahlon") || find_named(tree.side_scroll.upcast_ref(), "character-family").is_some());
+            win.close();
+        });
+    }
+
+    /// "Can't see": the tree said nothing to the keyboard.
+    #[test]
+    fn the_arrows_walk_the_family() {
+        gtk_test(|| {
+            let (tree, win) = page();
+            let name = |i: Option<usize>| i.map(|i| people().list[i].name.as_str());
+            let david = id("David@Rut.4.17");
+            assert_eq!(name(tree.kin(david, -1, 0)), Some("Jesse"));
+            assert_eq!(name(tree.kin(david, 1, 0)), Some("Solomon"));
+            let below = tree.kin(david, 0, 1).expect("a brother");
+            assert_eq!(people().list[below].up, people().list[david].up);
+            assert_eq!(tree.kin(below, 0, -1), Some(david), "and back");
+            assert_eq!(name(tree.kin(id("Adam@Gen.2.19"), -1, 0)), Some("God"));
+            // Escape in the search lets go of who's shown
+            tree.show(david);
+            wait(50);
+            tree.search.emit_by_name::<()>("stop-search", &[]);
+            assert!(tree.selected.get().is_none() && !tree.side.reveals_child());
             win.close();
         });
     }

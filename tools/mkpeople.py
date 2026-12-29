@@ -42,14 +42,42 @@ for i, l in enumerate(open(sys.argv[1], encoding='utf8').read().split('\n')):
         n = f[1].split('|')[0].split('@')[0] if '|' in f[1] else k.split('@')[0]
         cur['names'][n] += len(f[4].split(';'))
 
+# ---- what the text doesn't say ----
+# TIPNR gives these as if settled; they are readings, so they carry its "?"
+# (a pastor's list, 29 December 2026)
+def doubt(k, field, other):
+    k = next(x for x in P if x.startswith(k + '@') or x.startswith(k + '-') or x == k)
+    p = P[k][field]
+    assert other in p, (k, field, other)
+    P[k][field] = re.sub(r'(' + re.escape(other) + r'[^,+ (]*)(\([^)]*\))?', r'\1(?)', p)
+# 2 Samuel 17:25 says only "the daughter of Nahash": not whose husband or wife,
+# nor whether a man or a woman
+jesse = ['David@Rut.4.17', 'Eliab@1Sa.16.6', 'Abinadab@1Sa.16.8', 'Shimeah@1Sa.16.9', 'Nethanel@1Ch.2.14', 'Raddai@1Ch.2.14', 'Ozem@1Ch.2.15', 'Elihu@1Ch.27.18', 'Zeruiah@1Sa.26.6']
+for k in jesse: doubt(k, 'par', 'Nahash@2Sa.17.25')
+doubt('Jesse@Rut.4.17', 'mate', 'Nahash@2Sa.17.25')
+P['Nahash@2Sa.17.25']['mate'] = P['Nahash@2Sa.17.25']['mate'].strip() + '(?)'
+P['Nahash@2Sa.17.25'].update(type='', desc='Person living at the time of United Monarchy')
+# Jesus' "brethren" (Matthew 13:55): churches differ on whose children they are
+for k in ['James', 'Joses', 'Simon', 'Jude']:
+    for q in ('Joseph@Mat.1.16', 'Mary@Mat.1.16'):
+        k2 = next(x for x in P if x.startswith(k + '@Mat.13.55'))
+        if q in P[k2]['par']: doubt(k2, 'par', q)
+# TIPNR's slips: Eve listed as Adam's sister too, Deborah's husband as a woman
+def entry(k): return next(p for x, p in P.items() if x.startswith(k))
+entry('Adam@Gen.2.19')['sib'] = entry('Eve@Gen.3.20')['sib'] = ''
+entry('Lappidoth@Jdg.4.4').update(type='Male', desc=entry('Lappidoth@Jdg.4.4')['desc'].replace('Woman', 'Man'))
+# Mary's tribe isn't given
+next(p for k, p in P.items() if k.startswith('Mary@Mat.1.16'))['tribe'] = '>'
+
 # ---- the tree ----
-pp = {k: p for k, p in P.items() if p['sec'].startswith(('PERSON', 'PLACE+'))}
+# (its places with a founder, "the father of Tekoa", are towns, not people)
+pp = {k: p for k, p in P.items() if p['sec'].startswith('PERSON')}
 OUT={'wife_of_Heli@Luk.1.5','father_of_Elizabeth@Luk.1.5'}
 idre=re.compile(r"([^,+]+@[^,+\s(]+)((?:\([^)]*\))*)")
 def ids(s): return [(a.strip(),b) for a,b in idre.findall(s) if a.strip() in pp]
 par={};unc=set();uns=set();kids=C.defaultdict(list);adj=C.defaultdict(list);second={}
 for k,p in pp.items():
-    f=[(a,b) for a,b in ids(p['par']) if '(d' not in b]
+    f=[(a,b) for a,b in ids(p['par']) if '(d)' not in b and a in P]
     if f:
         par[k]=f[0][0]; kids[f[0][0]].append(k)
         if '?' in f[0][1]: unc.add(k)
@@ -239,6 +267,10 @@ y3=e2+7; e3=pack([({k:0},{0:(0,0)}) for k in GD],y3,3)
 # Mary as Heli's daughter is a reading of Luke 3:23, not the text
 unc |= {k for k in pos if k.startswith('Mary@Mat.1.16')}
 
+# Eve beside Adam
+eve = next(k for k in pos if k.startswith('Eve@Gen'))
+pos[eve] = (pos[adam][0], pos[adam][1] + 1)
+
 pos_used = set()
 for k, (d, y) in sorted(pos.items(), key=lambda t: t[0] not in S):
     while (d, round(y, 2)) in pos_used: y += .5
@@ -264,7 +296,8 @@ def also(k):
 def role(p):
     if p['sec'].startswith('PLACE') or p['desc'].startswith('Word'): return ''
     r = re.split(r'(?: of)? living| at the time| in the (?:Old|New) Test| of the time| in the time', p['desc'])[0].strip(' ,')
-    r = re.sub(r' (?:from or )?of$', '', r)
+    if r == 'Person': return ''
+    r = re.sub(r' (?:from or )?of$', '', r).replace('Barnabus', 'Barnabas')
     return re.sub(r'\s*\(\?\)$', '', r) if 0 < len(r) < 48 and '@' not in r else ''
 def refs(k):
     o = []; b = c = None
@@ -281,7 +314,7 @@ ix = {k: i for i, k in enumerate(ks)}
 def many(s, k):
     out = []
     for a, b in ids(s):
-        if a in ix and a != k and '(d' not in b: out.append(f"{ix[a]}{'a' if '(a)' in b else ''}{'?' if '?' in b else ''}")
+        if a in ix and a != k and '(d)' not in b: out.append(f"{ix[a]}{'a' if '(a)' in b else ''}{'?' if '?' in b else ''}")
     return ' '.join(dict.fromkeys(out))
 rows = []
 for k in ks:

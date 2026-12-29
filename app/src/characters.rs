@@ -29,10 +29,12 @@ pub fn who(p: &Person) -> String {
         Kind::Demon => return t("Demon"),
         Kind::OtherGod => return t("A god of the nations"),
         Kind::Person if p.people => t("A people"),
+        Kind::Person if p.role.is_empty() && p.unsaid => String::new(),
         Kind::Person if p.role.is_empty() => t(if p.woman { "Woman" } else { "Man" }),
         Kind::Person => p.role.clone(),
     };
     let mut out = vec![what];
+    out.retain(|w| !w.is_empty());
     out.extend(p.tribe.is_empty().then_some(None).unwrap_or(Some(p.tribe.clone())));
     out.extend(p.era.map(|e| t(ERAS[e])));
     out.join(" · ")
@@ -58,7 +60,7 @@ pub fn family(p: &Person) -> Vec<(String, Vec<Tie>)> {
     };
     row("Parent", "Parents", parents);
     row("Ancestor", "Ancestors", before);
-    let wives = p.mates.iter().all(|m| list[m.who].woman);
+    let wives = !p.woman;
     row(if wives { "Wife" } else { "Husband" }, if wives { "Wives" } else { "Husbands" }, p.mates.clone());
     let child = |t: &Tie| list[t.who].woman;
     row(if p.children.iter().all(child) { "Daughter" } else { "Son" }, "Children", p.children.clone());
@@ -68,12 +70,18 @@ pub fn family(p: &Person) -> Vec<(String, Vec<Tie>)> {
 
 /// Some of the family as links, `person:12`; `perhaps` where it isn't certain.
 fn links(ties: &[Tie]) -> String {
+    // the certain first, and "perhaps" after the name it's about: before the
+    // first of many, it seemed to be about them all
+    let mut ties = ties.to_vec();
+    ties.sort_by_key(|t| t.perhaps);
     ties.iter()
         .map(|x| {
             let p = &people().list[x.who];
             let name = format!("<a href=\"person:{}\">{}</a>", x.who, glib::markup_escape_text(&p.name));
+            // "Father of Lazarus": a person, but no name
+            let name = if p.unnamed() { format!("{name} ({})", t("not named")) } else { name };
             if x.perhaps {
-                format!("{} {name}", t("perhaps"))
+                format!("{name} ({})", t("perhaps"))
             } else {
                 name
             }
@@ -182,7 +190,7 @@ pub fn about(ctx: &Rc<Ctx>, i: usize, narrow: bool, go: Rc<dyn Fn(usize)>, tree:
         b.append(&small(&format!("{} {}", t("Also called"), p.also.join(", "))));
     }
     if let Some(r) = p.first().filter(|_| p.kind != Kind::God) {
-        b.append(&small(&format!("{} {r}", t("First named in"))));
+        b.append(&small(&format!("{} {r}", t(if p.unnamed() { "Not named in the text. First mentioned in" } else { "First named in" }))));
     }
     // others of the same name: which one is this?
     let same: Vec<usize> = (0..people().list.len()).filter(|o| *o != i && people().list[*o].name == p.name).collect();
@@ -221,6 +229,18 @@ pub fn about(ctx: &Rc<Ctx>, i: usize, narrow: bool, go: Rc<dyn Fn(usize)>, tree:
             }
             glib::Propagation::Stop
         });
+        // several names in one label are read as one: say which Tab is on
+        let keys = gtk::EventControllerKey::new();
+        let c = ctx.clone();
+        keys.connect_key_released(move |k, _, _, _| {
+            let l = k.widget().and_downcast::<gtk::Label>();
+            if let Some(i) = l.and_then(|l| l.current_uri()).and_then(|u| u.strip_prefix("person:")?.parse::<usize>().ok()) {
+                c.say(&told_apart(&people().list[i]));
+            }
+        });
+        if ties.len() > 1 {
+            l.add_controller(keys);
+        }
         let r = gtk::Box::new(gtk::Orientation::Vertical, 2);
         for (side, by) in [(12, 0), (12, 1)] {
             if by == 0 {
@@ -243,11 +263,11 @@ pub fn about(ctx: &Rc<Ctx>, i: usize, narrow: bool, go: Rc<dyn Fn(usize)>, tree:
             b.append(&small(&t("Who or what this is, churches read in different ways.")));
         }
         let fell = p.kind == Kind::Demon;
-        let note = gtk::Expander::new(Some(&t("Why does the line come from God?")));
+        b.append(&small(&t("On the family tree a line leads here from God: made by him, not born of him.")));
+        let note = gtk::Expander::new(Some(&t("The verses for that")));
         note.set_widget_name("character-why");
         let inside = gtk::Box::new(gtk::Orientation::Vertical, 6);
         inside.set_margin_top(6);
-        inside.append(&small(&t("The line means made by him, not born of him. The verses:")));
         let bible = ctx.bible();
         for r in (if fell { FELL } else { MADE }).iter().filter_map(|r| parse_osis(r)) {
             let text = bible.as_ref().and_then(|m| m.verse_plain(&r.book, r.chapter, r.verse)).unwrap_or_default();
@@ -317,6 +337,7 @@ impl Characters {
     pub fn new(ctx: &Rc<Ctx>) -> Rc<Characters> {
         let search = gtk::SearchEntry::builder().placeholder_text(t("Find someone")).hexpand(true).build();
         search.set_widget_name("character-search");
+        search.update_property(&[gtk::accessible::Property::Label(&t("Find someone"))]);
         let kinds_box = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         kinds_box.add_css_class("linked");
         let mut kinds: Vec<gtk::ToggleButton> = vec![];
@@ -411,8 +432,14 @@ impl Characters {
         }
         let a = again.clone();
         me.letter.connect_selected_notify(move |_| a());
-        let a = again;
-        me.search.connect_search_changed(move |_| a());
+        let w = Rc::downgrade(&me);
+        me.search.connect_search_changed(move |_| {
+            again();
+            // how many: the list changes in silence
+            if let Some(m) = w.upgrade().filter(|m| m.search.is_mapped() && !m.search.text().is_empty()) {
+                m.ctx.say(&m.place.label());
+            }
+        });
         let w = Rc::downgrade(&me);
         me.search.connect_activate(move |_| {
             if let Some(m) = w.upgrade() {
@@ -459,6 +486,12 @@ impl Characters {
     fn fill(&self) {
         let list = &people().list;
         let words = self.search.text().trim().to_string();
+        let list_all = |m: &Self| {
+            m.quiet.set(true);
+            m.kinds[0].set_active(true);
+            m.letter.set_selected(0);
+            m.quiet.set(false);
+        };
         let kind = self.kinds.iter().position(|k| k.is_active()).and_then(|i| KINDS[i].1);
         let letter = self.letter.selected().checked_sub(1).map(|n| (b'A' + n as u8) as char);
         let mut found = if words.is_empty() { (0..list.len()).collect() } else { people().search(&words) };
@@ -466,6 +499,11 @@ impl Characters {
             let p = &list[*i];
             kind.is_none_or(|k| k == p.kind) && letter.is_none_or(|l| p.name.starts_with(l))
         });
+        // a name typed while only the angels show: someone is still found
+        if found.is_empty() && (kind.is_some() || letter.is_some()) && !people().search(&words).is_empty() {
+            list_all(self);
+            return self.fill();
+        }
         *self.found.borrow_mut() = found;
         self.from.set(0);
         self.draw();
@@ -477,6 +515,7 @@ impl Characters {
         self.from.set(at.clamp(0, last as i64) as usize * PAGE);
         self.draw();
         self.scroll.vadjustment().set_value(0.0);
+        self.ctx.say(&self.place.label());
         if let Some(r) = self.list.row_at_index(0) {
             r.grab_focus();
         }
@@ -559,6 +598,11 @@ impl Characters {
         self.put(i);
     }
 
+    /// The keyboard goes to the search.
+    pub fn start(&self) {
+        self.search.grab_focus();
+    }
+
     /// The list, as it was.
     pub fn list_again(&self) {
         self.from_reader.set(false);
@@ -591,7 +635,10 @@ mod tests {
     fn family_is_named_for_what_it_is() {
         let of = |s: &str| family(&people().list[id(s)]).into_iter().map(|(w, t)| (w, t.len())).collect::<Vec<_>>();
         assert_eq!(of("Ruth@Rut.1.4"), [("Husbands".to_string(), 2), ("Son".into(), 1)]);
-        assert!(links(&people().list[id("Mary@Mat.1.16")].parents).contains("perhaps <a"));
+        assert!(links(&people().list[id("Mary@Mat.1.16")].parents).contains("</a> (perhaps)"));
+        // a doubt about one isn't about the rest
+        let kids = links(&people().list[id("Jesse@Rut.4.17")].children);
+        assert!(kids.ends_with("Abigail</a> (perhaps)") && kids.matches("perhaps").count() == 1, "{kids}");
     }
 
     #[test]
@@ -608,7 +655,7 @@ mod tests {
             let win = crate::testutil::in_window(&c.root);
             let rows = || descendants(c.list.upcast_ref()).into_iter().filter(|w| w.is::<adw::ActionRow>()).count();
             assert_eq!(rows(), PAGE);
-            assert!(c.place.label().starts_with("1–50 of 3161"), "{}", c.place.label());
+            assert!(c.place.label().starts_with(&format!("1–50 of {}", people().list.len())), "{}", c.place.label());
             c.next.emit_clicked();
             assert!(c.place.label().starts_with("51–100"));
             c.kinds[1].set_active(true);
@@ -619,6 +666,13 @@ mod tests {
             c.search.set_text("zechariah");
             c.fill();
             assert!(c.found.borrow().len() >= 29 && has_text(c.list.upcast_ref(), "Zechariah (Luke 1:5)"));
+            // Moses is found though only the angels showed (a newcomer was told
+            // there's no one by that name)
+            c.search.set_text("");
+            c.kinds[1].set_active(true);
+            c.search.set_text("moses");
+            c.fill();
+            assert!(c.kinds[0].is_active() && has_text(c.list.upcast_ref(), "Moses"));
             c.search.set_text("nobody at all");
             c.fill();
             assert!(!c.list.is_visible() && c.place.label() == "No one by that name");

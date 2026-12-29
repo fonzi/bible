@@ -231,6 +231,14 @@ once its test is in the app's own suite.
 | 192 | On white days the app was gold | owner | medium |
 | 195 | A cross-references drawing under way was stopped and begun again at every repaint, for ever | GitHub's machine | high |
 | 199 | Going Back in the setup and on again quickly did nothing | setup's own test | medium |
+| 239 | The family tree said nothing to the keyboard or a screen reader | can't see | high |
+| 238 | Characters: a name searched while only the angels showed wasn't found | noob | medium |
+| 237 | Family tree: the switches lay under the drawing | noob, pastor | high |
+| 236 | The verse's pop-up showed one name of three | noob, pastor | high |
+| 235 | Family tree: names got smaller on zooming in | pastor | low |
+| 234 | Ten towns with a founder were listed as people; Deborah's husband as a woman; Eve as Adam's sister | own check | high |
+| 233 | "perhaps" before the first child seemed to be about them all; Boaz's mother was missing | pastor | medium |
+| 232 | Readings said as fact: Nahash as Jesse's wife, Mary's tribe, whose sons Jesus' brethren are | pastor | high |
 | 231 | The timeline's eras and years scrolled away with the rest | owner | low |
 | 230 | Places showed descriptions adapted from an AI's output, as if from STEPBible | owner | high |
 | 229 | A verse with a note still offered "Add note" | can't see | low |

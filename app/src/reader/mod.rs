@@ -2027,21 +2027,22 @@ impl Reader {
         body.append(&actions);
         let named = named_in(&book, chapter, v, None);
         if !named.is_empty() {
-            let who = gtk::FlowBox::builder().selection_mode(gtk::SelectionMode::None).max_children_per_line(4).column_spacing(2).halign(gtk::Align::Start).build();
+            let who = gtk::Box::new(gtk::Orientation::Vertical, 0);
             who.set_widget_name("verse-named");
-            for (i, name) in named {
-                let b = gtk::Button::builder().child(&adw::ButtonContent::builder().icon_name("avatar-default-symbolic").label(&name).build()).css_classes(["flat"]).build();
-                b.set_tooltip_text(Some(&format!("{} {name}", crate::i18n::t("Who is"))));
-                let (c, p) = (self.ctx.clone(), pop.clone());
-                b.connect_clicked(move |_| {
-                    p.popdown();
-                    let c = c.clone();
-                    glib::idle_add_local_once(move || c.open_character(i));
-                });
-                who.append(&b);
-                if let Some(cell) = b.parent() {
-                    cell.set_focusable(false); // the button is what's reached
+            for three in named.chunks(3) {
+                let line = gtk::Box::new(gtk::Orientation::Horizontal, 2);
+                for (i, name) in three {
+                    let (i, c, p) = (*i, self.ctx.clone(), pop.clone());
+                    let b = gtk::Button::builder().child(&adw::ButtonContent::builder().icon_name("avatar-default-symbolic").label(name).build()).css_classes(["flat"]).build();
+                    b.set_tooltip_text(Some(&format!("{} {name}", crate::i18n::t("Who is"))));
+                    b.connect_clicked(move |_| {
+                        p.popdown();
+                        let c = c.clone();
+                        glib::idle_add_local_once(move || c.open_character(i));
+                    });
+                    line.append(&b);
                 }
+                who.append(&line);
             }
             body.append(&who);
         }

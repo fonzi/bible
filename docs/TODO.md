@@ -350,3 +350,7 @@ tested or offered.
   Liber Usualis and Graduale scans, freely licensed recordings on Wikimedia
   Commons; downloaded when the user clicks.
 - [ ] Name a colour of your own where it's made, not only in Preferences (middle, before 0.22).
+- [ ] From the round on Characters (29 December): in the sidebar and the
+  Reading room's sections a screen reader hears "selected" on whatever has the
+  focus, not on the page that's open; Ctrl+L reads out every book before you
+  can type; setup's looks take two Tabs each (all "can't see").

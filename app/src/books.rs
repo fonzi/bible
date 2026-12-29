@@ -340,9 +340,13 @@ impl Books {
             match row.widget_name().as_str() {
                 "characters" => {
                     b.characters.list_again();
-                    return b.sides.set_visible_child_name("characters");
+                    b.sides.set_visible_child_name("characters");
+                    return b.characters.start();
                 }
-                "family" => return b.sides.set_visible_child_name("family"),
+                "family" => {
+                    b.sides.set_visible_child_name("family");
+                    return b.family.start();
+                }
                 _ => b.sides.set_visible_child_name("books"),
             }
             let pick = usize::try_from(row.index() - OWN - 1).ok();

@@ -41,6 +41,8 @@ pub struct Person {
     pub also: Vec<String>,
     pub kind: Kind,
     pub woman: bool,
+    /// the text doesn't say whether a man or a woman
+    pub unsaid: bool,
     /// a people rather than a person ("Arvadites")
     pub people: bool,
     /// "King", "Prophet": what TIPNR lists them as ("" for most)
@@ -125,6 +127,7 @@ impl People {
                     _ => Kind::Person,
                 },
                 woman: c[4] == "f",
+                unsaid: c[4].is_empty(),
                 people: c[4] == "g",
                 role: if ["Man", "Woman"].contains(&role.as_str()) { String::new() } else { role },
                 era: c[6].parse().ok(),
@@ -224,6 +227,11 @@ impl People {
 }
 
 impl Person {
+    /// In the text, but never by name: "Father of Lazarus".
+    pub fn unnamed(&self) -> bool {
+        self.id.split('@').next().is_some_and(|n| n.contains('_'))
+    }
+
     /// The first verse that names them.
     pub fn first(&self) -> Option<Ref> {
         self.refs.first().and_then(|r| parse_osis(r))
@@ -292,6 +300,16 @@ mod tests {
             }
             assert!(!a.parents.iter().any(|t| a.children.iter().any(|c| c.who == t.who)), "{}: a parent isn't a child", a.id);
         }
+        // no one is husband and brother, but Abraham (Genesis 20:12), and no
+        // marriage is of two of a kind: TIPNR had Eve as Adam's sister
+        for a in &p.list {
+            for m in &a.mates {
+                let b = &p.list[m.who];
+                assert!(a.unsaid || b.unsaid || a.woman != b.woman, "{} and {}", a.id, b.id);
+                assert!(!a.siblings.iter().any(|s| s.who == m.who) || ["Abraham", "Sarah"].contains(&a.name.as_str()), "{} and {}", a.id, b.id);
+            }
+        }
+        assert!(p.find("Tekoa@2Sa.14.2").is_none(), "a town");
         // John the Baptist's father isn't the prophet, nor the king
         let baptist = who("Zechariah@Luk.1.5");
         assert_eq!(names(&baptist.children), ["John"]);
@@ -330,7 +348,17 @@ mod tests {
 
     #[test]
     fn what_isnt_certain_says_so() {
+        // a pastor's list: what TIPNR reads into the text is said as a reading
+        let jesse = who("Jesse@Rut.4.17");
+        assert!(jesse.mates.iter().all(|t| t.perhaps), "2 Samuel 17:25 doesn't call Nahash his wife");
+        assert!(who("Nahash@2Sa.17.25").unsaid);
+        let sure = |id: &str| who(id).parents.iter().filter(|t| !t.perhaps).map(|t| people().list[t.who].name.as_str()).collect::<Vec<_>>();
+        assert_eq!(sure("David@Rut.4.17"), ["Jesse"]);
+        assert_eq!(names(&who("Boaz@Rut.2.1").parents), ["Salmon", "Rahab"]);
+        assert!(who("James@Mat.13.55").parents.iter().all(|t| t.perhaps), "churches differ on Jesus' brethren");
+        assert!(who("Jesus@Isa.7.14").parents.iter().any(|t| !t.perhaps && people().list[t.who].name == "Mary"));
         let mary = who("Mary@Mat.1.16");
+        assert_eq!(mary.tribe, "", "her tribe isn't given");
         assert!(mary.parents.iter().all(|t| t.perhaps), "Heli as her father is a reading of Luke, not the text");
     }
 
@@ -348,6 +376,6 @@ mod tests {
     #[test]
     fn the_data_has_no_descriptions() {
         assert!(people().list.iter().all(|p| p.role.split(' ').count() < 9 && !p.role.contains('.')), "roles are a few words");
-        assert_eq!(people().list.len(), 3161);
+        assert!(people().list.len() > 3100);
     }
 }

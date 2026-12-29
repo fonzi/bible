@@ -1387,11 +1387,11 @@ msgstr "Hay otro"
 msgid "others are called"
 msgstr "más se llaman"
 
-msgid "Why does the line come from God?"
-msgstr "¿Por qué la línea viene de Dios?"
+msgid "The verses for that"
+msgstr "Los versículos de eso"
 
-msgid "The line means made by him, not born of him. The verses:"
-msgstr "La línea significa hecho por él, no nacido de él. Los versículos:"
+msgid "On the family tree a line leads here from God: made by him, not born of him."
+msgstr "En el árbol genealógico una línea llega aquí desde Dios: hecho por él, no nacido de él."
 
 msgid "Family Tree"
 msgstr "Árbol genealógico"
@@ -1429,11 +1429,11 @@ msgstr "Árbol entero"
 msgid "Also show"
 msgstr "Mostrar también"
 
-msgid "Families without a line"
-msgstr "Familias sin línea"
+msgid "Families not linked to Adam"
+msgstr "Familias sin enlace con Adán"
 
-msgid "People named alone"
-msgstr "Personas nombradas solas"
+msgid "People without family"
+msgstr "Personas sin familia"
 
 msgid "Families whose line to Adam isn’t given"
 msgstr "Familias cuya línea hasta Adán no se da"
@@ -1444,8 +1444,8 @@ msgstr "Personas nombradas sin familia"
 msgid "Gods of the nations"
 msgstr "Dioses de las naciones"
 
-msgid "Each person stands under the time they lived in. Dotted isn’t certain."
-msgstr "Cada persona está bajo la época en que vivió. Los puntos indican duda."
+msgid "Each stands under the time they lived in. The thick line runs from Adam to Jesus, or to whoever you pick. A gold bracket joins husband and wife. Dotted isn’t certain."
+msgstr "Cada uno está bajo la época en que vivió. La línea gruesa va de Adán a Jesús, o a quien elijas. Un corchete dorado une a marido y mujer. Los puntos indican duda."
 
 msgid "Unknown"
 msgstr "Desconocida"
@@ -1497,3 +1497,15 @@ msgstr "Atrás"
 
 msgid "Who or what this is, churches read in different ways."
 msgstr "Quién o qué es esto, las iglesias lo leen de distintas maneras."
+
+msgid "not named"
+msgstr "sin nombre"
+
+msgid "Not named in the text. First mentioned in"
+msgstr "Sin nombre en el texto. Se menciona por primera vez en"
+
+msgid "Family tree. Enter starts at Adam. Then Left goes to the parent, Right to the first child, Up and Down to brothers and sisters. Escape lets go."
+msgstr "Árbol genealógico. Intro empieza en Adán. Luego Izquierda va al padre, Derecha al primer hijo, y Arriba y Abajo a los hermanos. Escape lo suelta."
+
+msgid "No one further that way"
+msgstr "No hay nadie más por ahí"

@@ -754,7 +754,13 @@ fn the_verse_menu_says_who_is_named() {
         wait(100);
         let pop = r.menu.upgrade().unwrap();
         let who = find_named(pop.upcast_ref(), "verse-named").expect("who it names");
-        assert!(crate::testutil::has_text(&who, "Zechariah"), "{:?}", crate::testutil::label_texts(&who));
+        // each in sight (a newcomer saw one name of three)
+        let seen = |name: &str| {
+            let l = crate::testutil::descendants(&who).into_iter().filter_map(|w| w.downcast::<gtk::Label>().ok()).find(|l| l.label() == name).unwrap_or_else(|| panic!("no {name}"));
+            let (b, p) = (l.compute_bounds(&pop).unwrap(), pop.child().unwrap().compute_bounds(&pop).unwrap());
+            l.is_mapped() && b.y() + b.height() <= p.y() + p.height()
+        };
+        assert!(seen("Zechariah") && seen("Elizabeth") && seen("Herod"));
         win.close();
         clean(&c);
     });
