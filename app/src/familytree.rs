@@ -65,7 +65,10 @@ pub struct FamilyTree {
 
 impl FamilyTree {
     pub fn new(ctx: &Rc<Ctx>) -> Rc<FamilyTree> {
-        let search = gtk::SearchEntry::builder().placeholder_text(t("Find someone in the tree")).hexpand(true).width_request(120).build();
+        let search = gtk::SearchEntry::builder().placeholder_text(t("Find someone in the tree")).hexpand(true).build();
+        if let Some(words) = search.delegate() {
+            words.set_property("width-chars", 6); // it grows; this is the least
+        }
         search.set_widget_name("tree-search");
         search.update_property(&[gtk::accessible::Property::Label(&t("Find someone in the tree"))]);
         let hits = gtk::ListBox::builder().css_classes(["navigation-sidebar"]).selection_mode(gtk::SelectionMode::None).build();
@@ -86,7 +89,7 @@ impl FamilyTree {
         inn.set_tooltip_text(Some(&t("Zoom in")));
         zoom.append(&out);
         zoom.append(&inn);
-        let bar = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        let bar = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         bar.append(&search);
         bar.append(&whole);
         bar.append(&zoom);

@@ -377,7 +377,8 @@ impl Characters {
         let col = gtk::Box::new(gtk::Orientation::Vertical, 12);
         kinds_box.set_halign(gtk::Align::Start);
         col.append(&bar);
-        col.append(&kinds_box);
+        // (slides, where fonts are wide and the window isn't)
+        col.append(&gtk::ScrolledWindow::builder().child(&kinds_box).vscrollbar_policy(gtk::PolicyType::Never).propagate_natural_width(true).build());
         col.append(&list);
         col.append(&foot);
         let wrap = |child: &gtk::Box| {

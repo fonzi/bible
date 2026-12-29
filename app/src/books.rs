@@ -897,6 +897,11 @@ mod tests {
             let ctx = crate::testutil::ctx();
             let b = Books::new(&ctx);
             let ruth = bible_core::people::people().find("Ruth@Rut.1.4").unwrap();
+            // half a screen, with room to spare: other fonts are wider
+            for (what, w) in [("characters", b.characters.root.upcast_ref::<gtk::Widget>()), ("family", b.family.root.upcast_ref())] {
+                let needs = w.measure(gtk::Orientation::Horizontal, -1).0;
+                assert!(needs <= 340, "{what} needs {needs}");
+            }
             let side = || (b.sides.visible_child_name().unwrap().to_string(), b.cats.selected_row().unwrap().widget_name().to_string());
             ctx.open_character(ruth);
             assert_eq!(side(), ("characters".to_string(), "characters".to_string()));
