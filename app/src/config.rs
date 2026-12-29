@@ -73,6 +73,8 @@ pub struct Config {
     pub right_click_panel: bool,
     /// the side panel was open when you left
     pub side_panel: bool,
+    /// and what it was on: "notes", "xrefs"
+    pub side_panel_on: String,
     pub notes_dir: PathBuf,
     pub obsidian_links: bool,
     /// the note editors show the Markdown marks (faded); off, they show
@@ -198,6 +200,7 @@ impl Default for Config {
             follow_verse: true,
             right_click_panel: false,
             side_panel: false,
+            side_panel_on: String::new(),
             notes_dir: notes,
             obsidian_links: true,
             note_marks: true,

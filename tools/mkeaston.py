@@ -51,18 +51,32 @@ for l in open(sys.argv[1], encoding='utf8'):
     e = json.loads(l); who = names.get(e['term'].strip().lower())
     if not who: continue
     parts = [re.sub(r'\[\d+\]', '', ' '.join(d.split())) for d in e['definitions'] if d.strip()]
-    # the numbered entries, or the one there is
+    # the numbered entries, wherever in a paragraph they start: "...the wives
+    # of Esau. (2.) The father of the prophet Hosea" is two men
+    parts = [x for d in parts for x in re.split(r'(?<=[.;,)"”\]:]) +(?=\(\d+\.\))', d) if x.strip()]
     senses = [[]]
     for d in parts:
         if re.match(r'(?:[^().]{0,60}\. )?\(\d+\.\)', d) and senses[-1]: senses.append([])
         senses[-1].append(d)
     for s in senses:
         text = ' '.join(s); c = cites(text)
+        # one that still has numbers in it runs several together
+        if len(re.findall(r'\(\d+\.\)', text)) > 1: lost += 1; continue
         # the verses only one of them has
         own = C.Counter(h[0] for h in ([i for i in who if v in people[i][3]] for v in c) if len(h) == 1)
         if not own or len(own) > 1: lost += 1; continue
         i = next(iter(own))
         said[i].append((e['term'].strip().lower() == people[i][1].lower(), own[i], s))
+# Wrong against the text, or about another of the name (a hunt through them,
+# 29 December 2026): Nahash "father of Amasa" (2 Samuel 17:25 says Ithra),
+# Hanun of Moab (Ammon, 10:1), Hepher son of Asher (Ashur, 1 Chronicles 4:5),
+# Amnon son of Shammai (Shimon, 4:20), Shecaniah a priest (David's line,
+# 3:21), Jehoiachin son of "Jehoiakin", Gaius the Macedonian (Acts 19:29)
+# given to the one in Corinth, Ephah and the measure of that name
+WRONG = {'Nahash@2Sa.17.25', 'Hanun@2Sa.10.1', 'Hepher@1Ch.4.6', 'Amnon@1Ch.4.20', 'Shecaniah@1Ch.3.21', 'Jehoiachin@2Ki.24.6', 'Gaius@Rom.16.23', 'Ephah@1Ch.2.47'}
+def says_something(t):
+    bare = re.sub(r'\([^)]*\)', '', t); bare = CITE.sub('', bare)
+    return len(re.findall(r'[a-z]{2,}', bare)) >= 4 and not re.match(r'(Another|The chief of these|\W*\d)', bare.strip())
 rows = []
 for i, all_ in said.items():
     s = max(all_, key=lambda t: t[:2])[2]
@@ -72,6 +86,7 @@ for i, all_ in said.items():
     # Rahab), or with what was before them
     if people[i][0].split('@')[0] in ('Moses', 'Lot', 'Jude', 'Queen_of_Sheba', 'Rahab'):
         s = s[next((n for n, d in enumerate(s) if cites(d) & people[i][3]), 0):]
+    if people[i][0] in WRONG or not says_something(s[0]): lost += 1; continue
     rows.append('\t'.join([people[i][0], *s]))
 rows.sort()
 with open(sys.argv[3], 'wb') as h, gzip.GzipFile(filename='', mode='wb', fileobj=h, mtime=0) as g: g.write(('\n'.join(rows) + '\n').encode())

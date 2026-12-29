@@ -733,8 +733,14 @@ impl Characters {
             Some(i) => self.put(i),
             None if self.from_reader.get() => {
                 self.list_again();
-                self.ctx.go("bible");
-                self.ctx.focus_text();
+                // where they were asked for: a verse, or a search
+                let from = self.ctx.character_from.borrow().clone();
+                if from.is_empty() || from == "bible" {
+                    self.ctx.go("bible");
+                    self.ctx.focus_text();
+                } else {
+                    self.ctx.go(&from);
+                }
             }
             None => {
                 self.list_again();
@@ -748,6 +754,12 @@ impl Characters {
         self.list_again();
         self.from_reader.set(true);
         self.put(i);
+    }
+
+    /// Come to by the sidebar: Back is to the list, not to where someone was
+    /// opened from a while ago.
+    pub fn arrived(&self) {
+        self.from_reader.set(false);
     }
 
     /// The keyboard goes to the search.

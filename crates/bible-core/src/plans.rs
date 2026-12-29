@@ -54,13 +54,10 @@ impl PlanState {
         (0..len).find(|d| !self.done.contains(&(*d as u16)))
     }
 
-    /// How many days due by today are not done.
+    /// How many days before today are not done.
     pub fn behind(&self, now: chrono::NaiveDate, len: usize) -> usize {
         let t = self.today(now, len);
-        (0..=t)
-            .filter(|d| !self.done.contains(&(*d as u16)))
-            .count()
-            .saturating_sub(1)
+        (0..t).filter(|d| !self.done.contains(&(*d as u16))).count()
     }
 }
 

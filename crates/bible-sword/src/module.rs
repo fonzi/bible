@@ -383,7 +383,7 @@ impl Module {
         let bytes = match self.driver {
             Driver::ZText { .. } => {
                 let blk = self.block(slot.testament, e.block)?;
-                blk.get(e.offset as usize..(e.offset + e.size) as usize)?
+                blk.get(e.offset as usize..(e.offset as usize).checked_add(e.size as usize)?)?
                     .to_vec()
             }
             Driver::Raw { .. } => {
@@ -479,7 +479,7 @@ impl Module {
         limit: usize,
         mut progress: impl FnMut(f64),
     ) -> Vec<(Ref, String)> {
-        let q = query.trim().to_lowercase();
+        let q = fold(query);
         if q.is_empty() {
             return vec![];
         }
@@ -498,7 +498,7 @@ impl Module {
             // Bible's order
             let (mut whole, mut inside) = (vec![], vec![]);
             for (r, text) in self.plain_verses(&mut progress) {
-                let low = text.to_lowercase();
+                let low = fold(text);
                 if low.contains(&q) {
                     if has_word(&low, &q) { &mut whole } else { &mut inside }.push((r.clone(), text.clone()));
                 }
@@ -547,6 +547,27 @@ impl Module {
     }
 }
 
+/// Text as it's searched: "the lord’s" and "the lord's", "Judæa" and "Judaea"
+/// are the same, and so are one space and two.
+pub fn fold(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for w in text.split_whitespace() {
+        if !out.is_empty() {
+            out.push(' ');
+        }
+        for c in w.chars().flat_map(char::to_lowercase) {
+            match c {
+                '’' | '‘' | 'ʼ' => out.push('\''),
+                '“' | '”' => out.push('"'),
+                'æ' => out.push_str("ae"),
+                'œ' => out.push_str("oe"),
+                c => out.push(c),
+            }
+        }
+    }
+    out
+}
+
 /// Whether `text` has `q` as words of its own, not inside a longer one.
 fn has_word(text: &str, q: &str) -> bool {
     text.match_indices(q).any(|(i, _)| {
@@ -560,18 +581,28 @@ const COMMON: &[&str] = &[
     "their", "them", "this", "with", "on", "as", "at", "by", "from", "so", "us", "me", "do", "does", "did", "not", "or", "but", "what", "who", "how", "about", "says", "verse", "bible",
 ];
 
+/// Words that only look as if they had an ending.
+const WHOLE: &[&str] = &[
+    "priest", "forest", "harvest", "tempest", "request", "conquest", "interest", "honest", "earnest", "manifest", "molest", "protest", "breakfast", "elisabeth", "nazareth", "bethlehem",
+    "evening", "morning", "nothing", "something", "spring", "string", "darling", "lightning", "hundred", "wicked", "sacred", "naked", "wretched", "moses", "jesus", "james", "judas", "thomas",
+];
+
 /// Forms no ending explains.
 const IRREGULAR: &[(&str, &str)] = &[
     ("gave", "give"), ("given", "give"), ("came", "come"), ("went", "go"), ("gone", "go"), ("saith", "say"), ("said", "say"), ("sent", "send"), ("made", "make"), ("knew", "know"),
     ("known", "know"), ("saw", "see"), ("seen", "see"), ("spoke", "speak"), ("spake", "speak"), ("spoken", "speak"), ("wrote", "write"), ("written", "write"), ("died", "die"), ("dying", "die"),
     ("children", "child"), ("men", "man"), ("women", "woman"), ("feet", "foot"), ("brethren", "brother"), ("fell", "fall"), ("fallen", "fall"), ("lost", "lose"), ("found", "find"),
-    ("begotten", "beget"), ("begat", "beget"), ("chosen", "choose"), ("chose", "choose"), ("taught", "teach"), ("brought", "bring"), ("bought", "buy"), ("rose", "rise"), ("risen", "rise"),
+    ("begotten", "beget"), ("begat", "beget"), ("chosen", "choose"), ("chose", "choose"), ("taught", "teach"), ("brought", "bring"), ("bought", "buy"), ("wives", "wife"), ("lives", "life"), ("knives", "knife"), ("wolves", "wolf"), ("calves", "calf"), ("leaves", "leaf"), ("loaves", "loaf"), ("thieves", "thief"), ("rose", "rise"), ("risen", "rise"),
 ];
 
 /// What a word's forms share: love, loves, loved, loveth and loving are one.
 pub fn word_root(w: &str) -> String {
-    let w = w.to_lowercase();
+    let w = fold(w);
     let w = w.strip_suffix("'s").or_else(|| w.strip_suffix("’s")).unwrap_or(&w).to_string();
+    // "priest" isn't a form of "pri", nor "forest" of "for"
+    if let Some(whole) = WHOLE.iter().find(|n| **n == w || w.strip_suffix('s') == Some(n)) {
+        return whole.to_string();
+    }
     let mut r = IRREGULAR.iter().find(|(f, _)| *f == w).map(|(_, b)| b.to_string()).unwrap_or(w);
     for end in ["ing", "eth", "est", "ed", "es", "s"] {
         if r.is_ascii() && r.ends_with(end) && r.len() >= end.len() + 3 && !(end == "s" && r.ends_with("ss")) {
@@ -671,10 +702,12 @@ impl Module {
     /// Verses with all the words of a search but one ("quiet small voice"),
     /// closest together first: for one half remembered.
     pub fn search_most(&self, query: &str, limit: usize) -> Vec<(Ref, String)> {
-        let want = query_roots(query);
+        let mut want = query_roots(query);
         if want.len() < 3 {
             return vec![];
         }
+        // a whole paragraph pasted in: its first words are enough to go by
+        want.truncate(12);
         let fewer: Vec<Vec<String>> = (0..want.len()).map(|k| want.iter().enumerate().filter(|(i, _)| *i != k).map(|(_, w)| w.clone()).collect()).collect();
         let mut out: Vec<(usize, Ref, String)> = vec![];
         for (r, text) in self.plain_verses(&mut |_| {}) {
@@ -819,6 +852,16 @@ impl Library {
 
 #[cfg(test)]
 mod tests {
+    /// QA: a typed apostrophe found nothing, "Judea" one verse of 31, and
+    /// "forest" every "for".
+    #[test]
+    fn words_are_matched_as_people_type_them() {
+        assert_eq!(super::fold("The  LORD’s Judæa"), "the lord's judaea");
+        for (a, b, same) in [("priests", "priest", true), ("wives", "wife", true), ("forest", "for", false), ("harvests", "harvest", true), ("loveth", "loved", true), ("lord’s", "lord's", true)] {
+            assert_eq!(super::word_root(a) == super::word_root(b), same, "{a}, {b}");
+        }
+    }
+
     use super::*;
 
     fn lib() -> Library {

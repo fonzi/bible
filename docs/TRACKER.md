@@ -316,6 +316,19 @@ once its test is in the app's own suite.
 | 277 | Typing on the Characters page went nowhere | own check | medium |
 | 278 | Stopping the reading aloud could leave a program running at full speed for good, where the desktop's speech service didn't answer | own check | high |
 | 279 | On a busy computer the book list still opened at Genesis | own check | low |
+| 280 | Lot's daughters were given as his wives; Goliath as a son of the giant; Er and Onan and a porter of David's in the wrong age | bug hunt | high |
+| 281 | Easton's entries ran two people of one name together, or said what the text contradicts | bug hunt | high |
+| 282 | Luke, Titus and others "named" in the note under a letter | bug hunt | medium |
+| 283 | Adding a bookmark ran the last search again, in another Bible, or reopened a passage typed in Search | bug hunt | high |
+| 284 | Back from a person found in Search went to the Bible | bug hunt | medium |
+| 285 | Back lost the verse you'd read to with Follow my reading off | bug hunt | medium |
+| 286 | The side panel left open on Notes came back closed without a commentary | bug hunt | low |
+| 287 | "Jude 5" was read as a chapter | bug hunt | medium |
+| 288 | Classic typography: picking a chapter's first word left out its initial | bug hunt | low |
+| 289 | The King James names (Noe, Esaias, Elisabeth) found no one | bug hunt | high |
+| 290 | A typed apostrophe, "Judea" or two spaces found nothing | bug hunt | high |
+| 291 | Searching "forest" by its sense matched every "for" | bug hunt | medium |
+| 292 | A plan with a skipped day, and today read, said "on track" | bug hunt | low |
 
 ## Open
 

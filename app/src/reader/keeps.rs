@@ -929,3 +929,65 @@ fn a_word_double_clicked_offers_who_it_is_and_what_it_means() {
         clean(&c);
     });
 }
+
+/// QA: with Follow my reading off, Back went to the chapter's top.
+#[test]
+fn back_finds_what_you_read_with_follow_off_too() {
+    gtk_test(|| {
+        let (c, r) = fresh();
+        let win = crate::testutil::in_window(&r.root);
+        c.set_trail(crate::trail::Trail::default());
+        r.study_btn.set_active(false);
+        r.open(&Ref::new("Ps", 119, 0));
+        wait(2500);
+        let a = r.scroller.vadjustment();
+        r.user_scrolled.set(true);
+        a.set_value(a.upper() / 2.0);
+        wait(500);
+        let read = r.reading_verse().unwrap();
+        r.open(&Ref::new("John", 1, 0));
+        wait(500);
+        c.back.set(true);
+        r.open(&Ref::new("Ps", 119, 0));
+        c.back.set(false);
+        wait(2500);
+        let now = r.reading_verse().unwrap();
+        win.close();
+        r.study_btn.set_active(true);
+        c.config.borrow_mut().follow_verse = true;
+        clean(&c);
+        assert!(now + 8 > read && now < read + 12 && a.value() > 0.0, "had read to {read}; Back shows {now}");
+    });
+}
+
+/// QA: left open on your notes, with no commentary installed, the side panel
+/// came back closed.
+#[test]
+fn the_side_panel_comes_back_on_what_it_was_on() {
+    gtk_test(|| {
+        let (c, r) = fresh();
+        let win = crate::testutil::in_window(&r.root);
+        r.shown();
+        r.panel_stack.set_visible_child_name("notes");
+        r.split.set_show_sidebar(true);
+        wait(300);
+        r.keep();
+        assert_eq!((c.config.borrow().side_panel, c.config.borrow().side_panel_on.as_str()), (true, "notes"));
+        r.panel_decided.set(false);
+        r.start_panel(false);
+        wait(200);
+        assert!(r.split.shows_sidebar() && r.panel_stack.is_on("notes"));
+        win.close();
+        clean(&c);
+    });
+}
+
+/// QA: the initial is a picture, and the label begins "here was": picking the
+/// first word asked what "here" means.
+#[test]
+fn a_chapter_s_first_word_has_its_initial() {
+    let (plain, shown) = ("There was a man of the Pharisees", "here was a man of the Pharisees");
+    let at = |i| plain_offset(shown, -1, i, plain);
+    assert_eq!(&plain[at(0)..at(4)], "There");
+    assert_eq!(&plain[at(5)..at(8)], "was");
+}

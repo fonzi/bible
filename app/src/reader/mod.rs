@@ -199,6 +199,10 @@ fn locate(plain: &str, r: &bible_core::notes::RangeHighlight) -> Option<(usize, 
 /// when the first letter is drawn as a separate initial). Footnote marks,
 /// between thin spaces, are in the label only.
 fn plain_offset(shown: &str, prefix: isize, at: usize, plain: &str) -> usize {
+    // (the verse's first letter, drawn as an initial, goes with its word)
+    if prefix < 0 && at == 0 {
+        return 0;
+    }
     let skip = prefix.max(0) as usize;
     let mut mark = false;
     let marks = shown
@@ -468,8 +472,13 @@ impl Reader {
     fn start_panel(&self, have_commentary: bool) {
         if !self.panel_decided.replace(true) {
             // two Bibles side by side need its room
-            let was = self.ctx.config.borrow().side_panel;
-            self.panel_toggle.set_active(was && have_commentary && !self.par_toggle.is_active());
+            let (was, on) = { let c = self.ctx.config.borrow(); (c.side_panel, c.side_panel_on.clone()) };
+            // on what it was on: your notes need no commentary
+            let other = !on.is_empty() && on != "commentary";
+            if was && other {
+                self.panel_stack.set_visible_child_name(&on);
+            }
+            self.panel_toggle.set_active(was && (have_commentary || other) && !self.par_toggle.is_active());
         }
     }
 
@@ -776,9 +785,16 @@ impl Reader {
         self.flush_note();
         *self.ctx.here.borrow_mut() = Some(r.clone());
         {
-            let st = self.state.borrow();
-            if st.sel > 0 {
-                self.ctx.left_at.borrow_mut().insert((st.book.clone(), st.chapter), st.sel);
+            // the verse you'd read to: the one the panel is on, or, with
+            // Follow my reading off, the one in the middle of the page
+            let (sel, at) = { let st = self.state.borrow(); (st.sel, (st.book.clone(), st.chapter)) };
+            let scrolled = self.read_on.get() && !self.study_btn.is_active() && self.scroller.is_mapped() && self.scroller.vadjustment().value() > 0.0;
+            let v = if scrolled { self.reading_verse().unwrap_or(sel) } else { sel };
+            let mut left = self.ctx.left_at.borrow_mut();
+            if v > 0 {
+                left.insert(at, v);
+            } else {
+                left.remove(&at);
             }
         }
         self.read_on.set(false);
@@ -2818,9 +2834,16 @@ impl Section for Reader {
     fn keep(&self) {
         self.flush_note();
         // the side panel, as you leave it
+        // (side by side, or a small window, closes it by itself)
         let open = self.split.shows_sidebar();
-        if self.seen.get() && !self.split.is_collapsed() && self.primary().is_some() && self.ctx.config.borrow().side_panel != open {
-            self.ctx.config.borrow_mut().side_panel = open;
+        let on = self.panel_stack.visible_child_name().map(|n| n.to_string()).unwrap_or_default();
+        let yours = self.seen.get() && !self.split.is_collapsed() && self.primary().is_some() && !self.par_toggle.is_active();
+        if yours && (self.ctx.config.borrow().side_panel != open || self.ctx.config.borrow().side_panel_on != on) {
+            {
+                let mut c = self.ctx.config.borrow_mut();
+                c.side_panel = open;
+                c.side_panel_on = on;
+            }
             self.ctx.save_config();
         }
         // where you are, for "Continue reading". (Drawn again out of sight,
@@ -3085,6 +3108,7 @@ mod panel_start_tests {
         crate::testutil::gtk_test(|| {
             let r = Reader::new(&crate::testutil::ctx());
             r.panel_decided.set(false); // as on a first start
+            r.ctx.config.borrow_mut().side_panel_on.clear();
             r.start_panel(false);
             assert!(!r.split.shows_sidebar(), "no empty panel beside the text");
             // later reads of the library leave the reader's choice alone

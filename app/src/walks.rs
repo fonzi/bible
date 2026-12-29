@@ -1107,3 +1107,30 @@ fn alt_number_lands_on_the_page_and_escape_leaves_the_panel() {
         w.end();
     });
 }
+
+/// QA: someone found from Search, Back, and you were in the Bible.
+#[test]
+fn back_from_a_person_goes_where_you_asked() {
+    gtk_test(|| {
+        let Some(w) = Walk::start("personback", 1280) else { return };
+        w.search("Nicodemus");
+        let row = descendants(&w.named("search-people")).into_iter().find_map(|x| x.downcast::<adw::ActionRow>().ok()).expect("who is Nicodemus");
+        adw::prelude::ActionRowExt::activate(&row);
+        wait(400);
+        let showing = |w: &Walk| w.ctx.stack.get().unwrap().visible_child_name().unwrap().to_string();
+        assert_eq!(showing(&w), "characters");
+        w.press("Back");
+        assert_eq!(showing(&w), "search", "the search, with its verses");
+        // come to by the sidebar, Back stays among the people
+        w.ctx.open_character(5);
+        w.side("Today");
+        w.side("Characters");
+        assert_eq!(showing(&w), "characters");
+        if descendants(&w.page()).iter().any(|x| x.is_mapped() && x.widget_name() == "character-back") {
+            w.named("character-back").downcast::<gtk::Button>().unwrap().emit_clicked();
+            wait(300);
+            assert_eq!(showing(&w), "characters");
+        }
+        w.end();
+    });
+}

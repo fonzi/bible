@@ -79,6 +79,7 @@ impl Section for CharactersView {
     }
     /// Ready to type a name.
     fn shown(&self) {
+        self.characters.arrived();
         if self.tabs[0].is_active() && self.characters.root.visible_child_name().as_deref() == Some("list") {
             self.characters.start();
         }

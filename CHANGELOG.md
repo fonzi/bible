@@ -77,7 +77,10 @@
   the day's next chapter, and marks the day as done; Today says when you're
   done for the day. There's a new plan: John in three weeks, a chapter a day.
 - Search is much faster, puts "Mary" before "summary", and finds a phrase with
-  one word remembered wrong ("quiet small voice").
+  one word remembered wrong ("quiet small voice"). It also takes "the lord's" and
+  "Judea" however they're spelt in your Bible, and the King James names: Noe,
+  Esaias, Elisabeth.
+- "Jude 5" opens Jude, verse 5.
 - Back returns to the verse you had read to, and tabs pressed quickly keep
   their verses.
 - A reading plan counts the days you tick at once.

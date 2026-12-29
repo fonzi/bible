@@ -367,6 +367,27 @@ mod tests {
         assert!(!who("Mary_Magdalene@Mat.27.56").unnamed());
     }
 
+    /// QA, against the text: Lot's daughters were his wives, Goliath a son of
+    /// the giant, Luke first named in the note under a letter, and "Noe" no one.
+    #[test]
+    fn what_the_text_doesn_t_say_isn_t_said() {
+        let lot = who("Lot@Gen.11.27");
+        assert!(lot.mates.iter().all(|m| !people().list[m.who].id.starts_with("daughter")) && !lot.mates.is_empty());
+        let goliath = who("Goliath@1Sa.17.4");
+        assert!(goliath.parents.is_empty());
+        assert_eq!(names(&goliath.siblings), ["Lahmi"], "1 Chronicles 20:5");
+        assert_eq!(who("Luke@2Co.13.13").first().unwrap().to_string(), "Colossians 4:14");
+        assert_eq!(ERAS[who("Er@Gen.38.3").era.unwrap()], "The Patriarchs");
+        for (typed, is) in [("Noe", "Noah"), ("Esaias", "Isaiah"), ("Elisabeth", "Elizabeth"), ("Zacharias", "Zechariah"), ("Jonas", "Jonah"), ("Booz", "Boaz"), ("Eliseus", "Elisha"), ("Timotheus", "Timothy")] {
+            let found = people().search(typed);
+            assert!(found.first().is_some_and(|i| people().list[*i].name == is), "{typed}: {:?}", found.iter().take(3).map(|i| &people().list[*i].name).collect::<Vec<_>>());
+        }
+        assert!(who("Nahash@2Sa.17.25").easton().is_none());
+        for (id, e) in EASTON.iter() {
+            assert!(!e.join(" ").contains("(2.)"), "{id}: two people in one");
+        }
+    }
+
     /// Never the wrong Mary: each entry cites a verse of the one it's given to.
     #[test]
     fn a_dictionary_entry_is_about_the_right_one() {

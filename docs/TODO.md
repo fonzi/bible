@@ -355,3 +355,4 @@ tested or offered.
   it opens (hates it); a beginner's plan that doesn't open on a list of names
   (noob); a note's words as large as the text (middle); the open tree takes a
   new accent only when you come back to it (loves it).
+- [ ] Search in the psalms' titles ("Song of degrees" finds nothing; bug hunt, 29 December).

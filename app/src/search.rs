@@ -22,6 +22,7 @@ pub struct Search {
     people: gtk::ListBox,
     /// goes up with each page shown: rows still coming for another stop
     drawn: Cell<u32>,
+    filling: Cell<bool>,
     me: RefCell<std::rc::Weak<Search>>,
     bar: gtk::ProgressBar,
     gen: Cell<u64>,
@@ -268,6 +269,7 @@ impl Search {
             others,
             people,
             drawn: Cell::new(0),
+            filling: Cell::new(false),
             me: RefCell::default(),
             tips: tips.clone(),
             bar,
@@ -334,7 +336,7 @@ impl Search {
         // another Bible picked: the same search in it
         let w = Rc::downgrade(&s);
         s.dd.connect_selected_notify(move |dd| {
-            let Some(s) = w.upgrade() else { return };
+            let Some(s) = w.upgrade().filter(|s| !s.filling.get()) else { return };
             let picked = s.names.borrow().get(dd.selected() as usize).cloned();
             let found = s.found_in.borrow().clone();
             if !found.is_empty() && picked.is_some_and(|p| p != found) {
@@ -542,6 +544,8 @@ impl Search {
         let ql = q.to_lowercase();
         for (r, text) in hits.iter().take(to).skip(from).take(AT_ONCE) {
             let lower = text.to_lowercase();
+            // the text's own apostrophe, whichever was typed
+            let ql = if lower.contains('’') { ql.replace('\'', "’") } else { ql.clone() };
             let marked = match (strong.as_ref(), near.as_deref()) {
                 // each word that stands for it, whatever the English
                 (Some(m), _) => crate::translations::marked(m, &(r.book.clone(), r.chapter, r.verse), q.trim()),
@@ -647,13 +651,19 @@ impl Section for Search {
             .collect();
         let labels: Vec<String> = crate::ctx::module_labels(&bibles);
         let lr: Vec<&str> = labels.iter().map(|s| s.as_str()).collect();
-        self.dd.set_model(Some(&gtk::StringList::new(&lr)));
-        let cur = self.ctx.config.borrow().bible.clone();
         let names: Vec<String> = bibles.iter().map(|m| m.name.clone()).collect();
+        // the Bible that was searched stays the one shown, with its verses;
+        // and filling the menu isn't picking from it: that ran the last
+        // search again, and opened a passage typed here a while ago
+        let found = self.found_in.borrow().clone();
+        let cur = if names.contains(&found) { found } else { self.ctx.config.borrow().bible.clone() };
+        self.filling.set(true);
+        self.dd.set_model(Some(&gtk::StringList::new(&lr)));
         if let Some(i) = names.iter().position(|n| *n == cur) {
             self.dd.set_selected(i as u32);
         }
         *self.names.borrow_mut() = names;
+        self.filling.set(false);
     }
 }
 
@@ -741,6 +751,33 @@ mod tests {
             wait_for(&s, "Searching…");
             assert!(s.hits.borrow().iter().take(5).any(|(r, _)| r.to_string() == "1 Kings 19:12"), "{:?}", s.hits.borrow().iter().take(5).map(|h| h.0.to_string()).collect::<Vec<_>>());
             assert!(s.status.text().contains("has all of"), "{}", s.status.text());
+        });
+    }
+
+    /// QA: a bookmark added in the Bible ran the last search again, in another
+    /// Bible, and opened a passage typed here a while before.
+    #[test]
+    fn a_refresh_searches_nothing_and_opens_nothing() {
+        gtk_test(|| {
+            let ctx = ctx_with_books();
+            ctx.config.borrow_mut().bible = "engKJV2006eb".into();
+            let s = Search::new(&ctx);
+            let Some(web) = s.names.borrow().iter().position(|n| n == "engWEB2015eb") else { return };
+            s.dd.set_selected(web as u32);
+            s.entry.set_text("love is patient");
+            s.run();
+            wait_for(&s, "Searching…");
+            let now = |s: &Search| (s.found_in.borrow().clone(), s.status.text().to_string(), s.dd.selected(), s.gen.get());
+            let before = now(&s);
+            s.refresh();
+            assert_eq!(now(&s), before);
+            let opened = Rc::new(Cell::new(0));
+            let o = opened.clone();
+            ctx.set_open_ref(move |_| o.set(o.get() + 1));
+            s.entry.set_text("John 3:16");
+            s.run();
+            s.refresh();
+            assert_eq!(opened.get(), 1);
         });
     }
 

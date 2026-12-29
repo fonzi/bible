@@ -99,6 +99,8 @@ pub struct Ctx {
     /// the verse last read in each chapter, and whether Back is what's asked
     pub left_at: RefCell<std::collections::HashMap<(String, u16), u16>>,
     pub back: Cell<bool>,
+    /// the page someone's page was opened from, for its Back
+    pub character_from: RefCell<String>,
     journey_cb: RefCell<Option<Box<dyn Fn(&str, u16)>>>,
     character_cb: RefCell<Option<Box<dyn Fn(usize)>>>,
     zoom_listeners: RefCell<Vec<Box<dyn Fn(f64)>>>,
@@ -157,6 +159,7 @@ impl Ctx {
             word_asked: RefCell::default(),
             left_at: RefCell::default(),
             back: Cell::new(false),
+            character_from: RefCell::default(),
             journey_cb: RefCell::new(None),
             character_cb: RefCell::new(None),
             zoom_listeners: RefCell::new(Vec::new()),
@@ -619,7 +622,11 @@ impl Ctx {
 
     /// Someone's page: their place in `people().list`.
     pub fn open_character(&self, i: usize) {
+        let from = self.stack.get().and_then(|s| s.visible_child_name()).map(|n| n.to_string()).unwrap_or_default();
         self.go("characters");
+        if from != "characters" {
+            *self.character_from.borrow_mut() = from;
+        }
         if let Some(f) = self.character_cb.borrow().as_ref() {
             f(i);
         }

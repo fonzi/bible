@@ -336,12 +336,23 @@ pub fn parse(text: &str) -> Option<Ref> {
         .name("ch")
         .and_then(|m| m.as_str().parse().ok())
         .unwrap_or(1);
+    // "Jude 5" is a verse: Jude has only one chapter
+    if ch > 1 && crate::v11n::kjv().book(&osis).is_some_and(|b| b.chapters() == 1) {
+        return Some(Ref::new(&osis, 1, ch));
+    }
     Some(Ref::new(&osis, ch, 0))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_number_after_a_book_of_one_chapter_is_a_verse() {
+        for (t, to) in [("Jude 5", "Jude 1:5"), ("obadiah 4", "Obadiah 1:4"), ("Philemon 6", "Philemon 1:6"), ("3 John 4", "3 John 1:4"), ("Jude 1", "Jude 1"), ("Jude", "Jude 1"), ("John 5", "John 5")] {
+            assert_eq!(parse(t).unwrap().to_string(), to, "{t}");
+        }
+    }
 
     #[test]
     fn parses_common_forms() {

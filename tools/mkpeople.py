@@ -33,7 +33,7 @@ for i, l in enumerate(open(sys.argv[1], encoding='utf8').read().split('\n')):
     f = l.split('\t')
     if '@' in f[0] and '=' in f[0] and not l.startswith(('–', '@')) and i > 160 and len(f) > 8:
         k = f[0].split('=')[0]
-        cur = dict(desc=f[1], par=f[2], sib=f[3], mate=f[4], kids=f[5], tribe=f[6], type=f[8].strip(), sec=sec, all='', names=C.Counter())
+        cur = dict(desc=f[1], par=f[2], sib=f[3], mate=f[4], kids=f[5], tribe=f[6], type=f[8].strip(), sec=sec, all='', names=C.Counter(), kjv=C.Counter())
         P[k] = cur
     # "sons of Belial" are worthless men, not Satan: that word's verses aren't his
     elif cur and l.startswith('–') and not l.startswith('– Total') and len(f) > 4 and '.' in f[4] and '«H1100=' not in f[2]:
@@ -41,6 +41,10 @@ for i, l in enumerate(open(sys.argv[1], encoding='utf8').read().split('\n')):
         # the other names it goes by there: "Jacob|Israel@Gen.25.26-Rev"
         n = f[1].split('|')[0].split('@')[0] if '|' in f[1] else k.split('@')[0]
         cur['names'][n] += len(f[4].split(';'))
+        # and what the King James calls them: "Isaiah =ESV,NIV; Esaias =KJV"
+        for part in f[3].split(';'):
+            m = re.match(r"\s*([A-Z][A-Za-z'’\- ]+?)\s*=[A-Z,]*KJV", part)
+            if m: cur['kjv'][m[1]] += 1
 
 # ---- what the text doesn't say ----
 # TIPNR gives these as if settled; they are readings, so they carry its "?"
@@ -66,6 +70,33 @@ P[find('Nahash@2Sa.17.25')]['kids'] = 'Abigail@2Sa.17.25-1Ch'
 # a reading, for his wife as much as for Boaz's mother
 doubt(find('Salmon@Rut'), 'mate', 'Rahab@Jos.2.1')
 if 'Salmon@' in P[find('Rahab@Jos')]['mate']: doubt(find('Rahab@Jos'), 'mate', 'Salmon@Rut.4.20')
+# A hunt through the text, 29 December 2026:
+# Lot's two daughters aren't his wives (Genesis 19:36)
+for d in ('daughter1_of_Lot@', 'daughter2_of_Lot@'): without('Lot@Gen.11.27', 'mate', d)
+for d in ('daughter1_of_Lot@', 'daughter2_of_Lot@'):
+    if 'Lot@Gen' in P[find(d)]['mate']: without(d, 'mate', 'Lot@Gen')
+# the four "born to the giant" are the ones 2 Samuel 21:22 counts; Goliath is
+# only the brother of one (21:19, 1 Chronicles 20:5)
+without('Goliath@1Sa.17.4', 'par', 'Rapha@2Sa')
+for k in ('Ishbi-benob@', 'Saph@', 'huge_man@'):
+    without('Goliath@1Sa.17.4', 'sib', k); without(k, 'sib', 'Goliath@1Sa')
+# Er and Onan died in Canaan (Genesis 46:12)
+for k in ('Er@Gen.38', 'Onan@Gen.38'): P[find(k)]['desc'] = 'Man living at the time of the Patriarchs'
+# the porter of 1 Chronicles 26:2 is David's
+P[find('Zechariah@1Ch.9.21')]['desc'] = P[find('Zechariah@1Ch.9.21')]['desc'].replace('Exile and Return', 'United Monarchy')
+# said of no one in the text, though likely enough
+doubt(find('Zechariah@2Ch.24.20'), 'par', 'Jehosheba@2Ki.11.2')
+doubt(find('Tamar@2Sa.14.27'), 'mate', 'Uriel@2Ch.13.2'); doubt(find('Uriel@2Ch.13.2'), 'mate', 'Tamar@2Sa.14.27')
+doubt(find('Maacah@1Ki.15.2'), 'par', 'Tamar@2Sa.14.27') if 'Tamar@2Sa.14.27' in P[find('Maacah@1Ki.15.2')]['par'] else None
+for k in ('James@Mat.4.21', 'John@Mat.4.21'):
+    if 'Salome@Mat.20.20' in P[find(k)]['par']: doubt(find(k), 'par', 'Salome@Mat.20.20')
+doubt(find('Joses@Mat.27.56'), 'par', 'Alphaeus@Mat.10.3')
+doubt(find('Ehud@Jdg.3.15'), 'par', 'Gera@Gen.46.21')
+# a letter's last verse names only who it names: TIPNR also counted the note
+# under it ("written from Philippi... by Titus and Lucas"), which isn't text
+ENDS = {'Rom.16.27', '1Co.16.24', '2Co.13.13', '2Co.13.14', 'Gal.6.18', 'Eph.6.24', 'Php.4.23', 'Col.4.18', '1Th.5.28', '2Th.3.18', '1Ti.6.21', '2Ti.4.22', 'Tit.3.15', 'Phm.1.25', 'Heb.13.25'}
+STAYS = {'Col.4.18': 'Paul@', '1Co.16.24': 'Jesus@'}
+
 # Jesus' "brethren" (Matthew 13:55): churches differ on whose children they are
 for k in ['James', 'Joses', 'Simon', 'Jude']:
     for q in ('Joseph@Mat.1.16', 'Mary@Mat.1.16'):
@@ -341,7 +372,9 @@ def name(k):
         n = n[0].upper() + n[1:]
     return n
 def also(k):
-    return ', '.join(n for n in dict.fromkeys([k.split('@')[0], *(n for n, _ in P[k]['names'].most_common())]) if n != name(k) and n not in ('God', 'LORD', 'Lord') and re.match(r"^[A-Z][\w'’ -]+$", n.replace('_', ' ')) and '_' not in n)
+    mine = name(k)
+    more = [n for n, _ in P[k]['names'].most_common()] + [n.strip() for n, _ in P[k]['kjv'].most_common() if not re.search(r'(ite|ites|itish|ish)$', n)]
+    return ', '.join(n for n in dict.fromkeys([k.split('@')[0], *more]) if n != mine and n not in ('God', 'LORD', 'Lord') and re.match(r"^[A-Z][A-Za-z'’\- ]+$", n))
 def role(p):
     if p['sec'].startswith('PLACE') or p['desc'].startswith('Word'): return ''
     r = re.split(r'(?: of)? living| at the time| in the (?:Old|New) Test| of the time| in the time', p['desc'])[0].strip(' ,')
@@ -356,6 +389,7 @@ def refs(k):
         if not m: continue
         b, c = m[1] or b, m[2] or c
         # (a psalm's title is verse 0 there)
+        if f'{b}.{c}.{m[3]}' in ENDS and not k.startswith(('Jesus@', 'LORD@', STAYS.get(f'{b}.{c}.{m[3]}', 'Jesus@'))): continue
         if b in STEP and c: o.append((BOOKS.index(b), int(c), max(1, int(m[3]))))
     return ' '.join(f'{STEP[BOOKS[b]]}.{c}.{v}' for b, c, v in sorted(set(o)))
 ks = sorted((k for k in pos if k == LK or refs(k)), key=lambda k: (name(k).lower(), BOOKS.index(k.split('@')[1][:3]) if k.split('@')[1][:3] in BOOKS else 99, k))
