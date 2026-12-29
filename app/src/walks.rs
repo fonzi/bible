@@ -43,7 +43,7 @@ impl Walk {
             assert!(std::env::var_os("BIBLE_WALKS_MUST_RUN").is_none(), "the walks need the King James and World English Bibles installed");
             return None;
         }
-        let mut cfg = crate::config::Config { welcomed: true, defaults_version: 3, bible: bible.into(), book: "John".into(), chapter: 3, ..Default::default() };
+        let mut cfg = crate::config::Config { welcomed: true, defaults_version: 3, side_panel: true, bible: bible.into(), book: "John".into(), chapter: 3, ..Default::default() };
         cfg.notes_dir = std::env::temp_dir().join(format!("bible-walk-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&cfg.notes_dir);
         cfg.save();
@@ -484,7 +484,7 @@ fn the_sidebar_opens_what_it_says() {
         wait(300);
         let showing = |w: &Walk| w.ctx.stack.get().unwrap().visible_child_name().unwrap().to_string();
         assert_eq!(showing(&w), "crossrefs");
-        for (title, id) in [("Bible", "bible"), ("Verse map", "versemap"), ("Studies", "studies"), ("Search", "search"), ("Timeline", "timeline"), ("Reading room", "books"), ("Bookmarks", "bookmarks"), ("Downloads", "library"), ("Today", "today")] {
+        for (title, id) in [("Bible", "bible"), ("Verse map", "versemap"), ("Studies", "studies"), ("Search", "search"), ("Timeline", "timeline"), ("Reading room", "books"), ("Characters", "characters"), ("Bookmarks", "bookmarks"), ("Downloads", "library"), ("Today", "today")] {
             w.side(title);
             assert_eq!(showing(&w), id, "“{title}”");
             w.look(title);
@@ -527,7 +527,7 @@ fn every_page_is_in_shape() {
     gtk_test(|| {
         for width in [1280, 700] {
             let Some(w) = Walk::start(&format!("shape{width}"), width) else { return };
-            for id in ["today", "bible", "versemap", "library", "books", "studies", "notes", "timeline", "fasting", "search", "bookmarks", "plans", "wordstudy", "journey"] {
+            for id in ["today", "bible", "versemap", "library", "books", "characters", "studies", "notes", "timeline", "fasting", "search", "bookmarks", "plans", "wordstudy", "journey"] {
                 w.ctx.go(id);
                 w.look(&format!("{width} {id}"));
             }

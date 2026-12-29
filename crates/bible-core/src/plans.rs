@@ -15,6 +15,7 @@ pub const PLANS: &[Plan] = &[
     Plan { id: "chronological", title: "Chronological, in a year", description: "The books in the order the events happened, using the timeline’s dates: Job with the patriarchs, the prophets with their kings, and the letters in the order they were written." },
     Plan { id: "nt-90", title: "New Testament in 90 days", description: "Matthew to Revelation, about three chapters a day." },
     Plan { id: "gospels-30", title: "The Gospels in 30 days", description: "Matthew, Mark, Luke and John, three chapters a day." },
+    Plan { id: "john-21", title: "The Gospel of John in three weeks", description: "One chapter a day, about ten minutes." },
     Plan { id: "psalms-proverbs", title: "Psalms and Proverbs in a month", description: "A chapter of Proverbs and five psalms each day for 31 days." },
 ];
 
@@ -150,6 +151,7 @@ pub fn days(id: &str) -> Vec<Vec<(String, u16)>> {
         "chronological" => spread(chapters_of(&chronological_books()), 365),
         "nt-90" => spread(chapters_of(&NT), 90),
         "gospels-30" => spread(chapters_of(&NT[..4]), 30),
+        "john-21" => chapters_of(&["John"]).into_iter().map(|c| vec![c]).collect(),
         "psalms-proverbs" => {
             let ps: Vec<(String, u16)> = chapters_of(&["Ps"]);
             let ps = spread(ps, 31);

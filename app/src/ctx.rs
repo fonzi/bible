@@ -96,6 +96,9 @@ pub struct Ctx {
     word_study_cb: RefCell<Option<Box<dyn Fn(&str)>>>,
     /// the word pressed for a word study, and its verse
     pub word_asked: RefCell<Option<(String, String)>>,
+    /// the verse last read in each chapter, and whether Back is what's asked
+    pub left_at: RefCell<std::collections::HashMap<(String, u16), u16>>,
+    pub back: Cell<bool>,
     journey_cb: RefCell<Option<Box<dyn Fn(&str, u16)>>>,
     character_cb: RefCell<Option<Box<dyn Fn(usize)>>>,
     zoom_listeners: RefCell<Vec<Box<dyn Fn(f64)>>>,
@@ -152,6 +155,8 @@ impl Ctx {
             play_audio_cb: RefCell::new(None),
             word_study_cb: RefCell::new(None),
             word_asked: RefCell::default(),
+            left_at: RefCell::default(),
+            back: Cell::new(false),
             journey_cb: RefCell::new(None),
             character_cb: RefCell::new(None),
             zoom_listeners: RefCell::new(Vec::new()),
@@ -379,7 +384,9 @@ impl Ctx {
             t.items().last().cloned()
         }?;
         self.trail_changed();
+        self.back.set(true);
         self.move_to(&prev);
+        self.back.set(false);
         Some(prev)
     }
 
@@ -610,9 +617,9 @@ impl Ctx {
         *self.character_cb.borrow_mut() = Some(Box::new(f));
     }
 
-    /// Someone's page, in the Reading room: their place in `people().list`.
+    /// Someone's page: their place in `people().list`.
     pub fn open_character(&self, i: usize) {
-        self.go("books");
+        self.go("characters");
         if let Some(f) = self.character_cb.borrow().as_ref() {
             f(i);
         }
@@ -832,6 +839,35 @@ pub fn find_named(root: &gtk::Widget, name: &str) -> Option<gtk::Widget> {
         c = w.next_sibling();
     }
     None
+}
+
+/// Escape closes a menu with a search box in it: GTK's box took the key for
+/// itself, and the menu stayed open.
+pub fn escape_closes(dd: &gtk::DropDown) {
+    if let Some(e) = find_type::<gtk::SearchEntry>(dd.upcast_ref()) {
+        e.connect_stop_search(|e| {
+            if let Some(p) = e.ancestor(gtk::Popover::static_type()).and_downcast::<gtk::Popover>() {
+                p.popdown();
+            }
+        });
+    }
+}
+
+/// A click anywhere in a search box, its × too, leaves the keyboard in it.
+pub fn click_types(e: &gtk::SearchEntry) {
+    let click = gtk::GestureClick::new();
+    click.set_propagation_phase(gtk::PropagationPhase::Capture);
+    let w = e.downgrade();
+    click.connect_released(move |_, _, _, _| {
+        if let Some(e) = w.upgrade() {
+            gtk::glib::idle_add_local_once(move || {
+                if e.is_mapped() && e.focus_child().is_none() {
+                    e.grab_focus();
+                }
+            });
+        }
+    });
+    e.add_controller(click);
 }
 
 /// The arrows move the keyboard through a list and leave its open row the

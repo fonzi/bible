@@ -242,6 +242,12 @@ fn navigation(r: &Rc<Reader>, c: &Controls) {
                 r.passage_popover.popdown();
                 e.set_text("");
                 r.open(&rf);
+            } else if !e.text().trim().is_empty() {
+                // not a passage (a name, some words): looked for, not silence
+                let q = e.text().to_string();
+                r.passage_popover.popdown();
+                e.set_text("");
+                r.ctx.open_search(&q);
             }
         }
     });

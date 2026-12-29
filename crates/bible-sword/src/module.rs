@@ -104,6 +104,8 @@ pub struct Module {
     cache: Mutex<HashMap<(u8, u32), Arc<Vec<u8>>>>,
     ld: std::sync::OnceLock<Option<Arc<crate::ld::Ld>>>,
     book: std::sync::OnceLock<Option<Arc<crate::genbook::GenBook>>>,
+    /// every verse in plain words, for searching: read once, then kept
+    plain: std::sync::OnceLock<Vec<(Ref, String)>>,
 }
 
 impl std::fmt::Debug for Module {
@@ -153,6 +155,7 @@ impl Module {
             cache: Mutex::new(HashMap::new()),
             ld: std::sync::OnceLock::new(),
             book: std::sync::OnceLock::new(),
+            plain: Default::default(),
         }
     }
 
@@ -490,6 +493,21 @@ impl Module {
         .then(|| query.trim().to_uppercase());
         let n = self.v11n.books.len();
         let mut out = Vec::new();
+        if strong.is_none() {
+            // "Mary" before "summary": the word itself first, each in the
+            // Bible's order
+            let (mut whole, mut inside) = (vec![], vec![]);
+            for (r, text) in self.plain_verses(&mut progress) {
+                let low = text.to_lowercase();
+                if low.contains(&q) {
+                    if has_word(&low, &q) { &mut whole } else { &mut inside }.push((r.clone(), text.clone()));
+                }
+            }
+            whole.append(&mut inside);
+            whole.truncate(limit);
+            progress(1.0);
+            return whole;
+        }
         for (i, b) in self.v11n.books.iter().enumerate() {
             progress(i as f64 / n as f64);
             for c in 1..=b.chapters() {
@@ -527,6 +545,13 @@ impl Module {
         progress(1.0);
         out
     }
+}
+
+/// Whether `text` has `q` as words of its own, not inside a longer one.
+fn has_word(text: &str, q: &str) -> bool {
+    text.match_indices(q).any(|(i, _)| {
+        !text[..i].chars().next_back().is_some_and(char::is_alphanumeric) && !text[i + q.len()..].chars().next().is_some_and(char::is_alphanumeric)
+    })
 }
 
 /// English words too common to look for.
@@ -612,6 +637,56 @@ fn closeness(verse: &[String], want: &[String]) -> Option<usize> {
 }
 
 impl Module {
+    /// Every verse in plain words. The first time it's read from the disk, by
+    /// a few threads at once; a search after that has it at hand.
+    fn plain_verses(&self, tell: &mut dyn FnMut(f64)) -> &[(Ref, String)] {
+        self.plain.get_or_init(|| {
+            let books = &self.v11n.books;
+            let hands = std::thread::available_parallelism().map_or(2, |n| n.get()).clamp(1, 6);
+            let next = std::sync::atomic::AtomicUsize::new(0);
+            let (tx, rx) = std::sync::mpsc::channel();
+            let mut read: Vec<(usize, Vec<(Ref, String)>)> = vec![];
+            std::thread::scope(|s| {
+                for _ in 0..hands {
+                    let (tx, next) = (tx.clone(), &next);
+                    s.spawn(move || loop {
+                        let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        let Some(b) = books.get(i) else { break };
+                        let verses = (1..=b.chapters()).flat_map(|c| (1..=b.verse_count(c)).map(move |v| (c, v)));
+                        let has = verses.filter_map(|(c, v)| self.raw_entry(&b.osis, c, v).map(|raw| (Ref::new(&b.osis, c, v), markup::plain(self.source_type(), &raw)))).collect();
+                        let _ = tx.send((i, has));
+                    });
+                }
+                drop(tx);
+                for (n, got) in rx.iter().enumerate() {
+                    read.push(got);
+                    tell((n + 1) as f64 / books.len() as f64);
+                }
+            });
+            read.sort_by_key(|(i, _)| *i);
+            read.into_iter().flat_map(|(_, v)| v).collect()
+        })
+    }
+
+    /// Verses with all the words of a search but one ("quiet small voice"),
+    /// closest together first: for one half remembered.
+    pub fn search_most(&self, query: &str, limit: usize) -> Vec<(Ref, String)> {
+        let want = query_roots(query);
+        if want.len() < 3 {
+            return vec![];
+        }
+        let fewer: Vec<Vec<String>> = (0..want.len()).map(|k| want.iter().enumerate().filter(|(i, _)| *i != k).map(|(_, w)| w.clone()).collect()).collect();
+        let mut out: Vec<(usize, Ref, String)> = vec![];
+        for (r, text) in self.plain_verses(&mut |_| {}) {
+            let roots = roots_of(text);
+            if let Some(n) = fewer.iter().filter_map(|w| closeness(&roots, w)).min() {
+                out.push((n, r.clone(), text.clone()));
+            }
+        }
+        out.sort_by_key(|(n, _, _)| *n);
+        out.into_iter().take(limit).map(|(_, r, t)| (r, t)).collect()
+    }
+
     /// Verses with every word of a search in any of its forms, in any order,
     /// the ones that have them closest together first: for a phrase no verse
     /// has word for word.
@@ -621,15 +696,9 @@ impl Module {
             return vec![];
         }
         let mut out: Vec<(usize, Ref, String)> = vec![];
-        for b in &self.v11n.books {
-            for c in 1..=b.chapters() {
-                for v in 1..=b.verse_count(c) {
-                    let Some(raw) = self.raw_entry(&b.osis, c, v) else { continue };
-                    let text = markup::plain(self.source_type(), &raw);
-                    if let Some(n) = closeness(&roots_of(&text), &want) {
-                        out.push((n, Ref::new(&b.osis, c, v), text));
-                    }
-                }
+        for (r, text) in self.plain_verses(&mut |_| {}) {
+            if let Some(n) = closeness(&roots_of(text), &want) {
+                out.push((n, r.clone(), text.clone()));
             }
         }
         // (a stable sort: as close as each other, they stay in the Bible's order)

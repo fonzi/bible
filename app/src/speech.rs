@@ -49,6 +49,22 @@ pub fn available() -> bool {
     gtk::glib::find_program_in_path("spd-say").is_some()
 }
 
+/// Asks the voice to be quiet, and doesn't let the asking go on: with no
+/// speech service to talk to, `spd-say -S` never ends and keeps a whole core
+/// busy, long after the app has closed.
+fn hush(most: std::time::Duration) {
+    let Ok(mut c) = Command::new(program()).arg("-S").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn() else { return };
+    let since = std::time::Instant::now();
+    while since.elapsed() < most {
+        if !matches!(c.try_wait(), Ok(None)) {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    let _ = c.kill();
+    let _ = c.wait();
+}
+
 /// The voices in `spd-say -L` output: a heading line, then
 /// "NAME LANGUAGE VARIANT" a line.
 pub fn parse_voices(text: &str) -> Vec<Voice> {
@@ -232,9 +248,7 @@ impl Speaker {
         if was {
             // the voice may still be finishing the words it was given
             // (on its own thread: never keep the window waiting on it)
-            std::thread::spawn(|| {
-                let _ = Command::new(program()).arg("-S").stdout(Stdio::null()).stderr(Stdio::null()).status();
-            });
+            std::thread::spawn(|| hush(std::time::Duration::from_secs(3)));
         }
     }
 }
@@ -385,6 +399,25 @@ pub(super) mod tests {
     fn a_verse_that_never_ends_is_given_up_on() {
         assert_eq!(longest("Jesus wept.").as_secs(), 20);
         assert_eq!(longest(&"a".repeat(600)).as_secs(), 100);
+    }
+
+    /// Two of these ran at full speed for over an hour after the tests.
+    #[cfg(unix)]
+    #[test]
+    fn a_stop_that_never_ends_is_ended() {
+        use std::os::unix::fs::PermissionsExt;
+        let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+        let d = std::env::temp_dir().join(format!("bible-hush-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let (script, pid) = (d.join("spd-say"), d.join("pid"));
+        std::fs::write(&script, format!("#!/bin/sh\necho $$ > {}\nexec sleep 600\n", pid.display())).unwrap();
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        *STAND_IN.lock().unwrap() = Some(script);
+        hush(std::time::Duration::from_millis(600));
+        *STAND_IN.lock().unwrap() = None;
+        let pid = std::fs::read_to_string(&pid).unwrap();
+        assert!(!std::path::Path::new("/proc").join(pid.trim()).exists(), "still running: {pid}");
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

@@ -250,6 +250,7 @@ impl LibraryView {
         search.set_hexpand(true);
         let lang_dd = gtk::DropDown::from_strings(&["All languages"]);
         lang_dd.set_enable_search(true);
+        crate::ctx::escape_closes(&lang_dd);
         // every row the same width, so the list doesn't change size (and
         // shake) as longer names scroll into view
         let lf = gtk::SignalListItemFactory::new();

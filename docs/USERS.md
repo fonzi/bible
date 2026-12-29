@@ -6,14 +6,14 @@ people: they find things to check, they don't prove what people think.
 
 ## Scores
 
-| | round 1 | round 2 | round 3 | 0.20.0 | before 0.20.1 | with the lenses | before 0.23 | Characters | all of 0.23 |
-|---|---|---|---|---|---|---|---|---|---|
-| pastor | 3 | | 7 | 6 | 7 | 8 | 8 | 6 | 7 |
-| noob | 6 | | 7 | 5 | 5 | 7 | 7 | 7 | 6 |
-| loves it | 8 | | 9 | 8 | 8 | 8 | 9 | | 8 |
-| hates it | 6 | 4 | 5 | 6 | 5 | 6 | 6 | | 6 |
-| middle | 5 | | 7 | 6 | 7 | 7 | 7 | | 7 |
-| can't see | | | 6 | 4 | 6 | 6 | 3, then 8 | 7 | 6 |
+| | round 1 | round 2 | round 3 | 0.20.0 | before 0.20.1 | with the lenses | before 0.23 | Characters | all of 0.23 | again, fixed |
+|---|---|---|---|---|---|---|---|---|---|---|
+| pastor | 3 | | 7 | 6 | 7 | 8 | 8 | 6 | 7 | 7 |
+| noob | 6 | | 7 | 5 | 5 | 7 | 7 | 7 | 6 | 6 |
+| loves it | 8 | | 9 | 8 | 8 | 8 | 9 | | 8 | 8 |
+| hates it | 6 | 4 | 5 | 6 | 5 | 6 | 6 | | 6 | 6 |
+| middle | 5 | | 7 | 6 | 7 | 7 | 7 | | 7 | 7 |
+| can't see | | | 6 | 4 | 6 | 6 | 3, then 8 | 7 | 6 | 7 |
 
 One user of each kind, doing different things each time: a point up or down
 means little. What they ran into means more.
@@ -36,6 +36,20 @@ in a sentence. The *pastor*'s doubt about one name led to a rule of the
 source's that had misplaced hundreds: when one fact is wrong, ask what rule
 made it. *Can't see*'s stand-in for a screen reader made two complaints of its
 own; it's checked against Orca's code now.
+
+**Again, fixed** (all six): level, though every bug of the round before was
+gone. The owner: "it's a downward trend, not good". Bugs weren't what held the
+scores: each said what decides theirs, and it was a thing the app didn't do for
+them (say who someone was, be findable, keep their place). Ask what decides
+the score, and work on that before the list of bugs. They also tried a debug
+build, ten times slower than what people get: give them the release build.
+
+**How the next ones are asked** (the owner, 29 December): "they're supposed to
+just explore and give feedback". No errands: who they are, and nothing about
+what to do. Not the same model that wrote the app. A critique is then sorted:
+a wrong fact or a lost place blocks the release; the same wall for two people
+changes the app; too much for a newcomer goes one click away; one person's
+wish goes on the list.
 
 ## What went wrong in 0.20.0
 

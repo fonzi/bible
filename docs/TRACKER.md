@@ -296,6 +296,26 @@ once its test is in the app's own suite.
 | 257 | Mary Magdalene "not named in the text" | noob | medium |
 | 258 | A word's meaning was buried in Greek; the page picked another word | middle | medium |
 | 259 | The last search's verses stayed under a new one | hates it | low |
+| 260 | Jesus' page said "Parents: Joseph, Mary" and no more; now "as was supposed" (Luke 3:23) | pastor | high |
+| 261 | The people's pages couldn't be found from Search or the text | noob, loves it, hates it, can't see | high |
+| 262 | A character's page didn't say who they were | noob, middle | high |
+| 263 | Back went to the start of the chapter, not the verse read to | can't see | high |
+| 264 | Tabs pressed quickly came back at the chapter's end | hates it | high |
+| 265 | A search that found nothing took ten seconds; one wrong word found nothing | hates it, noob | high |
+| 266 | "Mary" found "summary" first | noob | medium |
+| 267 | The next-chapter arrow, pressed from the page's end, thought you were on the last verse | middle | high |
+| 268 | A plan left you alone at the end of a chapter; done for today asked for tomorrow's | middle | medium |
+| 269 | Escape didn't close the commentary's list | pastor | medium |
+| 270 | Clearing the tree's search with its × left the keyboard elsewhere | pastor | medium |
+| 271 | A name typed in Go to a passage did nothing, silently | can't see, hates it | medium |
+| 272 | Down from Find Someone went backwards along the filters | can't see | medium |
+| 273 | "Jews" in a verse offered Judah | own check | medium |
+| 274 | 500 results drawn at once froze the window | own check | medium |
+| 275 | A colour called "Promises" said something about the verse you hadn't | pastor, noob, middle, can't see | medium |
+| 276 | A menu opened just after going to a verse closed by itself | own check | medium |
+| 277 | Typing on the Characters page went nowhere | own check | medium |
+| 278 | Stopping the reading aloud could leave a program running at full speed for good, where the desktop's speech service didn't answer | own check | high |
+| 279 | On a busy computer the book list still opened at Genesis | own check | low |
 
 ## Open
 

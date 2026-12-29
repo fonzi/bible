@@ -236,12 +236,19 @@ pub const HIGHLIGHTS: [(&str, &str, &str); 6] = [
     ("history", "#ee6677", "#e66100"),
 ];
 
+/// What each looks like, in the usual set and in the classic one.
+pub const NAMES: [(&str, &str); 6] = [("Yellow", "Yellow"), ("Blue", "Blue"), ("Red", "Red"), ("Light blue", "Green"), ("Pink", "Purple"), ("Coral", "Orange")];
+
 /// Move highlight colours still at one set's default to the other set's;
 /// colours chosen by hand stay.
 pub fn switch_palette(palette: &mut [crate::config::HighlightColour], classic: bool) {
     for c in palette.iter_mut() {
         if let Some((_, safe, old)) = HIGHLIGHTS.iter().find(|(id, safe, old)| *id == c.id && (safe.eq_ignore_ascii_case(&c.hex) || old.eq_ignore_ascii_case(&c.hex))) {
             c.hex = (if classic { *old } else { *safe }).to_string();
+            // its name goes with it, unless you gave it one
+            if let Some((usual, was)) = HIGHLIGHTS.iter().position(|h| h.0 == c.id).map(|i| NAMES[i]).filter(|n| n.0 == c.name || n.1 == c.name) {
+                c.name = (if classic { was } else { usual }).to_string();
+            }
         }
     }
 }
@@ -272,6 +279,7 @@ mod tests {
         switch_palette(&mut p, true);
         assert_eq!(p[0].hex, "#f5c211");
         assert_eq!(p[2].hex, "#123456", "chosen by hand");
+        assert_eq!((p[3].name.as_str(), p[5].name.as_str()), ("Green", "Orange"), "called what they look like");
         switch_palette(&mut p, false);
         assert_eq!(p[0].hex, "#f0e442");
         assert_eq!(p[3].hex, "#66ccee");

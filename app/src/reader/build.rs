@@ -321,6 +321,7 @@ pub(super) fn header(ctx: &Rc<Ctx>) -> Header {
     let version_notes: Rc<RefCell<Vec<String>>> = Rc::default();
     version_dd.set_tooltip_text(Some(crate::i18n::t("Version").as_str()));
     version_dd.set_enable_search(true);
+    crate::ctx::escape_closes(&version_dd);
     let title_box = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     title_box.append(&prev);
     title_box.append(&passage_btn);
@@ -461,6 +462,13 @@ pub(super) fn header(ctx: &Rc<Ctx>) -> Header {
             r.append(&k);
         }
     };
+    let original_b = menu_item("Greek and Hebrew under the text", "bibleapp-words-symbolic");
+    original_b.set_widget_name("original-menu");
+    let t2 = il_toggle.clone();
+    original_b.connect_clicked(move |_| {
+        t2.set_visible(true);
+        t2.set_active(true);
+    });
     let bigger_b = menu_item("Larger text", "zoom-in-symbolic");
     with_key(&bigger_b, "Ctrl +");
     let smaller_b = menu_item("Smaller text", "zoom-out-symbolic");
@@ -565,6 +573,7 @@ pub(super) fn study_panel(ctx: &Rc<Ctx>, parts: PanelParts) -> StudyPanel {
     // ----- study panel -----
     let com_dd = gtk::DropDown::from_strings(&[]);
     com_dd.set_enable_search(true);
+    crate::ctx::escape_closes(&com_dd);
     // a commentary's full name ("Matthew Henry's Concise Commentary on the
     // Whole Bible") would widen the panel past the window: shortened on the
     // button, whole in the list

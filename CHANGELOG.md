@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **Characters** in the Reading room: everyone the Bible names, 3,151 of them,
+- **Characters**, in the sidebar: everyone the Bible names, 3,151 of them,
   with angels, demons and other gods. Each has a page: who they are, their
   family, and every verse that names them. People who share a name are never
   mixed: the first verse that names them is beside it.
@@ -12,8 +12,12 @@
   it is.
 - Press a verse, and who it names is there to open: that Zechariah, and not
   another.
-- A character's page opens with the verse that first names them, and shows
-  what your Bible dictionary says about them, if you have one.
+- A character's page opens with the verse that first names them, then plain
+  facts: their family, and where they're named. What Easton's Bible Dictionary
+  (1897, public domain) says is one click away, under his name.
+- They're easy to find: search for a name, or "who is Moses", and they come
+  before the verses. Double-click a name or a word in the Bible to ask who it
+  is or what it means.
 - All of it from STEPBible's data, checked against the text and marked where
   it isn't certain. Nothing written by an AI.
 - **Word study** starts with the word you pressed and its meaning in plain
@@ -69,6 +73,13 @@
 - By keyboard, the next and previous chapter say their name and put you on
   verse 1. They left you on the last verse, or said nothing.
 - "Pick up where you left off" no longer jumps to a chapter's last verse.
+- The end of a chapter leads on to the next. In a reading plan it goes on to
+  the day's next chapter, and marks the day as done; Today says when you're
+  done for the day. There's a new plan: John in three weeks, a chapter a day.
+- Search is much faster, puts "Mary" before "summary", and finds a phrase with
+  one word remembered wrong ("quiet small voice").
+- Back returns to the verse you had read to, and tabs pressed quickly keep
+  their verses.
 - A reading plan counts the days you tick at once.
 - Guide Me works from partway down a chapter, and ends on Today.
 - "Remove Study" can be seen in a study's menu: it was white on white.
@@ -77,7 +88,15 @@
 - Church fathers has its own icon, a scroll, not a person.
 - With no internet, looking someone up on Wikipedia or getting a theme says so,
   and you can try again.
+- A new install starts on the text alone; the side panel opens when you want
+  it, and stays as you leave it.
+- The highlight colours are called what they look like, Yellow or Blue, until
+  you name them yourself. Yours keep the names they have.
+- αא is in the header once you have the Greek or Hebrew. Until then it's in
+  the ⋮ menu, by name.
 - A new search clears the last one's verses at once.
+- Stopping the reading aloud no longer leaves a program running in the
+  background when the desktop's speech service doesn't answer.
 - A study's only tab no longer shows a × that did nothing.
 - With the arrow keys in the sidebar, the page that's open stays highlighted.
 - The side panel says "Matthew Henry's Concise Commentary", not "MHCC", and

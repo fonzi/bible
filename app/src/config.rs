@@ -46,7 +46,8 @@ pub fn update_palette(palette: &mut [HighlightColour]) {
 pub fn default_palette() -> Vec<HighlightColour> {
     // chosen to stay apart for every kind of colour blindness (Okabe-Ito and
     // Paul Tol's sets); Preferences can switch to the classic ones
-    let names = ["Promises", "Christ", "Sin and judgement", "Commands", "Prayer", "History"];
+    // named for what they look like: what they stand for is yours to say
+    let names = crate::colours::NAMES.map(|n| n.0);
     crate::colours::HIGHLIGHTS
         .iter()
         .zip(names)
@@ -70,6 +71,8 @@ pub struct Config {
     pub follow_verse: bool,
     /// a right click on a verse shows its cross-references in the side panel
     pub right_click_panel: bool,
+    /// the side panel was open when you left
+    pub side_panel: bool,
     pub notes_dir: PathBuf,
     pub obsidian_links: bool,
     /// the note editors show the Markdown marks (faded); off, they show
@@ -194,6 +197,7 @@ impl Default for Config {
             show_trail: true,
             follow_verse: true,
             right_click_panel: false,
+            side_panel: false,
             notes_dir: notes,
             obsidian_links: true,
             note_marks: true,
@@ -379,6 +383,8 @@ impl Config {
     /// The settings in a config file's text, or a new install's with none.
     fn from_text(text: Option<String>) -> Config {
         let existed = text.is_some();
+        // it used to open by itself: for someone used to that, it still does
+        let had_panel = text.as_ref().is_some_and(|t| !t.contains("\"side_panel\""));
         let mut c: Config = text.and_then(|s| serde_json::from_str(&s).ok().or_else(|| Config::salvage(&s))).unwrap_or_default();
         if existed && c.defaults_version < 3 {
             // the welcome is for new installs, not for people already using it
@@ -390,6 +396,9 @@ impl Config {
         }
         if c.defaults_version < 2 {
             update_palette(&mut c.palette);
+        }
+        if had_panel {
+            c.side_panel = true;
         }
         c.defaults_version = DEFAULTS_VERSION;
         c
@@ -510,6 +519,10 @@ mod tests {
     #[test]
     fn the_welcome_is_for_new_installs_only() {
         assert!(!Config::from_text(None).welcomed, "a new install sees it");
+        // a new install opens on the text alone; for someone here already
+        // the side panel is as it was
+        assert!(!Config::from_text(None).side_panel);
+        assert!(Config::from_text(Some(r#"{"bible": "KJV", "defaults_version": 3}"#.into())).side_panel);
         let older = r#"{"bible": "KJV", "defaults_version": 2}"#;
         assert!(Config::from_text(Some(older.into())).welcomed, "someone already using the app doesn't");
         // once seen, it stays seen; not yet seen, it waits

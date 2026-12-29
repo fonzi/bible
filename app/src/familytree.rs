@@ -70,6 +70,7 @@ impl FamilyTree {
             words.set_property("width-chars", 6); // it grows; this is the least
         }
         search.set_widget_name("tree-search");
+        crate::ctx::click_types(&search);
         search.update_property(&[gtk::accessible::Property::Label(&t("Find someone in the tree"))]);
         let hits = gtk::ListBox::builder().css_classes(["navigation-sidebar"]).selection_mode(gtk::SelectionMode::None).build();
         let hits_pop = gtk::Popover::builder()
@@ -124,7 +125,7 @@ impl FamilyTree {
         let over = gtk::Overlay::builder().child(&area).build();
         over.add_overlay(&side);
         let note = gtk::Label::builder()
-            .label(format!("{} {}", t("Each stands under the time they lived in. The thick line runs from Adam to Jesus, or to whoever you pick. A gold bracket joins husband and wife. Dotted isn’t certain."), bible_core::people::CREDIT))
+            .label(format!("{} {}", t("Each stands under the time they lived in. The thick line runs from Adam to Jesus, or to whoever you pick. A gold bracket joins husband and wife. Dotted isn’t certain, or isn’t by birth."), bible_core::people::CREDIT))
             .css_classes(["caption", "dim-label"])
             .wrap(true)
             .xalign(0.0)
@@ -428,7 +429,7 @@ impl FamilyTree {
         self.side.set_reveal_child(true);
         self.placed.set(true);
         // (the panel came up in silence)
-        let kin = crate::characters::family(p).iter().map(|(w, t)| format!("{w}: {}", t.iter().map(|x| if x.perhaps { format!("{} {}", crate::i18n::t("perhaps"), people().list[x.who].name) } else { people().list[x.who].name.clone() }).collect::<Vec<_>>().join(", "))).collect::<Vec<_>>().join(". ");
+        let kin = crate::characters::family(p).iter().map(|(w, t)| format!("{w}: {}", t.iter().map(|x| if crate::characters::supposed(p, &people().list[x.who]) { format!("{} {}", people().list[x.who].name, crate::i18n::t("“as was supposed”, Luke 3:23")) } else if x.perhaps { format!("{} {}", crate::i18n::t("perhaps"), people().list[x.who].name) } else { people().list[x.who].name.clone() }).collect::<Vec<_>>().join(", "))).collect::<Vec<_>>().join(". ");
         self.ctx.say(&format!("{}. {}. {kin}", told_apart(p), who(p)));
         let s = self.view.get().s.max(0.95);
         let (w, h) = self.size();

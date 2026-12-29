@@ -303,6 +303,8 @@ y3=e2+7; e3=pack([({k:0},{0:(0,0)}) for k in GD],y3,3)
 
 # Mary as Heli's daughter is a reading of Luke 3:23, not the text
 unc |= {k for k in pos if k.startswith('Mary@Mat.1.16')}
+# Jesus was "as was supposed" the son of Joseph (Luke 3:23): dotted too
+unc.add(J)
 
 # Eve beside Adam
 eve = next(k for k in pos if k.startswith('Eve@Gen'))

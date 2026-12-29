@@ -100,13 +100,16 @@ pub fn ctx_with_books() -> Rc<Ctx> {
             &[("ANGELS", "Heb 1:14; Ps 91:11"), ("TRINITY", "Gen 1:26; Matt 28:19; 2 Cor 13:14")],
         );
     });
-    Ctx::new()
+    ctx()
 }
 
 /// A fresh Ctx with settings kept in the test's own folder.
 pub fn ctx() -> Rc<Ctx> {
     isolate();
-    Ctx::new()
+    let c = Ctx::new();
+    // most tests look at the panel; how it starts has one of its own
+    c.config.borrow_mut().side_panel = true;
+    c
 }
 
 /// Whether there is a display to build widgets on (CI runs tests under xvfb-run).

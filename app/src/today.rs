@@ -143,6 +143,12 @@ impl Today {
         };
         let now = chrono::Local::now().date_naive();
         let behind = st.behind(now, n);
+        // today's is read: said so, instead of asking for tomorrow's
+        let ahead = next > st.today(now, n);
+        if ahead {
+            c.append(&label(plan.title, &["caption-heading", "dim-label"]));
+            c.append(&label(&crate::i18n::t("Done for today"), &["title-3"]));
+        }
         c.append(&label(
             &format!("{} · day {} of {n}", plan.title, next + 1),
             &["caption-heading", "dim-label"],
@@ -164,7 +170,7 @@ impl Today {
         let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         row.set_margin_top(6);
         // one primary action per page ("Continue reading"); this one is quieter
-        let read = gtk::Button::with_label(&crate::i18n::t("Read"));
+        let read = gtk::Button::with_label(&crate::i18n::t(if ahead { "Read Ahead" } else { "Read" }));
         read.add_css_class("pill");
         let first = days[next].first().cloned();
         let ctx = self.ctx.clone();
@@ -187,7 +193,9 @@ impl Today {
         let ctx = self.ctx.clone();
         all.connect_clicked(move |_| ctx.go("plans"));
         row.append(&read);
-        row.append(&done);
+        if !ahead {
+            row.append(&done);
+        }
         row.append(&all);
         c.append(&row);
         c

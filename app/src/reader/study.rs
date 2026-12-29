@@ -336,7 +336,7 @@ mod tests {
         crate::testutil::gtk_test(|| {
             let Some((ctx, r, win)) = reader_in_window() else { return };
             r.panel_stack.set_open(false);
-            assert!(!ctx.config.borrow().right_click_panel, "only if you asked for it");
+            assert!(!crate::config::Config::default().right_click_panel, "only if you asked for it");
             ctx.config.borrow_mut().right_click_panel = true;
             let row = r.row_for(16).expect("John 3:16 on the page");
             let pop = r.show_verse_menu(row.upcast_ref(), 16, Some("loved".into()), None);

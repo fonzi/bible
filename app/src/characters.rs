@@ -71,8 +71,14 @@ pub fn family(p: &Person) -> Vec<(String, Vec<Tie>)> {
     out
 }
 
+/// Joseph and Jesus: father and son "as was supposed", the text says.
+pub fn supposed(a: &Person, b: &Person) -> bool {
+    let (joseph, jesus) = ("Joseph@Mat.1.16", "Jesus@Isa.7.14");
+    (a.id == joseph && b.id == jesus) || (a.id == jesus && b.id == joseph)
+}
+
 /// Some of the family as links, `person:12`; `perhaps` where it isn't certain.
-fn links(ties: &[Tie]) -> String {
+fn links(of: &Person, ties: &[Tie]) -> String {
     // the certain first, and "perhaps" after the name it's about: before the
     // first of many, it seemed to be about them all
     let mut ties = ties.to_vec();
@@ -83,7 +89,9 @@ fn links(ties: &[Tie]) -> String {
             let name = format!("<a href=\"person:{}\">{}</a>", x.who, glib::markup_escape_text(&p.name));
             // "Father of Lazarus": a person, but no name
             let name = if p.unnamed() { format!("{name} ({})", t("not named")) } else { name };
-            if x.perhaps {
+            if supposed(of, p) {
+                format!("{name} ({})", t("“as was supposed”, Luke 3:23"))
+            } else if x.perhaps {
                 format!("{name} ({})", t("perhaps"))
             } else {
                 name
@@ -129,6 +137,60 @@ fn cut(text: &str, most: usize) -> Option<String> {
     let at = text.char_indices().nth(most)?.0;
     let end = text[..at].rfind(char::is_whitespace).unwrap_or(at);
     Some(format!("{}…", text[..end].trim_end_matches([',', ';', ':', ' '])))
+}
+
+/// "Son of Amram and Jochebed. Brother of Aaron. Husband of Zipporah. Named in
+/// 785 verses, from Exodus to Revelation.": what the verses say, and only what
+/// is certain.
+pub fn in_words(p: &Person) -> String {
+    let list = &people().list;
+    let sure = |ties: &[Tie]| -> Vec<&Person> { ties.iter().filter(|x| !x.perhaps && !x.ancestor && !supposed(p, &list[x.who]) && !list[x.who].unnamed()).map(|x| &list[x.who]).collect() };
+    let and = |who: &[&Person]| {
+        let n: Vec<&str> = who.iter().take(3).map(|q| q.name.as_str()).collect();
+        let more = who.len().saturating_sub(3);
+        match (n.len(), more) {
+            (1, _) => n[0].to_string(),
+            (_, 0) => format!("{} {} {}", n[..n.len() - 1].join(", "), t("and"), n[n.len() - 1]),
+            _ => format!("{} {} {more} {}", n.join(", "), t("and"), t("more")),
+        }
+    };
+    let mut out = vec![];
+    let mut say = |what: &str, ties: &[Tie]| {
+        let who = sure(ties);
+        if !who.is_empty() {
+            out.push(format!("{} {}.", t(what), and(&who)));
+        }
+    };
+    if !p.people && !p.unsaid {
+        say(if p.woman { "Daughter of" } else { "Son of" }, &p.parents);
+        say(if p.woman { "Sister of" } else { "Brother of" }, &p.siblings);
+        say(if p.woman { "Wife of" } else { "Husband of" }, &p.mates);
+        say(if p.woman { "Mother of" } else { "Father of" }, &p.children);
+    }
+    let books = p.books();
+    if let (Some(a), Some(z)) = (books.first(), books.last()) {
+        let n = p.refs.len();
+        let where_ = if books.len() == 1 { format!("{} {}", t("in"), a.0) } else { format!("{} {} {} {}", t("from"), a.0, t("to"), z.0) };
+        out.push(format!("{} {}, {where_}.", t("Named in"), count(n)));
+    }
+    out.join(" ")
+}
+
+/// Easton's Bible Dictionary on them, a click away: it's one man's telling,
+/// so it's under his name and not on the page as the app's own.
+fn easton(all: &'static [String]) -> gtk::Box {
+    let b = gtk::Box::new(gtk::Orientation::Vertical, 6);
+    b.set_widget_name("character-easton");
+    let l = gtk::Label::builder().label(all.join("\n\n")).xalign(0.0).wrap(true).selectable(true).build();
+    let by = gtk::Label::builder().label(t("M. G. Easton, Illustrated Bible Dictionary, 1897, in his own words and by his own lights")).xalign(0.0).wrap(true).css_classes(["caption", "dim-label"]).build();
+    let inside = gtk::Box::new(gtk::Orientation::Vertical, 6);
+    inside.set_margin_top(6);
+    inside.append(&by);
+    inside.append(&l);
+    let more = gtk::Expander::builder().label(t("What Easton’s dictionary says (1897)")).child(&inside).build();
+    more.set_widget_name("character-easton-open");
+    b.append(&more);
+    b
 }
 
 /// What your own Bible dictionary says under this name, in its words; or
@@ -252,6 +314,14 @@ pub fn about(ctx: &Rc<Ctx>, i: usize, narrow: bool, go: Rc<dyn Fn(usize)>, tree:
             b.append(&l);
         }
     }
+    if p.kind == Kind::Person {
+        let l = gtk::Label::builder().label(in_words(p)).xalign(0.0).wrap(true).build();
+        l.set_widget_name("character-facts");
+        b.append(&l);
+    }
+    if let Some(all) = p.easton() {
+        b.append(&easton(all));
+    }
     // others of the same name: which one is this?
     let same: Vec<usize> = (0..people().list.len()).filter(|o| {
         // (Mary Magdalene is another Mary)
@@ -285,7 +355,7 @@ pub fn about(ctx: &Rc<Ctx>, i: usize, narrow: bool, go: Rc<dyn Fn(usize)>, tree:
     let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).build();
     list.set_widget_name("character-family");
     for (what, ties) in &fam {
-        let l = gtk::Label::builder().use_markup(true).label(links(ties)).xalign(0.0).wrap(true).hexpand(true).build();
+        let l = gtk::Label::builder().use_markup(true).label(links(p, ties)).xalign(0.0).wrap(true).hexpand(true).build();
         let go = go.clone();
         l.connect_activate_link(move |_, uri| {
             if let Some(i) = uri.strip_prefix("person:").and_then(|i| i.parse().ok()) {
@@ -366,7 +436,7 @@ pub fn about(ctx: &Rc<Ctx>, i: usize, narrow: bool, go: Rc<dyn Fn(usize)>, tree:
     if does.first_child().is_some() {
         b.append(&does);
     }
-    if !p.people && !p.unnamed() && p.kind != Kind::God {
+    if !p.people && !p.unnamed() && p.kind != Kind::God && p.easton().is_none() {
         b.append(&dictionary(ctx, p, !same.is_empty(), narrow));
     }
     if p.kind != Kind::God {
@@ -502,6 +572,16 @@ impl Characters {
         let a = again.clone();
         me.letter.connect_selected_notify(move |_| a());
         let w = Rc::downgrade(&me);
+        // Down: to who was found (it went backwards along the kinds)
+        let down = gtk::EventControllerKey::new();
+        down.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let list = me.list.downgrade();
+        down.connect_key_pressed(move |_, k, _, _| {
+            let first = list.upgrade().filter(|_| k == gtk::gdk::Key::Down).and_then(|l| l.row_at_index(0));
+            if first.is_some_and(|r| r.grab_focus()) { glib::Propagation::Stop } else { glib::Propagation::Proceed }
+        });
+        me.search.add_controller(down);
+        crate::ctx::click_types(&me.search);
         me.search.connect_search_changed(move |_| {
             again();
             // how many: the list changes in silence
@@ -709,9 +789,9 @@ mod tests {
     fn family_is_named_for_what_it_is() {
         let of = |s: &str| family(&people().list[id(s)]).into_iter().map(|(w, t)| (w, t.len())).collect::<Vec<_>>();
         assert_eq!(of("Ruth@Rut.1.4"), [("Husbands".to_string(), 2), ("Son".into(), 1)]);
-        assert!(links(&people().list[id("Mary@Mat.1.16")].parents).contains("</a> (perhaps)"));
+        assert!(links(&people().list[id("Mary@Mat.1.16")], &people().list[id("Mary@Mat.1.16")].parents).contains("</a> (perhaps)"));
         // a doubt about one isn't about the rest
-        let kids = links(&people().list[id("Jesse@Rut.4.17")].children);
+        let kids = links(&people().list[id("Jesse@Rut.4.17")], &people().list[id("Jesse@Rut.4.17")].children);
         assert!(kids.ends_with("Abigail</a> (perhaps)") && kids.matches("perhaps").count() == 1, "{kids}");
     }
 
@@ -751,6 +831,21 @@ mod tests {
             c.fill();
             assert!(!c.list.is_visible() && c.place.label() == "No one by that name");
             win.close();
+        });
+    }
+
+    /// Facts, and no one's opinion: Easton's is there under his name, closed.
+    #[test]
+    fn a_page_says_who_they_were_in_plain_facts() {
+        let of = |s: &str| in_words(&people().list[id(s)]);
+        assert!(of("Moses@Exo.2.10").starts_with("Son of Amram and Jochebed. Brother of ") && of("Moses@Exo.2.10").contains("Husband of Zipporah."), "{}", of("Moses@Exo.2.10"));
+        assert!(of("Moses@Exo.2.10").ends_with("verses, from Exodus to Revelation."), "{}", of("Moses@Exo.2.10"));
+        assert_eq!(of("Nicodemus@Jhn.3.1"), "Named in 5 verses, in John.");
+        assert!(!of("Jesus@Isa.7.14").contains("Son of Joseph"), "as was supposed: the family below says so");
+        gtk_test(|| {
+            let c = Characters::new(&crate::testutil::ctx());
+            c.show(id("Mary@Mat.1.16"));
+            assert!(!find_named(c.root.upcast_ref(), "character-easton-open").and_downcast::<gtk::Expander>().unwrap().is_expanded());
         });
     }
 

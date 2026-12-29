@@ -223,6 +223,8 @@ pub fn load_css(ctx: &Ctx) {
         ".note-editor, .md-editor {{ font-size: {}pt; }}\n",
         (cfg.text_size - 4.0).max(10.0)
     ));
+    // your own words, as easy to read as the verse they're under
+    css.push_str(&format!("textview.note-read {{ font-size: {}pt; }}\n", (cfg.text_size - 2.0).max(11.0)));
     for c in &cfg.palette {
         css.push_str(&format!(
             ".swatch-{id} {{ background-color: {hex}; }}\n",

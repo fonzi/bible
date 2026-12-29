@@ -19,6 +19,10 @@ pub struct Search {
     status: gtk::Label,
     /// with nothing found: the other Bibles to look in
     others: gtk::FlowBox,
+    people: gtk::ListBox,
+    /// goes up with each page shown: rows still coming for another stop
+    drawn: Cell<u32>,
+    me: RefCell<std::rc::Weak<Search>>,
     bar: gtk::ProgressBar,
     gen: Cell<u64>,
     /// every verse found, shown a page at a time
@@ -149,6 +153,31 @@ pub fn status_text(n: usize, page: usize, q: &str, abbr: &str) -> String {
     }
 }
 
+/// Whether a verse has every one of these words, in any form.
+fn has_all(text: &str, roots: &[String]) -> bool {
+    let has = bible_sword::module::query_roots(text);
+    roots.iter().all(|r| has.contains(r))
+}
+
+/// "who is Moses?" is about "moses".
+fn the_name(q: &str) -> String {
+    let q = q.trim().trim_matches(['?', '"', '“', '”', '.']).to_lowercase();
+    ["who is ", "who was ", "who's ", "who’s ", "who are ", "who were "].iter().find_map(|p| q.strip_prefix(p)).unwrap_or(&q).trim().to_string()
+}
+
+/// Who a search asks for: "Moses", "who is Moses?", "mary magdalene". The
+/// ones with the most verses first.
+fn asked_for(q: &str) -> Vec<usize> {
+    let name = the_name(q);
+    let all = &bible_core::people::people().list;
+    if name.is_empty() {
+        return vec![];
+    }
+    let mut who: Vec<usize> = (0..all.len()).filter(|i| all[*i].name.to_lowercase() == name || (!all[*i].unnamed() && all[*i].name.to_lowercase().strip_prefix(name.as_str()).is_some_and(|r| r.starts_with(' '))) || all[*i].also.iter().any(|a| a.to_lowercase() == name)).collect();
+    who.sort_by_key(|i| std::cmp::Reverse(all[*i].refs.len()));
+    who
+}
+
 fn pager() -> (gtk::Box, gtk::Button, gtk::Label, gtk::Button) {
     let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
     row.set_halign(gtk::Align::Center);
@@ -170,6 +199,7 @@ impl Search {
         entry.set_placeholder_text(Some(crate::i18n::t("Words, a phrase, or a Strong’s number like G25").as_str()));
         entry.set_hexpand(true);
         entry.update_property(&[gtk::accessible::Property::Label(&crate::i18n::t("Search the Bible"))]);
+        crate::ctx::click_types(&entry);
         let dd = gtk::DropDown::from_strings(&[]);
         let top = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         top.append(&entry);
@@ -209,6 +239,10 @@ impl Search {
         others.set_widget_name("search-others");
         others.set_visible(false);
         body.append(&others);
+        // who that is: their page was hard to find
+        let people = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).visible(false).build();
+        people.set_widget_name("search-people");
+        body.insert_child_after(&people, Some(&bar));
         body.append(&tips);
         body.append(&pagers[0].0);
         body.append(&results);
@@ -232,6 +266,9 @@ impl Search {
             results,
             status,
             others,
+            people,
+            drawn: Cell::new(0),
+            me: RefCell::default(),
             tips: tips.clone(),
             bar,
             gen: Cell::new(0),
@@ -285,6 +322,7 @@ impl Search {
                 s.run();
             }
         });
+        *s.me.borrow_mut() = Rc::downgrade(&s);
         let (ctx2, w) = (ctx.clone(), Rc::downgrade(&s));
         s.results.connect_row_activated(move |_, row| {
             if let Some(r) = bible_core::refs::parse_osis(&row.widget_name()) {
@@ -347,9 +385,15 @@ impl Search {
         self.bar.set_fraction(0.0);
         self.status.set_text("Searching…");
         // the last search's verses aren't this one's
+        self.drawn.set(self.drawn.get() + 1);
         while let Some(c) = self.results.first_child() {
             self.results.remove(&c);
         }
+        self.others.set_visible(false);
+        self.pagers.iter().for_each(|p| p.0.set_visible(false));
+        self.show_people(&q);
+        // "who is Moses" looks for Moses, not for those words
+        let q = if self.people.is_visible() && q.trim().to_lowercase().starts_with("who") { the_name(&q) } else { q };
         let (tx, rx) = std::sync::mpsc::channel::<f64>();
         let barc = self.bar.clone();
         let tick = glib::timeout_add_local(std::time::Duration::from_millis(80), move || {
@@ -380,7 +424,10 @@ impl Search {
                 });
                 if exact.is_empty() {
                     // remembered by its sense: the same words, said another way
-                    (m.search_words(&qq, NEAR), true)
+                    let near = m.search_words(&qq, NEAR);
+                    // or one word of it wrong: the likeliest few
+                    let near = if near.is_empty() && !exact_only { m.search_most(&qq, 20) } else { near };
+                    (near, true)
                 } else {
                     (exact, false)
                 }
@@ -412,6 +459,31 @@ impl Search {
                 s.offer_others();
             }
         });
+    }
+
+    /// The people of that name, up to four, over the verses.
+    fn show_people(&self, q: &str) {
+        while let Some(c) = self.people.first_child() {
+            self.people.remove(&c);
+        }
+        let who = asked_for(q);
+        for i in who.iter().take(4).copied() {
+            let p = &bible_core::people::people().list[i];
+            let row = adw::ActionRow::builder()
+                .title(glib::markup_escape_text(&format!("{} {}", crate::i18n::t("Who is"), crate::characters::told_apart(p))))
+                .subtitle(glib::markup_escape_text(&crate::characters::who(p)))
+                .activatable(true)
+                .build();
+            row.add_prefix(&gtk::Image::from_icon_name("avatar-default-symbolic"));
+            row.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
+            let c = self.ctx.clone();
+            row.connect_activated(move |_| c.open_character(i));
+            self.people.append(&row);
+        }
+        self.people.set_visible(!who.is_empty());
+        if let Some(i) = who.first() {
+            self.ctx.say(&format!("{} {}", bible_core::people::people().list[*i].name, crate::i18n::t("has a page: it comes before the verses")));
+        }
     }
 
     fn show(&self, q: &str, abbr: &str, hits: Vec<(Ref, String)>) {
@@ -459,35 +531,16 @@ impl Search {
         self.others.set_visible(any);
     }
 
-    /// Show page `page` (from 0) of the results.
-    fn show_page(&self, page: usize) {
-        while let Some(c) = self.results.first_child() {
-            self.results.remove(&c);
-        }
+    /// Rows for the hits from `from`, the first few at once and the rest as
+    /// it goes: 500 drawn together held the whole window still.
+    fn draw_some(&self, from: usize, to: usize) {
+        const AT_ONCE: usize = 50;
         let hits = self.hits.borrow();
-        let (q, abbr) = self.query.borrow().clone();
-        let n = hits.len();
-        let page = page.min(pages(n) - 1);
-        self.page.set(page);
+        let (q, _) = self.query.borrow().clone();
         let near = self.by_words.get().then(|| bible_sword::module::query_roots(&q));
-        // the Bible itself, when it's a Strong's number that was looked up
         let strong = is_strong(&q).then(|| self.ctx.lib().get(&self.found_in.borrow())).flatten();
-        self.status.set_text(&match &near {
-            _ if n == 0 && strong.as_ref().is_some_and(|m| !crate::translations::has_strongs(m)) => {
-                no_numbers(&abbr, &q)
-            }
-            Some(_) => format!("No verse in the {abbr} says “{q}” word for word. {} its words, closest first.", if n == 1 { "This one has".into() } else { format!("These {n} have") }),
-            None => status_text(n, page, &q, &abbr),
-        });
-        self.ctx.say(&self.status.text());
-        for (row, prev, label, next) in &self.pagers {
-            row.set_visible(n > PER_PAGE);
-            prev.set_sensitive(page > 0);
-            next.set_sensitive(page + 1 < pages(n));
-            label.set_text(&format!("Page {} of {}", page + 1, pages(n)));
-        }
         let ql = q.to_lowercase();
-        for (r, text) in hits.iter().skip(page * PER_PAGE).take(PER_PAGE) {
+        for (r, text) in hits.iter().take(to).skip(from).take(AT_ONCE) {
             let lower = text.to_lowercase();
             let marked = match (strong.as_ref(), near.as_deref()) {
                 // each word that stands for it, whatever the English
@@ -514,6 +567,48 @@ impl Search {
             row.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
             self.results.append(&row);
         }
+        let next = from + AT_ONCE;
+        if next < to {
+            let (w, turn) = (self.me.borrow().clone(), self.drawn.get());
+            glib::timeout_add_local_once(std::time::Duration::from_millis(40), move || {
+                if let Some(s) = w.upgrade().filter(|s| s.drawn.get() == turn) {
+                    s.draw_some(next, to);
+                }
+            });
+        }
+    }
+
+    /// Show page `page` (from 0) of the results.
+    fn show_page(&self, page: usize) {
+        self.drawn.set(self.drawn.get() + 1);
+        while let Some(c) = self.results.first_child() {
+            self.results.remove(&c);
+        }
+        let hits = self.hits.borrow();
+        let (q, abbr) = self.query.borrow().clone();
+        let n = hits.len();
+        let page = page.min(pages(n) - 1);
+        self.page.set(page);
+        let near = self.by_words.get().then(|| bible_sword::module::query_roots(&q));
+        // the Bible itself, when it's a Strong's number that was looked up
+        let strong = is_strong(&q).then(|| self.ctx.lib().get(&self.found_in.borrow())).flatten();
+        self.status.set_text(&match &near {
+            _ if n == 0 && strong.as_ref().is_some_and(|m| !crate::translations::has_strongs(m)) => {
+                no_numbers(&abbr, &q)
+            }
+            Some(roots) if !hits.first().is_some_and(|(_, t)| has_all(t, roots)) => format!("No verse in the {abbr} has all of “{q}”. {} of its words, closest first.", if n == 1 { "This one has most".into() } else { format!("These {n} have most") }),
+            Some(_) => format!("No verse in the {abbr} says “{q}” word for word. {} its words, closest first.", if n == 1 { "This one has".into() } else { format!("These {n} have") }),
+            None => status_text(n, page, &q, &abbr),
+        });
+        self.ctx.say(&self.status.text());
+        for (row, prev, label, next) in &self.pagers {
+            row.set_visible(n > PER_PAGE);
+            prev.set_sensitive(page > 0);
+            next.set_sensitive(page + 1 < pages(n));
+            label.set_text(&format!("Page {} of {}", page + 1, pages(n)));
+        }
+        drop(hits);
+        self.draw_some(page * PER_PAGE, ((page + 1) * PER_PAGE).min(n));
         self.results.set_visible(n > 0);
         // a new page starts at its top
         self.scroll.vadjustment().set_value(0.0);
@@ -618,6 +713,37 @@ mod tests {
         });
     }
 
+    /// Four of six people never found the page about the one they searched for.
+    #[test]
+    fn a_name_offers_who_that_is_before_the_verses() {
+        let names = |q: &str| asked_for(q).into_iter().map(|i| bible_core::people::people().list[i].id.clone()).collect::<Vec<_>>();
+        assert_eq!(names("who is Moses?"), ["Moses@Exo.2.10"]);
+        assert_eq!(names("mary magdalene"), ["Mary_Magdalene@Mat.27.56"]);
+        assert!(names("Mary").len() > 4 && names("Mary")[0] == "Mary@Mat.1.16", "{:?}", names("Mary"));
+        assert!(names("still small voice").is_empty());
+        gtk_test(|| {
+            let ctx = ctx_with_books();
+            if ctx.bible().is_none() {
+                return;
+            }
+            let s = Search::new(&ctx);
+            s.refresh();
+            s.entry.set_text("Mary");
+            s.run();
+            assert!(s.people.is_visible() && has_text(s.people.upcast_ref(), "Who is Mary (Matthew 1:16)"), "{:?}", crate::testutil::label_texts(s.people.upcast_ref()));
+            wait_for(&s, "Searching…");
+            let first = s.hits.borrow()[0].1.clone();
+            assert!(first.contains("Mary"), "not “summary”: {first}");
+            // one word of it wrong: still found
+            s.entry.set_text("quiet small voice");
+            s.run();
+            assert!(!s.people.is_visible() && !s.others.is_visible(), "nothing left of the last one");
+            wait_for(&s, "Searching…");
+            assert!(s.hits.borrow().iter().take(5).any(|(r, _)| r.to_string() == "1 Kings 19:12"), "{:?}", s.hits.borrow().iter().take(5).map(|h| h.0.to_string()).collect::<Vec<_>>());
+            assert!(s.status.text().contains("has all of"), "{}", s.status.text());
+        });
+    }
+
     #[test]
     fn the_sense_of_a_verse_finds_it() {
         gtk_test(|| {
@@ -719,7 +845,16 @@ mod tests {
             let hits: Vec<_> = (0..1234u16).map(|i| (bible_core::refs::Ref::new("Ps", 119, i % 176 + 1), format!("love {i}"))).collect();
             s.show("love", "KJV", hits);
             let rows = |s: &Search| crate::testutil::descendants(s.results.upcast_ref()).into_iter().filter(|w| w.has_css_class("search-hit")).count();
-            assert_eq!(rows(&s), 500);
+            assert_eq!(rows(&s), 50, "the first few at once");
+            let all_of = |s: &Search, n: usize| {
+                let t = std::time::Instant::now();
+                while rows(s) < n && t.elapsed().as_secs() < 10 {
+                    crate::testutil::pump();
+                    std::thread::sleep(std::time::Duration::from_millis(5));
+                }
+                rows(s)
+            };
+            assert_eq!(all_of(&s, 500), 500);
             assert_eq!(s.status.text(), "1,234 verses in the KJV · showing 1–500");
             let (row, prev, label, next) = &s.pagers[0];
             assert!(row.is_visible() && s.pagers[1].0.is_visible(), "above and below the results");
@@ -728,7 +863,7 @@ mod tests {
             next.emit_clicked();
             assert_eq!(s.status.text(), "1,234 verses in the KJV · showing 501–1,000");
             s.pagers[1].3.emit_clicked();
-            assert_eq!(rows(&s), 234, "the last page has the rest");
+            assert_eq!(all_of(&s, 234), 234, "the last page has the rest");
             assert_eq!(s.status.text(), "1,234 verses in the KJV · showing 1,001–1,234");
             assert!(!s.pagers[0].3.is_sensitive(), "no page after the last");
             assert!(has_text(s.results.upcast_ref(), "love 1233"));

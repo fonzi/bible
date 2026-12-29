@@ -1444,8 +1444,8 @@ msgstr "Personas nombradas sin familia"
 msgid "Gods of the nations"
 msgstr "Dioses de las naciones"
 
-msgid "Each stands under the time they lived in. The thick line runs from Adam to Jesus, or to whoever you pick. A gold bracket joins husband and wife. Dotted isn’t certain."
-msgstr "Cada uno está bajo la época en que vivió. La línea gruesa va de Adán a Jesús, o a quien elijas. Un corchete dorado une a marido y mujer. Los puntos indican duda."
+msgid "Each stands under the time they lived in. The thick line runs from Adam to Jesus, or to whoever you pick. A gold bracket joins husband and wife. Dotted isn’t certain, or isn’t by birth."
+msgstr "Cada uno está bajo la época en que vivió. La línea gruesa va de Adán a Jesús, o a quien elijas. Un corchete dorado une a marido y mujer. Los puntos: no es seguro, o no es por nacimiento."
 
 msgid "Unknown"
 msgstr "Desconocida"
@@ -1578,3 +1578,93 @@ msgstr "Así se llama este color."
 
 msgid "Rename"
 msgstr "Cambiar nombre"
+
+msgid "day"
+msgstr "día"
+
+msgid "Day"
+msgstr "Día"
+
+msgid "Mark day"
+msgstr "Marcar el día"
+
+msgid "as done"
+msgstr "como hecho"
+
+msgid "is done"
+msgstr "está hecho"
+
+msgid "Next time:"
+msgstr "La próxima vez:"
+
+msgid "Done for today"
+msgstr "Hecho por hoy"
+
+msgid "Read Ahead"
+msgstr "Seguir leyendo"
+
+msgid "What you write is saved as you type."
+msgstr "Lo que escribes se guarda solo."
+
+msgid "Next"
+msgstr "Siguiente"
+
+msgid "“as was supposed”, Luke 3:23"
+msgstr "«según se creía», Lucas 3:23"
+
+msgid "What it means:"
+msgstr "Qué significa:"
+
+msgid "has a page: it comes before the verses"
+msgstr "tiene una página: está antes de los versículos"
+
+msgid "Family tree"
+msgstr "Árbol familiar"
+
+msgid "What Easton’s dictionary says (1897)"
+msgstr "Lo que dice el diccionario de Easton (1897, en inglés)"
+
+msgid "M. G. Easton, Illustrated Bible Dictionary, 1897, in his own words and by his own lights"
+msgstr "M. G. Easton, Illustrated Bible Dictionary, 1897, con sus palabras y según su parecer"
+
+msgid "Son of"
+msgstr "Hijo de"
+
+msgid "Daughter of"
+msgstr "Hija de"
+
+msgid "Brother of"
+msgstr "Hermano de"
+
+msgid "Sister of"
+msgstr "Hermana de"
+
+msgid "Husband of"
+msgstr "Esposo de"
+
+msgid "Wife of"
+msgstr "Esposa de"
+
+msgid "Father of"
+msgstr "Padre de"
+
+msgid "Mother of"
+msgstr "Madre de"
+
+msgid "Named in"
+msgstr "Nombrado en"
+
+msgid "and"
+msgstr "y"
+
+msgid "more"
+msgstr "más"
+
+msgid "from"
+msgstr "de"
+
+msgid "to"
+msgstr "a"
+
+msgid "Greek and Hebrew under the text"
+msgstr "Griego y hebreo bajo el texto"

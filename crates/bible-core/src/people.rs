@@ -226,7 +226,21 @@ impl People {
     }
 }
 
+/// What Easton's Bible Dictionary (1897, public domain) says about each, in
+/// its own words, matched by the verses it cites: see tools/mkeaston.py.
+static EASTON: Lazy<HashMap<String, Vec<String>>> = Lazy::new(|| {
+    let mut text = String::new();
+    let mut d = flate2::read::GzDecoder::new(&include_bytes!("../data/easton.tsv.gz")[..]);
+    std::io::Read::read_to_string(&mut d, &mut text).expect("easton.tsv.gz");
+    text.lines().filter_map(|l| l.split_once('\t')).map(|(id, rest)| (id.to_string(), rest.split('\t').map(String::from).collect())).collect()
+});
+
 impl Person {
+    /// The dictionary's paragraphs about them.
+    pub fn easton(&self) -> Option<&'static [String]> {
+        EASTON.get(&self.id).map(Vec::as_slice)
+    }
+
     /// In the text, but never by name: "Father of Lazarus".
     pub fn unnamed(&self) -> bool {
         // (Mary_Magdalene is a name; wife_of_Potiphar isn't)
@@ -351,6 +365,19 @@ mod tests {
         assert_eq!(names(&who("David@Rut.4.17").parents), ["Jesse"]);
         assert!(who("Salmon@Rut.4.20").mates[0].perhaps);
         assert!(!who("Mary_Magdalene@Mat.27.56").unnamed());
+    }
+
+    /// Never the wrong Mary: each entry cites a verse of the one it's given to.
+    #[test]
+    fn a_dictionary_entry_is_about_the_right_one() {
+        let says = |id: &str| who(id).easton().map(|p| p[0].clone()).unwrap_or_default();
+        assert!(says("Mary@Mat.1.16").contains("the mother of Jesus"));
+        assert!(says("Mary_Magdalene@Mat.27.56").contains("Magdala"));
+        assert!(says("Mary@Luk.10.39").contains("sister of Lazarus"));
+        assert!(says("Nicodemus@Jhn.3.1").contains("member of the Sanhedrin"));
+        assert!(says("Jehu@1Ki.19.16").contains("King of Israel"));
+        assert!(EASTON.len() > 1400 && EASTON.keys().all(|id| people().find(id).is_some()));
+        assert!(who("Jesus@Isa.7.14").easton().is_none() && who("Satan@Deu.13.13").easton().is_none(), "no one man's reading of these");
     }
 
     #[test]

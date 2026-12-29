@@ -114,8 +114,6 @@ pub struct Reader {
     landing: Cell<u32>,
     /// the page has been on screen: its passage is one you were at
     seen: Cell<bool>,
-    /// whether it's been said, since opening, that colours have names
-    told_names: Cell<bool>,
     /// the width the tabs were last fitted to
     tabs_wide: Cell<i32>,
     /// the verse you opened or picked yourself, wherever you've scrolled to
@@ -347,7 +345,6 @@ impl Reader {
             place_turn: Cell::new(0),
             landing: Cell::new(0),
             seen: Cell::new(false),
-            told_names: Cell::new(false),
             tabs_wide: Cell::new(0),
             picked: Cell::new(0),
             squeezed: Cell::new(None),
@@ -471,11 +468,23 @@ impl Reader {
     fn start_panel(&self, have_commentary: bool) {
         if !self.panel_decided.replace(true) {
             // two Bibles side by side need its room
-            self.panel_toggle.set_active(have_commentary && !self.par_toggle.is_active());
+            let was = self.ctx.config.borrow().side_panel;
+            self.panel_toggle.set_active(was && have_commentary && !self.par_toggle.is_active());
+        }
+    }
+
+    /// αא is in the header once there's Greek or Hebrew to show; until then
+    /// it's in the ⋮ menu, by name, with where to get it.
+    fn show_original_button(&self) {
+        let have = bible_step::is_installed(bible_step::Pack::GreekNt) || bible_step::is_installed(bible_step::Pack::HebrewOt);
+        self.il_toggle.set_visible(have || self.il_toggle.is_active());
+        if let Some(b) = self.more_box().and_then(|m| crate::ctx::find_named(m.upcast_ref(), "original-menu")) {
+            b.set_visible(!have);
         }
     }
 
     fn fill_versions(&self) {
+        self.show_original_button();
         self.filling.set(true);
         let lib = self.ctx.lib();
         let bibles: Vec<Arc<Module>> = lib
@@ -613,11 +622,17 @@ impl Reader {
         while let Some(row) = self.book_list.row_at_index(i) {
             if row.widget_name() == book.as_str() {
                 self.book_list.select_row(Some(&row));
-                let list = self.book_list.clone();
-                // once the menu has its size
-                glib::idle_add_local_once(move || {
-                    let (Some(at), Some(adj)) = (row.compute_point(&list, &gtk::graphene::Point::new(0.0, 0.0)), list.adjustment()) else { return };
-                    adj.set_value(at.y() as f64 - (adj.page_size() - row.height() as f64) / 2.0);
+                let (list, tries) = (self.book_list.clone(), Cell::new(0));
+                // once the menu has its size, however long that takes
+                glib::timeout_add_local(std::time::Duration::from_millis(15), move || {
+                    tries.set(tries.get() + 1);
+                    let at = row.compute_point(&list, &gtk::graphene::Point::new(0.0, 0.0)).filter(|_| row.height() > 0 && row.is_mapped());
+                    let (Some(at), Some(adj)) = (at, list.adjustment().filter(|a| a.page_size() > 1.0)) else {
+                        return if tries.get() < 200 { glib::ControlFlow::Continue } else { glib::ControlFlow::Break };
+                    };
+                    let to = (at.y() as f64 - (adj.page_size() - row.height() as f64) / 2.0).clamp(0.0, (adj.upper() - adj.page_size()).max(0.0));
+                    adj.set_value(to);
+                    if (adj.value() - to).abs() < 1.0 && tries.get() > 2 { glib::ControlFlow::Break } else { glib::ControlFlow::Continue }
                 });
                 return;
             }
@@ -703,6 +718,13 @@ impl Reader {
         }
         let r = &r;
         self.step_to(r);
+        // Back: to the verse you came to; and in a chapter opened whole, to
+        // the one you'd read to there
+        let mut to = r.clone();
+        if let Some(v) = (self.ctx.back.replace(false) && r.verse == 0).then(|| self.ctx.left_at.borrow().get(&(r.book.clone(), r.chapter)).copied()).flatten() {
+            to.verse = v;
+        }
+        let r = &to;
         self.open_quietly(r);
         self.land();
     }
@@ -753,7 +775,17 @@ impl Reader {
         // a note still waiting, while its verse is known
         self.flush_note();
         *self.ctx.here.borrow_mut() = Some(r.clone());
+        {
+            let st = self.state.borrow();
+            if st.sel > 0 {
+                self.ctx.left_at.borrow_mut().insert((st.book.clone(), st.chapter), st.sel);
+            }
+        }
         self.read_on.set(false);
+        // the page before this one was scrolled, not this one: counted here,
+        // you were at once on the new chapter's last verse
+        self.user_scrolled.set(false);
+        self.flick.set(None);
         self.away.set_reveal_child(false);
         {
             let mut st = self.state.borrow_mut();
@@ -779,7 +811,14 @@ impl Reader {
     }
 
     fn step_chapter(&self, d: i32) {
-        let Some(m) = self.primary() else { return };
+        if let Some(t) = self.chapter_by(d) {
+            self.open(&t);
+        }
+    }
+
+    /// The chapter after this one (1) or before it (-1), into the next book.
+    fn chapter_by(&self, d: i32) -> Option<Ref> {
+        let m = self.primary()?;
         let sys = m.versification();
         let (book, ch) = {
             let st = self.state.borrow();
@@ -791,11 +830,9 @@ impl Reader {
             .into_iter()
             .filter(|b| apoc || !v11n::is_apocrypha(b))
             .collect();
-        let Some(bi) = books.iter().position(|b| *b == book) else {
-            return;
-        };
+        let bi = books.iter().position(|b| *b == book)?;
         let max = sys.book(&book).map(|b| b.chapters()).unwrap_or(1);
-        let target = if d > 0 && ch == 0 {
+        if d > 0 && ch == 0 {
             Some(Ref::new(&book, 1, 0))
         } else if d > 0 {
             if ch < max {
@@ -814,9 +851,6 @@ impl Reader {
             ))
         } else {
             None
-        };
-        if let Some(t) = target {
-            self.open(&t);
         }
     }
 
@@ -1138,6 +1172,8 @@ impl Reader {
             r.set_activatable(false);
             r.set_child(Some(&l));
             self.list.append(&r);
+        } else {
+            self.list.append(&self.whats_next(&book, chapter));
         }
         {
             let mut st = self.state.borrow_mut();
@@ -1149,6 +1185,69 @@ impl Reader {
         }
         self.mark_selected();
         self.update_panel();
+    }
+
+    /// The end of a chapter: on to the next. In a reading plan, to the day's
+    /// next chapter, and at the day's end, done.
+    fn whats_next(&self, book: &str, chapter: u16) -> gtk::ListBoxRow {
+        use bible_core::plans;
+        let t = crate::i18n::t;
+        let col = gtk::Box::new(gtk::Orientation::Vertical, 8);
+        col.set_margin_top(18);
+        col.set_margin_bottom(12);
+        col.set_margin_start(8);
+        let said = gtk::Label::builder().xalign(0.0).wrap(true).css_classes(["dim-label"]).visible(false).build();
+        said.set_widget_name("plan-here");
+        col.append(&said);
+        let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        col.append(&buttons);
+        let plan = self.ctx.config.borrow().plan.clone();
+        let here = plan.and_then(|st| {
+            let p = plans::plan(&st.id)?;
+            let days = plans::days(p.id);
+            let day = st.next(days.len())?;
+            let at = days[day].iter().position(|(b, c)| b == book && *c == chapter)?;
+            Some((p, days, day, at))
+        });
+        if let Some((p, days, day, at)) = here {
+            said.set_text(&format!("{} · {} {} {} {}: {}", p.title, t("day"), day + 1, t("of"), days.len(), plans::describe(&days[day])));
+            said.set_visible(true);
+            if let Some((b, c)) = days[day].get(at + 1).cloned() {
+                let go = Ref::new(&b, c, 0);
+                let on = gtk::Button::builder().label(format!("{}: {go}", t("Continue"))).css_classes(["pill", "suggested-action"]).build();
+                on.set_widget_name("plan-on");
+                let ctx = self.ctx.clone();
+                on.connect_clicked(move |_| ctx.move_to(&go));
+                buttons.append(&on);
+            } else {
+                let done = gtk::Button::builder().label(format!("{} {} {}", t("Mark day"), day + 1, t("as done"))).css_classes(["pill", "suggested-action"]).build();
+                done.set_widget_name("plan-done");
+                let (ctx, said) = (self.ctx.clone(), said.downgrade());
+                done.connect_clicked(move |b| {
+                    ctx.config.borrow_mut().set_plan_day(day, true);
+                    ctx.save_config();
+                    let next = days.get(day + 1).map(|d| format!(" {} {}.", t("Next time:"), plans::describe(d))).unwrap_or_default();
+                    let words = format!("{} {} {}.{next}", t("Day"), day + 1, t("is done"));
+                    if let Some(l) = said.upgrade() {
+                        l.set_text(&words);
+                    }
+                    ctx.say(&words);
+                    b.set_visible(false);
+                    let ctx = ctx.clone();
+                    glib::idle_add_local_once(move || ctx.refresh_except("bible"));
+                });
+                buttons.append(&done);
+            }
+        } else if let Some(go) = self.chapter_by(1) {
+            let on = gtk::Button::builder().label(format!("{}: {go}", t("Next"))).css_classes(["pill"]).build();
+            on.set_widget_name("chapter-on");
+            let ctx = self.ctx.clone();
+            on.connect_clicked(move |_| ctx.move_to(&go));
+            buttons.append(&on);
+        }
+        let row = gtk::ListBoxRow::builder().child(&col).activatable(false).selectable(false).focusable(false).build();
+        row.set_widget_name("whats-next");
+        row
     }
 
     fn verse_label(&self, markup: &str, v: u16) -> gtk::Label {
@@ -1454,19 +1553,40 @@ impl Reader {
             });
             return;
         }
-        glib::idle_add_local_once(move || {
-            let mut child = list.first_child();
-            while let Some(c) = child {
-                if c.widget_name() == v.to_string() {
-                    if let Some(p) =
-                        c.compute_point(&scroller, &gtk::graphene::Point::new(0.0, 0.0))
-                    {
-                        let adj = scroller.vadjustment();
-                        adj.set_value((adj.value() + p.y() as f64 - 80.0).max(0.0));
-                    }
-                    break;
+        // now, and again until it stays there: the page may still be being
+        // laid out (two tabs pressed quickly left it at the chapter's end)
+        let (turn, w, still, tries, ours) = (self.place_turn.get(), self.me.borrow().clone(), Cell::new(0), Cell::new(0), Cell::new(f64::NAN));
+        let go = move || {
+            if !w.upgrade().is_some_and(|r| r.place_turn.get() == turn && !r.user_scrolled.get() && r.menu.upgrade().is_none()) {
+                // (nor under an open menu: it would close)
+                return glib::ControlFlow::Break;
+            }
+            let row = std::iter::successors(list.first_child(), |c| c.next_sibling()).find(|c| c.widget_name() == v.to_string());
+            let Some(row) = row else { return glib::ControlFlow::Break };
+            let y = row.compute_point(&scroller, &gtk::graphene::Point::new(0.0, 0.0)).filter(|_| row.height() > 0).map(|p| p.y() as f64 - 80.0);
+            let adj = scroller.vadjustment();
+            // moved by something else since: that wins (a page that got
+            // shorter pulls it to its bottom, which isn't that)
+            let bottom = (adj.value() - (adj.upper() - adj.page_size())).abs() < 1.0;
+            if (adj.value() - ours.get()).abs() > 1.0 && !bottom {
+                return glib::ControlFlow::Break;
+            }
+            let to = y.map(|y| (adj.value() + y).clamp(0.0, (adj.upper() - adj.page_size()).max(0.0)));
+            match to {
+                Some(to) if (to - adj.value()).abs() > 1.0 => {
+                    adj.set_value(to);
+                    still.set(0);
                 }
-                child = c.next_sibling();
+                Some(_) => still.set(still.get() + 1),
+                None => {}
+            }
+            ours.set(adj.value());
+            tries.set(tries.get() + 1);
+            if still.get() >= 3 || tries.get() >= 40 { glib::ControlFlow::Break } else { glib::ControlFlow::Continue }
+        };
+        glib::idle_add_local_once(move || {
+            if go().is_continue() {
+                glib::timeout_add_local(std::time::Duration::from_millis(40), go);
             }
         });
     }
@@ -1701,7 +1821,7 @@ impl Reader {
             });
             colours.append(&b);
         }
-        let words = text.clone();
+        let (words, picked) = (text.clone(), text.clone());
         let own = self.own_colour(&pop, &colours, move |me, color| {
             me.edit_ranges(|n| n.add_range(bible_core::notes::RangeHighlight { verse: v, from, to, color, text: words.clone() }))
         });
@@ -1763,6 +1883,34 @@ impl Reader {
         body.append(&colours);
         body.append(&own);
         body.append(&actions);
+        // one word double-clicked: who that is, or what it means
+        let word = picked.trim_matches(|c: char| !c.is_alphanumeric()).to_string();
+        if !word.is_empty() && !word.contains(char::is_whitespace) {
+            let col = gtk::Box::new(gtk::Orientation::Vertical, 0);
+            col.set_widget_name("word-asks");
+            let list = &bible_core::people::people().list;
+            for (i, name) in named_in(&bk, ch, v, Some(&word)).into_iter().filter(|(i, n)| *n == word || list[*i].also.contains(&word)) {
+                let b = gtk::Button::builder().label(format!("{} {name}", crate::i18n::t("Who is"))).css_classes(["flat"]).build();
+                b.child().and_downcast::<gtk::Label>().inspect(|l| l.set_xalign(0.0));
+                let (c, p) = (self.ctx.clone(), pop.clone());
+                b.connect_clicked(move |_| {
+                    p.popdown();
+                    let c = c.clone();
+                    glib::idle_add_local_once(move || c.open_character(i));
+                });
+                col.append(&b);
+            }
+            let b = gtk::Button::builder().label(format!("{} “{word}”", crate::i18n::t("What it means:"))).css_classes(["flat"]).build();
+            b.child().and_downcast::<gtk::Label>().inspect(|l| l.set_xalign(0.0));
+            let (me, p) = (self.clone(), pop.clone());
+            b.connect_clicked(move |_| {
+                p.popdown();
+                let (me, word) = (me.clone(), word.clone());
+                glib::idle_add_local_once(move || me.word_study_for(v, &word));
+            });
+            col.append(&b);
+            body.append(&col);
+        }
         pop.set_child(Some(&body));
         self.hang(&pop);
     }
@@ -2047,7 +2195,10 @@ impl Reader {
         body.append(&colours);
         body.append(&own);
         body.append(&actions);
-        let named = named_in(&book, chapter, v, None);
+        let mut named = named_in(&book, chapter, v, None);
+        // "a ruler of the Jews" names the people, not Judah
+        let says = self.primary().and_then(|m| m.verse_plain(&book, chapter, v)).unwrap_or_default();
+        named.retain(|(_, n)| n != "Judah" || says.contains("Juda"));
         if !named.is_empty() {
             let who = gtk::Box::new(gtk::Orientation::Vertical, 0);
             who.set_widget_name("verse-named");
@@ -2297,19 +2448,10 @@ impl Reader {
         });
     }
 
-    /// "Highlighted as “Promises”": the colour's own name, which nobody
-    /// chose. The first time, with the way to change it.
     fn say_highlighted(&self, id: &str) {
-        let Some(c) = self.ctx.config.borrow().colour(id) else { return };
-        let said = format!("{} “{}”", crate::i18n::t("Highlighted as"), c.name);
-        if c.is_own() || self.told_names.replace(true) {
-            return self.ctx.toast(&said);
+        if let Some(c) = self.ctx.config.borrow().colour(id) {
+            self.ctx.toast(&format!("{} “{}”", crate::i18n::t("Highlighted as"), c.name));
         }
-        let ctx = self.ctx.clone();
-        self.ctx.toast_action(&format!("{said}. {}", crate::i18n::t("That’s this colour’s name.")), &crate::i18n::t("Rename"), move || {
-            ctx.prefs_page.set(Some("reading"));
-            ctx.go("prefs");
-        });
     }
 
     fn set_highlight(&self, v: u16, id: &str) {
@@ -2463,7 +2605,8 @@ impl Reader {
                 .map(|p| format!("~/{}", p.display()))
                 .unwrap_or_else(|_| path.display().to_string());
             self.note_status.set_text(&match readable {
-                Ok(_) => format!("{} {shown}", crate::i18n::t("Saved in")),
+                // (not "saved" under an empty box)
+                Ok(n) => if n.notes.get(&sel).is_some_and(|x| !x.trim().is_empty()) { format!("{} {shown}", crate::i18n::t("Saved in")) } else { crate::i18n::t("What you write is saved as you type.") },
                 Err(e) => format!("This chapter’s notes can’t be opened, so they’re left as they are: {e}. The file is {shown}"),
             });
             self.note_files.set_visible(true);
@@ -2674,6 +2817,12 @@ impl Section for Reader {
     }
     fn keep(&self) {
         self.flush_note();
+        // the side panel, as you leave it
+        let open = self.split.shows_sidebar();
+        if self.seen.get() && !self.split.is_collapsed() && self.primary().is_some() && self.ctx.config.borrow().side_panel != open {
+            self.ctx.config.borrow_mut().side_panel = open;
+            self.ctx.save_config();
+        }
         // where you are, for "Continue reading". (Drawn again out of sight,
         // the verses have no height: that said you were on the last one.)
         if self.seen.get() && self.scroller.is_mapped() && self.state.borrow().chapter > 0 {
@@ -2946,11 +3095,18 @@ mod panel_start_tests {
     }
 
     #[test]
-    fn with_a_commentary_the_side_panel_starts_open_and_then_is_yours() {
+    fn the_side_panel_starts_as_you_left_it() {
         crate::testutil::gtk_test(|| {
             let r = Reader::new(&crate::testutil::ctx());
             r.panel_decided.set(false);
             r.panel_toggle.set_active(false);
+            // a new install: the text alone
+            r.ctx.config.borrow_mut().side_panel = false;
+            r.start_panel(true);
+            assert!(!r.split.shows_sidebar(), "it doesn't open by itself");
+            // left open last time
+            r.panel_decided.set(false);
+            r.ctx.config.borrow_mut().side_panel = true;
             r.start_panel(true);
             assert!(r.split.shows_sidebar());
             r.panel_toggle.set_active(false);

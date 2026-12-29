@@ -818,3 +818,114 @@ fn out_of_sight_the_place_you_left_stays() {
         clean(&c);
     });
 }
+
+/// A nurse read to the end of Matthew 1, pressed next, and the panel was on
+/// Matthew 2's last verse; and nothing said her plan's day went on, or was done.
+#[test]
+fn a_chapter_s_end_leads_on_and_the_next_starts_at_its_top() {
+    gtk_test(|| {
+        let (c, r) = fresh();
+        let win = crate::testutil::in_window(&r.root);
+        c.config.borrow_mut().plan = None;
+        r.open(&Ref::new("Matt", 1, 0));
+        wait(500);
+        assert_eq!(find_named(r.root.upcast_ref(), "chapter-on").and_downcast::<gtk::Button>().unwrap().label().unwrap(), "Next: Matthew 2");
+        let adj = r.scroller.vadjustment();
+        r.user_scrolled.set(true);
+        adj.set_value(adj.upper());
+        r.step_chapter(1);
+        wait(600);
+        assert_eq!((r.state.borrow().chapter, r.state.borrow().sel), (2, 0), "at the top of it");
+        // in a plan: on to the day's next chapter, then done
+        c.config.borrow_mut().plan = Some(bible_core::plans::PlanState { id: "gospels-30".into(), start: chrono::Local::now().format("%Y-%m-%d").to_string(), done: vec![] });
+        let day = bible_core::plans::days("gospels-30")[0].clone();
+        r.open(&Ref::new(&day[0].0, day[0].1, 0));
+        assert!(find_named(r.root.upcast_ref(), "plan-on").is_some());
+        let last = day.last().unwrap();
+        r.open(&Ref::new(&last.0, last.1, 0));
+        let done = find_named(r.root.upcast_ref(), "plan-done").and_downcast::<gtk::Button>().unwrap();
+        done.emit_clicked();
+        assert_eq!(c.config.borrow().plan.as_ref().unwrap().done, [0]);
+        let said = find_named(r.root.upcast_ref(), "plan-here").and_downcast::<gtk::Label>().unwrap();
+        assert!(said.text().starts_with("Day 1 is done. Next time: Matthew"), "{}", said.text());
+        c.config.borrow_mut().plan = None;
+        win.close();
+        clean(&c);
+    });
+}
+
+/// Psalm 23 read down to verse 4, John 1, Back: verse 1. "Don't trust Back to
+/// remember your verse", said the one who reads by ear.
+#[test]
+fn back_goes_to_the_verse_you_had_read_to() {
+    gtk_test(|| {
+        let (c, r) = fresh();
+        let win = crate::testutil::in_window(&r.root);
+        c.set_trail(crate::trail::Trail::default());
+        r.open(&Ref::new("Ps", 119, 0));
+        wait(400);
+        r.state.borrow_mut().sel = 40; // read down to it
+        r.open(&Ref::new("John", 1, 0));
+        wait(400);
+        c.back.set(true);
+        r.open(&Ref::new("Ps", 119, 0));
+        c.back.set(false);
+        wait(2500); // 176 verses take a while to lay out here
+        assert_eq!(r.state.borrow().sel, 40);
+        let y = r.row_for(40).unwrap().compute_point(&r.scroller, &gtk::graphene::Point::new(0.0, 0.0)).unwrap().y();
+        assert!(y > 0.0 && y < r.scroller.height() as f32, "in sight: {y}");
+        // opened again yourself, it starts at the top
+        r.open(&Ref::new("John", 1, 0));
+        r.open(&Ref::new("Ps", 119, 0));
+        assert_eq!(r.state.borrow().sel, 0);
+        win.close();
+        clean(&c);
+    });
+}
+
+/// Two tabs clicked quickly: the first came back at the chapter's end.
+#[test]
+fn tabs_pressed_quickly_keep_their_verses() {
+    gtk_test(|| {
+        let (c, r) = fresh();
+        let win = crate::testutil::in_window(&r.root);
+        r.open(&Ref::new("1Kgs", 19, 12));
+        wait(500);
+        r.new_tab();
+        r.open(&Ref::new("Exod", 33, 0));
+        wait(500);
+        for ms in [0, 60, 130, 700] {
+            r.select_tab(0);
+            wait(ms / 2);
+            r.select_tab(1);
+            wait(ms);
+        }
+        r.select_tab(0);
+        r.select_tab(1);
+        r.select_tab(0);
+        wait(700);
+        assert_eq!((r.state.borrow().chapter, r.state.borrow().sel), (19, 12));
+        let y = r.row_for(12).unwrap().compute_point(&r.scroller, &gtk::graphene::Point::new(0.0, 0.0)).unwrap().y();
+        assert!(y > 0.0 && y < r.scroller.height() as f32 - 20.0, "verse 12 in sight: {y}");
+        win.close();
+        clean(&c);
+    });
+}
+
+/// "Who is he?" and "what does it mean?" are asked of the word itself.
+#[test]
+fn a_word_double_clicked_offers_who_it_is_and_what_it_means() {
+    gtk_test(|| {
+        let (c, r) = fresh();
+        let win = crate::testutil::in_window(&r.root);
+        r.open(&Ref::new("John", 3, 1));
+        wait(300);
+        let label = descendants(r.row_for(1).unwrap().upcast_ref()).into_iter().find_map(|w| w.downcast::<gtk::Label>().ok().filter(|l| l.text().contains("Nicodemus"))).unwrap();
+        r.show_range_popover(&label, 1, 0, 9, "Nicodemus".into(), None);
+        wait(200);
+        let pop = r.menu.upgrade().unwrap();
+        assert!(button(pop.upcast_ref(), "Who is Nicodemus").is_some() && button(pop.upcast_ref(), "What it means: “Nicodemus”").is_some());
+        win.close();
+        clean(&c);
+    });
+}
