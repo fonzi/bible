@@ -513,6 +513,7 @@ mod tests {
 
     /// The folders of a Flatpak as Linux lists them, with and without
     /// Documents/Bible Notes shared.
+    #[cfg(target_os = "linux")]
     fn sandbox(shared: bool) -> String {
         let mut m = String::from(
             "601 500 0:60 /newroot / rw,nosuid,nodev,relatime - tmpfs tmpfs rw,uid=1000\n\
@@ -527,6 +528,7 @@ mod tests {
 
     /// The owner, 29 December 2026: studies were gone each time the Flatpak
     /// was opened. So were notes and highlights: Documents wasn't shared.
+    #[cfg(target_os = "linux")]
     #[test]
     fn notes_and_studies_are_never_put_where_a_flatpak_forgets_them() {
         crate::testutil::isolate();
