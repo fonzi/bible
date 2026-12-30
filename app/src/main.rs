@@ -189,6 +189,11 @@ fn main() -> gtk::glib::ExitCode {
     if std::env::args().any(|a| a == "--check-fonts") {
         return check_fonts();
     }
+    // where notes and studies are kept, for the check on the finished packages
+    if std::env::args().any(|a| a == "--notes-folder") {
+        println!("{}", config::Config::load().notes_dir.display());
+        return gtk::glib::ExitCode::SUCCESS;
+    }
     // test mode: an empty profile of its own, before anything looks up a folder
     let args: Vec<String> = std::env::args().collect();
     if fresh::wanted(&args) {

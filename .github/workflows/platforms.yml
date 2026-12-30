@@ -53,6 +53,20 @@ jobs:
           flatpak install --user -y --noninteractive --reinstall ./bible-app.flatpak
           flatpak run --user --command=sh io.github.fonzi.Bible -c 'cat "$XDG_DATA_HOME/sword/mods.d/marker.conf"' | grep -q kept
           echo "Data in the app's folder is kept across updates"
+      - name: Notes and studies are still there next time
+        run: |
+          mkdir -p ~/.config ~/Documents
+          echo 'XDG_DOCUMENTS_DIR="$HOME/Documents"' > ~/.config/user-dirs.dirs
+          # each run is a new sandbox, as closing and opening the app is
+          app() { flatpak run --user "$@"; }
+          app --command=sh io.github.fonzi.Bible -c 'd=$(bible-app --notes-folder) && mkdir -p "$d/Studies" && echo kept > "$d/Studies/check.json" && echo "kept in: $d"'
+          app --command=sh io.github.fonzi.Bible -c 'cat "$(bible-app --notes-folder)/Studies/check.json"' | grep -qx kept
+          # on the computer itself, where Files shows them
+          grep -qx kept ~/Documents/"Bible Notes"/Studies/check.json
+          # and with no folder shared at all, in the app's own
+          alone() { app "--nofilesystem=xdg-documents/Bible Notes" "$@"; }
+          alone --command=sh io.github.fonzi.Bible -c 'd=$(bible-app --notes-folder) && mkdir -p "$d/Studies" && echo own > "$d/Studies/own.json" && echo "kept in: $d"'
+          alone --command=sh io.github.fonzi.Bible -c 'cat "$(bible-app --notes-folder)/Studies/own.json"' | grep -qx own
 
   windows:
     runs-on: windows-latest

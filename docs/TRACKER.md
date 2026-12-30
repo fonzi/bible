@@ -344,12 +344,13 @@ once its test is in the app's own suite.
 | 305 | Play was greyed out when a recording couldn’t download, with a voice there to read | new users | high |
 | 306 | F6 while a chapter was still opening: the page took the keyboard back | GitHub’s tests | medium |
 | 307 | The psalms’ titles (“Song of degrees”) weren’t searched | bug hunt | medium |
+| 308 | In the Flatpak, notes, highlights and studies were gone after closing: Documents wasn’t shared with it | owner | critical |
+| 309 | A crash as a menu with the keyboard in it closed: GTK read what it had let go of (the crash seen once, too) | owner | critical |
 
 ## Open
 
 | Bug | Found by | Where it stands |
 |---|---|---|
-| A crash in GTK: a pop-up shown while it's being removed | users, once | not repeated; menus now come off safely, and a crash writes where it was |
 | The window asked for 1319 px where 1270 were free | users, once | every page now measured at 1270, in English and Spanish, with a plan started: all fit |
 | After a while the window's X and minimise do nothing, while the rest works (0.20.0) | owner | not repeated here; bug 187 would look like this, and every walk now ends by pressing X. His log will tell |
 | "Next" in Guide Me needed two clicks | users, once | the test's own mouse, not the app |

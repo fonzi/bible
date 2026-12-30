@@ -1,7 +1,7 @@
 //! User settings, stored as JSON in ~/.config/bible-app/config.json.
 
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// A journey as you left it: its first and last chapter, and the stops
 /// ("13:4 Seleucia").
@@ -273,6 +273,25 @@ fn path() -> PathBuf {
         .join("config.json")
 }
 
+/// Whether what's written in this folder of a sandbox is there next time:
+/// it's on something mounted from the computer, not on the sandbox's own
+/// disk, which is made in memory each time. `mounts` is /proc/self/mountinfo.
+fn stays(dir: &Path, mounts: &str) -> bool {
+    // (/home can be a link to /var/home; the folder itself may not be there yet)
+    let real = dir.ancestors().find_map(|a| Some(a.canonicalize().ok()?.join(dir.strip_prefix(a).ok()?))).unwrap_or_else(|| dir.into());
+    let on = mounts
+        .lines()
+        .filter_map(|l| {
+            let (left, right) = l.split_once(" - ")?;
+            let at = left.split(' ').nth(4)?.replace("\\040", " ").replace("\\011", "\t").replace("\\134", "\\");
+            Some((PathBuf::from(at), right.split(' ').next()?.to_string()))
+        })
+        .filter(|(at, _)| real.starts_with(at))
+        // the innermost; of two at one place, the one on top
+        .max_by_key(|(at, _)| at.components().count());
+    on.is_none_or(|(_, kind)| kind != "tmpfs")
+}
+
 /// A card on Today, as Preferences lists it.
 pub struct TodayCard {
     pub id: &'static str,
@@ -357,7 +376,11 @@ impl Config {
         if text.as_deref().is_some_and(|t| serde_json::from_str::<Config>(t).is_err()) {
             let _ = std::fs::copy(&p, p.with_extension("json.bad"));
         }
-        Config::from_text(text)
+        let mut c = Config::from_text(text);
+        if Path::new("/.flatpak-info").exists() {
+            c.keep_notes_for_good(&std::fs::read_to_string("/proc/self/mountinfo").unwrap_or_default());
+        }
+        c
     }
 
     /// What can be read of a damaged settings file: each setting (and each
@@ -405,6 +428,17 @@ impl Config {
         }
         c.defaults_version = DEFAULTS_VERSION;
         c
+    }
+
+    /// Notes, highlights and studies go where they stay. In a Flatpak a folder
+    /// that isn't shared with the computer can be written to all the same, and
+    /// is gone when the app closes: then they go in the app's own folder.
+    fn keep_notes_for_good(&mut self, mounts: &str) {
+        if !stays(&self.notes_dir, mounts) {
+            if let Some(d) = dirs::data_dir() {
+                self.notes_dir = d.join("Bible Notes");
+            }
+        }
     }
 
     pub fn save(&self) {
@@ -476,6 +510,48 @@ impl Config {
 #[cfg(test)]
 mod tests {
     use crate::testutil::{least_apart, rgb_of};
+
+    /// The folders of a Flatpak as Linux lists them, with and without
+    /// Documents/Bible Notes shared.
+    fn sandbox(shared: bool) -> String {
+        let mut m = String::from(
+            "601 500 0:60 /newroot / rw,nosuid,nodev,relatime - tmpfs tmpfs rw,uid=1000\n\
+             640 601 8:2 /home/ann/.var/app/io.github.fonzi.Bible /home/ann/.var/app/io.github.fonzi.Bible rw,relatime - ext4 /dev/sda2 rw\n\
+             650 601 0:45 / /run/user/1000/doc rw,relatime - fuse.portal portal rw\n",
+        );
+        if shared {
+            m += "660 601 8:2 /home/ann/Documents/Bible\\040Notes /home/ann/Documents/Bible\\040Notes rw,relatime - ext4 /dev/sda2 rw\n";
+        }
+        m
+    }
+
+    /// The owner, 29 December 2026: studies were gone each time the Flatpak
+    /// was opened. So were notes and highlights: Documents wasn't shared.
+    #[test]
+    fn notes_and_studies_are_never_put_where_a_flatpak_forgets_them() {
+        crate::testutil::isolate();
+        let notes = "/home/ann/Documents/Bible Notes";
+        assert!(!stays(Path::new(notes), &sandbox(false)));
+        assert!(stays(Path::new(notes), &sandbox(true)));
+        assert!(!stays(Path::new("/home/ann/Documents/Bible Notes 2"), &sandbox(true)));
+        for d in ["/home/ann/.var/app/io.github.fonzi.Bible/data/Bible Notes", "/run/user/1000/doc/3f2a/Notes"] {
+            assert!(stays(Path::new(d), &sandbox(false)), "{d}");
+        }
+        let mut c = Config { notes_dir: notes.into(), ..Default::default() };
+        c.keep_notes_for_good(&sandbox(true));
+        assert_eq!(c.notes_dir, Path::new(notes), "shared: where they are");
+        c.keep_notes_for_good(&sandbox(false));
+        assert_eq!(c.notes_dir, dirs::data_dir().unwrap().join("Bible Notes"), "not shared: the app's own folder");
+    }
+
+    /// The Flatpak is given the folder the app keeps notes and studies in.
+    #[test]
+    fn the_flatpak_shares_the_notes_folder() {
+        let m: serde_json::Value = serde_json::from_str(include_str!("../../packaging/flatpak/io.github.fonzi.Bible.json")).unwrap();
+        let folder = Config::default().notes_dir.file_name().unwrap().to_string_lossy().into_owned();
+        let want = format!("--filesystem=xdg-documents/{folder}:create");
+        assert!(m["finish-args"].as_array().unwrap().iter().any(|a| a == want.as_str()), "{want}");
+    }
 
     #[test]
     fn one_bad_setting_costs_only_itself() {

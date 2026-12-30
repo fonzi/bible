@@ -11,7 +11,8 @@
     "--socket=wayland",
     "--socket=fallback-x11",
     "--device=dri",
-    "--socket=pulseaudio"
+    "--socket=pulseaudio",
+    "--filesystem=xdg-documents/Bible Notes:create"
   ],
   "build-options": {
     "append-path": "/usr/lib/sdk/rust-stable/bin",

@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **In the Flatpak, notes, highlights and studies are kept.** They were gone
+  each time Bible was closed, as the Flatpak couldn't reach Documents/Bible
+  Notes and nothing said so. It can now, that folder and no other. The .deb and
+  Arch packages always kept them.
+- Bible could close by itself when a verse's menu closed.
+
 ## 0.23.0
 
 - **Characters**, in the sidebar: everyone the Bible names, 3,151 of them,

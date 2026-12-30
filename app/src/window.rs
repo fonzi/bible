@@ -195,6 +195,19 @@ fn tooltips_give_way(window: &adw::ApplicationWindow) {
     window.add_controller(g);
 }
 
+/// Keeps what has the keyboard, and what had it, a moment longer. When a menu
+/// goes with the keyboard in it, GTK looks for somewhere else to put it; on a
+/// verse with a link it then looks at what had it before, which it has just
+/// let go of itself (gtk_label_grab_focus, GTK 4.14 to 4.18 at least): a crash.
+pub(crate) fn what_had_the_keyboard_outlives_it(window: &impl IsA<gtk::Window>) {
+    let held: Rc<std::cell::RefCell<Option<gtk::Widget>>> = Rc::default();
+    window.as_ref().connect_focus_widget_notify(move |win| {
+        let had = held.replace(gtk::prelude::GtkWindowExt::focus(win));
+        // let go once GTK is done with it
+        gtk::glib::idle_add_local_once(move || drop(had));
+    });
+}
+
 /// The keyboard is never left on something that isn't there. Closing a dialog
 /// gives the focus back to what had it, and that can be an entry of a menu
 /// that has closed: from then on no key did anything, not even Tab.
@@ -318,6 +331,7 @@ pub fn build(app: &adw::Application, present: bool) -> Rc<Ctx> {
         .width_request(360)
         .height_request(400)
         .build();
+    what_had_the_keyboard_outlives_it(&window);
     let _ = ctx.window.set(window.clone());
 
     let stack = gtk::Stack::new();
@@ -917,4 +931,35 @@ mod tests {
         });
     }
 
+
+    /// The owner's crash, 29 December 2026: a verse menu closed, and GTK read
+    /// the button in it that had the keyboard after letting go of it.
+    #[test]
+    fn what_had_the_keyboard_is_there_until_gtk_is_done_with_it() {
+        crate::testutil::gtk_test(|| {
+            let verse = gtk::Label::new(None);
+            verse.set_markup("And the servant took <a href=\"x\">ten camels</a>");
+            let row = gtk::Box::new(gtk::Orientation::Vertical, 0);
+            row.append(&verse);
+            let win = gtk::Window::builder().child(&row).build();
+            super::what_had_the_keyboard_outlives_it(&win);
+            win.present();
+            crate::testutil::pump();
+            // a menu's button has the keyboard, and the menu is taken away: only
+            // the window still holds the button
+            let button = gtk::Button::with_label("Note");
+            row.append(&button);
+            assert!(button.grab_focus());
+            row.remove(&button);
+            let gone = button.downgrade();
+            drop(button);
+            assert!(gone.upgrade().is_some(), "the window has it");
+            // what GTK does next
+            assert!(verse.grab_focus());
+            assert!(gone.upgrade().is_some(), "still there when GTK looks back at it");
+            crate::testutil::pump();
+            assert!(gone.upgrade().is_none(), "and not kept for good");
+            win.destroy();
+        });
+    }
 }
