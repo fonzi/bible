@@ -39,6 +39,14 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.23.1" date="2026-12-29">
+      <description>
+        <ul>
+          <li>In the Flatpak, notes, highlights and studies are kept. They were gone each time Bible was closed, as the Flatpak couldn't reach Documents/Bible Notes and nothing said so. It can now, that folder and no other. The .deb and Arch packages always kept them.</li>
+          <li>Bible could close by itself when a verse's menu closed.</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.23.0" date="2026-12-29">
       <description>
         <ul>
@@ -410,18 +418,6 @@
           <li>Much more of the app in Spanish. Downloads, the Reading room, the reader and its panels, cross-references, the church fathers, the timeline, search, bookmarks and plans now follow the app's language; 260 strings are translated, up from 116. A few spots are still in English.</li>
           <li>Church history articles offline. On Today, Save articles for offline downloads a short Wikipedia article for each church history event (the one Wikipedia's search finds closest), and Read shows it without the internet.</li>
           <li>Reinstall from Downloads. Modules you downloaded show a Reinstall button in Browse, which downloads them again over the old copy: handy for a module that's damaged, or a map module installed before its pictures came along.</li>
-        </ul>
-      </description>
-    </release>
-    <release version="0.10.0" date="2026-11-27">
-      <description>
-        <ul>
-          <li>The Reading room has a section list on the left with counts (Books, Devotionals, Dictionaries, Church fathers, the Quran), like Downloads.</li>
-          <li>Books in the Reading room get a Contents panel beside the text, with a search box and the current section highlighted, like the church fathers and the Quran.</li>
-          <li>Change the Bible in the cross-reference views with the new version menu in the header, without going back to the reader. It changes your reading Bible too, so both stay in step.</li>
-          <li>Cross-references are worked out again when a Bible is updated, and old saved copies are cleared away instead of piling up.</li>
-          <li>A book page whose pictures weren't downloaded (modules installed before 0.9.21) now says so, with a button to Downloads.</li>
-          <li>Behind the scenes: the Quran download is now tested against Tanzil on every build, a download site that's briefly down no longer holds up a release, and the code is split into smaller, steadier pieces.</li>
         </ul>
       </description>
     </release>

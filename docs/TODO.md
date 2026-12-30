@@ -6,7 +6,7 @@ source that will last (Wikimedia Commons, Wikipedia, CrossWire, public
 archives), even if the user has to click Download. We don't invent data:
 anything shown as fact comes from a named source.
 
-Last release: 0.23.0. What's done is in CHANGELOG.md (by release, and under
+Last release: 0.23.1. What's done is in CHANGELOG.md (by release, and under
 "Unreleased" for what's waiting); this file lists only what's left.
 
 ## Characters and family trees

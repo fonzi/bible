@@ -14,6 +14,8 @@ one() { cd app && xvfb-run -a "$1" --exact $(cat "$2") >"$2.log" 2>&1; echo $? >
 export -f one
 seq 0 $((n - 1)) | xargs -P "${JOBS:-$(nproc)}" -I{} bash -c "one '$bin' '$out/part{}'"
 cargo test --workspace --exclude bible-app --no-fail-fast >"$out/rest.log" 2>&1; echo $? >"$out/rest.rc"
+# the app's checks outside itself: what the packages install and may reach
+cargo test -p bible-app --test '*' --no-fail-fast >"$out/packages.log" 2>&1; echo $? >"$out/packages.rc"
 ran=$(cat "$out"/*.log | sed -n 's/^test result: .* \([0-9]*\) passed; \([0-9]*\) failed.*/\1 \2/p' | awk '{p+=$1; f+=$2} END {print p " passed, " f " failed"}')
 echo "$ran ($(wc -l <"$out/all") in the app). Logs: $out"
 grep -h 'panicked at' -A4 "$out"/*.log | grep -v '^ *[0-9]*:\|^ *at ' | cut -c1-300 | head -60

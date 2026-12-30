@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.23.1
 
 - **In the Flatpak, notes, highlights and studies are kept.** They were gone
   each time Bible was closed, as the Flatpak couldn't reach Documents/Bible
