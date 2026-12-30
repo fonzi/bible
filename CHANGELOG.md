@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.24.0
 
 - **A plus at the top**, after the Bible's name: a new tab, study or note.
 - **One button opens and closes the side panel**, always by the window's own

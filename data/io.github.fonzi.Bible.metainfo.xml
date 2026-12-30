@@ -39,6 +39,25 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.24.0" date="2026-12-29">
+      <description>
+        <ul>
+          <li>A plus at the top, after the Bible's name: a new tab, study or note.</li>
+          <li>One button opens and closes the side panel, always by the window's own buttons; what's in the panel is chosen in the panel. The three-dot menu is short now: text size, full screen, copy, save.</li>
+          <li>Save over a study: "Save changes" shows beside its name when you've changed it, and Ctrl+S does the same, or keeps your tabs as a new study. Keeping one under a name you have asks whether to replace it.</li>
+          <li>Switch study is a plain list: a name, its passages, and one click.</li>
+          <li>Wikipedia articles on people and on the timeline's events, downloaded into the app with their pictures and read there. An article counts only if it names one of that person's own verses, so a namesake's never shows. For people there's also the Encyclopædia Britannica of 1911, free and secular.</li>
+          <li>The family tree links who's named together. Press someone, and thin gold lines go to everyone of their time named in the same verses; the list says how often, and where.</li>
+          <li>On the tree nobody stands before Adam but God, the angels and the demons. Who has no date stands where the text first names them, and their page says so. Jesus is in gold, as God is.</li>
+          <li>Characters and family trees are in the Reading room, not in the sidebar.</li>
+          <li>The parts of a character's page and of the timeline's panel fold, and stay as you leave them.</li>
+          <li>The commentary is one that covers the book you're reading. If yours has nothing on it, it says so and names those that do.</li>
+          <li>The verse button says "v. 1" in a new chapter, not "Verse".</li>
+          <li>"You're not connected to the internet" showed on the first press, online.</li>
+          <li>The page no longer asks for more than half a screen as the panel closes.</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.23.1" date="2026-12-29">
       <description>
         <ul>
@@ -409,15 +428,6 @@
       <description>
         <ul>
           <li>Fixed: choosing another Bible in the cross-reference views' version menu froze the app. A new automatic test switches Bibles there on every build.</li>
-        </ul>
-      </description>
-    </release>
-    <release version="0.11.0" date="2026-11-27">
-      <description>
-        <ul>
-          <li>Much more of the app in Spanish. Downloads, the Reading room, the reader and its panels, cross-references, the church fathers, the timeline, search, bookmarks and plans now follow the app's language; 260 strings are translated, up from 116. A few spots are still in English.</li>
-          <li>Church history articles offline. On Today, Save articles for offline downloads a short Wikipedia article for each church history event (the one Wikipedia's search finds closest), and Read shows it without the internet.</li>
-          <li>Reinstall from Downloads. Modules you downloaded show a Reinstall button in Browse, which downloads them again over the old copy: handy for a module that's damaged, or a map module installed before its pictures came along.</li>
         </ul>
       </description>
     </release>

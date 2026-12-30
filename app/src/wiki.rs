@@ -1081,7 +1081,7 @@ mod finding_tests {
     #[ignore = "needs the internet; run with --ignored download_urls"]
     fn download_urls_articles_on_people() {
         // (a pause between them, as between two people looking)
-        for (id, want) in [("Molech@Lev.18.21", "Moloch"), ("Pagiel@Num.1.13", "Pagiel"), ("Zur@Num.31.8", "Zur"), ("Ruth@Rut.1.4", "Ruth"), ("Nicodemus@Jhn.3.1", "Nicodemus"), ("Zechariah@Luk.1.5", "Zechariah (New Testament figure)")] {
+        for (id, want) in [("Molech@Lev.18.21", "Moloch"), ("Pagiel@Num.1.13", "Pagiel"), ("Zur@Num.31.8", "Zur"), ("Ruth@Rut.1.4", "Ruth"), ("Nicodemus@Jhn.3.1", "Nicodemus"), ("Zechariah@Luk.1.5", "Zechariah, father of John the Baptist")] {
             std::thread::sleep(std::time::Duration::from_secs(3));
             let got = find(&net(), From::Wikipedia, &who(id)).unwrap_or_else(|e| panic!("{id}: {e}"));
             println!("{id}: {got:?}");
