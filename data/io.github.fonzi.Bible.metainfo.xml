@@ -39,6 +39,68 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.23.0" date="2026-12-29">
+      <description>
+        <ul>
+          <li>Characters, in the sidebar: everyone the Bible names, 3,151 of them, with angels, demons and other gods. Each has a page: who they are, their family, and every verse that names them. People who share a name are never mixed: the first verse that names them is beside it.</li>
+          <li>Family trees: everyone on one tree, over time, from Adam to Jesus and all the families beside them. Drag, zoom, or find someone by name. By keyboard the arrows walk from parent to child, and a screen reader says who it is.</li>
+          <li>Press a verse, and who it names is there to open: that Zechariah, and not another.</li>
+          <li>A character's page opens with the verse that first names them, then plain facts: their family, and where they're named. What Easton's Bible Dictionary (1897, public domain) says is one click away, under his name.</li>
+          <li>They're easy to find: search for a name, or "who is Moses", and they come before the verses. Double-click a name or a word in the Bible to ask who it is or what it means.</li>
+          <li>All of it from STEPBible's data, checked against the text and marked where it isn't certain. Nothing written by an AI.</li>
+          <li>Add note opens your note, and no commentary with it.</li>
+          <li>Listen reads from the verse you're on. If the computer's voice doesn't answer, it says so. When a recording isn't downloaded, or can't be, the computer's voice reads instead.</li>
+          <li>Search offers the word you meant when it's misspelt, and a passage typed there opens in a Bible that has it.</li>
+          <li>Search finds the psalms' titles too, such as "Song of degrees".</li>
+          <li>By keyboard, Tab no longer stays on a verse for ever, and F6 to the sidebar and back returns to your verse.</li>
+          <li>The Orthodox calendar marks every strict fast as one, and says when fish stops before Christmas.</li>
+          <li>Word study starts with the word you pressed and its meaning in plain English, before the Greek or Hebrew.</li>
+          <li>A new install starts with one question: which Bible reads best to you, the King James or the World English Bible, each with a verse to compare. It downloads while you carry on. Then a daily devotional if you'd like one, the look (light or dark, colour, opening screen and loading animation), and in. Picking a devotional no longer closes the welcome and leaves you in Downloads, and you can go back at every step.</li>
+          <li>Bibles in every language can be found and picked right there, your own language first. Coming from e-Sword or another app is part of the same path.</li>
+          <li>The accent colours show as the colours they are, and you can type a hex code of your own or pick from a colour wheel. Any colour stays readable.</li>
+          <li>Highlights and studies take any colour too: press + after their colours and type a hex code, or pick from the wheel. In Preferences, Reading, each highlight colour can be renamed, changed and put back, and new ones added. A colour can be named right where you make it.</li>
+          <li>Every card on Today can be switched off, in Preferences or by right-clicking it.</li>
+          <li>Four new opening screens: Lamp, Dawn, Scroll and Journey, which follows Abraham from Ur to Canaan on a real map. Four new loading animations: spinning dots, a star, a dove and a tesseract. The fish swims forward.</li>
+          <li>The page for bringing a study over scrolls as one: opening its help no longer cuts the notice above it in half.</li>
+          <li>About opens on its first page and at its full height each time. Closed while on Details, it came back there, a few lines high.</li>
+          <li>With the keyboard only: closing Preferences, or any window opened from the main menu, no longer leaves every key dead. F6 also reaches the side panel, Shift+F6 goes the other way, and the Menu key hides a card on Today.</li>
+          <li>The book list opens on the book you're reading, not at Genesis.</li>
+          <li>After you highlight a verse the keyboard is on that verse again.</li>
+          <li>A verse's menu has its footnotes, and a screen reader says a verse has one (it read their marks as "star").</li>
+          <li>The first setup tells a screen reader which step it's on, and ends with the keys to get around by.</li>
+          <li>A devotional you picked with no internet is remembered: Today says it's still to come, with a button to get it.</li>
+          <li>A screen reader reads the commentary on your verse, not the whole chapter's. Escape comes out of the side panel, back to your verse.</li>
+          <li>Places no longer show a line describing them: our source says an AI wrote those. A place shows the first verse that names it instead.</li>
+          <li>About says where everything comes from, and which parts have no source yet; the full list is in SOURCES.md.</li>
+          <li>The timeline's eras and years stay at the top as you scroll down.</li>
+          <li>A button's label no longer stays over the menu it opened.</li>
+          <li>Preferences: − and + change the text size again; they always went back to 15.</li>
+          <li>Today's "What's happening" gives a psalm's title whole, not a word a line.</li>
+          <li>Closing the main menu with Escape gives the keyboard back to the text.</li>
+          <li>"Exodus 99" says how many chapters Exodus has, and you stay where you are. It used to open a page for it.</li>
+          <li>By keyboard, the next and previous chapter say their name and put you on verse 1. They left you on the last verse, or said nothing.</li>
+          <li>"Pick up where you left off" no longer jumps to a chapter's last verse.</li>
+          <li>The end of a chapter leads on to the next. In a reading plan it goes on to the day's next chapter, and marks the day as done; Today says when you're done for the day. There's a new plan: John in three weeks, a chapter a day.</li>
+          <li>Search is much faster, puts "Mary" before "summary", and finds a phrase with one word remembered wrong ("quiet small voice"). It also takes "the lord's" and "Judea" however they're spelt in your Bible, and the King James names: Noe, Esaias, Elisabeth.</li>
+          <li>"Jude 5" opens Jude, verse 5.</li>
+          <li>Back returns to the verse you had read to, and tabs pressed quickly keep their verses.</li>
+          <li>A reading plan counts the days you tick at once.</li>
+          <li>Guide Me works from partway down a chapter, and ends on Today.</li>
+          <li>"Remove Study" can be seen in a study's menu: it was white on white.</li>
+          <li>A right click no longer opens the side panel by itself on a new install. Preferences, Reader has the switch.</li>
+          <li>Church fathers has its own icon, a scroll, not a person.</li>
+          <li>With no internet, looking someone up on Wikipedia or getting a theme says so, and you can try again.</li>
+          <li>A new install starts on the text alone; the side panel opens when you want it, and stays as you leave it.</li>
+          <li>The highlight colours are called what they look like, Yellow or Blue, until you name them yourself. Yours keep the names they have.</li>
+          <li>αא is in the header once you have the Greek or Hebrew. Until then it's in the ⋮ menu, by name.</li>
+          <li>A new search clears the last one's verses at once.</li>
+          <li>Stopping the reading aloud no longer leaves a program running in the background when the desktop's speech service doesn't answer.</li>
+          <li>A study's only tab no longer shows a × that did nothing.</li>
+          <li>With the arrow keys in the sidebar, the page that's open stays highlighted.</li>
+          <li>The side panel says "Matthew Henry's Concise Commentary", not "MHCC", and the notes' settings say what they do without "Markdown".</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.21.1" date="2026-12-26">
       <description>
         <ul>
@@ -360,15 +422,6 @@
           <li>Cross-references are worked out again when a Bible is updated, and old saved copies are cleared away instead of piling up.</li>
           <li>A book page whose pictures weren't downloaded (modules installed before 0.9.21) now says so, with a button to Downloads.</li>
           <li>Behind the scenes: the Quran download is now tested against Tanzil on every build, a download site that's briefly down no longer holds up a release, and the code is split into smaller, steadier pieces.</li>
-        </ul>
-      </description>
-    </release>
-    <release version="0.9.22" date="2026-11-27">
-      <description>
-        <ul>
-          <li>Bible references in Wikipedia articles open in the app. Tap a reference such as John 3:16 in a book's introduction to go straight to it; the articles' other links no longer open the browser. This works for articles you've already saved too.</li>
-          <li>The map covers the whole world, so far-off places such as Tarshish, Cush, Sheba and India sit on real land (Natural Earth, public domain).</li>
-          <li>Zoom buttons on the map, and smoother zooming with a touchpad: you can always zoom back in, or show all places again.</li>
         </ul>
       </description>
     </release>

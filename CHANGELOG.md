@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.23.0
 
 - **Characters**, in the sidebar: everyone the Bible names, 3,151 of them,
   with angels, demons and other gods. Each has a page: who they are, their
