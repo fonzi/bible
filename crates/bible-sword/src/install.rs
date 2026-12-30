@@ -7,6 +7,7 @@ use flate2::read::GzDecoder;
 use std::fs;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::Ordering::Relaxed;
 use std::time::Duration;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -81,6 +82,10 @@ impl RemoteModule {
     pub fn version(&self) -> String {
         self.conf.get_or("Version", "1.0").to_string()
     }
+    /// How much room it takes, as its source states.
+    pub fn size(&self) -> Option<u64> {
+        self.conf.get("InstallSize")?.trim().parse().ok().filter(|&n| n > 0)
+    }
     pub fn lang(&self) -> String {
         self.conf.get_or("Lang", "en").to_string()
     }
@@ -135,6 +140,87 @@ fn agent(url: &str) -> ureq::Agent {
         .build()
 }
 
+/// A download someone can watch and stop: whatever this thread fetches
+/// inside `watching` is counted here.
+#[derive(Default)]
+pub struct Watch {
+    pub stop: std::sync::atomic::AtomicBool,
+    /// of the file that's coming: how much is here, and how much there is (0: not said)
+    pub done: std::sync::atomic::AtomicU64,
+    pub of: std::sync::atomic::AtomicU64,
+    /// everything so far
+    pub sum: std::sync::atomic::AtomicU64,
+}
+
+/// What a stopped download's error says.
+pub const STOPPED: &str = "Stopped";
+
+thread_local! {
+    static WATCH: std::cell::RefCell<Option<std::sync::Arc<Watch>>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Runs `f` with its downloads counted on `w`, and ended when `w` says stop.
+pub fn watching<T>(w: std::sync::Arc<Watch>, f: impl FnOnce() -> T) -> T {
+    let was = WATCH.with(|x| x.borrow_mut().replace(w));
+    let r = f();
+    WATCH.with(|x| *x.borrow_mut() = was);
+    r
+}
+
+/// Whether what this thread is downloading was told to stop.
+pub fn stopped() -> bool {
+    WATCH.with(|x| x.borrow().as_ref().is_some_and(|w| w.stop.load(Relaxed)))
+}
+
+/// Waits, unless it's told to stop.
+pub fn pause(d: Duration) {
+    let end = std::time::Instant::now() + d;
+    while !stopped() && std::time::Instant::now() < end {
+        std::thread::sleep(Duration::from_millis(100).min(d));
+    }
+}
+
+fn stop_error() -> io::Error {
+    io::Error::new(io::ErrorKind::Interrupted, STOPPED)
+}
+
+/// Reads through to `from`, counting on this thread's watch.
+pub struct Counted<R>(R);
+
+impl<R: Read> Counted<R> {
+    pub fn new(from: R, of: u64) -> Counted<R> {
+        WATCH.with(|x| {
+            if let Some(w) = x.borrow().as_ref() {
+                w.done.store(0, Relaxed);
+                w.of.store(of, Relaxed);
+            }
+        });
+        Counted(from)
+    }
+}
+
+impl<R: Read> Read for Counted<R> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        if stopped() {
+            // (not Interrupted: a reader would only try again)
+            return Err(io::Error::other(STOPPED));
+        }
+        let n = self.0.read(buf)?;
+        WATCH.with(|x| {
+            if let Some(w) = x.borrow().as_ref() {
+                w.done.fetch_add(n as u64, Relaxed);
+                w.sum.fetch_add(n as u64, Relaxed);
+            }
+        });
+        Ok(n)
+    }
+}
+
+/// How large an answer says it is.
+fn length(r: &ureq::Response) -> u64 {
+    r.header("Content-Length").and_then(|v| v.parse().ok()).unwrap_or(0)
+}
+
 /// Fetch a URL into memory (None on 404).
 pub fn get_bytes(url: &str) -> io::Result<Option<Vec<u8>>> {
     get(url)
@@ -144,10 +230,14 @@ fn get(url: &str) -> io::Result<Option<Vec<u8>>> {
     if is_offline() {
         return Err(offline_error());
     }
+    if stopped() {
+        return Err(stop_error());
+    }
     match agent(url).get(url).call() {
         Ok(resp) => {
             let mut buf = Vec::new();
-            resp.into_reader()
+            let n = length(&resp);
+            Counted::new(resp.into_reader(), n)
                 .take(512 * 1024 * 1024)
                 .read_to_end(&mut buf)?;
             Ok(Some(buf))
@@ -167,6 +257,9 @@ pub fn download_file(
     if is_offline() {
         return Err(offline_error());
     }
+    if stopped() {
+        return Err(stop_error());
+    }
     let resp = match agent(url).get(url).call() {
         Ok(r) => r,
         Err(ureq::Error::Status(404, _)) => {
@@ -177,20 +270,23 @@ pub fn download_file(
         }
         Err(e) => return Err(io::Error::other(e.to_string())),
     };
-    let total: u64 = resp
-        .header("Content-Length")
-        .and_then(|v| v.parse().ok())
-        .unwrap_or(0);
+    let total = length(&resp);
     if let Some(dir) = dest.parent() {
         fs::create_dir_all(dir)?;
     }
     let tmp = dest.with_extension("part");
     let mut out = fs::File::create(&tmp)?;
-    let mut reader = resp.into_reader().take(2 * 1024 * 1024 * 1024);
+    let mut reader = Counted::new(resp.into_reader(), total).take(2 * 1024 * 1024 * 1024);
     let mut buf = vec![0u8; 64 * 1024];
     let mut done = 0u64;
     loop {
-        let n = reader.read(&mut buf)?;
+        let n = match reader.read(&mut buf) {
+            Ok(n) => n,
+            Err(e) => {
+                let _ = fs::remove_file(&tmp);
+                return Err(e);
+            }
+        };
         if n == 0 {
             break;
         }
@@ -678,6 +774,14 @@ mod import_tests {
         let root = tempfile_path::P::new("d");
         assert!(import_zip(&z.0, &root.0).is_err());
     }
+}
+
+/// How large a download is, asked of its server without downloading it.
+pub fn size_of(url: &str) -> Option<u64> {
+    if is_offline() {
+        return None;
+    }
+    agent(url).head(url).call().ok()?.header("Content-Length")?.parse().ok().filter(|&n| n > 0)
 }
 
 /// Ask a server whether a download is still there, without downloading it:

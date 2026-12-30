@@ -1,6 +1,6 @@
 # Everyone the Bible names, from STEPBible's TIPNR (CC BY 4.0, STEPBible.org /
 # Tyndale House, Cambridge), and where each stands on the family tree.
-#   python3 tools/mkpeople.py "TIPNR ....txt" crates/bible-core/data/people.tsv.gz
+#   python3 tools/mkpeople.py "TIPNR ....txt" crates/bible-core/data/people.tsv.gz "Translators Amalgamated OT+NT"
 #
 # Only the data: names, family, time, tribe and verses. Never the @Briefest,
 # @Brief, @Short or @Article lines: TIPNR's header says they were adapted from
@@ -12,7 +12,7 @@
 #   tree-parent  second-parent  flags  layer  refs
 # People point at each other by line number; "?" after one is TIPNR's own
 # doubt, "a" an ancestor rather than a parent.
-import collections as C, gzip, re, sys
+import collections as C, gzip, os, re, sys
 sys.setrecursionlimit(20000)
 STEP = dict(Gen="Gen",Exo="Exod",Lev="Lev",Num="Num",Deu="Deut",Jos="Josh",Jdg="Judg",Rut="Ruth",
  **{"1Sa":"1Sam","2Sa":"2Sam","1Ki":"1Kgs","2Ki":"2Kgs","1Ch":"1Chr","2Ch":"2Chr"},Ezr="Ezra",Neh="Neh",
@@ -419,6 +419,20 @@ def role(p):
     if r == 'Person': return ''
     r = re.sub(r' (?:from or )?of$', '', r).replace('Barnabus', 'Barnabas')
     return re.sub(r'\s*\(\?\)$', '', r) if 0 < len(r) < 48 and '@' not in r else ''
+def refs_of_god(folder):
+    # TIPNR stops at "Gen.2.4; etc." for God: his verses are the ones whose words
+    # STEPBible's tagged text marks as him (TAHOT: "»LORD@Gen.1.1"; TAGNT: theos
+    # as a title, "N-GSM-T", not "a god" or "gods"). "Lord" in the New Testament
+    # is left out: the tags don't say whether God or Jesus is meant.
+    o = set()
+    for f in sorted(os.listdir(folder)):
+        if not f.startswith(('TAHOT', 'TAGNT')): continue
+        greek = f.startswith('TAGNT')
+        for line in open(os.path.join(folder, f), encoding='utf-8'):
+            m = re.match(r'([1-3]?[A-Z][a-z]+)\.(\d+)\.(\d+)', line)
+            if m and m[1] in STEP and (re.search(r'\tG2316=N-[NGDAV]SM-T\b', line) if greek else '»LORD@Gen.1.1' in line):
+                o.add((BOOKS.index(m[1]), int(m[2]), max(1, int(m[3]))))
+    return ' '.join(f'{STEP[BOOKS[b]]}.{c}.{v}' for b, c, v in sorted(o))
 def refs(k):
     o = []; b = c = None
     for part in re.split(r'[;,]\s*', P[k]['all']):
@@ -445,7 +459,7 @@ for k in ks:
     tribe = p['tribe'].strip()
     tribe = '' if tribe.startswith('>') or kind(k) != 'p' or tribe == 'Early Patriarch' else re.sub(r'\?? \(in.*', '', tribe)
     fam = kind(k) == 'p'
-    r = 'Gen.1.1' if k == LK else refs(k)
+    r = refs_of_god(sys.argv[3]) if k == LK else refs(k)
     rows.append([re.sub(r'-\w*$', '', k), name(k), also(k), kind(k), {'Male': 'm', 'Female': 'f', 'Group': 'g'}.get(p['type'], ''), role(p) if fam else '',
         '' if e is None else str(e), tribe, many(p['par'], k) if fam else '', many(p['mate'], k) if fam else '', many(p['sib'], k) if fam else '',
         str(d), f'{y:g}' if y == int(y) else f'{y:.1f}', str(ix.get(par.get(k), '')), str(ix.get(second.get(k), '')), str(flags), str(LAYER.get(k, 0)), r])

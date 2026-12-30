@@ -62,6 +62,8 @@ pub struct Config {
     pub style: String,
     pub text_size: f64,
     pub red_letters: bool,
+    /// what the bar at the bottom doesn't tell (`statusbar::PARTS`)
+    pub bar_off: Vec<String>,
     pub verse_numbers: bool,
     pub show_apocrypha: bool,
     pub feature_tips: bool,
@@ -195,6 +197,7 @@ impl Default for Config {
             style: "system".into(),
             text_size: 15.0,
             red_letters: true,
+            bar_off: vec![],
             verse_numbers: true,
             show_apocrypha: false,
             feature_tips: true,
@@ -495,6 +498,18 @@ impl Config {
         }
         self.palette.push(HighlightColour { id: id.clone(), name: hex.to_uppercase(), hex: hex.to_lowercase() });
         id
+    }
+
+    /// Whether the bar at the bottom tells this (`statusbar::PARTS`).
+    pub fn bar_shows(&self, part: &str) -> bool {
+        !self.bar_off.iter().any(|p| p == part)
+    }
+
+    pub fn set_bar_shows(&mut self, part: &str, on: bool) {
+        self.bar_off.retain(|p| p != part);
+        if !on {
+            self.bar_off.push(part.into());
+        }
     }
 
     pub fn sources(&self) -> Vec<bible_sword::Source> {

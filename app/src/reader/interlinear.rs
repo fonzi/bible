@@ -286,10 +286,11 @@ impl Reader {
         let me = self.clone();
         glib::spawn_future_local(async move {
             let res = gtk::gio::spawn_blocking(move || {
-                bible_step::download(pack, &mut |d, t| {
-                    let _ = tx.send((d, t));
+                crate::jobs::run(&format!("pack:{}", pack.id()), pack.title(), "bibleapp-words-symbolic", Some(pack.bytes()), || {
+                    bible_step::download(pack, &mut |d, t| {
+                        let _ = tx.send((d, t));
+                    })
                 })
-                .map_err(|e| e.to_string())
             })
             .await;
             tick.remove();
@@ -385,6 +386,7 @@ pub(super) fn pane() -> Pane {
     let il_dl_box = gtk::Box::new(gtk::Orientation::Vertical, 12);
     il_dl_box.append(&il_dl_btn);
     il_dl_box.append(&il_progress);
+    il_dl_box.set_widget_name("il-download");
     il_missing.set_child(Some(&il_dl_box));
     let il_loading = crate::loader::new(72);
     let il_stack = gtk::Stack::new();

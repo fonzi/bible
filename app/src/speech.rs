@@ -35,25 +35,143 @@ pub struct Way {
     pub language: String,
 }
 
-/// Whether the desktop can read aloud here.
-/// The speech program: spd-say, or in tests a stand-in.
-fn program() -> std::path::PathBuf {
+/// The speech program: spd-say, or in tests a stand-in. Where there's none
+/// (a Flatpak hasn't it), this app does what's asked of it here: see [`say`].
+fn program() -> Command {
     #[cfg(test)]
     if let Some(p) = tests::STAND_IN.lock().unwrap_or_else(|e| e.into_inner()).clone() {
-        return p;
+        return Command::new(p);
     }
-    "spd-say".into()
+    if !has_program() {
+        if let Ok(me) = std::env::current_exe() {
+            let mut c = Command::new(me);
+            c.arg(SAY);
+            return c;
+        }
+    }
+    Command::new("spd-say")
 }
 
-pub fn available() -> bool {
+fn has_program() -> bool {
     gtk::glib::find_program_in_path("spd-say").is_some()
+}
+
+/// Whether the desktop can read aloud here.
+pub fn available() -> bool {
+    has_program() || socket().exists()
+}
+
+/// `bible-app --say …` speaks as `spd-say …` does.
+pub const SAY: &str = "--say";
+
+/// Where speech-dispatcher listens. (Its folder is shared with the Flatpak.)
+fn socket() -> std::path::PathBuf {
+    gtk::glib::user_runtime_dir().join("speech-dispatcher/speechd.sock")
+}
+
+/// What spd-say does with the arguments used here (-w -e -r -l -y, -L, -S), in
+/// speech-dispatcher's own words (SSIP). False: it couldn't.
+pub fn say(args: &[String]) -> bool {
+    let mut text = String::new();
+    if !args.iter().any(|a| a == "-L" || a == "-S") && std::io::Read::read_to_string(&mut std::io::stdin(), &mut text).is_err() {
+        return false;
+    }
+    match say_at(&socket(), args, &text) {
+        Ok(out) => {
+            print!("{out}");
+            true
+        }
+        Err(e) => {
+            eprintln!("speech: {e}");
+            false
+        }
+    }
+}
+
+/// A conversation with speech-dispatcher.
+struct Talk<S: std::io::Read + Write> {
+    line: std::io::BufReader<S>,
+}
+
+impl<S: std::io::Read + Write> Talk<S> {
+    fn send(&mut self, what: &str) -> std::io::Result<()> {
+        self.line.get_mut().write_all(what.as_bytes())
+    }
+
+    /// An answer: lines of "250-…", and a last one, "250 …".
+    fn hear(&mut self) -> std::io::Result<(String, Vec<String>)> {
+        use std::io::{BufRead, Error};
+        let mut rows = vec![];
+        loop {
+            let mut l = String::new();
+            if self.line.read_line(&mut l)? == 0 {
+                return Err(Error::other("it hung up"));
+            }
+            let l = l.trim_end();
+            match (l.get(..3), l.get(3..4)) {
+                (Some(code), Some("-")) if code.bytes().all(|b| b.is_ascii_digit()) => rows.push(l[4..].to_string()),
+                (Some(code), _) if code.bytes().all(|b| b.is_ascii_digit()) => return Ok((code.to_string(), rows)),
+                _ => return Err(Error::other(format!("it said {l:?}"))),
+            }
+        }
+    }
+
+    fn ask(&mut self, what: &str) -> std::io::Result<(String, Vec<String>)> {
+        // (one command a line, whatever a voice is called)
+        self.send(&format!("{}\r\n", what.replace(['\r', '\n'], " ")))?;
+        self.hear()
+    }
+
+    /// The same, for what has to work.
+    fn must(&mut self, what: &str) -> std::io::Result<Vec<String>> {
+        match self.ask(what)? {
+            (code, rows) if code.starts_with('2') => Ok(rows),
+            (code, _) => Err(std::io::Error::other(format!("{what}: {code}"))),
+        }
+    }
+}
+
+fn say_at(at: &std::path::Path, args: &[String], text: &str) -> std::io::Result<String> {
+    #[cfg(unix)]
+    let line = std::os::unix::net::UnixStream::connect(at)?;
+    #[cfg(not(unix))]
+    let line = std::net::TcpStream::connect(at.to_string_lossy().as_ref())?;
+    let mut it = Talk { line: std::io::BufReader::new(line) };
+    it.must("SET SELF CLIENT_NAME bible:bible-app:main")?;
+    if args.iter().any(|a| a == "-S") {
+        return it.must("STOP ALL").map(|_| String::new());
+    }
+    if args.iter().any(|a| a == "-L") {
+        return Ok(it.must("LIST SYNTHESIS_VOICES")?.iter().map(|r| format!("{}\n", r.replace('\t', " "))).collect());
+    }
+    let value = |flag: &str| args.iter().position(|a| a == flag).and_then(|i| args.get(i + 1)).filter(|v| !v.is_empty());
+    for (flag, name) in [("-r", "RATE"), ("-l", "LANGUAGE"), ("-y", "SYNTHESIS_VOICE")] {
+        if let Some(v) = value(flag) {
+            // (a voice it hasn't got: it speaks with another)
+            it.ask(&format!("SET SELF {name} {v}"))?;
+        }
+    }
+    it.must("SET SELF NOTIFICATION END ON")?;
+    it.must("SET SELF NOTIFICATION CANCEL ON")?;
+    it.must("SPEAK")?;
+    // (a dot alone ends the text: a line that starts with one gets another)
+    for l in text.lines() {
+        it.send(&format!("{}{l}\r\n", if l.starts_with('.') { "." } else { "" }))?;
+    }
+    it.must(".")?;
+    // until it's said: 702 is the end, 703 stopped
+    loop {
+        if matches!(it.hear()?.0.as_str(), "702" | "703") {
+            return Ok(String::new());
+        }
+    }
 }
 
 /// Asks the voice to be quiet, and doesn't let the asking go on: with no
 /// speech service to talk to, `spd-say -S` never ends and keeps a whole core
 /// busy, long after the app has closed.
 fn hush(most: std::time::Duration) {
-    let Ok(mut c) = Command::new(program()).arg("-S").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn() else { return };
+    let Ok(mut c) = program().arg("-S").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn() else { return };
     let since = std::time::Instant::now();
     while since.elapsed() < most {
         if !matches!(c.try_wait(), Ok(None)) {
@@ -85,7 +203,7 @@ pub fn parse_voices(text: &str) -> Vec<Voice> {
 
 /// The voices this computer has.
 pub fn voices() -> Vec<Voice> {
-    match Command::new(program()).arg("-L").output() {
+    match program().arg("-L").output() {
         Ok(o) if o.status.success() => parse_voices(&String::from_utf8_lossy(&o.stdout)),
         _ => vec![],
     }
@@ -189,7 +307,7 @@ impl Speaker {
                     continue;
                 }
                 let _ = tx.send(v);
-                let Ok(mut c) = Command::new(program()).args(args(&way)).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).spawn() else {
+                let Ok(mut c) = program().args(args(&way)).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).spawn() else {
                     end = FAILED;
                     break;
                 };
@@ -435,5 +553,55 @@ pub(super) mod tests {
         assert!(!s.is_speaking());
         s.stop();
         assert!(!s.is_speaking());
+    }
+
+    /// The owner's Flatpak: "speech-dispatcher, which isn't installed here". It
+    /// was; spd-say wasn't. What we say to it ourselves, against one that
+    /// answers as it does.
+    #[test]
+    #[cfg(unix)]
+    fn without_spd_say_the_app_speaks_to_the_desktop_itself() {
+        use std::io::{BufRead, BufReader};
+        let d = std::env::temp_dir().join(format!("ssip{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let at = d.join("speechd.sock");
+        let door = std::os::unix::net::UnixListener::bind(&at).unwrap();
+        let heard = Arc::new(Mutex::new(vec![]));
+        let h = heard.clone();
+        std::thread::spawn(move || {
+            for c in door.incoming().flatten() {
+                let mut out = c.try_clone().unwrap();
+                let mut speaking = false;
+                for l in BufReader::new(c).lines().map_while(Result::ok) {
+                    let l = l.trim_end().to_string();
+                    h.lock().unwrap().push(l.clone());
+                    let back = match l.as_str() {
+                        "." if speaking => "225-7\r\n225 OK MESSAGE QUEUED\r\n701-7\r\n701-1\r\n701 BEGIN\r\n702-7\r\n702-1\r\n702 END\r\n",
+                        _ if speaking => continue,
+                        "SPEAK" => {
+                            speaking = true;
+                            "230 OK RECEIVING DATA\r\n"
+                        }
+                        "LIST SYNTHESIS_VOICES" => "249-English (America)\ten-US\tnone\r\n249-Spanish\tes\tfemale1\r\n249 OK VOICE LIST SENT\r\n",
+                        x if x.contains("SYNTHESIS_VOICE Nobody") => "408 ERR NO SUCH VOICE\r\n",
+                        _ => "208 OK\r\n",
+                    };
+                    let _ = out.write_all(back.as_bytes());
+                }
+            }
+        });
+        let list = parse_voices(&say_at(&at, &["-L".into()], "").unwrap());
+        assert_eq!((list[0].name.as_str(), list[0].language.as_str(), list[1].variant.as_str()), ("English (America)", "en-US", "female1"));
+        let way = Way { rate: 20, voice: "Nobody".into(), language: "en".into() };
+        say_at(&at, &args(&way), "In the beginning\n.\nGod").unwrap();
+        say_at(&at, &["-S".into()], "").unwrap();
+        let heard = heard.lock().unwrap().clone();
+        for want in ["SET SELF RATE 20", "SET SELF LANGUAGE en", "In the beginning", "..", "God", "STOP ALL"] {
+            assert!(heard.iter().any(|l| l == want), "{want}: {heard:?}");
+        }
+        // no one there: it says so, and doesn't wait
+        assert!(say_at(&d.join("none"), &["-L".into()], "").is_err());
+        let _ = std::fs::remove_dir_all(&d);
     }
 }

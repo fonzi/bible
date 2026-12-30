@@ -517,9 +517,6 @@ msgstr "Obtener más"
 msgid "Get more books in Downloads"
 msgstr "Obtén más libros en Descargas"
 
-msgid "Get the full Wikipedia article with its pictures and maps. It downloads once and then reads offline; its links open Wikipedia and need internet."
-msgstr "Obtén el artículo completo de Wikipedia con sus imágenes y mapas. Se descarga una vez y luego se lee sin conexión."
-
 msgid "Get this article"
 msgstr "Obtener este artículo"
 
@@ -1672,9 +1669,6 @@ msgstr "Inglés moderno, con los deuterocanónicos"
 msgid "Your computer’s voice, until the recording is downloaded"
 msgstr "La voz de tu computadora, hasta que se descargue la grabación"
 
-msgid "Each stands under the time they lived in or, with no date, where the text first names them. The thick line runs from Adam to Jesus, or to whoever you pick, and thin gold lines go from them to everyone named in the same verses. A gold bracket joins husband and wife. Dotted isn’t certain, or isn’t by birth."
-msgstr "Cada uno está bajo el tiempo en que vivió o, si no hay fecha, donde el texto lo nombra por primera vez. La línea gruesa va de Adán a Jesús, o a quien elijas, y unas líneas doradas finas van de esa persona a todos los nombrados en los mismos versículos. Un corchete dorado une a marido y mujer. Lo punteado no es seguro, o no es de nacimiento."
-
 msgid ", whose line they’re on."
 msgstr ", de cuya línea son."
 
@@ -1806,3 +1800,337 @@ msgstr "Cambiar de estudio"
 
 msgid "Commentary, notes, cross-references and maps open in the side panel. This button opens and closes it."
 msgstr "El comentario, las notas, las referencias cruzadas y los mapas se abren en el panel lateral. Este botón lo abre y lo cierra."
+
+msgid "Each stands under the time they lived in or, with no date, where the text first names them. The thick line runs from Adam to Jesus, or to whoever you pick, and thin gold lines go from them to those named in the same verses: press a line to read how two are joined. A gold bracket joins husband and wife. Dotted isn’t certain, or isn’t by birth."
+msgstr "Cada uno está bajo el tiempo en que vivió o, si no hay fecha, donde el texto lo nombra por primera vez. La línea gruesa va de Adán a Jesús, o a quien elijas, y unas líneas doradas finas van de esa persona a los nombrados en los mismos versículos: pulsa una línea para leer qué une a dos personas. Un corchete dorado une a marido y mujer. Lo punteado no es seguro, o no es de nacimiento."
+
+msgid "Encyclopædia Britannica articles (1911)"
+msgstr "Artículos de la Encyclopædia Britannica (1911)"
+
+msgid "Every book’s article is here now."
+msgstr "Ya están aquí los artículos de todos los libros."
+
+msgid "Genesis calls him only the serpent. Revelation calls that serpent the Devil, and Satan: so the line is dotted."
+msgstr "El Génesis solo lo llama la serpiente. El Apocalipsis llama a esa serpiente el Diablo y Satanás: por eso la línea es punteada."
+
+msgid "Get the full article with its pictures and maps. It downloads once and then reads offline."
+msgstr "Descarga el artículo completo con sus imágenes y mapas. Se descarga una vez y luego se lee sin conexión."
+
+msgid "Go to"
+msgstr "Ir a"
+
+msgid "In the app"
+msgstr "En la aplicación"
+
+msgid "Named together in"
+msgstr "Nombrados juntos en"
+
+msgid "Needs the desktop's speech (speech-dispatcher), which isn't running here"
+msgstr "Necesita la voz del escritorio (speech-dispatcher), que aquí no está en marcha"
+
+msgid "No verse names them both: their verses are on each one’s page."
+msgstr "Ningún versículo nombra a los dos: sus versículos están en la página de cada uno."
+
+msgid "On the family tree a line leads here from God: the text calls him the Son of God."
+msgstr "En el árbol genealógico una línea llega aquí desde Dios: el texto lo llama Hijo de Dios."
+
+msgid "On the timeline"
+msgstr "En la línea del tiempo"
+
+msgid "Places in this book"
+msgstr "Lugares de este libro"
+
+msgid "Read it in the Bible"
+msgstr "Leerlo en la Biblia"
+
+msgid "The download stopped unexpectedly."
+msgstr "La descarga se detuvo de forma inesperada."
+
+msgid "The text calls Jesus the Son of God."
+msgstr "El texto llama a Jesús Hijo de Dios."
+
+msgid "There’s no article on this book."
+msgstr "No hay ningún artículo sobre este libro."
+
+msgid "Traditional view"
+msgstr "Visión tradicional"
+
+msgid "What the encyclopedia of 1911 says of this book. It downloads once and then reads offline."
+msgstr "Lo que dice de este libro la enciclopedia de 1911. Se descarga una vez y luego se lee sin conexión."
+
+msgid "Work offline is on. Turn it off in Preferences to download."
+msgstr "Está activado el modo sin conexión. Desactívalo en Preferencias para descargar."
+
+msgid "a descendant of"
+msgstr "descendiente de"
+
+msgid "didn’t download:"
+msgstr "no se descargaron:"
+
+msgid "is"
+msgstr "es"
+
+msgid "is perhaps"
+msgstr "quizá sea"
+
+msgid "was the son of"
+msgstr "era hijo de"
+
+msgid "daughter of"
+msgstr "hija de"
+
+msgid "son of"
+msgstr "hijo de"
+
+msgid "wife of"
+msgstr "mujer de"
+
+msgid "husband of"
+msgstr "marido de"
+
+msgid "mother of"
+msgstr "madre de"
+
+msgid "father of"
+msgstr "padre de"
+
+msgid "sister of"
+msgstr "hermana de"
+
+msgid "brother of"
+msgstr "hermano de"
+
+msgid "the mother of"
+msgstr "la madre de"
+
+msgid "the father of"
+msgstr "el padre de"
+
+msgid "a daughter of"
+msgstr "hija de"
+
+msgid "a son of"
+msgstr "hijo de"
+
+msgid "the wife of"
+msgstr "la mujer de"
+
+msgid "the husband of"
+msgstr "el marido de"
+
+msgid "a sister of"
+msgstr "hermana de"
+
+msgid "a brother of"
+msgstr "hermano de"
+
+msgid "All"
+msgstr "Todo"
+
+msgid "Articles · Britannica 1911"
+msgstr "Artículos · Britannica 1911"
+
+msgid "Articles · Wikipedia"
+msgstr "Artículos · Wikipedia"
+
+msgid "On the books, people, writers and events of the Bible. Press one to read it."
+msgstr "Sobre los libros, personas, escritores y sucesos de la Biblia. Pulse uno para leerlo."
+
+msgid "Picture"
+msgstr "Imagen"
+
+msgid "Remove this article"
+msgstr "Quitar este artículo"
+
+msgid "Writers"
+msgstr "Escritores"
+
+msgid "not downloaded yet"
+msgstr "sin descargar"
+
+msgid "free on this computer"
+msgstr "libres en este equipo"
+
+msgid "about"
+msgstr "unos"
+
+msgid "Download All"
+msgstr "Descargar todo"
+
+msgid "Stop"
+msgstr "Detener"
+
+msgid "Stopping…"
+msgstr "Deteniendo…"
+
+msgid "all downloaded"
+msgstr "todo descargado"
+
+msgid "downloaded"
+msgstr "descargados"
+
+
+msgid "A new version of Bible"
+msgstr "Una versión nueva de Bible"
+
+msgid "Check for Updates"
+msgstr "Buscar actualizaciones"
+
+msgid "Check for an Update"
+msgstr "Buscar una actualización"
+
+msgid "Church history, for offline"
+msgstr "Historia de la Iglesia, sin conexión"
+
+msgid "Downloading now"
+msgstr "Descargando ahora"
+
+msgid "Get it again, if there’s a newer one"
+msgstr "Descargarlo otra vez, si hay uno más nuevo"
+
+msgid "Stopped"
+msgstr "Detenido"
+
+msgid "stopped"
+msgstr "detenido"
+
+msgid "This is the newest."
+msgstr "Este es el más nuevo."
+
+msgid "all up to date"
+msgstr "todo al día"
+
+msgid "already the newest"
+msgstr "ya es el más nuevo"
+
+msgid "read aloud"
+msgstr "en voz alta"
+
+msgid "still the newest on"
+msgstr "sigue siendo el más nuevo el"
+
+msgid "updated"
+msgstr "actualizado"
+
+msgid "updates"
+msgstr "actualizaciones"
+
+msgid "It’s downloading already"
+msgstr "Ya se está descargando"
+
+msgid "Waiting for the one before it"
+msgstr "Esperando al anterior"
+
+msgid "Asking the site…"
+msgstr "Preguntando al sitio…"
+
+msgid "Waiting"
+msgstr "En espera"
+
+msgid "There isn’t enough room for all of them. Get them one at a time, or make some room."
+msgstr "No hay espacio para todos. Descárguelos de uno en uno, o libere espacio."
+
+msgid "didn’t download"
+msgstr "no se descargaron"
+
+msgid "Show"
+msgstr "Mostrar"
+
+msgid "Stop All"
+msgstr "Detener todo"
+
+msgid "It goes on while you read."
+msgstr "Sigue mientras lee."
+
+msgid "Nothing is on its way. These didn’t download."
+msgstr "No hay nada en camino. Estos no se descargaron."
+
+msgid "Words as you point at them"
+msgstr "Las palabras al señalarlas"
+
+msgid "The Greek or Hebrew behind a word, and what it means"
+msgstr "El griego o el hebreo de una palabra, y qué significa"
+
+msgid "Names and places"
+msgstr "Nombres y lugares"
+
+msgid "Who someone is, or where a place is"
+msgstr "Quién es alguien, o dónde está un lugar"
+
+msgid "Footnotes"
+msgstr "Notas al pie"
+
+msgid "Read where you are"
+msgstr "Se leen donde estás"
+
+msgid "What you’ve selected"
+msgstr "Lo que has seleccionado"
+
+msgid "Which verse, and how many words"
+msgstr "Qué versículo, y cuántas palabras"
+
+msgid "Pause"
+msgstr "Pausa"
+
+msgid "Play"
+msgstr "Reproducir"
+
+msgid "Stop reading aloud"
+msgstr "Dejar de leer en voz alta"
+
+msgid "Find in this chapter"
+msgstr "Buscar en este capítulo"
+
+msgid "The one before (Shift+Enter)"
+msgstr "El anterior (Mayús+Intro)"
+
+msgid "The next one (Enter)"
+msgstr "El siguiente (Intro)"
+
+msgid "Close (Esc)"
+msgstr "Cerrar (Esc)"
+
+msgid "Not in this chapter"
+msgstr "No está en este capítulo"
+
+msgid "verse"
+msgstr "versículo"
+
+msgid "Only"
+msgstr "Solo"
+
+msgid "first named in"
+msgstr "se nombra por primera vez en"
+
+msgid "A place"
+msgstr "Un lugar"
+
+msgid "word"
+msgstr "palabra"
+
+msgid "words"
+msgstr "palabras"
+
+msgid "Word study:"
+msgstr "Estudio de la palabra:"
+
+msgid "Search the Bible for"
+msgstr "Buscar en la Biblia"
+
+msgid "The bar at the bottom"
+msgstr "La barra de abajo"
+
+msgid "What it tells as you point at the text"
+msgstr "Lo que dice al señalar el texto"
+
+msgid "Where downloads come from"
+msgstr "De dónde vienen las descargas"
+
+msgid "Look"
+msgstr "Aspecto"
+
+msgid "Help"
+msgstr "Ayuda"
+
+msgid "Find in the chapter, or Search from another page"
+msgstr "Buscar en el capítulo, o en la Biblia desde otra página"

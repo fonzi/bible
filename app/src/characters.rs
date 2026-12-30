@@ -43,12 +43,156 @@ pub fn who(p: &Person) -> String {
     out.join(" · ")
 }
 
-/// Their name, with the first verse beside it where others share it.
+/// Their name; where others share it, with who they are beside it: "Mary
+/// (mother of Jesus)", "James (son of Zebedee)". By whichever of the family is
+/// named most, and only what no namesake could be called too; else the first
+/// verse that names them.
 pub fn told_apart(p: &Person) -> String {
-    match p.first() {
-        Some(r) if people().sharing(&p.name) > 1 => format!("{} ({r})", p.name),
-        _ => p.name.clone(),
+    static APART: std::sync::OnceLock<std::collections::HashMap<String, String>> = std::sync::OnceLock::new();
+    if people().sharing(&p.name) < 2 {
+        return p.name.clone();
     }
+    let all = APART.get_or_init(|| {
+        let list = &people().list;
+        let mut same: std::collections::HashMap<&str, Vec<&Person>> = Default::default();
+        for q in list.iter().filter(|q| people().sharing(&q.name) > 1) {
+            same.entry(&q.name).or_default().push(q);
+        }
+        let mut out = std::collections::HashMap::new();
+        for them in same.values() {
+            let called: Vec<Vec<String>> = them.iter().map(|q| by_family(q)).collect();
+            for (n, q) in them.iter().enumerate() {
+                let own = called[n].iter().find(|c| called.iter().enumerate().all(|(m, o)| m == n || !o.contains(c)));
+                let beside = own.cloned().or_else(|| q.first().map(|r| r.to_string()));
+                out.insert(q.id.clone(), beside.map_or(q.name.clone(), |b| format!("{} ({b})", q.name)));
+            }
+        }
+        out
+    });
+    all.get(&p.id).cloned().unwrap_or_else(|| p.name.clone())
+}
+
+/// What someone is to each of their family, the best known first: "mother of
+/// Jesus". Only what's certain.
+fn by_family(p: &Person) -> Vec<String> {
+    if p.people || p.unsaid || p.kind != Kind::Person {
+        return vec![];
+    }
+    let list = &people().list;
+    let mut all: Vec<(usize, String)> = vec![];
+    let mut say = |ties: &[Tie], her: &str, his: &str, weight: usize| {
+        for x in ties.iter().filter(|x| !x.perhaps && !x.ancestor) {
+            let q = &list[x.who];
+            if q.name != p.name && !q.unnamed() && !supposed(p, q) {
+                all.push((q.refs.len() * weight, format!("{} {}", t(if p.woman { her } else { his }), q.name)));
+            }
+        }
+    };
+    say(&p.parents, "daughter of", "son of", 4);
+    say(&p.mates, "wife of", "husband of", 3);
+    say(&p.children, "mother of", "father of", 2);
+    say(&p.siblings, "sister of", "brother of", 1);
+    all.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
+    all.into_iter().map(|(_, s)| s).collect()
+}
+
+/// What one is to the other, in words: "Mary is the mother of Jesus."
+fn tie_words(a: &Person, ib: usize) -> Option<String> {
+    let b = &people().list[ib];
+    if supposed(a, b) {
+        let (joseph, jesus) = if a.name == "Jesus" { (b, a) } else { (a, b) };
+        return Some(format!("{} {} {}: {}.", jesus.name, t("was the son of"), joseph.name, t("“as was supposed”, Luke 3:23")));
+    }
+    if people().by_another_name(people().find(&a.id)?, ib) {
+        return Some(t("Genesis calls him only the serpent. Revelation calls that serpent the Devil, and Satan: so the line is dotted."));
+    }
+    if a.kind == Kind::God && b.id == JESUS {
+        return Some(t("The text calls Jesus the Son of God."));
+    }
+    let find = |ties: &[Tie], her: &str, his: &str| {
+        ties.iter().find(|x| x.who == ib).map(|x| {
+            let what = t(if x.ancestor { "a descendant of" } else if a.woman { her } else { his });
+            format!("{} {} {what} {}.", a.name, t(if x.perhaps { "is perhaps" } else { "is" }), b.name)
+        })
+    };
+    find(&a.children, "the mother of", "the father of").or_else(|| find(&a.parents, "a daughter of", "a son of")).or_else(|| find(&a.mates, "the wife of", "the husband of")).or_else(|| find(&a.siblings, "a sister of", "a brother of"))
+}
+
+pub const JESUS: &str = "Jesus@Isa.7.14";
+
+/// Two people, and what joins them: what one is to the other, and every verse
+/// that names both.
+pub fn pair(ctx: &Rc<Ctx>, a: usize, b: usize, go: Rc<dyn Fn(usize)>) -> gtk::Box {
+    let list = &people().list;
+    let col = gtk::Box::new(gtk::Orientation::Vertical, 10);
+    col.set_widget_name("character-pair");
+    // the better known second: "Mary and Jesus" (or as the text says it)
+    let name = gtk::Label::builder().label(format!("{} {} {}", list[a].name, t("and"), list[b].name)).xalign(0.0).wrap(true).css_classes(["title-2"]).build();
+    name.set_widget_name("pair-name");
+    col.append(&name);
+    if let Some(w) = tie_words(&list[a], b).or_else(|| tie_words(&list[b], a)) {
+        let l = gtk::Label::builder().label(w).xalign(0.0).wrap(true).build();
+        l.set_widget_name("pair-tie");
+        col.append(&l);
+    }
+    // each of them, a press away
+    let who_list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).build();
+    for i in [a, b] {
+        let row = adw::ActionRow::builder().title(glib::markup_escape_text(&told_apart(&list[i]))).subtitle(glib::markup_escape_text(&who(&list[i]))).activatable(true).build();
+        row.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
+        let go = go.clone();
+        row.connect_activated(move |_| {
+            let go = go.clone();
+            glib::idle_add_local_once(move || go(i));
+        });
+        who_list.append(&row);
+    }
+    col.append(&who_list);
+    let refs = people().both(a, b);
+    if refs.is_empty() {
+        col.append(&small(&t("No verse names them both: their verses are on each one’s page.")));
+    } else {
+        let inside = verse_rows(ctx, refs.clone(), vec![a, b], PAGE / 5);
+        inside.set_widget_name("pair-verses");
+        col.append(&folding(ctx, "pair", "bibleapp-book-symbolic", &t("Named together in"), &count(refs.len()), &inside, false));
+    }
+    col
+}
+
+/// Verses to read, some at first and more as asked, with names in bold.
+fn verse_rows(ctx: &Rc<Ctx>, refs: Vec<String>, bold: Vec<usize>, page: usize) -> gtk::Box {
+    let b = body();
+    let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).build();
+    let more = gtk::Button::builder().css_classes(["flat"]).halign(gtk::Align::Center).build();
+    more.set_widget_name("character-more");
+    let shown = Rc::new(Cell::new(0));
+    let fill = {
+        let (ctx, list, more) = (ctx.clone(), list.downgrade(), more.downgrade());
+        move || {
+            let (Some(list), Some(more)) = (list.upgrade(), more.upgrade()) else { return };
+            let to = (shown.get() + page).min(refs.len());
+            let bible = ctx.bible();
+            let them: Vec<&Person> = bold.iter().map(|i| &people().list[*i]).collect();
+            for r in refs[shown.get()..to].iter().filter_map(|r| parse_osis(r)) {
+                let text = bible.as_ref().and_then(|m| m.verse_plain(&r.book, r.chapter, r.verse)).unwrap_or_default();
+                let row = adw::ActionRow::builder().title(glib::markup_escape_text(&r.to_string())).subtitle(verse_markup(&them, &text)).activatable(true).build();
+                row.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
+                row.set_tooltip_text(Some(&t("Read it in the Bible")));
+                let c = ctx.clone();
+                row.connect_activated(move |_| c.open_ref(&r));
+                list.append(&row);
+            }
+            shown.set(to);
+            let left = refs.len() - to;
+            more.set_visible(left > 0);
+            more.set_label(&format!("{} ({left})", t("Show More")));
+        }
+    };
+    fill();
+    more.connect_clicked(move |_| fill());
+    b.append(&list);
+    b.append(&more);
+    b
 }
 
 /// Why someone stands where they do on the tree when no time is given for
@@ -124,7 +268,7 @@ pub fn family(p: &Person) -> Vec<(String, Vec<Tie>)> {
 
 /// Joseph and Jesus: father and son "as was supposed", the text says.
 pub fn supposed(a: &Person, b: &Person) -> bool {
-    let (joseph, jesus) = ("Joseph@Mat.1.16", "Jesus@Isa.7.14");
+    let (joseph, jesus) = ("Joseph@Mat.1.16", JESUS);
     (a.id == joseph && b.id == jesus) || (a.id == jesus && b.id == joseph)
 }
 
@@ -155,13 +299,15 @@ fn links(of: &Person, ties: &[Tie]) -> String {
 }
 
 /// A verse with their names in bold.
-fn verse_markup(p: &Person, text: &str) -> String {
+fn verse_markup(them: &[&Person], text: &str) -> String {
+    let god = them.iter().any(|p| p.kind == Kind::God);
+    let names: Vec<&str> = them.iter().flat_map(|p| std::iter::once(p.name.as_str()).chain(p.also.iter().map(String::as_str))).chain(["LORD", "Lord", "GOD"].into_iter().filter(|_| god)).collect();
     let mut out = String::new();
     let mut rest = text;
     'text: while !rest.is_empty() {
         let starts = !out.ends_with(|c: char| c.is_alphanumeric());
-        for n in std::iter::once(&p.name).chain(&p.also) {
-            if starts && rest.starts_with(n.as_str()) && !rest[n.len()..].starts_with(|c: char| c.is_alphanumeric()) {
+        for n in &names {
+            if starts && rest.starts_with(n) && !rest[n.len()..].starts_with(|c: char| c.is_alphanumeric()) {
                 out.push_str(&format!("<b>{}</b>", glib::markup_escape_text(n)));
                 rest = &rest[n.len()..];
                 continue 'text;
@@ -173,6 +319,9 @@ fn verse_markup(p: &Person, text: &str) -> String {
     }
     out
 }
+
+/// Where the text calls Jesus the Son of God.
+const SON: &[&str] = &["Mark.1.1", "Luke.1.35", "John.3.16", "Rom.1.4"];
 
 /// Why a line comes from God to the angels and demons, in verses.
 const MADE: &[&str] = &["Col.1.16", "Gen.1.31"];
@@ -300,12 +449,19 @@ fn articles(ctx: &Rc<Ctx>, i: usize, same: &[usize]) -> Vec<gtk::Box> {
         .map(|(from, name, title, year)| {
             let key = format!("{}bible-{id}-{name}", crate::wiki::PERSON);
             let (k, w) = (key.clone(), who.clone());
+            // (his names are in no article's list of verses: these are the ones)
+            let god = (p.kind == Kind::God).then_some(if from == From::Wikipedia { "God in Abrahamic religions" } else { "God" });
             let want = Want {
+                short: None,
                 key,
+                name: p.name.clone(),
                 say: t(if from == From::Wikipedia { "The article on them, with its pictures. It downloads once and then reads offline." } else { "What the encyclopedia of 1911 says of them. It downloads once and then reads offline." }),
                 label: t("Get the Article"),
                 none: format!("{title} {} {}: {}", t("has nothing that’s surely about this"), p.name, t("no article there names one of their verses.")),
-                get: std::sync::Arc::new(move || crate::wiki::fetch_about(&k, from, &w)),
+                get: std::sync::Arc::new(move || match god {
+                    Some(title) => crate::wiki::fetch_titled(&k, from, title).map(|_| true),
+                    None => crate::wiki::fetch_about(&k, from, &w),
+                }),
             };
             let b = body();
             b.set_widget_name(&format!("character-{name}"));
@@ -360,37 +516,6 @@ fn dictionary(ctx: &Rc<Ctx>, p: &Person, shared: bool, narrow: bool) -> gtk::Box
 fn verses(ctx: &Rc<Ctx>, i: usize, narrow: bool) -> gtk::Box {
     let p = &people().list[i];
     let b = body();
-    let list = gtk::ListBox::new();
-    list.add_css_class("boxed-list");
-    list.set_selection_mode(gtk::SelectionMode::None);
-    list.set_widget_name("character-verses");
-    let more = gtk::Button::builder().css_classes(["flat"]).halign(gtk::Align::Center).build();
-    more.set_widget_name("character-more");
-    let shown = Rc::new(Cell::new(0));
-    let fill = {
-        let (ctx, list, more, shown) = (ctx.clone(), list.downgrade(), more.downgrade(), shown.clone());
-        move || {
-            let (Some(list), Some(more)) = (list.upgrade(), more.upgrade()) else { return };
-            let p = &people().list[i];
-            let to = (shown.get() + if narrow { PAGE / 5 } else { PAGE }).min(p.refs.len());
-            let bible = ctx.bible();
-            for r in p.refs[shown.get()..to].iter().filter_map(|r| parse_osis(r)) {
-                let text = bible.as_ref().and_then(|m| m.verse_plain(&r.book, r.chapter, r.verse)).unwrap_or_default();
-                let row = adw::ActionRow::builder().title(glib::markup_escape_text(&r.to_string())).subtitle(verse_markup(p, &text)).activatable(true).build();
-                row.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
-                row.set_tooltip_text(Some(&t("Read it in the Bible")));
-                let c = ctx.clone();
-                row.connect_activated(move |_| c.open_ref(&r));
-                list.append(&row);
-            }
-            shown.set(to);
-            let left = p.refs.len() - to;
-            more.set_visible(left > 0);
-            more.set_label(&format!("{} ({left})", t("Show More")));
-        }
-    };
-    fill();
-    more.connect_clicked(move |_| fill());
     let n = p.refs.len();
     if !narrow {
         let books: Vec<String> = p.books().into_iter().map(|(b, n)| format!("{n} {} {b}", t("in"))).collect();
@@ -398,8 +523,11 @@ fn verses(ctx: &Rc<Ctx>, i: usize, narrow: bool) -> gtk::Box {
             b.append(&small(&books.join(", ")));
         }
     }
-    b.append(&list);
-    b.append(&more);
+    let rows = verse_rows(ctx, p.refs.clone(), vec![i], if narrow { PAGE / 5 } else { PAGE });
+    if let Some(l) = rows.first_child() {
+        l.set_widget_name("character-verses");
+    }
+    b.append(&rows);
     folding(ctx, "verses", "bibleapp-book-symbolic", &t("Mentioned in"), &count(n), &b, false)
 }
 
@@ -425,16 +553,26 @@ fn together(ctx: &Rc<Ctx>, i: usize, go: &Rc<dyn Fn(usize)>) -> Option<gtk::Box>
         let left = all.len().saturating_sub(WITH);
         let more = gtk::Button::builder().label(format!("{} ({left})", t("Show More"))).css_classes(["flat"]).halign(gtk::Align::Start).visible(left > 0).build();
         let fill = {
-            let (list, all, go) = (list.clone(), all.clone(), go.clone());
+            let (list, all, go, ctx) = (list.clone(), all.clone(), go.clone(), ctx.clone());
             move |from: usize, to: usize| {
                 for (o, verses) in &all[from..to.min(all.len())] {
                     let first = parse_osis(&verses[0]).map(|r| r.to_string()).unwrap_or_default();
                     let says = if verses.len() == 1 { first } else { format!("{} · {} {first}", count(verses.len()), t("first in")) };
-                    let row = adw::ActionRow::builder().title(glib::markup_escape_text(&people().list[*o].name)).subtitle(glib::markup_escape_text(&says)).activatable(true).build();
+                    // opens to those verses, and to who it is
+                    let row = adw::ExpanderRow::builder().title(glib::markup_escape_text(&told_apart(&people().list[*o]))).subtitle(glib::markup_escape_text(&says)).build();
+                    let to = gtk::Button::builder().icon_name("go-next-symbolic").css_classes(["flat"]).valign(gtk::Align::Center).tooltip_text(format!("{} {}", t("Go to"), people().list[*o].name)).build();
+                    to.set_widget_name("together-go");
+                    row.add_suffix(&to);
                     let (go, o) = (go.clone(), *o);
-                    row.connect_activated(move |_| {
+                    to.connect_clicked(move |_| {
                         let go = go.clone();
                         glib::idle_add_local_once(move || go(o));
+                    });
+                    let (c, verses, filled) = (ctx.clone(), verses.clone(), Cell::new(false));
+                    row.connect_expanded_notify(move |r| {
+                        if r.is_expanded() && !filled.replace(true) {
+                            r.add_row(&verse_rows(&c, verses.clone(), vec![i, o], PAGE / 5));
+                        }
                     });
                     list.append(&row);
                 }
@@ -452,6 +590,24 @@ fn together(ctx: &Rc<Ctx>, i: usize, go: &Rc<dyn Fn(usize)>) -> Option<gtk::Box>
     part(&t("In the same verses:"), with);
     part(&t("In the same verses, but of another time:"), others);
     Some(folding(ctx, "together", "avatar-default-symbolic", &t("Named together"), &if n > 0 { n.to_string() } else { String::new() }, &b, false))
+}
+
+/// The verses something on the tree is drawn from, to open.
+fn why(ctx: &Rc<Ctx>, refs: &[&str]) -> gtk::Expander {
+    let note = gtk::Expander::new(Some(&t("The verses for that")));
+    note.set_widget_name("character-why");
+    let inside = gtk::Box::new(gtk::Orientation::Vertical, 6);
+    inside.set_margin_top(6);
+    let bible = ctx.bible();
+    for r in refs.iter().filter_map(|r| parse_osis(r)) {
+        let text = bible.as_ref().and_then(|m| m.verse_plain(&r.book, r.chapter, r.verse)).unwrap_or_default();
+        let row = gtk::Button::builder().css_classes(["flat"]).child(&gtk::Label::builder().use_markup(true).label(format!("<b>{}</b> {}", glib::markup_escape_text(&r.to_string()), glib::markup_escape_text(&text))).wrap(true).xalign(0.0).build()).build();
+        let c = ctx.clone();
+        row.connect_clicked(move |_| c.open_ref(&r));
+        inside.append(&row);
+    }
+    note.set_child(Some(&inside));
+    note
 }
 
 pub fn count(n: usize) -> String {
@@ -483,7 +639,7 @@ pub fn about(ctx: &Rc<Ctx>, i: usize, narrow: bool, go: Rc<dyn Fn(usize)>, tree:
         // Nicodemus, a ruler of the Jews"
         let text = parse_osis(&p.refs[0]).and_then(|r| ctx.bible()?.verse_plain(&r.book, r.chapter, r.verse)).filter(|x| !x.trim().is_empty());
         if let Some(text) = text {
-            let l = gtk::Label::builder().use_markup(true).label(verse_markup(p, text.trim())).xalign(0.0).wrap(true).css_classes(["character-first"]).build();
+            let l = gtk::Label::builder().use_markup(true).label(verse_markup(&[p], text.trim())).xalign(0.0).wrap(true).css_classes(["character-first"]).build();
             l.set_widget_name("character-first");
             b.append(&l);
         }
@@ -572,26 +728,17 @@ pub fn about(ctx: &Rc<Ctx>, i: usize, narrow: bool, go: Rc<dyn Fn(usize)>, tree:
     if let Some(w) = together(ctx, i, &go) {
         b.append(&w);
     }
+    if p.id == JESUS {
+        b.append(&small(&t("On the family tree a line leads here from God: the text calls him the Son of God.")));
+        b.append(&why(ctx, SON));
+    }
     if [Kind::Angel, Kind::Demon].contains(&p.kind) {
         if p.up_perhaps {
             b.append(&small(&t("Who or what this is, churches read in different ways.")));
         }
         let fell = p.kind == Kind::Demon;
         b.append(&small(&t("On the family tree a line leads here from God: made by him, not born of him.")));
-        let note = gtk::Expander::new(Some(&t("The verses for that")));
-        note.set_widget_name("character-why");
-        let inside = gtk::Box::new(gtk::Orientation::Vertical, 6);
-        inside.set_margin_top(6);
-        let bible = ctx.bible();
-        for r in (if fell { FELL } else { MADE }).iter().filter_map(|r| parse_osis(r)) {
-            let text = bible.as_ref().and_then(|m| m.verse_plain(&r.book, r.chapter, r.verse)).unwrap_or_default();
-            let row = gtk::Button::builder().css_classes(["flat"]).child(&gtk::Label::builder().use_markup(true).label(format!("<b>{}</b> {}", glib::markup_escape_text(&r.to_string()), glib::markup_escape_text(&text))).wrap(true).xalign(0.0).build()).build();
-            let c = ctx.clone();
-            row.connect_clicked(move |_| c.open_ref(&r));
-            inside.append(&row);
-        }
-        note.set_child(Some(&inside));
-        b.append(&note);
+        b.append(&why(ctx, if fell { FELL } else { MADE }));
     }
     let does = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     if let Some(tree) = tree {
@@ -606,14 +753,12 @@ pub fn about(ctx: &Rc<Ctx>, i: usize, narrow: bool, go: Rc<dyn Fn(usize)>, tree:
     if !p.people && !p.unnamed() && p.kind != Kind::God && p.easton().is_none() {
         b.append(&dictionary(ctx, p, !same.is_empty(), narrow));
     }
-    if p.kind != Kind::God && !p.people && !p.unnamed() {
+    if !p.people && !p.unnamed() {
         for a in articles(ctx, i, &same) {
             b.append(&a);
         }
     }
-    if p.kind != Kind::God {
-        b.append(&verses(ctx, i, narrow));
-    }
+    b.append(&verses(ctx, i, narrow));
     b.append(&gtk::Label::builder().label(bible_core::people::CREDIT).xalign(0.0).wrap(true).css_classes(["caption", "dim-label"]).build());
     b
 }
@@ -960,8 +1105,21 @@ mod tests {
         assert_eq!(who(&p[id("Ruth@Rut.1.4")]), "Woman · Moab · Before the monarchy");
         assert_eq!(who(&p[id("David@Rut.4.17")]), "King · Tribe of Judah · United monarchy");
         assert_eq!(who(&p[id("Gabriel@Dan.8.16")]), "Angel");
-        assert_eq!(told_apart(&p[id("Zechariah@Luk.1.5")]), "Zechariah (Luke 1:5)");
+        assert_eq!(told_apart(&p[id("Zechariah@Luk.1.5")]), "Zechariah (father of John)");
         assert_eq!(told_apart(&p[id("Ruth@Rut.1.4")]), "Ruth");
+        // the owner: "two MARYS?"
+        for (who, says) in [("Mary@Mat.1.16", "Mary (mother of Jesus)"), ("James@Mat.4.21", "James (son of Zebedee)"), ("Joseph@Mat.1.16", "Joseph (husband of Mary)")] {
+            assert_eq!(told_apart(&p[id(who)]), says);
+        }
+        // and no two are called the same
+        let mut seen = std::collections::HashMap::new();
+        for q in p.iter() {
+            if let Some(o) = seen.insert(told_apart(q), &q.id) {
+                // (three Elnathans in one verse, Ezra 8:16: the text has no more)
+                let verse = |id: &str| id.trim_end_matches(|c: char| c.is_ascii_lowercase()).to_string();
+                assert_eq!(verse(o), verse(&q.id), "both {}", told_apart(q));
+            }
+        }
     }
 
     #[test]
@@ -977,7 +1135,7 @@ mod tests {
     #[test]
     fn a_name_is_bold_in_its_verse_and_only_as_a_word() {
         let p = &people().list[id("Ruth@Rut.1.4")];
-        assert_eq!(verse_markup(p, "So Naomi & Ruth, not Ruthless"), "So Naomi &amp; <b>Ruth</b>, not Ruthless");
+        assert_eq!(verse_markup(&[p], "So Naomi & Ruth, not Ruthless"), "So Naomi &amp; <b>Ruth</b>, not Ruthless");
     }
 
     #[test]
@@ -998,7 +1156,7 @@ mod tests {
             c.kinds[0].set_active(true);
             c.search.set_text("zechariah");
             c.fill();
-            assert!(c.found.borrow().len() >= 29 && has_text(c.list.upcast_ref(), "Zechariah (Luke 1:5)"));
+            assert!(c.found.borrow().len() >= 29 && has_text(c.list.upcast_ref(), "Zechariah (father of John)"));
             // Moses is found though only the angels showed (a newcomer was told
             // there's no one by that name)
             c.search.set_text("");

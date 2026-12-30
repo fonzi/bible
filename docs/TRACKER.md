@@ -356,6 +356,15 @@ once its test is in the app's own suite.
 | 317 | Switch study: uneven cards, one passage four times, cut-off quotes | owner | medium |
 | 318 | Two tabs folded into “1 more” with room for both | review | low |
 | 319 | The window asked for up to 1297 px where 960 were free, while the side panel slid away | owner’s log | medium |
+| 320 | God was named in one verse, and joined to no one but Jesus and Legion | owner | high |
+| 321 | Two Marys on the tree, told apart only by a verse | owner | medium |
+| 322 | Reading aloud said speech wasn’t installed, in the Flatpak: spd-say wasn’t, and the desktop’s speech wasn’t shared | owner | high |
+| 323 | In the verse menu the verse you’re at was white on white, by day | review | medium |
+| 324 | Most of an old Britannica article could be left out: the part in small type | own check | high |
+| 325 | A picture saved from Wikipedia was always named "Picture": its caption has a link in it, which the name's reader refused | owner | medium |
+| 326 | Installed counted 37 church fathers' volumes with none downloaded, and listed no articles or icons | owner | medium |
+| 327 | A slow download could seem stuck: only the logo turned | owner | medium |
+| 328 | After Download All, Browse still offered what was just downloaded | own check, before release | medium |
 
 ## Open
 

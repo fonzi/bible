@@ -33,6 +33,12 @@ pub struct Article {
     pub url: String,
     pub fetched: String,
     pub blocks: Vec<Block>,
+    /// which version of its page this is, to know a newer one by (0: not kept)
+    #[serde(default)]
+    pub rev: u64,
+    /// when it was last found to be the newest, if later than `fetched`
+    #[serde(default)]
+    pub checked: String,
     /// whose it is: "" for Wikipedia
     #[serde(default)]
     pub from: From,
@@ -84,7 +90,7 @@ fn get_retry(url: &str) -> io::Result<Vec<u8>> {
     for attempt in 0..3 {
         if attempt > 0 {
             // rate limited: back off 5 s, then 15 s
-            std::thread::sleep(std::time::Duration::from_secs([0, 5, 15][attempt as usize]));
+            bible_sword::install::pause(std::time::Duration::from_secs([0, 5, 15][attempt as usize]));
         }
         match bible_sword::install::get_bytes(url) {
             Ok(Some(b)) => return Ok(b),
@@ -109,7 +115,7 @@ fn get_json(url: &str) -> io::Result<serde_json::Value> {
         if !v["error"]["info"].as_str().is_some_and(|i| i.contains("busy")) {
             break;
         }
-        std::thread::sleep(std::time::Duration::from_secs(wait));
+        bible_sword::install::pause(std::time::Duration::from_secs(wait));
         v = ask()?;
     }
     if let Some(info) = v["error"]["info"].as_str() {
@@ -121,7 +127,9 @@ fn get_json(url: &str) -> io::Result<serde_json::Value> {
 /// A short, readable reason for a failed download.
 pub fn reason(e: &io::Error) -> String {
     let t = e.to_string();
-    if t.contains("429") {
+    if crate::jobs::is_stopped(&t) {
+        crate::i18n::t("Stopped")
+    } else if t.contains("429") {
         "Wikipedia asked us to slow down; try again in a minute".into()
     } else if t.contains("403") {
         "Wikipedia refused the request (403)".into()
@@ -137,11 +145,75 @@ pub fn reason(e: &io::Error) -> String {
 /// Begins the folder of an article on a person, beside those on the books.
 pub const PERSON: &str = "person-";
 
+/// Where a book's article is kept: Wikipedia's under the book's own name.
+pub fn book_key(osis: &str, from: From) -> String {
+    match from {
+        From::Wikipedia => osis.to_string(),
+        From::Britannica => format!("{osis}{BRITANNICA}"),
+    }
+}
+
+const BRITANNICA: &str = "-britannica";
+
 /// How many books have their article saved.
-pub fn count() -> usize {
+#[cfg(test)]
+pub fn count(from: From) -> usize {
     std::fs::read_dir(dir())
-        .map(|r| r.flatten().filter(|e| !e.file_name().to_string_lossy().starts_with(PERSON) && e.path().join("article.json").exists()).count())
+        .map(|r| {
+            r.flatten()
+                .filter(|e| {
+                    let n = e.file_name().to_string_lossy().into_owned();
+                    !n.starts_with(PERSON) && !n.starts_with('.') && n.ends_with(BRITANNICA) == (from == From::Britannica) && e.path().join("article.json").exists()
+                })
+                .count()
+        })
         .unwrap_or(0)
+}
+
+/// A saved article, as the list of downloads shows it.
+pub struct Saved {
+    pub key: String,
+    pub title: String,
+    pub fetched: String,
+    pub checked: String,
+    pub from: From,
+    pub bytes: u64,
+}
+
+/// The folders of the saved articles, in order: what changes when one comes
+/// or goes.
+pub fn keys() -> Vec<String> {
+    let mut v: Vec<String> = std::fs::read_dir(dir())
+        .map(|r| r.flatten().filter(|e| e.path().join("article.json").exists()).map(|e| e.file_name().to_string_lossy().into_owned()).filter(|n| !n.starts_with('.')).collect())
+        .unwrap_or_default();
+    v.sort();
+    v
+}
+
+/// Every saved article, by title.
+pub fn all() -> Vec<Saved> {
+    // (its words are skipped, not kept)
+    #[derive(Deserialize)]
+    struct Head {
+        title: String,
+        #[serde(default)]
+        fetched: String,
+        #[serde(default)]
+        checked: String,
+        #[serde(default)]
+        from: From,
+    }
+    let mut v: Vec<Saved> = keys()
+        .into_iter()
+        .filter_map(|key| {
+            let d = book_dir(&key);
+            let h: Head = serde_json::from_str(&std::fs::read_to_string(d.join("article.json")).ok()?).ok()?;
+            let bytes = std::fs::read_dir(&d).ok()?.flatten().filter_map(|f| f.metadata().ok()).map(|m| m.len()).sum();
+            Some(Saved { key, title: h.title, fetched: h.fetched, checked: h.checked, from: h.from, bytes })
+        })
+        .collect();
+    v.sort_by_key(|a| a.title.to_lowercase());
+    v
 }
 
 /// Delete a saved article.
@@ -259,6 +331,21 @@ struct Found {
     caption: String,
 }
 
+/// What's in an article, in order. The old Britannica sets whole sections in
+/// smaller type, in a plain box round their paragraphs: those are opened.
+fn opened(root: ElementRef, boxes: bool) -> Vec<ElementRef> {
+    let mut out = vec![];
+    for el in root.children().filter_map(ElementRef::wrap) {
+        let picture = el.value().classes().any(|c| matches!(c, "thumb" | "tmulti" | "tright" | "tleft" | "mw-heading" | "ws-noexport"));
+        if boxes && matches!(el.value().name(), "div" | "section") && !picture {
+            out.extend(opened(el, true));
+        } else {
+            out.push(el);
+        }
+    }
+    out
+}
+
 /// Turn the article HTML into blocks; pictures are recorded by file name and
 /// filled in after their licences are checked.
 fn parse(html: &str) -> (Vec<Block>, Vec<(usize, Found)>) {
@@ -289,8 +376,7 @@ fn parse(html: &str) -> (Vec<Block>, Vec<(usize, Found)>) {
             }
         }
     };
-    for child in root.children() {
-        let Some(el) = ElementRef::wrap(child) else { continue };
+    for el in opened(root, root.value().classes().any(|c| c == "prp-pages-output")) {
         let name = el.value().name();
         let classes: Vec<&str> = el.value().classes().collect();
         // headings: <h2> or <div class="mw-heading"><h2>
@@ -357,7 +443,7 @@ fn parse(html: &str) -> (Vec<Block>, Vec<(usize, Found)>) {
     (blocks, pics)
 }
 
-fn strip_tags(html: &str) -> String {
+pub fn strip_tags(html: &str) -> String {
     let frag = Html::parse_fragment(html);
     frag.root_element()
         .text()
@@ -384,6 +470,9 @@ pub fn going(osis: &str) -> Option<Progress> {
 }
 
 fn tell(osis: &str, p: Progress) {
+    if p.pictures > 0 {
+        crate::jobs::parts(p.done as u64, p.pictures as u64);
+    }
     GOING.lock().unwrap_or_else(|e| e.into_inner()).insert(osis.to_string(), p);
 }
 
@@ -408,6 +497,17 @@ pub fn load_text(osis: &str) -> Option<(Article, PathBuf)> {
 pub fn fetch(osis: &str, article: &str) -> io::Result<Article> {
     // pictures come from a stricter server: one at a time, gently
     fetch_with(&net(), osis, article)
+}
+
+/// The same from either encyclopedia, for a book.
+pub fn fetch_book(osis: &str, from: From, title: &str) -> io::Result<Article> {
+    fetch_titled(&book_key(osis, from), from, title)
+}
+
+/// An article by its title.
+pub fn fetch_titled(key: &str, from: From, title: &str) -> io::Result<Article> {
+    let title = if from == From::Britannica { format!("{EB}{title}") } else { title.to_string() };
+    held(key, || fetch_place(&net(), key, from, &Place { title, section: None }))
 }
 
 fn net() -> Net<'static> {
@@ -451,17 +551,88 @@ pub struct Place {
 }
 
 fn fetch_place(net: &Net, osis: &str, from: From, at: &Place) -> io::Result<Article> {
+    let r = fetch_into(net, osis, &book_dir(osis), from, at);
+    if r.is_err() && bible_sword::install::stopped() {
+        remove(osis);
+    }
+    r
+}
+
+/// The article an address leads to: "…/wiki/Moses#Early_life".
+fn place_of(url: &str) -> Option<(String, Option<String>)> {
+    let (page, part) = match url.split_once('#') {
+        Some((p, a)) => (p, Some(a.replace('_', " "))),
+        None => (url, None),
+    };
+    let title = urlencoding::decode(page.split_once("/wiki/")?.1).ok()?.replace('_', " ");
+    (!title.is_empty()).then_some((title, part))
+}
+
+/// Gets a saved article again if its page has changed since. False: it's the
+/// newest already. The one you have stays until the new one is whole.
+pub fn update(key: &str) -> io::Result<bool> {
+    update_with(&net(), key)
+}
+
+fn update_with(net: &Net, key: &str) -> io::Result<bool> {
+    let (mut old, dir) = load(key).ok_or_else(|| io::Error::other("it isn’t here"))?;
+    let (title, part) = place_of(&old.url).ok_or_else(|| io::Error::other("its address wasn’t kept"))?;
+    held(key, || {
+        let (api, q) = (old.from.api(), urlencoding::encode(&title).into_owned());
+        let j = (net.json)(&format!("{api}?action=query&format=json&formatversion=2&redirects=1&prop=revisions&rvprop=ids&titles={q}"))?;
+        let newest = j["query"]["pages"][0]["revisions"][0]["revid"].as_u64().ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "its page isn’t there any more"))?;
+        if old.rev == newest {
+            old.checked = chrono::Local::now().format("%Y-%m-%d").to_string();
+            std::fs::write(dir.join("article.json"), serde_json::to_string(&old)?)?;
+            return Ok(false);
+        }
+        // a part of a page: where that heading is now
+        let section = match part {
+            None => None,
+            Some(h) => {
+                let j = (net.json)(&format!("{api}?action=parse&format=json&formatversion=2&redirects=1&prop=sections&page={q}"))?;
+                let all = j["parse"]["sections"].as_array().cloned().unwrap_or_default();
+                let n = all.iter().find(|s| strip_tags(s["line"].as_str().unwrap_or("")) == h).and_then(|s| s["index"].as_str().map(str::to_string));
+                Some((n.ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "that part of the page isn’t there any more"))?, h))
+            }
+        };
+        // beside the old one, and in its place only once it's whole
+        let (new, was) = (super_dir(key, "new"), super_dir(key, "old"));
+        let _ = std::fs::remove_dir_all(&was);
+        let got = fetch_into(net, key, &new, old.from, &Place { title, section });
+        if let Err(e) = got {
+            let _ = std::fs::remove_dir_all(&new);
+            return Err(e);
+        }
+        std::fs::rename(&dir, &was)?;
+        if let Err(e) = std::fs::rename(&new, &dir) {
+            let _ = std::fs::rename(&was, &dir);
+            return Err(e);
+        }
+        let _ = std::fs::remove_dir_all(&was);
+        Ok(true)
+    })
+}
+
+/// A folder beside the saved articles that isn't one of them.
+fn super_dir(key: &str, what: &str) -> PathBuf {
+    dir().join(format!(".{what}-{key}"))
+}
+
+/// Gets an article into `d`.
+fn fetch_into(net: &Net, osis: &str, d: &std::path::Path, from: From, at: &Place) -> io::Result<Article> {
     let (api, article) = (from.api(), at.title.as_str());
     let part = at.section.as_ref().map(|(n, _)| format!("&section={n}")).unwrap_or_default();
     let get_json = net.json;
     let get_retry = net.bytes;
     let title = urlencoding::encode(article);
     let j = get_json(&format!(
-        "{api}?action=parse&format=json&formatversion=2&redirects=1&prop=text&disableeditsection=1&disabletoc=1&page={title}{part}"
+        "{api}?action=parse&format=json&formatversion=2&redirects=1&prop=text|revid&disableeditsection=1&disabletoc=1&page={title}{part}"
     ))?;
     let html = j["parse"]["text"]
         .as_str()
         .ok_or_else(|| io::Error::other("no article text"))?;
+    let rev = j["parse"]["revid"].as_u64().unwrap_or(0);
     let real_title = j["parse"]["title"].as_str().unwrap_or(article).to_string();
     let (mut blocks, pics) = parse(html);
     if blocks.is_empty() {
@@ -472,15 +643,16 @@ fn fetch_place(net: &Net, osis: &str, from: From, at: &Place) -> io::Result<Arti
         let anchor = at.section.as_ref().map(|s| format!("#{}", s.1.replace(' ', "_"))).unwrap_or_default();
         format!("{}/wiki/{}{anchor}", from.site(), urlencoding::encode(&t.replace(' ', "_")))
     };
-    let d = book_dir(osis);
-    let _ = std::fs::remove_dir_all(&d);
-    std::fs::create_dir_all(&d)?;
+    let _ = std::fs::remove_dir_all(d);
+    std::fs::create_dir_all(d)?;
     // its words can be read while the pictures come
     let words = Article {
         url: link(&real_title),
         title: name(&real_title),
         from,
         fetched: chrono::Local::now().format("%Y-%m-%d").to_string(),
+        rev,
+        checked: String::new(),
         blocks: blocks.clone(),
     };
     std::fs::write(d.join("text.json"), serde_json::to_string(&words)?)?;
@@ -538,7 +710,10 @@ fn fetch_place(net: &Net, osis: &str, from: From, at: &Place) -> io::Result<Arti
         let artist = strip_tags(meta["Artist"]["value"].as_str().unwrap_or(""));
         let ext = if thumb.ends_with(".png") || mime.contains("svg") || mime.contains("png") { "png" } else { "jpg" };
         let file = format!("{pos}-{kept}.{ext}");
-        std::thread::sleep(net.pause);
+        bible_sword::install::pause(net.pause);
+        if bible_sword::install::stopped() {
+            return Err(io::Error::other(bible_sword::install::STOPPED));
+        }
         // two in a row that won't come: neither will the rest, and each try
         // can wait 20 seconds
         if refused == 2 {
@@ -574,6 +749,8 @@ fn fetch_place(net: &Net, osis: &str, from: From, at: &Place) -> io::Result<Arti
         title: name(&real_title),
         from,
         fetched: chrono::Local::now().format("%Y-%m-%d").to_string(),
+        rev,
+        checked: String::new(),
         blocks,
     };
     std::fs::write(d.join("article.json"), serde_json::to_string(&a)?)?;
@@ -808,13 +985,60 @@ mod tests {
         let (back, d) = load("John").unwrap();
         assert_eq!(back.blocks.len(), a.blocks.len());
         assert!(std::fs::read_dir(&d).unwrap().any(|e| e.unwrap().path().extension().is_some_and(|x| x == "jpg")));
-        assert!(count() >= 1);
+        assert!(count(From::Wikipedia) >= 1);
         remove("John");
         assert!(load("John").is_none());
         // Wikipedia without the article: an error, nothing saved
         let none = |_: &str| -> io::Result<serde_json::Value> { Ok(serde_json::json!({"parse": {}})) };
         assert!(fetch_with(&Net { json: &none, bytes: &bytes, pause: std::time::Duration::ZERO }, "John", "Nothing").is_err());
         assert!(asked.borrow()[0].contains("page=Gospel%20of%20John"));
+    }
+
+    /// The owner: "allow the user re-download in case there's an update". The
+    /// one you have stays until the new one is whole.
+    #[test]
+    fn an_article_is_got_again_only_when_its_page_has_changed() {
+        crate::testutil::isolate();
+        use std::cell::{Cell, RefCell};
+        let (rev, broken, asked) = (Cell::new(7u64), Cell::new(false), RefCell::new(vec![]));
+        let json = |u: &str| -> io::Result<serde_json::Value> {
+            asked.borrow_mut().push(u.to_string());
+            if u.contains("prop=revisions") {
+                return Ok(serde_json::json!({"query": {"pages": [{"revisions": [{"revid": rev.get()}]}]}}));
+            }
+            if u.contains("prop=sections") {
+                return Ok(serde_json::json!({"parse": {"sections": [{"line": "Aaron", "index": "4"}, {"line": "<i>Og</i> of Bashan", "index": "9"}]}}));
+            }
+            if broken.get() {
+                return Err(io::Error::other("timed out"));
+            }
+            Ok(serde_json::json!({"parse": {"title": "Moses", "revid": rev.get(), "text": format!("<div class=\"mw-parser-output\"><p>Version {} of these words, long enough to keep.</p></div>", rev.get())}}))
+        };
+        let bytes = |_: &str| -> io::Result<Vec<u8>> { Ok(vec![]) };
+        let net = Net { json: &json, bytes: &bytes, pause: std::time::Duration::ZERO };
+        let words = |key: &str| serde_json::to_string(&load(key).unwrap().0.blocks).unwrap();
+        let key = "test-newer";
+        fetch_with(&net, key, "Moses").unwrap();
+        assert!(words(key).contains("Version 7") && load(key).unwrap().0.rev == 7);
+        assert!(!update_with(&net, key).unwrap(), "the same page");
+        assert!(!load(key).unwrap().0.checked.is_empty(), "and it says when that was looked at");
+        rev.set(8);
+        broken.set(true);
+        assert!(update_with(&net, key).is_err());
+        assert!(words(key).contains("Version 7"), "the one you have stays");
+        broken.set(false);
+        assert!(update_with(&net, key).unwrap());
+        assert!(words(key).contains("Version 8"));
+        assert!(!keys().iter().any(|k| k.starts_with('.')), "nothing left beside it");
+        // a part of a page is found again by its heading
+        let mut a = load(key).unwrap().0;
+        (a.url, a.rev) = ("https://en.wikipedia.org/wiki/List_of_people%20in_the_Bible#Og_of_Bashan".into(), 1);
+        std::fs::write(book_dir(key).join("article.json"), serde_json::to_string(&a).unwrap()).unwrap();
+        assert!(update_with(&net, key).unwrap());
+        assert!(asked.borrow().iter().any(|u| u.contains("section=9")), "{:?}", asked.borrow());
+        remove(key);
+        assert_eq!(place_of("https://en.wikisource.org/wiki/1911%20Encyclop%C3%A6dia_Britannica%2FMoses"), Some(("1911 Encyclopædia Britannica/Moses".into(), None)));
+        assert_eq!(place_of("nonsense"), None);
     }
 
     #[test]
@@ -1047,6 +1271,34 @@ mod finding_tests {
         assert!(load("person-t-zech").is_none() && going("person-t-zech").is_none());
         for k in ["person-t-pagiel", "person-t-moloch"] {
             remove(k);
+        }
+    }
+
+    /// Its article on Numbers, in shape: most of it is in a box of small type,
+    /// and was left out.
+    #[test]
+    fn the_old_britannica_is_read_whole() {
+        let html = r#"<div class="mw-parser-output"><div class="ws-noexport"><p>See also Wikipedia</p></div>
+            <div class="prp-pages-output"><p><b>NUMBERS,</b> the fourth book.</p>
+            <div style="font-size: 92%"><p>It falls into three.</p><div><p>First, Sinai.</p></div></div>
+            <p>Last words.</p></div></div>"#;
+        let (blocks, _) = parse(html);
+        let says: Vec<&str> = blocks.iter().map(|b| match b { Block::Para { markup } => markup.as_str(), _ => "" }).collect();
+        assert_eq!(says, ["<b>NUMBERS,</b> the fourth book.", "It falls into three.", "First, Sinai.", "Last words."]);
+    }
+
+    /// Each book's article in the Britannica is there.
+    #[test]
+    #[ignore = "needs the internet; run with --ignored download_urls"]
+    fn download_urls_britannica_on_the_books() {
+        let all: std::collections::BTreeSet<String> = bible_core::v11n::kjv().books.iter().map(|b| b.osis.as_str()).chain(["Tob", "Jdt", "Wis", "Sir", "Bar", "EpJer", "1Macc", "1Esd", "2Esd", "PrMan"])
+            .filter_map(|b| bible_core::intros::intro(b)).filter(|i| !i.britannica.is_empty()).map(|i| format!("{EB}{}", i.britannica)).collect();
+        let all: Vec<String> = all.into_iter().collect();
+        assert!(all.len() > 50);
+        for some in all.chunks(50) {
+            let j = get_json(&format!("{}?action=query&format=json&formatversion=2&redirects=1&titles={}", From::Britannica.api(), urlencoding::encode(&some.join("|")))).unwrap();
+            let bad: Vec<String> = j["query"]["pages"].as_array().unwrap().iter().filter(|p| p["missing"].as_bool() == Some(true)).map(|p| p["title"].to_string()).collect();
+            assert!(bad.is_empty(), "no such article: {bad:?}");
         }
     }
 

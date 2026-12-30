@@ -291,6 +291,7 @@ impl VerseMap {
         let mut dl_buttons = vec![];
         for (name, title) in TOPICAL {
             let b = gtk::Button::builder().label(format!("Download {title}")).css_classes(["pill"]).name(name).build();
+            theme_empty.append(&crate::jobs::strip(&format!("module:{name}"), Some(&b)));
             theme_empty.append(&b);
             dl_buttons.push((b, name));
         }
@@ -937,12 +938,12 @@ impl VerseMap {
         self.dl_status.set_text(&crate::i18n::t("Downloading…"));
         let w = self.me.borrow().clone();
         glib::spawn_future_local(async move {
-            let res = gio::spawn_blocking(move || -> Result<(), String> {
+            let res = gio::spawn_blocking(move || crate::jobs::run(&format!("module:{name}"), name, "view-list-bullet-symbolic", None, || -> Result<(), String> {
                 let src = bible_sword::install::default_sources().into_iter().next().ok_or("no source")?;
                 let cat = bible_sword::install::fetch_catalogue(&src).map_err(|e| e.to_string())?;
                 let m = cat.iter().find(|m| m.name() == name).ok_or_else(|| format!("{name} isn't in the catalogue"))?;
                 bible_sword::install::install(m, |_, _| {}).map(|_| ()).map_err(|e| e.to_string())
-            })
+            }))
             .await;
             asked.set_sensitive(true); // to try again
             let Some(v) = w.upgrade() else { return };

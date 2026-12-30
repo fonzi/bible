@@ -21,11 +21,13 @@ mod history;
 mod initial;
 mod library;
 mod i18n;
+mod jobs;
 mod loader;
 mod log;
 mod map;
 mod mpris;
 mod fresh;
+mod statusbar;
 mod studies;
 mod studies_view;
 mod tour;
@@ -187,6 +189,11 @@ fn main() -> gtk::glib::ExitCode {
     use_app_bundle();
     if std::env::args().any(|a| a == "--check-fonts") {
         return check_fonts();
+    }
+    // reads aloud, where the desktop's own program for it isn't to be had
+    if std::env::args().nth(1).as_deref() == Some(speech::SAY) {
+        let args: Vec<String> = std::env::args().skip(2).collect();
+        return if speech::say(&args) { gtk::glib::ExitCode::SUCCESS } else { gtk::glib::ExitCode::FAILURE };
     }
     // where notes and studies are kept, for the check on the finished packages
     if std::env::args().any(|a| a == "--notes-folder") {

@@ -51,7 +51,7 @@ fn main_menu_button() -> gtk::MenuButton {
 /// Every shortcut, as (section, what it does, accelerator). The shortcuts
 /// window lists these; the app's actions and key handlers do them.
 pub(crate) const SHORTCUTS: &[(&str, &str, &str)] = &[
-    ("General", "Search", "<Control>f"),
+    ("General", "Find in the chapter, or Search from another page", "<Control>f"),
     ("General", "Preferences", "<Control>comma"),
     ("General", "Keyboard shortcuts", "<Control>question"),
     ("General", "Show or hide the sidebar", "F9"),
@@ -294,7 +294,12 @@ fn add_actions(app: &adw::Application, window: &adw::ApplicationWindow, ctx: &Rc
     let c = ctx.clone();
     act("about", "", Box::new(move || c.go("about")));
     let c = ctx.clone();
-    act("search", "<Control>f", Box::new(move || c.go("search")));
+    act("search", "<Control>f", Box::new(move || {
+        let here = c.stack.get().and_then(|s| s.visible_child_name()).is_some_and(|n| n == "bible");
+        if !(here && c.find_here.borrow().as_ref().is_some_and(|f| f())) {
+            c.go("search");
+        }
+    }));
     let c = ctx.clone();
     act("passage", "<Control>l", Box::new(move || c.ask_passage()));
     let w = window.clone();
@@ -458,7 +463,13 @@ pub fn build(app: &adw::Application, present: bool) -> Rc<Ctx> {
         .max_sidebar_width(260.0)
         .build();
     let _ = ctx.split.set(split.clone());
-    window.set_content(Some(&split));
+    split.set_vexpand(true);
+    let whole = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    whole.append(&split);
+    ctx.bar().add(&crate::jobs::bar(&ctx));
+    ctx.bar().watch(&ctx);
+    whole.append(&ctx.bar().root);
+    window.set_content(Some(&whole));
     // look for an update a few seconds after start, at most once a day
     {
         let (c, b) = (ctx.clone(), update_banner.clone());

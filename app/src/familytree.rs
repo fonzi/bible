@@ -7,7 +7,7 @@
 //! Where everyone stands is worked out once, by tools/mkpeople.py; this draws
 //! it. The list of characters says the same in words, for a screen reader.
 
-use crate::characters::{about, told_apart, who};
+use crate::characters::{about, pair, told_apart, who, JESUS};
 use crate::ctx::Ctx;
 use crate::i18n::t;
 use adw::prelude::*;
@@ -39,7 +39,7 @@ const LANDMARKS: [&str; 19] = [
 
 /// Who is drawn in gold: God and Jesus, and the angels and demons.
 fn golden(p: &Person) -> bool {
-    p.kind != Kind::Person && p.kind != Kind::OtherGod || p.id == "Jesus@Isa.7.14"
+    p.kind != Kind::Person && p.kind != Kind::OtherGod || p.id == JESUS
 }
 
 /// Where the view is: the point at its top left, and its scale.
@@ -70,7 +70,52 @@ pub struct FamilyTree {
     flight: RefCell<Option<adw::TimedAnimation>>,
     /// where each name was last written: what's pressed is the name there
     written: RefCell<Vec<(f64, f64, f64, f64, usize)>>,
+    /// where each line was last drawn, and the two it joins: a press on one
+    /// says how
+    lines: RefCell<Vec<Drawn>>,
+    /// the two whose line was pressed
+    joined: Cell<Option<(usize, usize)>>,
 }
+
+enum Pressed {
+    One(usize),
+    Line(usize, usize),
+}
+
+/// A line on the drawing: who it joins, and points along it.
+struct Drawn {
+    ends: (usize, usize),
+    along: Vec<(f64, f64)>,
+}
+
+/// Points along a curve, close enough together to press.
+fn along(a: (f64, f64), b: (f64, f64), c: (f64, f64), d: (f64, f64)) -> Vec<(f64, f64)> {
+    const N: usize = 28;
+    (0..=N)
+        .map(|i| {
+            let k = i as f64 / N as f64;
+            let j = 1.0 - k;
+            let at = |a: f64, b: f64, c: f64, d: f64| j * j * j * a + 3.0 * j * j * k * b + 3.0 * j * k * k * c + k * k * k * d;
+            (at(a.0, b.0, c.0, d.0), at(a.1, b.1, c.1, d.1))
+        })
+        .collect()
+}
+
+/// How far a point is from a line.
+fn far_from(line: &[(f64, f64)], x: f64, y: f64) -> f64 {
+    line.windows(2)
+        .map(|w| {
+            let ((ax, ay), (bx, by)) = (w[0], w[1]);
+            let (dx, dy) = (bx - ax, by - ay);
+            let k = (((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy).max(1e-9)).clamp(0.0, 1.0);
+            (ax + k * dx - x).hypot(ay + k * dy - y)
+        })
+        .fold(f64::INFINITY, f64::min)
+}
+
+/// The most lines drawn from someone to those named with them: God is named
+/// with nearly everyone, and a line to each was a wall.
+const LINES: usize = 80;
 
 impl FamilyTree {
     pub fn new(ctx: &Rc<Ctx>) -> Rc<FamilyTree> {
@@ -134,7 +179,7 @@ impl FamilyTree {
         let over = gtk::Overlay::builder().child(&area).build();
         over.add_overlay(&side);
         let note = gtk::Label::builder()
-            .label(format!("{} {}", t("Each stands under the time they lived in or, with no date, where the text first names them. The thick line runs from Adam to Jesus, or to whoever you pick, and thin gold lines go from them to everyone named in the same verses. A gold bracket joins husband and wife. Dotted isn’t certain, or isn’t by birth."), bible_core::people::CREDIT))
+            .label(format!("{} {}", t("Each stands under the time they lived in or, with no date, where the text first names them. The thick line runs from Adam to Jesus, or to whoever you pick, and thin gold lines go from them to those named in the same verses: press a line to read how two are joined. A gold bracket joins husband and wife. Dotted isn’t certain, or isn’t by birth."), bible_core::people::CREDIT))
             .css_classes(["caption", "dim-label"])
             .wrap(true)
             .xalign(0.0)
@@ -162,6 +207,8 @@ impl FamilyTree {
             found: RefCell::new(vec![]),
             layers,
             together: RefCell::default(),
+            lines: RefCell::default(),
+            joined: Cell::new(None),
             side,
             side_scroll,
             view: Rc::new(Cell::new(View { x: 0.0, y: 0.0, s: 0.05 })),
@@ -227,7 +274,7 @@ impl FamilyTree {
         motion.connect_motion(move |_, x, y| {
             a.set((x, y));
             if let Some(m) = w.upgrade() {
-                m.area.set_cursor_from_name(Some(if m.hit(x, y).is_some() { "pointer" } else { "grab" }));
+                m.area.set_cursor_from_name(Some(if m.pressed(x, y).is_some() { "pointer" } else { "grab" }));
             }
         });
         self.area.add_controller(motion);
@@ -262,8 +309,9 @@ impl FamilyTree {
         drag.connect_drag_end(move |g, dx, dy| {
             let (Some(m), Some((x, y))) = (w.upgrade(), g.start_point()) else { return };
             if dx.hypot(dy) <= 4.0 {
-                match m.hit(x, y) {
-                    Some(i) => m.show(i),
+                match m.pressed(x, y) {
+                    Some(Pressed::One(i)) => m.show(i),
+                    Some(Pressed::Line(a, b)) => m.show_line(a, b),
                     None => m.close(),
                 }
             }
@@ -406,20 +454,28 @@ impl FamilyTree {
         *self.found.borrow_mut() = found;
     }
 
-    /// Go to someone, and say who they are at the side.
-    pub fn show(self: &Rc<Self>, i: usize) {
-        let p = &people().list[i];
-        self.hits_pop.popdown();
-        self.selected.set(Some(i));
-        if p.layer > 0 && !self.layers[p.layer - 1].is_active() {
-            self.layers[p.layer - 1].set_active(true);
-        }
+    /// How two are joined, at the side: who they are to each other, and the
+    /// verses that name them both.
+    fn show_line(self: &Rc<Self>, a: usize, b: usize) {
+        self.joined.set(Some((a, b)));
+        let page = pair(&self.ctx, a, b, self.goer());
+        self.beside(&page);
+        self.area.queue_draw();
+        let says: Vec<String> = ["pair-name", "pair-tie"].iter().filter_map(|n| std::iter::successors(page.first_child(), |w| w.next_sibling()).find(|w| w.widget_name() == *n)).filter_map(|w| w.downcast::<gtk::Label>().ok()).map(|l| l.text().to_string()).collect();
+        self.ctx.say(&format!("{}. {}", says.join(". "), crate::characters::count(people().both(a, b).len())));
+    }
+
+    fn goer(self: &Rc<Self>) -> Rc<dyn Fn(usize)> {
         let w = Rc::downgrade(self);
-        let go = Rc::new(move |i| {
+        Rc::new(move |i| {
             if let Some(m) = w.upgrade() {
                 m.show(i);
             }
-        });
+        })
+    }
+
+    /// A page in the panel beside the tree.
+    fn beside(self: &Rc<Self>, page: &gtk::Box) {
         let col = gtk::Box::new(gtk::Orientation::Vertical, 0);
         let shut = gtk::Button::builder().icon_name("window-close-symbolic").css_classes(["flat", "circular"]).halign(gtk::Align::End).tooltip_text(t("Close")).build();
         shut.set_widget_name("tree-close");
@@ -431,13 +487,25 @@ impl FamilyTree {
             }
         });
         col.append(&shut);
-        col.append(&about(&self.ctx, i, true, go, None));
+        col.append(page);
         col.set_margin_start(14);
         col.set_margin_end(14);
         col.set_margin_top(8);
         col.set_margin_bottom(18);
         self.side_scroll.set_child(Some(&col));
         self.side.set_reveal_child(true);
+    }
+
+    /// Go to someone, and say who they are at the side.
+    pub fn show(self: &Rc<Self>, i: usize) {
+        let p = &people().list[i];
+        self.hits_pop.popdown();
+        self.selected.set(Some(i));
+        if p.layer > 0 && !self.layers[p.layer - 1].is_active() {
+            self.layers[p.layer - 1].set_active(true);
+        }
+        self.joined.set(None);
+        self.beside(&about(&self.ctx, i, true, self.goer(), None));
         self.placed.set(true);
         // (the panel came up in silence)
         let kin = crate::characters::family(p).iter().map(|(w, t)| format!("{w}: {}", t.iter().map(|x| if crate::characters::supposed(p, &people().list[x.who]) { format!("{} {}", people().list[x.who].name, crate::i18n::t("“as was supposed”, Luke 3:23")) } else if people().half(p, &people().list[x.who]) && p.siblings.iter().any(|s| s.who == x.who) { format!("{} ({})", people().list[x.who].name, crate::i18n::t("half")) } else if x.perhaps { format!("{} {}", crate::i18n::t("perhaps"), people().list[x.who].name) } else { people().list[x.who].name.clone() }).collect::<Vec<_>>().join(", "))).collect::<Vec<_>>().join(". ");
@@ -467,6 +535,7 @@ impl FamilyTree {
 
     fn close(&self) {
         self.selected.set(None);
+        self.joined.set(None);
         self.side.set_reveal_child(false);
         self.area.queue_draw();
     }
@@ -576,6 +645,25 @@ impl FamilyTree {
         people().list.iter().enumerate().filter(|(_, p)| self.shows(p)).map(|(i, p)| (near(p), i)).min_by(|a, b| a.0.total_cmp(&b.0)).filter(|(d, _)| *d < 12.0).map(|(_, i)| i)
     }
 
+    /// What's at a point: a name, then a line, then whoever is near.
+    fn pressed(&self, x: f64, y: f64) -> Option<Pressed> {
+        let on_name = self.written.borrow().iter().any(|b| (b.0..b.0 + b.2).contains(&x) && (b.1..b.1 + b.3).contains(&y));
+        let one = self.hit(x, y);
+        // right on a dot, it's them: every line ends in one
+        let on_dot = one.is_some_and(|i| {
+            let (px, py) = self.at(&people().list[i]);
+            (px - x).hypot(py - y) < 5.0
+        });
+        if y >= HEAD && !on_name && !on_dot {
+            let lines = self.lines.borrow();
+            let near = lines.iter().rev().map(|l| (far_from(&l.along, x, y), l)).filter(|(d, _)| *d < 6.0).min_by(|a, b| a.0.total_cmp(&b.0));
+            if let Some((_, l)) = near {
+                return Some(Pressed::Line(l.ends.0, l.ends.1));
+            }
+        }
+        one.map(Pressed::One)
+    }
+
     /// Everyone from this one back to where the line starts.
     fn line(&self, mut i: usize) -> Vec<usize> {
         let mut out = vec![i];
@@ -592,11 +680,16 @@ impl FamilyTree {
         if self.together.borrow().0 != Some(i) {
             *self.together.borrow_mut() = (Some(i), people().together(i).0.into_iter().map(|(o, v)| (o, v.len())).collect());
         }
-        self.together.borrow().1.iter().filter(|(o, _)| self.shows(&people().list[**o])).map(|(o, n)| (*o, *n)).collect()
+        let mut all: Vec<(usize, usize)> = self.together.borrow().1.iter().filter(|(o, _)| self.shows(&people().list[**o])).map(|(o, n)| (*o, *n)).collect();
+        all.sort_by_key(|(o, n)| (std::cmp::Reverse(*n), *o));
+        all.truncate(LINES);
+        all.into_iter().collect()
     }
 
     fn draw(&self, area: &gtk::DrawingArea, cr: &gtk::cairo::Context, w: f64, h: f64) {
         self.written.borrow_mut().clear();
+        let mut lines: Vec<Drawn> = vec![];
+        let joined = |a: usize, b: usize| self.joined.get().is_some_and(|j| j == (a, b) || j == (b, a));
         let list = &people().list;
         let v = self.view.get();
         let dark = adw::StyleManager::default().is_dark();
@@ -638,7 +731,7 @@ impl FamilyTree {
         };
         // a line from a parent to a child: a curve over the first gap, then
         // straight on to where the child stands
-        let link = |a: &Person, ia: usize, b: &Person, strong: bool, dotted: bool| {
+        let link = |lines: &mut Vec<Drawn>, a: &Person, ia: usize, b: &Person, ib: usize, strong: bool, dotted: bool| {
             // (TIPNR has a few parents in a later time than their child: a line
             // back across the tree says nothing; their pages say who they are)
             if b.x <= a.x {
@@ -657,7 +750,10 @@ impl FamilyTree {
                 (_, true) => set(accent, 1.0),
                 _ => set(ink, 0.3),
             }
-            cr.set_line_width(if strong { 2.0 } else { (v.s * 1.6).clamp(0.5, 1.2) });
+            cr.set_line_width(if joined(ia, ib) { 3.5 } else if strong { 2.0 } else { (v.s * 1.6).clamp(0.5, 1.2) });
+            if joined(ia, ib) {
+                set(accent, 1.0);
+            }
             let m = (x0 + bend) / 2.0;
             cr.move_to(x0, y0);
             cr.curve_to(m, y0, m, y1, bend, y1);
@@ -665,15 +761,18 @@ impl FamilyTree {
                 cr.line_to(far, y1);
             }
             let _ = cr.stroke();
+            let mut way = along((x0, y0), (m, y0), (m, y1), (bend, y1));
+            way.push((far.max(bend), y1));
+            lines.push(Drawn { ends: (ia, ib), along: way });
         };
         let shown: Vec<usize> = (0..list.len()).filter(|i| self.shows(&list[*i])).collect();
         for i in &shown {
             let p = &list[*i];
             if let Some(up) = p.up.filter(|_| !hot(*i)) {
-                link(&list[up], up, p, false, p.up_perhaps);
+                link(&mut lines, &list[up], up, p, *i, false, p.up_perhaps);
             }
             if let Some(o) = p.second.filter(|o| named && self.shows(&list[*o])) {
-                link(&list[o], o, p, false, p.second_perhaps);
+                link(&mut lines, &list[o], o, p, *i, false, p.second_perhaps);
             }
         }
         if named {
@@ -686,7 +785,7 @@ impl FamilyTree {
                     if !(-40.0..w + 40.0).contains(&x) || (y - oy).abs() > 500.0 || y.max(oy) < 0.0 || y.min(oy) > h {
                         continue;
                     }
-                    let mine = sel == Some(*i) || sel == Some(m.who);
+                    let mine = sel == Some(*i) || sel == Some(m.who) || joined(*i, m.who);
                     set(gold, if mine { 1.0 } else { 0.5 });
                     cr.set_line_width(if mine { 2.0 } else { 1.0 });
                     cr.set_dash(if m.perhaps { &[3.0, 4.0] } else { &[] }, 0.0);
@@ -697,31 +796,59 @@ impl FamilyTree {
                     cr.line_to(rail, oy);
                     cr.line_to(x - 5.0, oy);
                     let _ = cr.stroke();
+                    lines.push(Drawn { ends: (*i, m.who), along: vec![(x - 5.0, y), (rail, y), (rail, oy), (x - 5.0, oy)] });
                 }
             }
         }
         for i in &shown {
             if let Some(up) = list[*i].up.filter(|_| hot(*i)) {
-                link(&list[up], up, &list[*i], true, list[*i].up_perhaps);
+                link(&mut lines, &list[up], up, &list[*i], *i, true, list[*i].up_perhaps);
             }
         }
         cr.set_dash(&[], 0.0);
         // who's named in the same verses as the one picked: a thin gold curve
         // to each, stronger the more verses they share
         let with = sel.map(|i| self.with(i)).unwrap_or_default();
+        // Jesus and God: over the top of the tree, from one end to the other
+        // ("the Son of God", Mark 1:1), whoever is picked
+        let god = list.iter().position(|p| p.kind == Kind::God);
+        let jesus = people().find(JESUS);
+        if let (Some(g), Some(j)) = (god, jesus) {
+            let ((gx, gy), (jx, jy)) = (self.at(&list[g]), self.at(&list[j]));
+            let top = (self.spans[0].0 * GY - v.y) * v.s - 26.0;
+            // (a curve reaches three quarters of the way to where it's pulled)
+            let pull = gy + (top - gy) * 4.0 / 3.0;
+            let mine = sel == Some(g) || sel == Some(j) || joined(g, j);
+            set(gold, if mine { 1.0 } else { 0.55 });
+            cr.set_line_width(if joined(g, j) { 3.5 } else if mine { 2.2 } else { 1.3 });
+            let (b, c) = ((gx + (jx - gx) * 0.12, pull), (jx - (jx - gx) * 0.12, pull));
+            cr.move_to(gx, gy - 6.0);
+            cr.curve_to(b.0, b.1, c.0, c.1, jx, jy - 9.0);
+            let _ = cr.stroke();
+            lines.push(Drawn { ends: (g, j), along: along((gx, gy - 6.0), b, c, (jx, jy - 9.0)) });
+        }
         if let Some(i) = sel {
             let (ax, ay) = self.at(&list[i]);
             for (o, n) in &with {
+                if (Some(i), Some(*o)) == (god, jesus) || (Some(i), Some(*o)) == (jesus, god) {
+                    continue;
+                }
                 let (bx, by) = self.at(&list[*o]);
-                set(gold, (0.28 + *n as f64 * 0.06).min(0.85));
-                cr.set_line_width(if *n > 4 { 1.8 } else { 1.0 });
+                let mine = joined(i, *o);
+                set(if mine { accent } else { gold }, if mine { 1.0 } else { (0.28 + *n as f64 * 0.06).min(0.85) });
+                cr.set_line_width(if mine { 3.5 } else if *n > 4 { 1.8 } else { 1.0 });
+                // the text joins them by another name: not certain
+                cr.set_dash(if people().by_another_name(i, *o) { &[3.0, 4.0] } else { &[] }, 0.0);
                 // out to the side, so those in one column don't lie on each other
                 let out = ((ay - by).abs() * 0.35).clamp(24.0, 260.0);
                 cr.move_to(ax - 6.0, ay);
                 cr.curve_to(ax - out, ay, bx - out, by, bx - 5.0, by);
                 let _ = cr.stroke();
+                lines.push(Drawn { ends: (i, *o), along: along((ax - 6.0, ay), (ax - out, ay), (bx - out, by), (bx - 5.0, by)) });
             }
+            cr.set_dash(&[], 0.0);
         }
+        *self.lines.borrow_mut() = lines;
         let write = |i: usize, x: f64, size: f64, bold: bool| -> f64 {
             let p = &list[i];
             let (_, y) = self.at(p);
@@ -992,5 +1119,41 @@ mod tests {
             assert!(crate::testutil::has_text(&list, "Peter") && crate::testutil::has_text(&list, "In the same verses, but of another time:"));
             win.close();
         });
+    }
+
+    /// The owner: "I want to see how they connect when I click in the line",
+    /// "Jesus should connect to God too", "and Abraham lol, and Adam".
+    #[test]
+    fn a_press_on_a_line_says_how_two_are_joined() {
+        gtk_test(|| {
+            let (tree, win) = page();
+            let (god, jesus) = (id("LORD@Gen.1.1"), id(JESUS));
+            wait(100);
+            let a = tree.lines.borrow().iter().filter(|l| l.ends == (god, jesus)).map(|l| l.along[14]).next().expect("God to Jesus, with no one picked");
+            assert!(matches!(tree.pressed(a.0, a.1), Some(Pressed::Line(g, j)) if (g, j) == (god, jesus)));
+            for (who, name) in [("Abraham@Gen.11.26", "Abraham"), ("Adam@Gen.2.19", "Adam"), ("Moses@Exo.2.10", "Moses")] {
+                assert!(tree.with(god).contains_key(&id(who)), "God and {name}");
+            }
+            tree.show_line(jesus, id("Mary@Mat.1.16"));
+            let side = tree.side.clone().upcast::<gtk::Widget>();
+            let says = |n: &str| find_named(&side, n).and_downcast::<gtk::Label>().map(|l| l.text().to_string()).unwrap_or_default();
+            assert_eq!(says("pair-name"), "Jesus and Mary");
+            assert_eq!(says("pair-tie"), "Jesus is a son of Mary.");
+            assert!(find_named(&side, "pair-verses").is_some());
+            // the serpent is Satan by Revelation's word, not Genesis's
+            tree.show_line(id("Satan@Deu.13.13"), id("Eve@Gen.3.20"));
+            assert!(says("pair-tie").contains("only the serpent") && crate::testutil::has_text(&side, "Genesis 3:4"), "{}", says("pair-tie"));
+            assert!(tree.with(id("Eve@Gen.3.20")).contains_key(&id("Satan@Deu.13.13")));
+            // on to one of them, and closed
+            tree.show(jesus);
+            assert_eq!(tree.joined.get(), None);
+            win.close();
+        });
+    }
+
+    #[test]
+    fn a_line_is_pressed_near_it_and_not_far_from_it() {
+        let l = along((0.0, 0.0), (50.0, 0.0), (50.0, 100.0), (100.0, 100.0));
+        assert!(far_from(&l, 50.0, 50.0) < 1.0 && far_from(&l, 50.0, 90.0) > 6.0);
     }
 }

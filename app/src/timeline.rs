@@ -781,7 +781,9 @@ impl TimelineView {
             let key = format!("{}time-{}-{}", crate::wiki::PERSON, clean(&e.lane), clean(&e.title));
             let (k, title) = (key.clone(), e.wiki.as_str());
             let want = Want {
+                short: None,
                 key,
+                name: e.wiki.clone(),
                 say: format!("{} “{}”. {}", t("The article"), e.wiki, t("It downloads once, with its pictures, and then reads offline.")),
                 label: t("Get the Article"),
                 none: String::new(),

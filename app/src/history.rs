@@ -53,6 +53,9 @@ fn download_with(get: &dyn Fn(&str) -> std::io::Result<serde_json::Value>, progr
     let mut out = BTreeMap::new();
     for (i, e) in events.iter().enumerate() {
         progress(i, events.len());
+        if bible_sword::install::stopped() {
+            return Err(std::io::Error::other(bible_sword::install::STOPPED));
+        }
         let q = urlencoding::encode(e.text.trim_end_matches('.'));
         let search = format!(
             "https://en.wikipedia.org/w/api.php?action=query&list=search&srlimit=1&format=json&srsearch={q}"

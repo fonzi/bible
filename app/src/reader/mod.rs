@@ -15,9 +15,11 @@ use std::sync::Arc;
 
 mod build;
 mod fathers;
+mod find;
 mod interlinear;
 mod intro;
 mod place;
+mod point;
 mod signals;
 mod panel;
 mod study;
@@ -40,6 +42,11 @@ pub struct Reader {
     ctx: Rc<Ctx>,
     /// when a link in the text was last activated, so the verse menu stays shut
     link_at: Cell<Option<std::time::Instant>>,
+    /// the word a click was on, and how far along its verse
+    pressed: RefCell<Option<(String, i32)>>,
+    find: find::Find,
+    /// Find has marked words in the text
+    painted: Cell<bool>,
     root: adw::OverlaySplitView,
     split: adw::OverlaySplitView,
     passage_btn: gtk::MenuButton,
@@ -253,6 +260,13 @@ fn icon_button(icon: &str, tip: &str) -> gtk::Button {
     b
 }
 
+/// Marks a chapter or verse in its menu as the one you're at. Never flat and
+/// suggested both: that's the accent's white words on no background, and by
+/// day the number couldn't be seen.
+fn you_are_here(b: &gtk::Button, here: bool) {
+    b.set_css_classes(if here { &["suggested-action"] } else { &["flat"] });
+}
+
 impl Reader {
     pub fn new(ctx: &Rc<Ctx>) -> Rc<Reader> {
         let build::Header { header, prev, next, passage_btn, passage_popover, version_dd, version_notes, title_box, verse_btn, verse_flow, verse_pop, panel_toggle, par_toggle, par_dd, par_btn: _, il_toggle, study_btn, plus_box, listen_toggle, present_b, arcs_b, export_b, copy_ch_b, more_pop, player } = build::header(ctx);
@@ -282,6 +296,9 @@ impl Reader {
         let r = Rc::new(Reader {
             ctx: ctx.clone(),
             link_at: Cell::new(None),
+            pressed: RefCell::new(None),
+            find: find::Find::new(),
+            painted: Cell::new(false),
             root,
             split,
             passage_btn,
@@ -688,7 +705,9 @@ impl Reader {
         self.chapter_box.insert(&intro, -1);
         for c in 1..=b.chapters() {
             let btn = gtk::Button::with_label(&c.to_string());
-            btn.add_css_class("flat");
+            let here = self.state.borrow();
+            you_are_here(&btn, here.book == osis && here.chapter == c);
+            drop(here);
             let osis = osis.to_string();
             let pop = self.passage_popover.clone();
             let ctx = self.ctx.clone();
@@ -1218,6 +1237,10 @@ impl Reader {
         }
         self.mark_selected();
         self.update_panel();
+        // what was looked for is looked for here too
+        if let Some(me) = self.me.borrow().upgrade() {
+            me.find_words(false);
+        }
     }
 
     /// The end of a chapter: on to the next. In a reading plan, to the day's
@@ -1451,7 +1474,7 @@ impl Reader {
         intro.add_css_class("flat");
         intro.set_tooltip_text(Some(crate::i18n::t("Introduction to the book").as_str()));
         if chapter == 0 {
-            intro.add_css_class("suggested-action");
+            you_are_here(&intro, true);
             self.verse_btn.set_label(crate::i18n::t("Intro").as_str());
         }
         {
@@ -1478,7 +1501,7 @@ impl Reader {
             let b = gtk::Button::with_label(&v.to_string());
             b.add_css_class("flat");
             if v == sel && chapter > 0 {
-                b.add_css_class("suggested-action");
+                you_are_here(&b, true);
             }
             let w = Rc::downgrade(self);
             b.connect_clicked(move |b| {
@@ -1504,6 +1527,12 @@ impl Reader {
     /// Select and scroll to a verse in the open chapter.
     fn go_to_verse(&self, v: u16) {
         self.step_to_verse(v);
+        self.show_verse(v);
+    }
+
+    /// The same, without a step in the trail: Find's arrows would fill it.
+    fn show_verse(&self, v: u16) {
+        self.picked.set(v);
         self.read_on.set(false);
         self.away.set_reveal_child(false);
         self.state.borrow_mut().sel = v;
@@ -1521,7 +1550,7 @@ impl Reader {
             c = w.next_sibling();
             if let Some(b) = w.first_child().and_downcast::<gtk::Button>() {
                 let here = b.label().as_deref() == Some(now.as_str());
-                if here { b.add_css_class("suggested-action") } else { b.remove_css_class("suggested-action") }
+                you_are_here(&b, here);
                 b.update_state(&[gtk::accessible::State::Selected(Some(here))]);
             }
         }
@@ -1655,6 +1684,7 @@ impl Reader {
             me.show_verse_menu(label.upcast_ref(), v, word, Some((x, y)));
         });
         l.add_controller(rc);
+        self.point_at(l, v);
         // a legacy controller sees the release even though the label claims the click
         let g = gtk::EventControllerLegacy::new();
         g.set_propagation_phase(gtk::PropagationPhase::Capture);
@@ -1677,6 +1707,13 @@ impl Reader {
                 return glib::Propagation::Proceed;
             }
             let plain = plain.clone();
+            // the word it was on, for the head of the menu
+            let on = ev.position().zip(label.native()).and_then(|((x, y), n)| {
+                let (nx, ny) = n.surface_transform();
+                n.compute_point(&label, &gtk::graphene::Point::new((x - nx) as f32, (y - ny) as f32))
+            });
+            me.pressed.replace(on.and_then(|p| Some((word_at(&label, p.x() as f64, p.y() as f64)?, p.x() as i32))));
+            me.tell_selected(&label, v);
             // wait past the double-click time so a double-click (select a word) isn't
             // mistaken for a single click (open the verse menu)
             let n = clicks.get() + 1;
@@ -2117,9 +2154,14 @@ impl Reader {
         pop.set_position(gtk::PositionType::Bottom);
         pop.set_has_arrow(true);
         // under the verse, or over it at the foot of the page: never on it
-        let rect = gdk::Rectangle::new(40, 0, 1, row.height().max(1));
+        let word = self.pressed.take();
+        let along = word.as_ref().map_or(40, |(_, x)| (*x).max(40));
+        let rect = gdk::Rectangle::new(along, 0, 1, row.height().max(1));
         pop.set_pointing_to(Some(&rect));
         let body = gtk::Box::new(gtk::Orientation::Vertical, 10);
+        if let Some((word, _)) = &word {
+            body.append(&self.word_ways(&pop, v, word));
+        }
         let (book, chapter, current) = {
             let st = self.state.borrow();
             (
@@ -2477,10 +2519,11 @@ impl Reader {
         }
         let me = self.clone();
         let word = word.to_lowercase();
+        let spans = self.primary().and_then(|m| m.verse_spans(&book, chapter, v)).unwrap_or_default();
         glib::spawn_future_local(async move {
             let il = gtk::gio::spawn_blocking(move || bible_step::Interlinear::get(pack)).await.ok().flatten();
             let at = Ref::new(&book, chapter, v).to_string();
-            let strong = il.and_then(|il| strong_for(il.verse(&book, chapter, v), &word));
+            let strong = il.and_then(|il| point::behind(il.verse(&book, chapter, v), &spans, &word, 0).map(|w| w.strong.clone()).or_else(|| strong_for(il.verse(&book, chapter, v), &word)));
             match strong {
                 Some(s) => {
                     me.ctx.word_asked.replace(Some((word, at)));
@@ -3237,12 +3280,20 @@ fn word_at(label: &gtk::Label, x: f64, y: f64) -> Option<String> {
 
 /// The word around a byte position in a text: two letters or more.
 fn word_around(text: &str, at: usize) -> Option<String> {
+    word_range(text, at).map(|(a, b)| text[a..b].to_string())
+}
+
+/// The same word's first byte, and the one after its last.
+fn word_range(text: &str, at: usize) -> Option<(usize, usize)> {
     let is_word = |c: char| c.is_alphabetic() || c == '\'' || c == '’';
     let at = (0..=at.min(text.len())).rev().find(|i| text.is_char_boundary(*i))?;
     let start = text[..at].char_indices().rev().take_while(|(_, c)| is_word(*c)).last().map(|(i, _)| i).unwrap_or(at);
     let end = text[at..].char_indices().find(|(_, c)| !is_word(*c)).map(|(i, _)| at + i).unwrap_or(text.len());
-    let w = text[start..end].trim_matches(|c| c == '\'' || c == '’');
-    (w.chars().filter(|c| c.is_alphabetic()).count() >= 2).then(|| w.to_string())
+    let quote = |c: char| c == '\'' || c == '’';
+    let w = text[start..end].trim_start_matches(quote);
+    let start = end - w.len();
+    let w = w.trim_end_matches(quote);
+    (w.chars().filter(|c| c.is_alphabetic()).count() >= 2).then_some((start, start + w.len()))
 }
 
 /// The Strong's number of the verse's original word whose gloss has this

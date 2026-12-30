@@ -1,7 +1,11 @@
 # The simulated users, and what they teach us
 
-Six simulated users try each release: **pastor, noob, loves it, hates it,
-middle** and **can't see** (keyboard and screen reader). They aren't real
+Seven simulated users try each release: **pastor, noob, loves it, hates it,
+middle**, **can't see** (keyboard and screen reader) and, from the release with
+the children's pages, **seven years old** (the owner, 30 December): reads
+slowly and only short words, presses whatever moves, never reads a tooltip or
+a setting, and gives up on a page of small text; a parent has switched the
+children's pages on. They aren't real
 people: they find things to check, they don't prove what people think.
 
 ## Scores

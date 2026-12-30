@@ -40,18 +40,24 @@ fn widen_clamps(w: &gtk::Widget, max: i32) {
 
 impl Prefs {
     pub fn new(ctx: &Rc<Ctx>) -> Rc<Prefs> {
-        // four pages instead of one long scroll
+        // short pages, one for each kind of thing, instead of one long scroll
         let page = adw::PreferencesPage::new();
+        let p_look = adw::PreferencesPage::new();
         let p_read = adw::PreferencesPage::new();
+        let p_notes = adw::PreferencesPage::new();
         let p_today = adw::PreferencesPage::new();
         let p_dl = adw::PreferencesPage::new();
+        let p_help = adw::PreferencesPage::new();
         let dialog = adw::PreferencesDialog::new();
         dialog.set_search_enabled(true);
         for (pg, name, title, icon) in [
             (&page, "general", "General", "preferences-system-symbolic"),
+            (&p_look, "look", "Look", "applications-graphics-symbolic"),
             (&p_read, "reading", "Reading", "accessories-dictionary-symbolic"),
+            (&p_notes, "notes", "Notes", "document-edit-symbolic"),
             (&p_today, "today", "Today", "weather-clear-symbolic"),
             (&p_dl, "downloads", "Downloads", "folder-download-symbolic"),
+            (&p_help, "help", "Help", "help-about-symbolic"),
         ] {
             pg.set_name(Some(name));
             pg.set_title(&crate::i18n::t(title));
@@ -62,10 +68,10 @@ impl Prefs {
         // ("Easier to tell apart", not "Clas…"); a narrow window still
         // gets the dialog's own narrow layout
         dialog.set_content_width(PREFS_WIDTH);
-        for pg in [&page, &p_read, &p_today, &p_dl] {
+        for pg in [&page, &p_look, &p_read, &p_notes, &p_today, &p_dl, &p_help] {
             widen_clamps(pg.upcast_ref(), PREFS_ROWS_WIDTH);
         }
-        // for screenshots and tests: BIBLE_APP_PREFS_PAGE=reading|today|downloads
+        // for screenshots and tests: BIBLE_APP_PREFS_PAGE=reading|look|…
         if let Ok(p) = std::env::var("BIBLE_APP_PREFS_PAGE") {
             dialog.set_visible_page_name(&p);
         }
@@ -73,29 +79,21 @@ impl Prefs {
         let cfg = ctx.config.borrow().clone();
 
         // General: the app as a whole. The internet kill switch first, so
-        // it's easy to find; then how it looks, what happens when it opens,
-        // what shows while it works
+        // it's easy to find
         let gg = general_group(ctx, &cfg);
         page.add(&gg);
-        let look = adw::PreferencesGroup::builder().title(crate::i18n::t("Look")).build();
-        page.add(&look);
-        // beside the colours: another way to take the text in
-        page.add(&read_aloud_group(ctx, &cfg));
-        let opens = adw::PreferencesGroup::builder().title(crate::i18n::t("When it opens")).build();
-        page.add(&opens);
-        let works = adw::PreferencesGroup::builder().title(crate::i18n::t("While it works")).build();
-        page.add(&works);
+        page.add(&import_group(ctx));
+        page.add(&updates_group(ctx, &cfg));
 
-        // Reading: which books, the text, the reader, notes
-        let books = adw::PreferencesGroup::builder().title(crate::i18n::t("Books")).build();
-        books.add(&switch(
-            ctx,
-            &crate::i18n::t("Show the Apocrypha / Deuterocanon"),
-            &crate::i18n::t("Only for versions that include these books. Changes the books listed everywhere"),
-            cfg.show_apocrypha,
-            Box::new(|c, v| c.config.borrow_mut().show_apocrypha = v),
-        ));
-        p_read.add(&books);
+        // Look: colours, then what you see as it opens, and while it works
+        let look = adw::PreferencesGroup::builder().title(crate::i18n::t("Colour")).build();
+        p_look.add(&look);
+        let opens = adw::PreferencesGroup::builder().title(crate::i18n::t("When it opens")).build();
+        p_look.add(&opens);
+        let works = adw::PreferencesGroup::builder().title(crate::i18n::t("While it works")).build();
+        p_look.add(&works);
+
+        // Reading: the text, the reader, and hearing it
         let g = adw::PreferencesGroup::builder().title(crate::i18n::t("Text")).build();
         let style = adw::ComboRow::builder()
             .title(crate::i18n::t("Style"))
@@ -135,6 +133,13 @@ impl Prefs {
             }
         });
         g.add(&size);
+        let apocrypha = switch(
+            ctx,
+            &crate::i18n::t("Show the Apocrypha / Deuterocanon"),
+            &crate::i18n::t("Only for versions that include these books. Changes the books listed everywhere"),
+            cfg.show_apocrypha,
+            Box::new(|c, v| c.config.borrow_mut().show_apocrypha = v),
+        );
         g.add(&switch(
             ctx,
             "Verse numbers",
@@ -149,6 +154,7 @@ impl Prefs {
             cfg.red_letters,
             Box::new(|c, v| c.config.borrow_mut().red_letters = v),
         ));
+        g.add(&apocrypha);
         opens.add(&switch(
             ctx,
             &crate::i18n::t("Splash screen"),
@@ -235,7 +241,7 @@ impl Prefs {
             c.set_colour_set(if r.selected() == 1 { crate::colours::CLASSIC_SET } else { crate::colours::SAFE });
         });
         look.add(&crow);
-        g.add(&switch(
+        look.add(&switch(
             ctx,
             &crate::i18n::t("Classic typography"),
             &crate::i18n::t("Old-style type like an early printed Bible, with a large initial letter opening each chapter"),
@@ -295,11 +301,12 @@ impl Prefs {
         right.set_widget_name("right-click-panel");
         reader.add(&right);
         reader.add(&trail);
+        reader.add(&bar_row(ctx, &cfg));
         p_read.add(&reader);
+        p_read.add(&read_aloud_group(ctx, &cfg));
 
         // Notes
         let g = adw::PreferencesGroup::builder()
-            .title(crate::i18n::t("Notes"))
             .description("Notes and highlights are plain Markdown files you own.")
             .build();
         let folder_row = adw::ActionRow::builder()
@@ -323,11 +330,9 @@ impl Prefs {
             .build();
         palette_rows(ctx, &pal);
         g.add(&pal);
-        p_read.add(&g);
+        p_notes.add(&g);
 
         // Today
-        // Wikipedia articles for the book introductions, one by one
-        p_dl.add(&intro_articles_group());
         p_today.add(&today_group(ctx, &cfg));
 
         // Church calendar
@@ -341,17 +346,9 @@ impl Prefs {
         p_dl.add(&sources_group);
         p_dl.add(&download_options_group(ctx, &cfg));
 
-        // bringing a study over from Windows
-        page.add(&import_group(ctx));
-
-        // updates
-        page.add(&updates_group(ctx, &cfg));
-
-        // trying the first start again
-        page.add(&testing_group(ctx));
-
-        // About
-        page.add(&about_group(ctx));
+        // Help: for when something goes wrong
+        p_help.add(&about_group(ctx));
+        p_help.add(&testing_group(ctx));
 
         let p = Rc::new(Prefs {
             ctx: ctx.clone(),
@@ -584,85 +581,16 @@ fn general_group(ctx: &Rc<Ctx>, cfg: &crate::config::Config) -> adw::Preferences
     g
 }
 
-/// Wikipedia articles for the book introductions, downloaded one by one.
-fn intro_articles_group() -> adw::PreferencesGroup {
-    let g = adw::PreferencesGroup::builder()
-        .title(crate::i18n::t("Book introductions"))
-        .description("Full Wikipedia articles with pictures, saved for offline reading: the 66 books and the 18 deuterocanonical books (Apocrypha). Download them one at a time here if downloading all at once is slowed down by Wikipedia.")
-        .build();
-    let exp = adw::ExpanderRow::builder()
-        .title(crate::i18n::t("Wikipedia articles"))
-        .subtitle(format!("{} of 84 saved", crate::wiki::count()))
-        .build();
-    const APOCRYPHA: &[&str] = &["Tob", "Jdt", "AddEsth", "Wis", "Sir", "Bar", "EpJer", "PrAzar", "Sus", "Bel", "1Macc", "2Macc", "3Macc", "4Macc", "1Esd", "2Esd", "PrMan", "Ps151"];
-    for b in bible_core::plans::books().into_iter().chain(APOCRYPHA.iter().copied()) {
-        let Some(intro) = bible_core::intros::intro(b) else { continue };
-        let article = intro.article.clone();
-        let row = adw::ActionRow::builder()
-            .title(bible_core::Ref::new(b, 1, 0).book_name())
-            .build();
-        let status = |b: &str| match crate::wiki::load(b) {
-            Some((a, _)) => format!("Saved {}", a.fetched),
-            None => "Not downloaded".to_string(),
-        };
-        row.set_subtitle(&status(b));
-        let get = gtk::Button::from_icon_name("folder-download-symbolic");
-        get.set_tooltip_text(Some("Download or update"));
-        get.set_valign(gtk::Align::Center);
-        get.add_css_class("flat");
-        let del = gtk::Button::from_icon_name("user-trash-symbolic");
-        del.set_tooltip_text(Some("Remove"));
-        del.set_valign(gtk::Align::Center);
-        del.add_css_class("flat");
-        del.set_visible(crate::wiki::load(b).is_some());
-        let busy = crate::loader::new(28);
-        busy.set_visible(false);
-        row.add_suffix(&busy);
-        row.add_suffix(&get);
-        row.add_suffix(&del);
-        {
-            let (row, del, exp, busy) = (row.clone(), del.clone(), exp.clone(), busy.clone());
-            let b = b.to_string();
-            get.connect_clicked(move |btn| {
-                btn.set_sensitive(false);
-                busy.set_visible(true);
-                row.set_subtitle("Downloading…");
-                let b = b.clone();
-                let (row, del, exp, btn, busy) = (row.clone(), del.clone(), exp.clone(), btn.clone(), busy.clone());
-                let (b2, art) = (b.clone(), article.clone());
-                gtk::glib::spawn_future_local(async move {
-                    let res = gtk::gio::spawn_blocking(move || {
-                        crate::wiki::fetch(&b2, &art).map(|_| ()).map_err(|e| crate::wiki::reason(&e))
-                    })
-                    .await;
-                    btn.set_sensitive(true);
-                    busy.set_visible(false);
-                    match res {
-                        Ok(Ok(())) => {
-                            row.set_subtitle(&status(&b));
-                            del.set_visible(true);
-                        }
-                        Ok(Err(why)) => row.set_subtitle(&format!("Failed: {why}")),
-                        Err(_) => row.set_subtitle("Failed"),
-                    }
-                    exp.set_subtitle(&format!("{} of 84 saved", crate::wiki::count()));
-                });
-            });
-        }
-        {
-            let (row, exp) = (row.clone(), exp.clone());
-            let b = b.to_string();
-            del.connect_clicked(move |d| {
-                crate::wiki::remove(&b);
-                row.set_subtitle("Not downloaded");
-                d.set_visible(false);
-                exp.set_subtitle(&format!("{} of 84 saved", crate::wiki::count()));
-            });
-        }
-        exp.add_row(&row);
+/// What the bar at the bottom of the reader tells you.
+fn bar_row(ctx: &Rc<Ctx>, cfg: &crate::config::Config) -> adw::ExpanderRow {
+    let bar = adw::ExpanderRow::builder().title(crate::i18n::t("The bar at the bottom")).subtitle(crate::i18n::t("What it tells as you point at the text")).build();
+    bar.set_widget_name("bar-tells-row");
+    for (id, name, about) in crate::statusbar::PARTS {
+        let r = switch(ctx, &crate::i18n::t(name), &crate::i18n::t(about), cfg.bar_shows(id), Box::new(move |c, v| c.config.borrow_mut().set_bar_shows(id, v)));
+        r.set_widget_name(&format!("bar-{id}"));
+        bar.add_row(&r);
     }
-    g.add(&exp);
-    g
+    bar
 }
 
 /// What Today shows.
@@ -793,7 +721,7 @@ fn read_aloud_group(ctx: &Rc<Ctx>, cfg: &crate::config::Config) -> adw::Preferen
         .subtitle(if have {
             crate::i18n::t("A button in the player reads any translation, verse by verse, and follows along")
         } else {
-            crate::i18n::t("Needs the desktop's speech (speech-dispatcher), which isn't installed here")
+            crate::i18n::t("Needs the desktop's speech (speech-dispatcher), which isn't running here")
         })
         .active(cfg.read_aloud && have)
         .sensitive(have)
@@ -855,7 +783,7 @@ fn read_aloud_group(ctx: &Rc<Ctx>, cfg: &crate::config::Config) -> adw::Preferen
 
 /// Import: the move from e-Sword, theWord, MySword, Xiphos or BibleTime.
 fn import_group(ctx: &Rc<Ctx>) -> adw::PreferencesGroup {
-    let g = adw::PreferencesGroup::builder().title(crate::i18n::t("Import")).build();
+    let g = adw::PreferencesGroup::new();
     let row = adw::ActionRow::builder()
         .title(crate::i18n::t("Bring your Bible study over"))
         .subtitle(crate::i18n::t("Notes, topic notes and verse lists from e-Sword, theWord, MySword, Xiphos or BibleTime, from your Windows drive, your home folder or a USB stick. Works on a copy; the originals aren't changed"))
@@ -1162,26 +1090,38 @@ mod tests {
             };
             let titles = |gs: &[adw::PreferencesGroup]| gs.iter().map(|g| g.title().to_string()).collect::<Vec<_>>();
             let general = page("general");
-            assert_eq!(titles(&general)[..5], ["", "Look", "Read aloud", "When it opens", "While it works"]);
+            assert_eq!(titles(&general), ["", "", "Updates"]);
+            let look = page("look");
+            assert_eq!(titles(&look), ["Colour", "When it opens", "While it works"]);
             let reading = page("reading");
-            assert_eq!(titles(&reading), ["Books", "Text", "Reader", "Notes"]);
+            assert_eq!(titles(&reading), ["Text", "Reader", "Read aloud"]);
+            // the owner: "too many options in general"
+            for n in ["general", "look", "reading", "notes", "today", "downloads", "help"] {
+                let rows = page(n).iter().flat_map(|g| descendants(g.upcast_ref())).filter(|w| w.is::<adw::ActionRow>() && w.ancestor(adw::ExpanderRow::static_type()).is_none()).count();
+                assert!((1..=14).contains(&rows), "{n} has {rows}");
+            }
             let in_group = |gs: &[adw::PreferencesGroup], t: &str, row: &str| {
                 gs.iter().find(|g| g.title() == t).is_some_and(|g| has_text(g.upcast_ref(), row))
             };
             // the app as a whole, on General
             assert!(in_group(&general, "", "Work offline"));
             assert!(in_group(&general, "", "Feature tips"), "tips aren't about reading");
-            assert!(in_group(&general, "Look", "Style"), "light or dark is the whole app");
-            assert!(in_group(&general, "Look", "Accent colour"));
-            assert!(in_group(&general, "When it opens", "Splash screen"));
-            assert!(in_group(&general, "When it opens", "Startup sound"));
-            assert!(in_group(&general, "While it works", "Loading animation"));
+            for r in ["Style", "Accent colour", "Colours", "Classic typography"] {
+                assert!(in_group(&look, "Colour", r), "{r}");
+            }
+            assert!(in_group(&look, "When it opens", "Splash screen"));
+            assert!(in_group(&look, "When it opens", "Startup sound"));
+            assert!(in_group(&look, "While it works", "Loading animation"));
+            assert!(in_group(&page("notes"), "", "Notes folder") && in_group(&page("notes"), "", "Highlight colours"));
+            assert!(in_group(&page("help"), "", "Problem report…"));
+            // the articles are with the rest of what you have, on Downloads
+            assert!(!page("downloads").iter().any(|g| has_text(g.upcast_ref(), "Book introductions")));
             // the text and the reader, on Reading
-            assert!(in_group(&reading, "Books", "Show the Apocrypha / Deuterocanon"));
-            for r in ["Text size", "Verse numbers", "Words of Christ in red", "Classic typography"] {
+            for r in ["Text size", "Verse numbers", "Words of Christ in red", "Show the Apocrypha / Deuterocanon"] {
                 assert!(in_group(&reading, "Text", r), "{r}");
             }
             assert!(in_group(&reading, "Reader", "Reading trail"));
+            assert!(in_group(&reading, "Reader", "The bar at the bottom"));
             assert!(!reading.iter().any(|g| has_text(g.upcast_ref(), "Feature tips") || has_text(g.upcast_ref(), "Accent colour")));
         });
     }
@@ -1231,9 +1171,9 @@ mod tests {
             let ctx = crate::testutil::ctx();
             crate::theme::load_css(&ctx);
             let p = Prefs::new(&ctx);
-            p.dialog.set_visible_page_name("general");
+            p.dialog.set_visible_page_name("look");
             let page: gtk::Widget = p.dialog.visible_page().unwrap().upcast();
-            let row = crate::ctx::find_named(&page, "colour-set").and_downcast::<adw::ComboRow>().expect("the Colours setting, under General → Look");
+            let row = crate::ctx::find_named(&page, "colour-set").and_downcast::<adw::ComboRow>().expect("the Colours setting, under Look");
             assert_eq!(row.selected(), 0, "easier to tell apart by default");
             let safe = (crate::colours::distance(0.5), crate::colours::themes(), crate::colours::word());
             let notes = Rc::new(std::cell::Cell::new(0));
@@ -1266,7 +1206,7 @@ mod tests {
             // 640 px and 600 px rows, where choices were cut to "Clas…"
             assert!(p.dialog.content_width() >= 860, "the dialog is at least 860 px wide");
             assert_eq!(p.dialog.content_width(), PREFS_WIDTH);
-            for name in ["general", "reading", "today", "downloads"] {
+            for name in ["general", "look", "reading", "notes", "today", "downloads", "help"] {
                 p.dialog.set_visible_page_name(name);
                 let page: gtk::Widget = p.dialog.visible_page().unwrap().upcast();
                 let clamps: Vec<adw::Clamp> = crate::testutil::descendants(&page).into_iter().filter_map(|w| w.downcast::<adw::Clamp>().ok()).collect();
@@ -1277,14 +1217,29 @@ mod tests {
     }
 
     #[test]
-    fn preferences_has_four_pages() {
+    fn preferences_has_seven_pages() {
         gtk_test(|| {
             let p = Prefs::new(&crate::testutil::ctx());
-            for n in ["reading", "today", "downloads", "general"] {
+            for n in ["look", "reading", "notes", "today", "downloads", "help", "general"] {
                 p.dialog.set_visible_page_name(n);
                 assert_eq!(p.dialog.visible_page_name().as_deref(), Some(n));
                 assert!(p.dialog.visible_page().is_some_and(|pg| !pg.title().is_empty()), "{n} has a title");
             }
+        });
+    }
+
+    #[test]
+    fn what_the_bar_tells_can_be_switched_off() {
+        gtk_test(|| {
+            let ctx = crate::testutil::ctx();
+            let row = bar_row(&ctx, &ctx.config.borrow().clone());
+            let words = crate::ctx::find_named(row.upcast_ref(), "bar-words").and_downcast::<adw::SwitchRow>().unwrap();
+            assert!(words.is_active() && ctx.config.borrow().bar_shows("words"), "on by default");
+            words.set_active(false);
+            assert!(!crate::config::Config::load().bar_shows("words"), "saved");
+            assert!(ctx.config.borrow().bar_shows("names"), "the rest stay");
+            words.set_active(true);
+            assert!(ctx.config.borrow().bar_shows("words"));
         });
     }
 
@@ -1335,7 +1290,6 @@ mod tests {
             assert!(has_text(today_group(&ctx, &cfg).upcast_ref(), "Daily devotional"));
             assert!(!calendar_group(&ctx, &cfg).title().is_empty());
             assert!(updates_group(&ctx, &cfg).title().contains("Updates"));
-            assert!(intro_articles_group().title().contains("introductions"));
             let _ = download_options_group(&ctx, &cfg);
             let _ = about_group(&ctx);
             assert!(has_text(import_group(&ctx).upcast_ref(), "Bring your Bible study over"));

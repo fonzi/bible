@@ -235,7 +235,9 @@ fn page(ctx: &Rc<Ctx>, x: &'static Author, id: &str, work: Option<&str>, title: 
 /// The article on him, or the way to get it.
 fn article(ctx: &Rc<Ctx>, x: &'static Author, into: &gtk::Box) {
     let want = Want {
+        short: None,
         key: key(x),
+        name: x.name.to_string(),
         say: t("Read who he was, in Wikipedia’s article with its pictures. It downloads once and then reads offline."),
         label: t("Get the Article"),
         none: String::new(),
@@ -296,7 +298,7 @@ mod tests {
             // words show before the pictures (the owner: "no showing it's active?")
             let dir = crate::wiki::dir().join(key(aug));
             std::fs::create_dir_all(&dir).unwrap();
-            let some = |words: &str| serde_json::to_string(&crate::wiki::Article { title: "Augustine of Hippo".into(), url: String::new(), fetched: String::new(), blocks: vec![crate::wiki::Block::Para { markup: words.into() }], from: Default::default() }).unwrap();
+            let some = |words: &str| serde_json::to_string(&crate::wiki::Article { title: "Augustine of Hippo".into(), url: String::new(), fetched: String::new(), blocks: vec![crate::wiki::Block::Para { markup: words.into() }], from: Default::default(), rev: 0, checked: String::new() }).unwrap();
             crate::wiki::pretend(&key(aug), Some(crate::wiki::Progress::default()));
             let p = page(&c, aug, "npnf107", None, "About Augustine");
             let win = crate::testutil::in_window(&p);
@@ -318,15 +320,15 @@ mod tests {
             drop(win);
             crate::wiki::remove(&key(aug));
             // once it's kept, it shows, and isn't counted with the Bible's books
-            let n = crate::wiki::count();
+            let n = crate::wiki::count(crate::wiki::From::Wikipedia);
             let dir = crate::wiki::dir().join(key(aug));
             std::fs::create_dir_all(&dir).unwrap();
-            let art = crate::wiki::Article { title: "Augustine of Hippo".into(), url: "https://en.wikipedia.org/wiki/Augustine_of_Hippo".into(), fetched: "2026-12-25".into(), blocks: vec![crate::wiki::Block::Para { markup: "A <b>theologian</b> and bishop.".into() }], from: Default::default() };
+            let art = crate::wiki::Article { title: "Augustine of Hippo".into(), url: "https://en.wikipedia.org/wiki/Augustine_of_Hippo".into(), fetched: "2026-12-25".into(), blocks: vec![crate::wiki::Block::Para { markup: "A <b>theologian</b> and bishop.".into() }], from: Default::default(), rev: 0, checked: String::new() };
             std::fs::write(dir.join("article.json"), serde_json::to_string(&art).unwrap()).unwrap();
             let p = page(&c, aug, "npnf107", None, "About Augustine");
             pump();
             assert!(has_text(p.upcast_ref(), "A theologian and bishop.") && find_named(p.upcast_ref(), "author-get").is_none());
-            assert_eq!(crate::wiki::count(), n);
+            assert_eq!(crate::wiki::count(crate::wiki::From::Wikipedia), n);
             crate::wiki::remove(&key(aug));
         });
     }

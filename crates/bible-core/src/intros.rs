@@ -10,6 +10,10 @@ use std::collections::HashMap;
 pub struct Intro {
     /// Wikipedia article title
     pub article: String,
+    /// the article in the Encyclopædia Britannica of 1911, or "": a few of
+    /// the Apocrypha have none
+    #[serde(default)]
+    pub britannica: String,
     pub text: String,
     /// traditional author and date
     pub traditional: String,
@@ -31,15 +35,31 @@ impl Intro {
     }
 }
 
+static ALL: Lazy<HashMap<String, Intro>> = Lazy::new(|| serde_json::from_str(include_str!("../data/intros.json")).expect("intros.json"));
+
 pub fn intro(book: &str) -> Option<&'static Intro> {
-    static I: Lazy<HashMap<String, Intro>> = Lazy::new(|| {
-        serde_json::from_str(include_str!("../data/intros.json")).expect("intros.json")
-    });
-    I.get(book)
+    ALL.get(book)
+}
+
+/// Every book that has one, the 66 in their order and then the others.
+pub fn books() -> impl Iterator<Item = &'static str> {
+    let first = &crate::v11n::kjv().books;
+    let mut rest: Vec<&str> = ALL.keys().map(String::as_str).filter(|k| !first.iter().any(|b| b.osis == *k)).collect();
+    rest.sort_unstable();
+    first.iter().map(|b| b.osis.as_str()).filter(|b| ALL.contains_key(*b)).chain(rest)
 }
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn every_book_of_the_66_has_its_britannica_article() {
+        for b in crate::v11n::kjv().books.iter().take(66) {
+            assert!(!super::intro(&b.osis).unwrap().britannica.is_empty(), "{}", b.osis);
+        }
+        assert_eq!(super::intro("Num").unwrap().britannica, "Numbers, Book of");
+        assert!(super::intro("Sus").unwrap().britannica.is_empty(), "Susanna has none");
+    }
+
     #[test]
     fn every_book() {
         for b in crate::v11n::kjv().books.iter().take(66) {

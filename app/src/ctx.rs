@@ -42,6 +42,9 @@ pub struct Ctx {
     pub config: RefCell<Config>,
     pub library: RefCell<Arc<Library>>,
     pub window: OnceCell<adw::ApplicationWindow>,
+    bar: OnceCell<Rc<crate::statusbar::Bar>>,
+    /// finds a word on the page you're on, if it can: false, and Search opens
+    pub find_here: RefCell<Option<Box<dyn Fn() -> bool>>>,
     pub stack: OnceCell<gtk::Stack>,
     pub split: OnceCell<adw::OverlaySplitView>,
     pub sidebar: OnceCell<gtk::ListBox>,
@@ -122,6 +125,8 @@ impl Ctx {
             config: RefCell::new(Config::load()),
             library: RefCell::new(Arc::new(Library::scan())),
             window: OnceCell::new(),
+            bar: OnceCell::new(),
+            find_here: RefCell::new(None),
             stack: OnceCell::new(),
             split: OnceCell::new(),
             sidebar: OnceCell::new(),
@@ -207,7 +212,10 @@ impl Ctx {
 
     /// Why a download failed, in plain words; the details go to the log.
     pub fn toast_download_failed(&self, e: &str) {
-        self.toast(&download_error(e));
+        // (you stopped it: you know)
+        if !crate::jobs::is_stopped(e) {
+            self.toast(&download_error(e));
+        }
     }
 
     /// Says something through the screen reader, if there's one.
@@ -270,6 +278,11 @@ impl Ctx {
     pub fn keep_all(&self) {
         let all = self.sections.borrow().clone();
         all.iter().for_each(|s| s.keep());
+    }
+
+    /// The bar along the bottom of the window.
+    pub fn bar(&self) -> &Rc<crate::statusbar::Bar> {
+        self.bar.get_or_init(crate::statusbar::Bar::new)
     }
 
     /// Switch to a section by id, keeping the sidebar selection in step.
@@ -939,6 +952,9 @@ pub fn heavy_drawing_banner(ctx: &Rc<Ctx>) -> adw::Banner {
 /// A download's error for people: no web addresses, proxies or numbers
 /// without a meaning. The error as it came is kept in the log.
 pub fn download_error(e: &str) -> String {
+    if crate::jobs::is_stopped(e) {
+        return crate::i18n::t("Stopped");
+    }
     crate::log::error(&format!("download: {e}"));
     let l = e.to_lowercase();
     if l.contains("work offline") {

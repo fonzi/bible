@@ -1,5 +1,53 @@
 # Changelog
 
+## Unreleased
+
+- **Press a line on the family tree to read how two people are joined**: what
+  one is to the other, and every verse that names them both.
+- **God is joined to everyone he's named with**, Adam, Abraham and Moses among
+  them: his verses are counted from STEPBible's tagged Hebrew and Greek, about
+  7,000 of them. A line leads from God to Jesus, whom the text calls his Son.
+  Satan's line to Eve is dotted: Genesis says only "the serpent", and it's
+  Revelation that calls the serpent Satan.
+- People who share a name say who they are, not only where: "Mary (mother of
+  Jesus)", "James (son of Zebedee)".
+- God has his Wikipedia and Britannica articles too.
+- **A book's introduction is in parts that fold**: what's in the app, Wikipedia,
+  the Encyclopædia Britannica of 1911 (every one of the 66 books has its
+  article) and your commentaries.
+- **Reading aloud works in the Flatpak**, with your desktop's own voices.
+- In the verse menu, the verse you're at couldn't be seen by day. The chapter
+  menu marks the one you're in, too.
+- **A thin bar along the bottom of the window** shows what's downloading, on
+  every page: how far, how much of how much, and a way to stop it. Nothing
+  covers the page. Leave an article while it downloads and the bar goes on.
+- **Find in the chapter**: Ctrl+F while you read opens a small box in that bar.
+  It marks the word in the text, Enter goes from verse to verse, and one click
+  widens it to the whole Bible. On other pages Ctrl+F still opens Search.
+- **Point at a word and the bar tells you what it is**: the Greek or Hebrew
+  behind it and what that means, who someone is or where a place is, or a
+  footnote's words. Select some text and it says how much. Each can be switched
+  off in Preferences, Reading. Where it could be one of two words, it says
+  nothing rather than guess.
+- **Click a word** and the menu starts with it: who it is, its word study, and
+  a search for it.
+- **Reading aloud goes with you**: on other pages the bar shows what's being
+  read, with pause and stop.
+- **Preferences in seven short pages** instead of one long one. The sources
+  downloads come from open from a button on Downloads.
+- **Download All** at the head of every list in Downloads, with about how much
+  there is and how much room your computer has beside it. A second list waits
+  its turn, and what doesn't come is kept with why, to try again.
+- **Any download can be stopped**, by itself or all at once.
+- **Get a saved article again if it's changed**, one at a time or all. The one
+  you have stays until the new one is whole.
+- **Downloads lists the articles you have**, from Wikipedia and the Britannica,
+  with their sizes: press one to read it. Every kind has its icon in Installed
+  as in Browse, and the church fathers count the volumes you have, "2 of 37".
+- A line that fills beside every download, so a slow one never looks stuck.
+- A saved picture is named for what it is, "Moses - …", where every one from
+  Wikipedia was "Picture".
+
 ## 0.24.0
 
 - **A plus at the top**, after the Bible's name: a new tab, study or note.

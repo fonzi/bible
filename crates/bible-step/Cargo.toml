@@ -7,9 +7,8 @@ description = "Interlinear and lexicon data from STEP Bible (CC BY 4.0), downloa
 
 [dependencies]
 bible-core = { path = "../bible-core" }
+bible-sword = { path = "../bible-sword" }
 flate2 = "1"
 ureq = { version = "2", features = ["native-certs"] }
 once_cell = "1"
 
-[dev-dependencies]
-bible-sword = { path = "../bible-sword" }

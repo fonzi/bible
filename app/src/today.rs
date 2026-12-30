@@ -521,10 +521,12 @@ impl Today {
                 let b = b.clone();
                 glib::spawn_future_local(async move {
                     let res = gio::spawn_blocking(move || {
-                        crate::history::download(&mut |d, t| {
-                            let _ = tx.send((d, t));
+                        crate::jobs::run("history", &crate::i18n::t("Church history, for offline"), crate::article::ICON, None, || {
+                            crate::history::download(&mut |d, t| {
+                                crate::jobs::parts(d as u64, t as u64);
+                                let _ = tx.send((d, t));
+                            })
                         })
-                        .map_err(|e| e.to_string())
                     })
                     .await;
                     tick.remove();
@@ -537,7 +539,7 @@ impl Today {
                         Ok(Err(e)) => {
                             b.set_label(&crate::i18n::t("Try again"));
                             b.set_sensitive(true);
-                            ctx.toast(&e);
+                            ctx.toast_download_failed(&e);
                         }
                         Err(_) => {
                             b.set_label(&crate::i18n::t("Try again"));

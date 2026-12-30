@@ -282,6 +282,10 @@ pub fn crooked(root: &gtk::Widget) -> Vec<String> {
     };
     for w in descendants(root).into_iter().filter(|w| w != root && !["dimming", "shadow", "outline"].contains(&w.css_name().as_str())).filter(|w| w.is_mapped() && w.width() > 1 && w.height() > 1) {
         let Some((x, y, width, height)) = at(&w) else { continue };
+        // white words on no background: by day they can't be seen
+        if w.has_css_class("flat") && w.has_css_class("suggested-action") {
+            bad.push(format!("flat and suggested: {}", name(&w)));
+        }
         if w.has_css_class("circular") && w.is::<gtk::Button>() && (width - height).abs() > 1.0 {
             bad.push(format!("not round, {width}×{height}: {}", name(&w)));
         }

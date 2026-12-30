@@ -1024,6 +1024,27 @@ fn the_verse_button_says_verse_one_in_a_new_chapter() {
     });
 }
 
+/// In the verse menu the verse you're at was white on white, by day.
+#[test]
+fn the_verse_and_chapter_you_re_at_can_be_seen_in_their_menus() {
+    gtk_test(|| {
+        let (c, r) = fresh();
+        r.open(&Ref::new("Gen", 24, 15));
+        r.show_chapters("Gen");
+        // (as the menu does when it opens)
+        r.fill_verses();
+        r.name_verse(15);
+        let marked = |f: &gtk::FlowBox| -> Vec<String> {
+            let all: Vec<gtk::Button> = descendants(f.upcast_ref()).into_iter().filter_map(|w| w.downcast().ok()).collect();
+            assert!(all.iter().all(|b| b.has_css_class("flat") != b.has_css_class("suggested-action")), "one or the other");
+            all.iter().filter(|b| b.has_css_class("suggested-action")).filter_map(|b| b.label()).map(String::from).collect()
+        };
+        let (verse, chapter) = (marked(&r.verse_flow), marked(&r.chapter_box));
+        clean(&c);
+        assert_eq!((verse, chapter), (vec!["15".to_string()], vec!["24".to_string()]));
+    });
+}
+
 /// QA: the initial is a picture, and the label begins "here was": picking the
 /// first word asked what "here" means.
 #[test]

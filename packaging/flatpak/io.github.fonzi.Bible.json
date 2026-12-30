@@ -12,7 +12,8 @@
     "--socket=fallback-x11",
     "--device=dri",
     "--socket=pulseaudio",
-    "--filesystem=xdg-documents/Bible Notes:create"
+    "--filesystem=xdg-documents/Bible Notes:create",
+    "--filesystem=xdg-run/speech-dispatcher:ro"
   ],
   "build-options": {
     "append-path": "/usr/lib/sdk/rust-stable/bin",

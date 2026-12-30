@@ -278,7 +278,8 @@ impl FathersView {
                 p.set_size_request(-1, tx.height().clamp(24, 420));
                 p.set_alternative_text(Some(&said));
                 p.set_widget_name("volume-picture");
-                b.append(&crate::article::opens_large(&self.ctx, &p, &f, &gtk::glib::markup_escape_text(alt)));
+                let (said, book) = (gtk::glib::markup_escape_text(alt), title_of(&self.id.borrow()));
+                b.append(&crate::article::opens_large(&self.ctx, &p, &f, &said, book, crate::article::save_name(book, &said, "", &f)));
                 l.set_text(alt);
                 l.set_visible(!alt.is_empty());
             }

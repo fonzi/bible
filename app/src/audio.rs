@@ -676,6 +676,34 @@ impl Player {
         self.sub.connect_label_notify(move |_| f2());
     }
 
+    /// What's being read aloud, or paused, for the bar at the bottom.
+    pub fn now(&self) -> Option<crate::statusbar::Now> {
+        let (_, book, chapter, _) = self.current.borrow().clone();
+        let title = format!("{} {chapter}", bible_core::Ref::new(&book, 1, 0).book_name());
+        if self.speaker.is_speaking() {
+            return Some(crate::statusbar::Now { title, who: crate::i18n::t("read aloud"), playing: true, far: None });
+        }
+        let m = self.media.borrow().clone()?;
+        let (at, of) = (m.timestamp(), m.duration());
+        // (one that was only opened isn't being heard)
+        (m.is_playing() || (at > 0 && !m.is_ended())).then(|| crate::statusbar::Now {
+            title,
+            who: self.source().narrator.to_string(),
+            playing: m.is_playing(),
+            far: (of > 0).then(|| (at as f64 / of as f64).clamp(0.0, 1.0)),
+        })
+    }
+
+    /// Reading aloud ends, from wherever you are.
+    pub fn quiet(&self) {
+        self.stop_voice();
+        if let Some(m) = self.media.borrow().as_ref() {
+            m.pause();
+            m.seek(0);
+        }
+        self.set_playing_icon(false);
+    }
+
     pub fn is_shown(&self) -> bool {
         self.root.reveals_child()
     }
@@ -1040,10 +1068,13 @@ impl Player {
         let total = list.len();
         glib::spawn_future_local(async move {
             let b = book.clone();
-            let res = gio::spawn_blocking(move || -> Result<usize, String> {
+            let res = gio::spawn_blocking(move || crate::jobs::run(&format!("audio:{}:{b}", src.id), &format!("{} · {}", bible_core::Ref::new(&b, 1, 0).book_name(), crate::i18n::t("read aloud")), "audio-headphones-symbolic", None, || -> Result<usize, String> {
                 let mut got = 0;
                 for (i, c) in list.iter().enumerate() {
                     let Some(url) = src.url(&b, *c) else { continue };
+                    if total > 1 {
+                        crate::jobs::parts(i as u64, total as u64);
+                    }
                     let dest = audio::path(src, &b, *c);
                     bible_sword::install::download_file(&url, &dest, &mut |d, t| {
                         let _ = tx.send((i, total, d, t));
@@ -1054,7 +1085,7 @@ impl Player {
                     got += 1;
                 }
                 Ok(got)
-            })
+            }))
             .await;
             tick.remove();
             let Some(p) = w.upgrade() else { return };

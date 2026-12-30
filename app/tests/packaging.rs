@@ -63,9 +63,10 @@ fn flatpak_installs_what_the_deb_installs() {
         assert!(args.contains(&need), "missing {need}");
     }
     // Flathub asks for as little access as possible: the notes folder, which
-    // would be forgotten at each close without it, and no other
+    // would be forgotten at each close without it, and the desktop's speech, to
+    // read aloud (as Firefox has it), and no other
     let folders: Vec<&&str> = args.iter().filter(|a| a.starts_with("--filesystem")).collect();
-    assert_eq!(folders, [&"--filesystem=xdg-documents/Bible Notes:create"]);
+    assert_eq!(folders, [&"--filesystem=xdg-documents/Bible Notes:create", &"--filesystem=xdg-run/speech-dispatcher:ro"]);
 }
 
 #[test]

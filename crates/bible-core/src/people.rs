@@ -92,6 +92,8 @@ pub struct People {
     /// how many go by each name
     named: HashMap<String, usize>,
     by_verse: HashMap<(String, u16, u16), Vec<usize>>,
+    /// the verses that name God: too many to list him under each
+    of_god: std::collections::HashSet<String>,
 }
 
 fn ties(s: &str) -> Vec<Tie> {
@@ -176,12 +178,16 @@ impl People {
         let mut by_verse: HashMap<_, Vec<usize>> = HashMap::new();
         for (i, p) in list.iter().enumerate() {
             *named.entry(p.name.clone()).or_default() += 1;
+            if p.kind == Kind::God {
+                continue;
+            }
             for r in p.refs.iter().filter_map(|r| parse_osis(r)) {
                 by_verse.entry((r.book, r.chapter, r.verse)).or_default().push(i);
             }
         }
         let by_id = list.iter().enumerate().map(|(i, p)| (p.id.clone(), i)).collect();
-        People { list, columns, by_id, named, by_verse }
+        let of_god = list.iter().filter(|p| p.kind == Kind::God).flat_map(|p| p.refs.iter().cloned()).collect();
+        People { list, columns, by_id, named, by_verse, of_god }
     }
 
     pub fn find(&self, id: &str) -> Option<usize> {
@@ -211,10 +217,19 @@ impl People {
     /// it has no list of.
     pub fn together(&self, i: usize) -> (Vec<(usize, Vec<String>)>, Vec<(usize, Vec<String>)>) {
         let mut with: HashMap<usize, Vec<String>> = HashMap::new();
+        let god = self.list.iter().position(|p| p.kind == Kind::God).filter(|g| *g != i);
         for r in &self.list[i].refs {
             let Some(v) = parse_osis(r) else { continue };
             for o in self.in_verse(&v.book, v.chapter, v.verse).iter().filter(|o| **o != i) {
                 with.entry(*o).or_default().push(r.clone());
+            }
+            if let Some(g) = god.filter(|_| self.of_god.contains(r)) {
+                with.entry(g).or_default().push(r.clone());
+            }
+        }
+        for o in SERPENT.0.iter().filter_map(|x| self.find(x)).filter(|o| *o != i) {
+            if let Some(r) = self.serpent(i, o) {
+                with.insert(o, r);
             }
         }
         let mut all: Vec<_> = with.into_iter().collect();
@@ -223,7 +238,27 @@ impl People {
         all.into_iter().partition(|(o, _)| mine.is_none() || self.list[*o].era.is_none() || self.list[*o].era == mine)
     }
 
-    /// Who a verse names.
+    /// Whether the text joins two only by another name of one's: the serpent
+    /// who spoke to Eve, whom Revelation calls Satan.
+    pub fn by_another_name(&self, a: usize, b: usize) -> bool {
+        self.serpent(a, b).is_some()
+    }
+
+    fn serpent(&self, a: usize, b: usize) -> Option<Vec<String>> {
+        let two = [self.list[a].id.as_str(), self.list[b].id.as_str()];
+        SERPENT.0.iter().all(|x| two.contains(x)).then(|| SERPENT.1.iter().map(|r| r.to_string()).collect())
+    }
+
+    /// The verses that name both of two.
+    pub fn both(&self, a: usize, b: usize) -> Vec<String> {
+        if let Some(r) = self.serpent(a, b) {
+            return r;
+        }
+        let of: std::collections::HashSet<&String> = self.list[b].refs.iter().collect();
+        self.list[a].refs.iter().filter(|r| of.contains(r)).cloned().collect()
+    }
+
+    /// Who a verse names (but for God, whom most do).
     pub fn in_verse(&self, book: &str, chapter: u16, verse: u16) -> &[usize] {
         self.by_verse.get(&(book.to_string(), chapter, verse)).map(Vec::as_slice).unwrap_or_default()
     }
@@ -255,6 +290,10 @@ impl People {
         hits.into_iter().map(|(_, i)| i).collect()
     }
 }
+
+/// Genesis says "the serpent"; that he is "called the Devil, and Satan" is
+/// Revelation's word.
+const SERPENT: ([&str; 2], [&str; 7]) = (["Satan@Deu.13.13", "Eve@Gen.3.20"], ["Gen.3.1", "Gen.3.2", "Gen.3.4", "Gen.3.13", "2Cor.11.3", "Rev.12.9", "Rev.20.2"]);
 
 /// What Easton's Bible Dictionary (1897, public domain) says about each, in
 /// its own words, matched by the verses it cites: see tools/mkeaston.py.
@@ -548,6 +587,26 @@ mod tests {
             assert!(seen.insert((a.x.to_bits(), a.y.to_bits())), "{} on someone else", a.id);
             assert!(a.up.is_none_or(|u| p.list[u].x < a.x), "{} not after {:?}", a.id, a.up);
         }
+    }
+
+    /// The owner: "right now it only shows talked to Jesus and Legion lol".
+    #[test]
+    fn god_is_named_in_thousands_of_verses_and_with_whom_he_spoke() {
+        let p = people();
+        let god = p.find("LORD@Gen.1.1").unwrap();
+        let refs = &p.list[god].refs;
+        assert!((6000..9000).contains(&refs.len()), "{}", refs.len());
+        let has = |r: &str| refs.iter().any(|x| x == r);
+        assert!(has("Gen.1.1") && has("Exod.3.4") && has("John.3.16") && has("Rev.22.19"));
+        // "gods", in the same Greek word
+        assert!(!has("John.10.34"));
+        let with = p.together(god).0;
+        let most: Vec<&str> = with.iter().take(8).map(|(i, _)| p.list[*i].name.as_str()).collect();
+        assert!(most.contains(&"Moses") && most.contains(&"David") && most.contains(&"Jesus"), "{most:?}");
+        // and he's on their pages
+        let moses = p.find("Moses@Exo.2.10").unwrap();
+        assert_eq!(p.together(moses).0[0].0, god);
+        assert_eq!(p.both(moses, god).len(), p.together(moses).0[0].1.len());
     }
 
     #[test]

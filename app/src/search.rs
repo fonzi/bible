@@ -786,7 +786,7 @@ mod tests {
             s.refresh();
             s.entry.set_text("Mary");
             s.run();
-            assert!(s.people.is_visible() && has_text(s.people.upcast_ref(), "Who is Mary (Matthew 1:16)"), "{:?}", crate::testutil::label_texts(s.people.upcast_ref()));
+            assert!(s.people.is_visible() && has_text(s.people.upcast_ref(), "Who is Mary (mother of Jesus)"), "{:?}", crate::testutil::label_texts(s.people.upcast_ref()));
             wait_for(&s, "Searching…");
             let first = s.hits.borrow()[0].1.clone();
             assert!(first.contains("Mary"), "not “summary”: {first}");

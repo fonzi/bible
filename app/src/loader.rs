@@ -20,6 +20,29 @@ pub const STYLES: &[(&str, &str)] = &[
     ("tesseract", "Tesseract"),
 ];
 
+/// How far a download is, as a line that fills: `look` gives what's done and
+/// how much there is. Until that's known, the line moves to and fro, so a
+/// slow site never looks like a stuck app.
+pub fn line(look: impl Fn() -> Option<(u64, u64)> + 'static) -> gtk::ProgressBar {
+    let bar = gtk::ProgressBar::builder().hexpand(true).valign(gtk::Align::Center).pulse_step(0.06).build();
+    bar.set_widget_name("download-line");
+    bar.set_size_request(90, -1);
+    let show = move |bar: &gtk::ProgressBar| match look() {
+        Some((done, of)) if done > 0 && of > 0 => bar.set_fraction((done as f64 / of as f64).min(1.0)),
+        _ => bar.pulse(),
+    };
+    show(&bar);
+    let b = bar.downgrade();
+    gtk::glib::timeout_add_local(std::time::Duration::from_millis(120), move || {
+        let Some(b) = b.upgrade() else { return gtk::glib::ControlFlow::Break };
+        if b.is_mapped() {
+            show(&b);
+        }
+        gtk::glib::ControlFlow::Continue
+    });
+    bar
+}
+
 thread_local! {
     static STYLE: Cell<usize> = const { Cell::new(0) };
 }
@@ -660,6 +683,9 @@ use gtk::glib;
 
 #[cfg(test)]
 mod tests {
+    use gtk::prelude::*;
+    use std::{cell::Cell, rc::Rc};
+
     #[test]
     fn styles_have_unique_ids() {
         let mut ids: Vec<&str> = super::STYLES.iter().map(|s| s.0).collect();
@@ -715,5 +741,33 @@ mod tests {
         // something was painted
         surf.flush();
         drop(surf);
+    }
+
+    /// The owner: "a line would be good too, right now it's the logo spinner
+    /// but that can seem stuck".
+    #[test]
+    fn a_download_has_a_line_that_moves_and_then_fills() {
+        crate::testutil::gtk_test(|| {
+            let far = Rc::new(Cell::new((0u64, 0u64)));
+            let f = far.clone();
+            let bar = super::line(move || Some(f.get()));
+            let win = gtk::Window::builder().child(&bar).build();
+            win.present();
+            let wait = || {
+                for _ in 0..20 {
+                    crate::testutil::pump();
+                    std::thread::sleep(std::time::Duration::from_millis(15));
+                }
+            };
+            wait();
+            assert_eq!(bar.fraction(), 0.0, "to and fro until the size is known");
+            far.set((3, 4));
+            wait();
+            assert_eq!(bar.fraction(), 0.75);
+            // more than was promised isn't more than full
+            far.set((9, 4));
+            wait();
+            assert_eq!(bar.fraction(), 1.0);
+        });
     }
 }

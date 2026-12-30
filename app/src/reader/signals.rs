@@ -34,6 +34,23 @@ pub(super) fn connect(r: Rc<Reader>, ctx: &Rc<Ctx>, c: Controls) -> Rc<Reader> {
     navigation(&r, &c);
     panel_and_tips(&r, ctx, &c);
     menus(&r, ctx, &c);
+    r.wire_find();
+    // the bar at the bottom has the player wherever else you go
+    let now = |r: &Rc<Reader>| Rc::downgrade(&r.player);
+    let (a, b, c2) = (now(&r), now(&r), now(&r));
+    ctx.bar().set_aloud(crate::statusbar::Aloud {
+        now: Box::new(move || a.upgrade().and_then(|p| p.now())),
+        toggle: Box::new(move || {
+            if let Some(p) = b.upgrade() {
+                p.toggle();
+            }
+        }),
+        stop: Box::new(move || {
+            if let Some(p) = c2.upgrade() {
+                p.quiet();
+            }
+        }),
+    });
     test_hooks(&r);
     r
 }

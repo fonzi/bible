@@ -49,6 +49,13 @@ impl Pack {
             Pack::HebrewOt => "Every Hebrew word (from the Leningrad Codex) with its meaning in English, its grammar and its Strong’s number, and a short Hebrew dictionary. From STEP Bible, free to use. About 75 MB to download.",
         }
     }
+    /// About how much it downloads, as `description` says.
+    pub fn bytes(&self) -> u64 {
+        match self {
+            Pack::GreekNt => 35_000_000,
+            Pack::HebrewOt => 75_000_000,
+        }
+    }
     fn sources(&self) -> Vec<&'static str> {
         match self {
             Pack::GreekNt => vec![
@@ -409,7 +416,10 @@ fn fetch(path: &str) -> io::Result<Box<dyn Read + Send>> {
         .build();
     match agent.get(&url).call() {
         // the largest of STEP's files is some 30 MB
-        Ok(r) => Ok(Box::new(r.into_reader().take(1 << 30))),
+        Ok(r) => {
+            let n = r.header("Content-Length").and_then(|v| v.parse().ok()).unwrap_or(0);
+            Ok(Box::new(bible_sword::install::Counted::new(r.into_reader(), n).take(1 << 30)))
+        }
         Err(e) => Err(io::Error::other(format!("{url}: {e}"))),
     }
 }

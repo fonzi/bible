@@ -63,7 +63,8 @@ pub fn show(ctx: &Rc<Ctx>, art: &crate::wiki::Article, dir: &Path, add: &dyn Fn(
                     ));
                 }
                 cap.set_markup(m.trim());
-                bx.append(&opens_large(ctx, &pic, &dir.join(file), m.trim()));
+                let name = save_name(&art.title, caption, page, &dir.join(file));
+                bx.append(&opens_large(ctx, &pic, &dir.join(file), m.trim(), &art.title, name));
                 // a picture's own page, and nothing else its credit links to
                 cap.connect_activate_link(|_, uri| {
                     if from_wikimedia(uri) { glib::Propagation::Proceed } else { glib::Propagation::Stop }
@@ -95,6 +96,10 @@ pub fn show(ctx: &Rc<Ctx>, art: &crate::wiki::Article, dir: &Path, add: &dyn Fn(
 /// An article to get, and where it's kept.
 pub struct Want {
     pub key: String,
+    /// what it's called while it's on its way
+    pub name: String,
+    /// what the app has of it already: its words, and its credit as markup
+    pub short: Option<(String, String)>,
     /// what it is, over the button
     pub say: String,
     pub label: String,
@@ -127,8 +132,24 @@ pub fn kept_or_offered(ctx: &Rc<Ctx>, want: &Rc<Want>, into: &gtk::Box) {
     if let Some((art, dir)) = crate::wiki::load(&want.key) {
         let i = into.clone();
         show(ctx, &art, &dir, &move |w| i.append(w));
+        let (c, w2, i) = (ctx.clone(), want.clone(), into.downgrade());
+        into.append(&newer(ctx, &want.key, &art.title, move || {
+            if let Some(i) = i.upgrade() {
+                kept_or_offered(&c, &w2, &i);
+            }
+        }));
         make_room(into);
         return;
+    }
+    if let Some((text, credit)) = &want.short {
+        for p in text.split('\n').map(str::trim).filter(|p| !p.is_empty()) {
+            let l = label(p, &["commentary"]);
+            l.set_selectable(true);
+            into.append(&l);
+        }
+        let l = label("", &["caption", "dim-label"]);
+        l.set_markup(credit);
+        into.append(&l);
     }
     into.append(&label(&want.say, &[]));
     let get = gtk::Button::builder().label(&want.label).css_classes(["pill", "suggested-action"]).halign(gtk::Align::Start).build();
@@ -146,8 +167,8 @@ pub fn kept_or_offered(ctx: &Rc<Ctx>, want: &Rc<Want>, into: &gtk::Box) {
         let Some(into) = i.upgrade() else { return };
         let (c2, i, w2) = (c.clone(), i.clone(), want.clone());
         glib::spawn_future_local(async move {
-            let get = w2.get.clone();
-            let done = gtk::gio::spawn_blocking(move || get().map_err(|e| crate::wiki::reason(&e))).await;
+            let (get, key, name) = (w2.get.clone(), format!("article:{}", w2.key), w2.name.clone());
+            let done = gtk::gio::spawn_blocking(move || crate::jobs::run(&key, &name, ICON, None, || get().map_err(|e| crate::wiki::reason(&e)))).await;
             let Some(i) = i.upgrade() else { return };
             let why = match done {
                 Ok(Ok(true)) | Err(_) => return,
@@ -159,7 +180,7 @@ pub fn kept_or_offered(ctx: &Rc<Ctx>, want: &Rc<Want>, into: &gtk::Box) {
             // the way to try again, and why
             let none = why == w2.none;
             kept_or_offered(&c2, &w2, &i);
-            if let Some(b) = i.first_child().and_then(|f| f.next_sibling()).and_downcast::<gtk::Button>() {
+            if let Some(b) = std::iter::successors(i.first_child(), |w| w.next_sibling()).find(|w| w.widget_name() == "author-get").and_downcast::<gtk::Button>() {
                 b.set_label(&t("Try again"));
                 b.set_visible(!none);
             }
@@ -172,6 +193,63 @@ pub fn kept_or_offered(ctx: &Rc<Ctx>, want: &Rc<Want>, into: &gtk::Box) {
     });
     into.append(&get);
     into.append(&why);
+}
+
+/// What the list of an encyclopedia's saved articles is called.
+pub fn articles_of(from: crate::wiki::From) -> String {
+    t(if from == crate::wiki::From::Wikipedia { "Articles · Wikipedia" } else { "Articles · Britannica 1911" })
+}
+
+/// A book's article, as one of many to download.
+pub fn book_article(book: &str, from: crate::wiki::From, article: &str, bytes: Option<u64>) -> crate::jobs::Item {
+    let (b, a) = (book.to_string(), article.to_string());
+    crate::jobs::Item {
+        key: format!("article:{}", crate::wiki::book_key(book, from)),
+        name: article.to_string(),
+        bytes,
+        ask: None,
+        // be gentle with the site
+        wait: 3,
+        get: Arc::new(move || crate::wiki::fetch_book(&b, from, &a).map(|_| ()).map_err(|e| e.to_string())),
+    }
+}
+
+/// The icon of an encyclopedia's article.
+pub const ICON: &str = "accessories-dictionary-symbolic";
+
+/// Gets a saved article again if its page has changed, off the main thread.
+/// Says what came of it: true, there was a newer one and it's here.
+pub async fn get_newer(key: String, title: String) -> Result<bool, String> {
+    gtk::gio::spawn_blocking(move || crate::jobs::run(&format!("article:{key}"), &title, ICON, None, || crate::wiki::update(&key).map_err(|e| crate::wiki::reason(&e))))
+        .await
+        .unwrap_or_else(|_| Err(t("The download stopped unexpectedly.")))
+}
+
+/// "Check for an update", under an article you have.
+fn newer(ctx: &Rc<Ctx>, key: &str, title: &str, again: impl Fn() + 'static) -> gtk::Box {
+    let b = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+    let get = gtk::Button::builder().label(t("Check for an Update")).css_classes(["flat"]).build();
+    get.set_widget_name("article-update");
+    let said = label("", &["dim-label", "caption"]);
+    b.append(&crate::jobs::strip(&format!("article:{key}"), Some(&get)));
+    b.append(&get);
+    b.append(&said);
+    let (c, k, ti, again) = (ctx.clone(), key.to_string(), title.to_string(), Rc::new(again));
+    get.connect_clicked(move |_| {
+        if c.config.borrow().offline {
+            say(&said, &t("Work offline is on. Turn it off in Preferences to download."));
+            return;
+        }
+        let (k, ti, said, again) = (k.clone(), ti.clone(), said.clone(), again.clone());
+        glib::spawn_future_local(async move {
+            match get_newer(k, ti).await {
+                Ok(true) => again(),
+                Ok(false) => say(&said, &t("This is the newest.")),
+                Err(e) => say(&said, &e),
+            }
+        });
+    });
+    b
 }
 
 fn say(l: &gtk::Label, text: &str) {
@@ -203,6 +281,7 @@ fn coming(ctx: &Rc<Ctx>, want: &Rc<Want>, into: &gtk::Box) {
     row.append(&crate::loader::new(28));
     let l = label(&doing(crate::wiki::going(&want.key).unwrap_or_default()), &[]);
     row.append(&l);
+    row.append(&crate::jobs::strip(&format!("article:{}", want.key), None));
     into.append(&row);
     l.announce(&l.text(), gtk::AccessibleAnnouncementPriority::Medium);
     let (c, i, r, want) = (ctx.clone(), into.downgrade(), row.downgrade(), want.clone());
@@ -252,37 +331,54 @@ fn coming(ctx: &Rc<Ctx>, want: &Rc<Want>, into: &gtk::Box) {
     });
 }
 
-/// A picture you can press to see it large. `caption` is markup.
-pub fn opens_large(ctx: &Rc<Ctx>, pic: &gtk::Picture, file: &Path, caption: &str) -> gtk::Button {
+/// A picture you can press to see it large. `caption` is markup, `of` what
+/// it was in, and `name` the file name it's saved under.
+pub fn opens_large(ctx: &Rc<Ctx>, pic: &gtk::Picture, file: &Path, caption: &str, of: &str, name: String) -> gtk::Button {
     let b = gtk::Button::builder().child(pic).tooltip_text(t("See it large")).css_classes(["flat", "opens-large"]).build();
     b.set_widget_name("opens-large");
     b.set_cursor_from_name(Some("zoom-in"));
-    let (c, f, m) = (ctx.clone(), file.to_path_buf(), caption.to_string());
-    b.connect_clicked(move |_| large(&c, &f, &m));
+    let (c, f, m, of) = (ctx.clone(), file.to_path_buf(), caption.to_string(), of.to_string());
+    b.connect_clicked(move |_| large(&c, &f, &m, &of, &name));
     b
 }
 
-/// A name to save a picture under: its caption's first words.
-fn save_name(caption: &str, file: &Path) -> String {
-    let words = gtk::pango::parse_markup(caption, '\0').map(|(_, t, _)| t.to_string()).unwrap_or_default();
-    let clean: String = words.lines().next().unwrap_or("").chars().map(|c| if c.is_alphanumeric() || " -".contains(c) { c } else { ' ' }).collect();
-    let mut name = String::new();
-    for w in clean.split_whitespace() {
-        if name.chars().count() + w.chars().count() > 50 {
-            break;
+/// A name to save a picture under that says what it is: what it was in, then
+/// its caption's first words, or what Wikimedia Commons calls it.
+pub fn save_name(of: &str, caption: &str, page: &str, file: &Path) -> String {
+    let short = |text: &str| {
+        let clean: String = text.chars().map(|c| if c.is_alphanumeric() || " -".contains(c) { c } else { ' ' }).collect();
+        let mut name = String::new();
+        for w in clean.split_whitespace() {
+            if name.chars().count() + w.chars().count() > 60 {
+                break;
+            }
+            if !name.is_empty() {
+                name.push(' ');
+            }
+            name.push_str(w);
         }
-        if !name.is_empty() {
-            name.push(' ');
-        }
-        name.push_str(w);
+        name
+    };
+    let mut what = short(&crate::wiki::strip_tags(caption));
+    if what.is_empty() {
+        // "…/wiki/File:The_Gerasene_demoniac.jpg"
+        let called = page.rsplit_once("File:").map(|(_, f)| glib::Uri::unescape_string(f, None).map(|f| f.to_string()).unwrap_or_default()).unwrap_or_default();
+        what = short(&Path::new(&called).file_stem().map(|s| s.to_string_lossy().replace('_', " ")).unwrap_or_default());
     }
-    let name = if name.is_empty() { t("Picture") } else { name };
+    let of = short(of);
+    let name = match (of.is_empty(), what.is_empty()) {
+        (true, true) => t("Picture"),
+        (false, true) => of,
+        (true, false) => what,
+        _ if what.to_lowercase().contains(&of.to_lowercase()) => what,
+        _ => format!("{of} - {what}"),
+    };
     format!("{name}.{}", file.extension().and_then(|e| e.to_str()).unwrap_or("jpg"))
 }
 
 /// The picture as large as the window holds, with its caption and credit, and
 /// a way to save it. A press on it, or Esc, goes back.
-fn large(ctx: &Rc<Ctx>, file: &Path, caption: &str) {
+fn large(ctx: &Rc<Ctx>, file: &Path, caption: &str, of: &str, name: &str) {
     let pic = gtk::Picture::for_filename(file);
     pic.set_can_shrink(true);
     pic.set_content_fit(gtk::ContentFit::Contain);
@@ -308,7 +404,7 @@ fn large(ctx: &Rc<Ctx>, file: &Path, caption: &str) {
     tv.add_top_bar(&head);
     tv.set_content(Some(&bx));
     // (no larger than the window, whatever is asked)
-    let d = adw::Dialog::builder().title(t("Picture")).content_width(1600).content_height(1200).child(&tv).build();
+    let d = adw::Dialog::builder().title(if of.is_empty() { t("Picture") } else { of.to_string() }).content_width(1600).content_height(1200).child(&tv).build();
     d.set_widget_name("large-picture");
     let click = gtk::GestureClick::new();
     let w = d.downgrade();
@@ -318,7 +414,7 @@ fn large(ctx: &Rc<Ctx>, file: &Path, caption: &str) {
         }
     });
     pic.add_controller(click);
-    let (f, name, s) = (file.to_path_buf(), save_name(caption, file), said.clone());
+    let (f, name, s) = (file.to_path_buf(), name.to_string(), said.clone());
     save.connect_clicked(move |b| {
         let dlg = gtk::FileDialog::builder().title(t("Save this picture")).initial_name(name.as_str()).build();
         let (f, s) = (f.clone(), s.clone());
@@ -340,6 +436,32 @@ fn large(ctx: &Rc<Ctx>, file: &Path, caption: &str) {
     }
 }
 
+/// A saved article by itself, over the window.
+pub fn open(ctx: &Rc<Ctx>, key: &str) {
+    let (Some((art, dir)), Some(win)) = (crate::wiki::load(key), ctx.window.get()) else { return };
+    let b = gtk::Box::new(gtk::Orientation::Vertical, 8);
+    for m in [gtk::Box::set_margin_start, gtk::Box::set_margin_end, gtk::Box::set_margin_bottom] {
+        m(&b, 24);
+    }
+    b.append(&label(&art.title, &["title-1", "serif"]));
+    let i = b.clone();
+    show(ctx, &art, &dir, &move |w| i.append(w));
+    let d = adw::Dialog::builder().title(&art.title).content_width(620).content_height(TALL).build();
+    let (c, k, w) = (ctx.clone(), key.to_string(), d.downgrade());
+    b.append(&newer(ctx, key, &art.title, move || {
+        if let Some(d) = w.upgrade() {
+            d.force_close();
+        }
+        open(&c, &k);
+    }));
+    let tv = adw::ToolbarView::new();
+    tv.add_top_bar(&adw::HeaderBar::new());
+    tv.set_content(Some(&gtk::ScrolledWindow::builder().child(&b).hscrollbar_policy(gtk::PolicyType::Never).build()));
+    d.set_child(Some(&tv));
+    d.set_widget_name("saved-article");
+    d.present(Some(win));
+}
+
 /// Whether a link goes to Wikipedia or Wikimedia Commons, over https.
 pub fn from_wikimedia(uri: &str) -> bool {
     let host = uri.strip_prefix("https://").and_then(|r| r.split(['/', '?', '#']).next()).unwrap_or("");
@@ -354,9 +476,20 @@ mod tests {
     #[test]
     fn a_picture_is_saved_under_its_caption() {
         let f = Path::new("/x/12-3.png");
-        assert_eq!(save_name("<i>Saint Jerome in His Study</i>, 1451, by Antonio da Fabriano II, shows writing implements\n<small>credit</small>", f), "Saint Jerome in His Study 1451 by Antonio da.png");
-        assert_eq!(save_name("", f), "Picture.png");
-        assert_eq!(save_name("../../etc", f), "etc.png");
+        assert_eq!(save_name("Jerome", "<i>Saint Jerome in His Study</i>, 1451, by Antonio da Fabriano II, shows writing implements", "", f), "Saint Jerome in His Study 1451 by Antonio da Fabriano II.png");
+        assert_eq!(save_name("", "", "", f), "Picture.png");
+        assert_eq!(save_name("", "../../etc", "", f), "etc.png");
+    }
+
+    /// The owner: "when i save images, it should keep context on what the
+    /// image is". A caption with a link in it was saved as "Picture".
+    #[test]
+    fn a_saved_picture_says_what_it_is_and_what_it_was_in() {
+        let f = Path::new("/x/3.jpg");
+        assert_eq!(save_name("Legion (demons)", "Jesus heals <a href=\"https://en.wikipedia.org/wiki/X\">the man</a> &amp; the swine", "", f), "Legion demons - Jesus heals the man the swine.jpg");
+        assert_eq!(save_name("Moloch", "", "https://commons.wikimedia.org/wiki/File:Offering_to_Moloch%2C_1897.jpg", f), "Offering to Moloch 1897.jpg");
+        assert_eq!(save_name("Asmodeus", "", "https://commons.wikimedia.org/wiki/File:Dictionnaire_infernal.jpg", f), "Asmodeus - Dictionnaire infernal.jpg");
+        assert_eq!(save_name("Moloch", "", "", f), "Moloch.jpg");
     }
 
     /// The owner: "if i can click these and they go large … or save".
@@ -369,7 +502,7 @@ mod tests {
             let file = std::env::temp_dir().join(format!("large-{}.png", std::process::id()));
             gtk::gdk::MemoryTexture::new(2, 2, gtk::gdk::MemoryFormat::R8g8b8a8, &glib::Bytes::from(&[90u8; 16][..]), 8).save_to_png(&file).unwrap();
             let pic = gtk::Picture::for_filename(&file);
-            let b = opens_large(&ctx, &pic, &file, "Jerome\n<small>credit</small>");
+            let b = opens_large(&ctx, &pic, &file, "Jerome\n<small>credit</small>", "Vulgate", "Vulgate - Jerome.png".into());
             win.set_content(Some(&b));
             win.present();
             crate::testutil::pump();
@@ -377,7 +510,7 @@ mod tests {
             crate::testutil::pump();
             let d = win.visible_dialog().expect("large");
             let on: &gtk::Widget = d.upcast_ref();
-            assert_eq!(d.widget_name(), "large-picture");
+            assert_eq!((d.widget_name().as_str(), d.title().as_str()), ("large-picture", "Vulgate"));
             assert!(descendants(on).iter().any(|x| x.is::<gtk::Picture>()));
             assert!(crate::testutil::has_text(on, "Jerome\ncredit") && find_named(on, "large-save").is_some());
             d.force_close();

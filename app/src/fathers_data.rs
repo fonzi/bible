@@ -171,8 +171,10 @@ const PICTURES: usize = 200;
 
 fn get_pictures(id: &str, xml: &str, get: &dyn Fn(&str, &std::path::Path) -> std::io::Result<()>) {
     let mut seen = std::collections::BTreeSet::new();
-    for p in parse(xml).iter().flat_map(|p| p.paras.iter()) {
-        let Some((src, _)) = picture(p) else { continue };
+    let parts = parse(xml);
+    let all: Vec<&str> = parts.iter().flat_map(|p| p.paras.iter()).filter_map(|p| picture(p).map(|x| x.0)).collect();
+    for (i, src) in all.iter().copied().enumerate() {
+        crate::jobs::parts(i as u64, all.len().min(PICTURES) as u64);
         let (Some(u), Some(to)) = (picture_url(id, src), picture_file(id, src)) else { continue };
         if seen.len() >= PICTURES || !seen.insert(to.clone()) {
             continue;

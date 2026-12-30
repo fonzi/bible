@@ -303,7 +303,7 @@ impl FathersPanel {
             }
             let (b, c, me) = (b.clone(), c.clone(), me.clone());
             glib::spawn_future_local(async move {
-                let done = gtk::gio::spawn_blocking(move || fathers_data::download(id, &mut |_, _| {}).map_err(|e| e.to_string())).await;
+                let done = gtk::gio::spawn_blocking(move || crate::jobs::run(&format!("volume:{id}"), fathers_data::title_of(id), "bibleapp-books-symbolic", None, || fathers_data::download(id, &mut |_, _| {}))).await;
                 if let Some(me) = me.upgrade() {
                     me.asked.borrow_mut().retain(|x| *x != id);
                 }
@@ -331,6 +331,7 @@ impl FathersPanel {
                 }
             });
         });
+        row.append(&crate::jobs::strip(&format!("volume:{id}"), Some(&b)));
         row.append(&b);
         row
     }

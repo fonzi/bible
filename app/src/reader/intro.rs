@@ -2,6 +2,18 @@
 //! the map of the places it names.
 
 use super::*;
+use crate::i18n::t;
+use crate::sections::folding;
+use crate::wiki::From;
+
+/// What's under a folding heading.
+fn part(name: &str) -> gtk::Box {
+    let b = gtk::Box::new(gtk::Orientation::Vertical, 6);
+    b.set_widget_name(name);
+    b.set_margin_start(6);
+    b.set_margin_bottom(12);
+    b
+}
 
 impl Reader {
     /// Chapter 0: the book's introduction from the installed Bible and commentaries.
@@ -38,15 +50,15 @@ impl Reader {
         let mut found = 0;
         // built-in overview, so every book has an introduction offline
         if let Some(intro) = bible_core::intros::intro(book) {
-            let heading = |t: &str| {
+            let heading = |t: &str| -> gtk::Label {
                 let l = gtk::Label::new(Some(t));
                 l.add_css_class("caption-heading");
                 l.add_css_class("dim-label");
                 l.set_xalign(0.0);
-                l.set_margin_top(18);
+                l.set_margin_top(10);
                 l
             };
-            let para = |t: &str| {
+            let para = |t: &str| -> gtk::Label {
                 let l = gtk::Label::new(Some(t));
                 l.set_wrap(true);
                 l.set_xalign(0.0);
@@ -54,8 +66,10 @@ impl Reader {
                 l.add_css_class("commentary");
                 l
             };
-            add(heading("Traditional view").upcast_ref());
-            add(para(&intro.traditional).upcast_ref());
+            // what the app has of its own
+            let own = part("book-app");
+            own.append(&heading(&t("Traditional view")));
+            own.append(&para(&intro.traditional));
             if let Some((s, e)) = bible_core::timeline::timeline()
                 .when(book, 1)
                 .or_else(|| bible_core::timeline::timeline().when(book, 12))
@@ -64,163 +78,33 @@ impl Reader {
                     .era_at(s)
                     .map(|x| format!(" · {}", x.title))
                     .unwrap_or_default();
-                add(heading("On the timeline").upcast_ref());
-                add(para(&format!("{}{era}", bible_core::timeline::span(s, e, true))).upcast_ref());
-            }
-            if let Some((art, dir)) = crate::wiki::load(book) {
-                // the full Wikipedia article, saved for offline reading
-                let note = gtk::Label::new(Some(&format!(
-                    "From Wikipedia’s article “{}”, saved {}. Links open Wikipedia and need internet.",
-                    art.title, art.fetched
-                )));
-                note.set_wrap(true);
-                note.set_xalign(0.0);
-                note.add_css_class("caption");
-                note.add_css_class("dim-label");
-                note.set_margin_top(18);
-                add(note.upcast_ref());
-                add(heading("Overview (scholarly view)").upcast_ref());
-                crate::article::show(&self.ctx, &art, &dir, &|w| add(w));
-            } else {
-                add(heading("Overview (scholarly view)").upcast_ref());
-                for p in intro.text.split('\n').filter(|p| !p.trim().is_empty()) {
-                    add(para(p.trim()).upcast_ref());
-                }
-                // offer the full article with its pictures
-                let row = gtk::Box::new(gtk::Orientation::Vertical, 8);
-                row.set_margin_top(12);
-                let l = gtk::Label::new(Some(crate::i18n::t("Get the full Wikipedia article with its pictures and maps. It downloads once and then reads offline; its links open Wikipedia and need internet.").as_str()));
-                l.set_wrap(true);
-                l.set_xalign(0.0);
-                l.add_css_class("dim-label");
-                row.append(&l);
-                let btns = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-                let one = gtk::Button::with_label(crate::i18n::t("Get this article").as_str());
-                one.add_css_class("pill");
-                one.add_css_class("suggested-action");
-                let all = gtk::Button::with_label(crate::i18n::t("Get all books").as_str());
-                all.add_css_class("pill");
-                let status = gtk::Label::new(None);
-                status.add_css_class("dim-label");
-                let busy = crate::loader::new(56);
-                busy.set_halign(gtk::Align::Start);
-                busy.set_visible(false);
-                status.set_wrap(true);
-                status.set_xalign(0.0);
-                btns.append(&one);
-                btns.append(&all);
-                row.append(&btns);
-                row.append(&busy);
-                row.append(&status);
-                for (btn, every) in [(&one, false), (&all, true)] {
-                    let w = self.me.borrow().clone();
-                    let book = book.to_string();
-                    let status = status.clone();
-                    let btns = btns.clone();
-                    let busy = busy.clone();
-                    btn.connect_clicked(move |_| {
-                        btns.set_sensitive(false);
-                        busy.set_visible(true);
-                        status.set_text("Downloading from Wikipedia…");
-                        let list: Vec<(String, String)> = if every {
-                            // every book of this Bible that has an introduction,
-                            // apocrypha included when the Bible has them
-                            let books: Vec<String> = w
-                                .upgrade()
-                                .and_then(|r| r.ctx.bible())
-                                .map(|m| m.versification().books.iter().map(|b| b.osis.clone()).collect())
-                                .unwrap_or_else(|| bible_core::plans::books().iter().map(|b| b.to_string()).collect());
-                            books
-                                .iter()
-                                .map(|b| b.as_str())
-                                .filter_map(|b| bible_core::intros::intro(b).map(|i| (b.to_string(), i.article.clone())))
-                                .collect()
-                        } else {
-                            bible_core::intros::intro(&book)
-                                .map(|i| vec![(book.clone(), i.article.clone())])
-                                .unwrap_or_default()
-                        };
-                        let (tx, rx) = std::sync::mpsc::channel::<String>();
-                        let st = status.clone();
-                        let tick = glib::timeout_add_local(std::time::Duration::from_millis(150), move || {
-                            while let Ok(m) = rx.try_recv() {
-                                st.set_text(&m);
-                            }
-                            glib::ControlFlow::Continue
-                        });
-                        let w = w.clone();
-                        let status = status.clone();
-                        let btns = btns.clone();
-                        let busy = busy.clone();
-                        glib::spawn_future_local(async move {
-                            let n = list.len();
-                            let res = gtk::gio::spawn_blocking(move || {
-                                let mut failed: Vec<String> = vec![];
-                                for (k, (b, art)) in list.iter().enumerate() {
-                                    let _ = tx.send(format!("Downloading {} of {n}: {art}…", k + 1));
-                                    if let Err(e) = crate::wiki::fetch(b, art) {
-                                        crate::log::error(&format!("wikipedia {art}: {e}"));
-                                        failed.push(format!("{art}: {}", crate::wiki::reason(&e)));
-                                    }
-                                    // be gentle with Wikipedia
-                                    std::thread::sleep(std::time::Duration::from_millis(3000));
-                                }
-                                failed
-                            })
-                            .await;
-                            tick.remove();
-                            btns.set_sensitive(true);
-                            busy.set_visible(false);
-                            match res {
-                                Ok(f) if f.is_empty() => {
-                                    if let Some(r) = w.upgrade() {
-                                        r.render();
-                                    }
-                                }
-                                Ok(f) => status.set_text(&format!(
-                                    "{} of {n} could not be downloaded:\n{}\nThe rest were saved. You can retry single books in Preferences → Book introductions.",
-                                    f.len(),
-                                    f.iter().take(8).cloned().collect::<Vec<_>>().join("\n")
-                                )),
-                                Err(_) => status.set_text("The download stopped unexpectedly."),
-                            }
-                        });
-                    });
-                }
-                add(row.upcast_ref());
+                own.append(&heading(&t("On the timeline")));
+                own.append(&para(&format!("{}{era}", bible_core::timeline::span(s, e, true))));
             }
             // where the book happens
             if !bible_core::places::places().in_book(book).is_empty() {
-                add(heading("Places in this book").upcast_ref());
+                own.append(&heading(&t("Places in this book")));
                 let map = crate::map::MapView::new(&self.ctx);
                 map.set_book(book);
                 // inside the page's own scrolling, the map needs a fixed height
                 map.root.set_size_request(-1, 440);
-                add(map.root.upcast_ref());
+                own.append(&map.root);
                 *self.intro_map.borrow_mut() = Some(map);
             }
-            let credit = gtk::Label::new(None);
-            credit.set_visible(crate::wiki::load(book).is_none());
-            credit.set_markup(&format!(
-                "<a href=\"{}\">{}</a>",
-                glib::markup_escape_text(&intro.url()),
-                glib::markup_escape_text(&intro.credit())
-            ));
-            credit.set_xalign(0.0);
-            credit.set_wrap(true);
-            credit.add_css_class("caption");
-            credit.add_css_class("dim-label");
-            credit.set_margin_top(6);
-            add(credit.upcast_ref());
+            add(folding(&self.ctx, "book-app", "bibleapp-book-symbolic", &t("In the app"), "", &own, false).upcast_ref());
+            for (from, id, title, year, article) in [
+                (From::Wikipedia, "book-wikipedia", "Wikipedia", "", &intro.article),
+                (From::Britannica, "book-britannica", "Encyclopædia Britannica", "1911", &intro.britannica),
+            ] {
+                if !article.is_empty() {
+                    let inside = self.encyclopedia(book, from, article, intro);
+                    inside.set_widget_name(id);
+                    add(folding(&self.ctx, id, "bibleapp-book-symbolic", title, year, &inside, false).upcast_ref());
+                }
+            }
             found += 1;
         }
         let mut section = |title: String, spans: Vec<bible_sword::Span>| {
-            let t = gtk::Label::new(Some(&title));
-            t.add_css_class("caption-heading");
-            t.add_css_class("dim-label");
-            t.set_xalign(0.0);
-            t.set_margin_top(18);
-            add(t.upcast_ref());
             let body = gtk::Label::new(None);
             body.set_markup(&long_markup(&spans, dark));
             body.set_wrap(true);
@@ -234,7 +118,9 @@ impl Reader {
                 }
                 glib::Propagation::Stop
             });
-            add(body.upcast_ref());
+            let inside = part("book-yours");
+            inside.append(&body);
+            add(folding(&self.ctx, "book-yours", "bibleapp-book-symbolic", &title, "", &inside, false).upcast_ref());
             found += 1;
         };
         let has_text = |sp: &Vec<bible_sword::Span>| sp.iter().any(|x| !x.text.trim().is_empty());
@@ -288,6 +174,47 @@ impl Reader {
         }
         self.update_panel();
     }
+
+    /// A book's article in one encyclopedia: read here, or the way to get it,
+    /// or every book's at once.
+    fn encyclopedia(&self, book: &str, from: From, article: &str, intro: &bible_core::intros::Intro) -> gtk::Box {
+        let key = crate::wiki::book_key(book, from);
+        let wikipedia = from == From::Wikipedia;
+        let all = part("");
+        let (b, a) = (book.to_string(), article.to_string());
+        let want = crate::article::Want {
+            key,
+            name: article.to_string(),
+            short: wikipedia.then(|| (intro.text.clone(), format!("<a href=\"{}\">{}</a>", glib::markup_escape_text(&intro.url()), glib::markup_escape_text(&intro.credit())))),
+            say: t(if wikipedia { "Get the full article with its pictures and maps. It downloads once and then reads offline." } else { "What the encyclopedia of 1911 says of this book. It downloads once and then reads offline." }),
+            label: t("Get this article"),
+            none: t("There’s no article on this book."),
+            get: Arc::new(move || crate::wiki::fetch_book(&b, from, &a).map(|_| true)),
+        };
+        let here = gtk::Box::new(gtk::Orientation::Vertical, 6);
+        crate::article::kept_or_offered(&self.ctx, &Rc::new(want), &here);
+        all.append(&here);
+        // every book of this Bible that has an article and isn't kept yet
+        let books: Vec<String> = self.ctx.bible().map(|m| m.versification().books.iter().map(|b| b.osis.clone()).collect()).unwrap_or_else(|| bible_core::plans::books().iter().map(|b| b.to_string()).collect());
+        let left: Vec<(String, String)> = books
+            .iter()
+            .filter_map(|b| bible_core::intros::intro(b).map(|i| (b.clone(), if wikipedia { i.article.clone() } else { i.britannica.clone() })))
+            .filter(|(b, a)| !a.is_empty() && crate::wiki::load(&crate::wiki::book_key(b, from)).is_none())
+            .collect();
+        if left.is_empty() {
+            return all;
+        }
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+        let get = gtk::Button::builder().label(format!("{} ({})", t("Get all books"), left.len())).css_classes(["flat"]).halign(gtk::Align::Start).build();
+        get.set_widget_name("get-all-books");
+        let what = crate::article::articles_of(from);
+        row.append(&crate::jobs::strip(&format!("all:{what}"), Some(&get)));
+        row.append(&get);
+        let c = self.ctx.clone();
+        get.connect_clicked(move |_| crate::jobs::begin(&c, &what, crate::article::ICON, &t("all downloaded"), left.iter().map(|(b, a)| crate::article::book_article(b, from, a, None)).collect()));
+        all.append(&row);
+        all
+    }
 }
 
 
@@ -312,6 +239,45 @@ mod tests {
             // and on to chapter 1 again
             r.open(&Ref { book: "Rom".into(), chapter: 1, verse: 1, verse_end: 0 });
             assert!(!crate::testutil::has_text(r.list.upcast_ref(), "Introduction to Romans"));
+        });
+    }
+
+    /// The owner: Britannica too, and "what's in the app, what's in
+    /// Wikipedia, what's in Britannica", each folding.
+    #[test]
+    fn a_book_s_page_is_in_parts_that_fold() {
+        crate::testutil::gtk_test(|| {
+            use crate::testutil::{descendants, find_named, has_text};
+            let ctx = crate::testutil::ctx_with_books();
+            if ctx.bible().is_none() {
+                return;
+            }
+            ctx.config.borrow_mut().folds.clear();
+            for from in [From::Wikipedia, From::Britannica] {
+                crate::wiki::remove(&crate::wiki::book_key("Num", from));
+            }
+            let r = Reader::new(&ctx);
+            let win = crate::testutil::in_window(&r.root);
+            r.open(&Ref { book: "Num".into(), chapter: 0, verse: 0, verse_end: 0 });
+            let page = r.list.clone().upcast::<gtk::Widget>();
+            let named = |n: &str| find_named(&page, n).unwrap_or_else(|| panic!("no {n}"));
+            assert!(has_text(&named("book-app"), "Traditional view") && has_text(&named("book-app"), "Places in this book"));
+            assert!(has_text(&named("book-wikipedia"), "Wikipedia article “Book of Numbers”"));
+            // each is got on its own
+            for id in ["book-wikipedia", "book-britannica"] {
+                assert!(find_named(&named(id), "author-get").is_some() && find_named(&named(id), "get-all-books").is_some(), "{id}");
+            }
+            // folded, it stays so on the next book
+            named("fold-book-wikipedia").downcast::<gtk::Button>().unwrap().emit_clicked();
+            r.open(&Ref { book: "Ruth".into(), chapter: 0, verse: 0, verse_end: 0 });
+            let shown = |id: &str| find_named(&page, id).unwrap().is_mapped();
+            crate::testutil::pump();
+            let heads = descendants(&page).into_iter().filter(|w| w.widget_name().starts_with("fold-book-")).count();
+            assert!(!shown("book-wikipedia") && shown("book-britannica"), "one folded, the other open");
+            assert!(heads >= 3);
+            // a book it has nothing on has no empty part
+            ctx.config.borrow_mut().folds.clear();
+            win.close();
         });
     }
 

@@ -179,7 +179,7 @@ fn show_offer(ctx: &Rc<Ctx>, banner: &adw::Banner, r: Release, can_install: bool
             let (url, sum) = r.deb.clone().unwrap_or_default();
             let (b, version, state) = (b.clone(), r.version.clone(), state.clone());
             glib::spawn_future_local(async move {
-                let res = gio::spawn_blocking(move || install(&url, &sum))
+                let res = gio::spawn_blocking(move || crate::jobs::run("update", &crate::i18n::t("A new version of Bible"), "folder-download-symbolic", None, || install(&url, &sum)))
                     .await
                     .unwrap_or(Err("update failed".into()));
                 match res {
