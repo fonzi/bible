@@ -102,7 +102,16 @@ fn get_retry(url: &str) -> io::Result<Vec<u8>> {
 }
 
 fn get_json(url: &str) -> io::Result<serde_json::Value> {
-    let v: serde_json::Value = serde_json::from_slice(&get_retry(url)?).map_err(io::Error::other)?;
+    let ask = || -> io::Result<serde_json::Value> { serde_json::from_slice(&get_retry(url)?).map_err(io::Error::other) };
+    let mut v = ask()?;
+    // "Search is currently too busy. Please try again later."
+    for wait in [2, 5] {
+        if !v["error"]["info"].as_str().is_some_and(|i| i.contains("busy")) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_secs(wait));
+        v = ask()?;
+    }
     if let Some(info) = v["error"]["info"].as_str() {
         return Err(io::Error::other(format!("Wikipedia says: {info}")));
     }
@@ -684,7 +693,12 @@ fn find(net: &Net, from: From, who: &Who) -> io::Result<Option<Place>> {
         From::Wikipedia => format!("{} Bible {}", who.names[0], who.book),
         From::Britannica => format!("intitle:\"1911 Encyclopædia Britannica\" intitle:\"{}\"", who.names[0]),
     };
-    let j = (net.json)(&format!("{api}?action=query&format=json&formatversion=2&list=search&srlimit=10&srprop=&srsearch={}", urlencoding::encode(&words)))?;
+    // (its search can be too busy to answer: what's found by name still counts)
+    let found = (net.json)(&format!("{api}?action=query&format=json&formatversion=2&list=search&srlimit=10&srprop=&srsearch={}", urlencoding::encode(&words)));
+    let (j, unsure) = match found {
+        Ok(j) => (j, None),
+        Err(e) => (serde_json::Value::Null, Some(e)),
+    };
     for t in j["query"]["search"].as_array().into_iter().flatten().filter_map(|h| h["title"].as_str()) {
         if t.starts_with(before) && (called(t, &who.names) || LISTS.contains(&t)) {
             put(t);
@@ -710,8 +724,13 @@ fn find(net: &Net, from: From, who: &Who) -> io::Result<Option<Place>> {
             break;
         }
     }
-    if best.is_some() || from == From::Britannica {
-        return Ok(best.map(|b| b.1));
+    if let Some((_, p)) = best {
+        return Ok(Some(p));
+    }
+    // "there's none" only once everything has been asked
+    let none = || unsure.map_or(Ok(None), Err);
+    if from == From::Britannica {
+        return none();
     }
     // no article of their own: their lines in the lists of the lesser known
     let new = {
@@ -734,7 +753,7 @@ fn find(net: &Net, from: From, who: &Who) -> io::Result<Option<Place>> {
             }
         }
     }
-    Ok(None)
+    none()
 }
 
 /// Finds the article on someone and keeps it. False: there isn't one.
@@ -1000,6 +1019,16 @@ mod finding_tests {
         assert_eq!(look(From::Britannica, "Pagiel@Num.1.13"), None);
     }
 
+    /// Wikipedia, 29 December 2026: "Search is currently too busy".
+    #[test]
+    fn a_busy_search_never_hides_an_article_nor_says_there_s_none() {
+        let busy = |url: &str| if url.contains("list=search") { Err(io::Error::other("too busy")) } else { pages(url) };
+        let bytes = |_: &str| -> io::Result<Vec<u8>> { Err(io::Error::other("no pictures")) };
+        let net = Net { json: &busy, bytes: &bytes, pause: std::time::Duration::ZERO };
+        assert_eq!(find(&net, From::Wikipedia, &who("Molech@Lev.18.21")).unwrap().unwrap().title, "Moloch");
+        assert!(find(&net, From::Britannica, &who("Pagiel@Num.1.13")).is_err(), "not sure: try again");
+    }
+
     #[test]
     fn a_part_and_the_old_britannica_are_kept_as_what_they_are() {
         crate::testutil::isolate();
@@ -1051,11 +1080,17 @@ mod finding_tests {
     #[test]
     #[ignore = "needs the internet; run with --ignored download_urls"]
     fn download_urls_articles_on_people() {
+        // (a pause between them, as between two people looking)
         for (id, want) in [("Molech@Lev.18.21", "Moloch"), ("Pagiel@Num.1.13", "Pagiel"), ("Zur@Num.31.8", "Zur"), ("Ruth@Rut.1.4", "Ruth"), ("Nicodemus@Jhn.3.1", "Nicodemus"), ("Zechariah@Luk.1.5", "Zechariah (New Testament figure)")] {
-            let got = find(&net(), From::Wikipedia, &who(id)).unwrap();
+            std::thread::sleep(std::time::Duration::from_secs(3));
+            let got = find(&net(), From::Wikipedia, &who(id)).unwrap_or_else(|e| panic!("{id}: {e}"));
+            println!("{id}: {got:?}");
             let name = got.as_ref().map(|p| p.section.as_ref().map_or(p.title.clone(), |s| s.1.clone())).unwrap_or_default();
             assert!(name.starts_with(want), "{id}: {got:?}");
         }
+        // the owner's: not Samuel's father
+        let got = find(&net(), From::Wikipedia, &who("Elkanah@1Ch.12.6")).unwrap();
+        assert!(got.as_ref().is_none_or(|p| p.title != "Elkanah"), "{got:?}");
         assert!(find(&net(), From::Britannica, &who("Molech@Lev.18.21")).unwrap().is_some());
     }
 }
