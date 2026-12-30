@@ -32,7 +32,7 @@ const CREDITS: [(&str, &str); 14] = [
     ("Book introductions", "Overviews from Wikipedia (CC BY-SA 4.0), each credited on its page. The traditional author and date were added for this app and don’t name a source yet."),
     ("Audio", "Berean Standard Bible narrated by Bob Souer, public domain, from OpenBible.com. Downloaded only when you ask."),
     ("Startup sounds", "Hymn openings (Old Hundredth, New Britain, Nicaea) synthesised for this app from public-domain tunes. “Kyrie” is the opening of Kyrie XI (Orbis Factor) sung by Paterm, from Wikimedia Commons, CC BY-SA 3.0 (creativecommons.org/licenses/by-sa/3.0), shortened to two seconds with a fade."),
-    ("Cross-references and Wikipedia articles", "Cross-references from OpenBible.info (CC BY 4.0). Full book articles from Wikipedia (CC BY-SA 4.0) with Wikimedia Commons pictures, each credited with its own licence."),
+    ("Cross-references and Wikipedia articles", "Cross-references from OpenBible.info (CC BY 4.0). Articles on books, characters and events from Wikipedia (CC BY-SA 4.0) with Wikimedia Commons pictures, each credited with its own licence. On characters, also the Encyclopædia Britannica of 1911 (public domain), from Wikisource."),
     ("Church history and fasting", "Today in church history and the fasting calendar were written for this app with help from AI, and don’t name their sources yet. They’re to be replaced from sources you can check."),
     ("Natural Earth", "Coastlines, lakes and rivers for the maps. Public domain · naturalearthdata.com"),
     ("Timeline", "The kings of Israel and Judah follow Thiele. The other dates and the summaries were written for this app with help from AI, and don’t name their sources yet. Uncertain dates are marked c."),
@@ -55,7 +55,7 @@ const THANKS: [(&str, &[&str]); 4] = [
     ("Greek and Hebrew", &["STEP Bible, Tyndale House, Cambridge https://www.stepbible.org"]),
     (
         "Cross-references, places and maps",
-        &["OpenBible.info https://www.openbible.info", "Natural Earth https://www.naturalearthdata.com", "Wikipedia and Wikimedia Commons https://www.wikipedia.org"],
+        &["OpenBible.info https://www.openbible.info", "Natural Earth https://www.naturalearthdata.com", "Wikipedia and Wikimedia Commons https://www.wikipedia.org", "Encyclopædia Britannica 1911, Wikisource https://en.wikisource.org"],
     ),
     ("Recordings", &["Bob Souer, Berean Standard Bible audio https://openbible.com", "Paterm, Kyrie XI (Orbis Factor) https://commons.wikimedia.org"]),
 ];

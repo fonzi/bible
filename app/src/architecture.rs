@@ -14,7 +14,7 @@ const SHELL: &[&str] = &["main", "window", "ctx"];
 /// The pages in the sidebar, one module each.
 const VIEWS: &[&str] = &[
     "today", "reader", "books", "plans", "timeline", "search", "notes_view", "bookmarks",
-    "library", "prefs", "about", "wordstudy", "journey", "fasting", "crossrefs", "fathers", "versemap", "welcome", "studies_view", "characters_view", "tour",
+    "library", "prefs", "about", "wordstudy", "journey", "fasting", "crossrefs", "fathers", "versemap", "welcome", "studies_view", "tour",
 ];
 
 /// Shared code and widgets the views are built from.
@@ -260,4 +260,16 @@ fn colour_sets_are_defined_in_one_place() {
         found.push("  style.css: a fixed gradient (build it from crate::colours in theme.rs)".into());
     }
     assert!(found.is_empty(), "colours defined outside colours.rs:\n{}", found.join("\n"));
+}
+
+/// The owner, online: "You're not connected to the internet", on the first
+/// press after opening the Flatpak. GTK's NetworkMonitor says no until its
+/// answer comes: try the thing itself, and say what went wrong.
+#[test]
+fn nothing_asks_whether_there_s_internet_before_trying() {
+    let word = ["Network", "Monitor"].concat();
+    for f in std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/src")).unwrap().flatten().map(|f| f.path()).filter(|f| f.is_file()) {
+        let uses = std::fs::read_to_string(&f).unwrap().lines().any(|l| l.contains(&word) && !l.trim_start().starts_with("//"));
+        assert!(!uses, "{}", f.display());
+    }
 }

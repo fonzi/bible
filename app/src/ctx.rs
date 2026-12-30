@@ -276,6 +276,10 @@ impl Ctx {
     pub fn go(&self, id: &str) {
         self.keep_all();
         crate::report::did(&format!("page {id}"));
+        if id != "books" {
+            // gone elsewhere: Back on a person's page no longer leads out
+            self.character_from.borrow_mut().clear();
+        }
         // the sidebar's cross-reference entry returns to the view you were in
         let id = match id {
             "versemap" => {
@@ -593,12 +597,10 @@ impl Ctx {
         }
     }
 
-    /// Opens a page in the browser, or says why it didn't: with no internet
-    /// a button that opened nothing looked broken.
+    /// Opens a page in the browser, or says it didn't. Whether there's
+    /// internet is the browser's to say: GTK's own answer is "no" until it's
+    /// had time to ask, so in the Flatpak the first press always failed.
     pub fn open_web(self: &Rc<Self>, url: &str) {
-        if !gtk::gio::NetworkMonitor::default().is_network_available() {
-            return self.toast(&crate::i18n::t("You’re not connected to the internet. Try again when you’re online."));
-        }
         let c = Rc::downgrade(self);
         gtk::UriLauncher::new(url).launch(self.window.get(), gtk::gio::Cancellable::NONE, move |r| {
             if let (Err(_), Some(c)) = (r, c.upgrade()) {
@@ -626,8 +628,8 @@ impl Ctx {
     /// Someone's page: their place in `people().list`.
     pub fn open_character(&self, i: usize) {
         let from = self.stack.get().and_then(|s| s.visible_child_name()).map(|n| n.to_string()).unwrap_or_default();
-        self.go("characters");
-        if from != "characters" {
+        self.go("books");
+        if from != "books" {
             *self.character_from.borrow_mut() = from;
         }
         if let Some(f) = self.character_cb.borrow().as_ref() {

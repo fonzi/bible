@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 pub use crate::colours::STUDY_COLOURS as COLOURS;
 
 /// How many studies the switcher shows before "All Studies".
-pub const RECENT: usize = 4;
+pub const RECENT: usize = 8;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(default)]
@@ -44,6 +44,19 @@ impl Study {
     /// The passages its tabs are at: "John 3", "Numbers 21".
     pub fn passages(&self) -> Vec<String> {
         self.tabs.iter().map(Tab::label).collect()
+    }
+
+    /// The same in a line, each once: "Genesis 24 (4 tabs) · Numbers 9".
+    pub fn passages_once(&self) -> String {
+        let mut seen: Vec<(String, usize)> = vec![];
+        for p in self.passages() {
+            match seen.iter_mut().find(|(q, _)| *q == p) {
+                Some((_, n)) => *n += 1,
+                None => seen.push((p, 1)),
+            }
+        }
+        let one = |(p, n): (String, usize)| if n > 1 { format!("{p} ({n} {})", crate::i18n::t("tabs")) } else { p };
+        seen.into_iter().map(one).collect::<Vec<_>>().join(" · ")
     }
 
     /// "Opened today", "Opened 3 days ago", "Opened last month".

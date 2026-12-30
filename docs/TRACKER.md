@@ -346,11 +346,20 @@ once its test is in the app's own suite.
 | 307 | The psalms’ titles (“Song of degrees”) weren’t searched | bug hunt | medium |
 | 308 | In the Flatpak, notes, highlights and studies were gone after closing: Documents wasn’t shared with it | owner | critical |
 | 309 | A crash as a menu with the keyboard in it closed: GTK read what it had let go of (the crash seen once, too) | owner | critical |
+| 310 | Characters stood in the sidebar, though the Reading room was agreed | owner | medium |
+| 311 | “Look Up on Wikipedia” opened a page of search results, and some were about someone else | owner | high |
+| 312 | The commentary said nothing on a book it doesn’t cover | owner | medium |
+| 313 | ‹ and › left the verse button saying “Verse” | owner | low |
+| 314 | An open study couldn’t be saved over where you were; Ctrl+S did nothing | owner | high |
+| 315 | “You’re not connected to the internet” on the first press in the Flatpak, online | owner | high |
+| 316 | Undated people and families stood before Adam, or in Eden | owner | high |
+| 317 | Switch study: uneven cards, one passage four times, cut-off quotes | owner | medium |
+| 318 | Two tabs folded into “1 more” with room for both | review | low |
+| 319 | The window asked for up to 1297 px where 960 were free, while the side panel slid away | owner’s log | medium |
 
 ## Open
 
 | Bug | Found by | Where it stands |
 |---|---|---|
-| The window asked for 1319 px where 1270 were free | users, once | every page now measured at 1270, in English and Spanish, with a plan started: all fit |
 | After a while the window's X and minimise do nothing, while the rest works (0.20.0) | owner | not repeated here; bug 187 would look like this, and every walk now ends by pressing X. His log will tell |
 | "Next" in Guide Me needed two clicks | users, once | the test's own mouse, not the app |

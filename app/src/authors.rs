@@ -7,12 +7,13 @@
 //! Augustine of Hippo" (read December 2026). Where neither gives a date, none
 //! is given here.
 
+use crate::article::{label, Want, TALL};
 use crate::ctx::Ctx;
 use crate::fathers_data::title_of;
 use crate::i18n::t;
 use adw::prelude::*;
-use gtk::glib;
 use std::rc::Rc;
+use std::sync::Arc;
 
 pub struct Author {
     /// as the volumes' titles name him
@@ -156,10 +157,6 @@ fn key(x: &Author) -> String {
     format!("{}{}", crate::wiki::PERSON, x.name.to_lowercase().replace(|c: char| !c.is_ascii_alphanumeric(), "-"))
 }
 
-fn label(text: &str, classes: &[&str]) -> gtk::Label {
-    gtk::Label::builder().label(text).wrap(true).xalign(0.0).css_classes(classes.iter().map(|s| s.to_string()).collect::<Vec<_>>()).build()
-}
-
 /// "About the Author": over the window, for one writer or a volume's several.
 /// `work`: the one being read, for when it was written.
 pub fn about(ctx: &Rc<Ctx>, id: &str, work: Option<&str>) {
@@ -200,9 +197,6 @@ pub fn about(ctx: &Rc<Ctx>, id: &str, work: Option<&str>) {
     }
 }
 
-/// The height of the card with an article in it.
-const TALL: i32 = 640;
-
 fn framed(title: &str, child: &gtk::Widget) -> adw::NavigationPage {
     let body = gtk::Box::new(gtk::Orientation::Vertical, 0);
     for m in [gtk::Box::set_margin_start, gtk::Box::set_margin_end, gtk::Box::set_margin_bottom] {
@@ -238,136 +232,16 @@ fn page(ctx: &Rc<Ctx>, x: &'static Author, id: &str, work: Option<&str>, title: 
     framed(title, b.upcast_ref())
 }
 
-fn empty(b: &gtk::Box) {
-    while let Some(c) = b.first_child() {
-        b.remove(&c);
-    }
-}
-
-/// The article if it's kept here, how far it is if it's on its way, else
-/// the way to get it.
+/// The article on him, or the way to get it.
 fn article(ctx: &Rc<Ctx>, x: &'static Author, into: &gtk::Box) {
-    empty(into);
-    if crate::wiki::going(&key(x)).is_some() {
-        return coming(ctx, x, into);
-    }
-    if let Some((art, dir)) = crate::wiki::load(&key(x)) {
-        let i = into.clone();
-        crate::article::show(ctx, &art, &dir, &move |w| i.append(w));
-        make_room(into);
-        return;
-    }
-    into.append(&label(&t("Read who he was, in Wikipedia’s article with its pictures. It downloads once and then reads offline."), &[]));
-    let get = gtk::Button::builder().label(t("Get the Article")).css_classes(["pill", "suggested-action"]).halign(gtk::Align::Start).build();
-    get.set_widget_name("author-get");
-    // what went wrong is said here: a toast would be behind the card
-    let why = label("", &["dim-label"]);
-    why.set_widget_name("author-why");
-    why.set_visible(false);
-    let (c, i, w) = (ctx.clone(), into.downgrade(), why.clone());
-    get.connect_clicked(move |_| {
-        if c.config.borrow().offline {
-            say(&w, &t("Work offline is on. Turn it off in Preferences to download."));
-            return;
-        }
-        let Some(into) = i.upgrade() else { return };
-        let (c2, i) = (c.clone(), i.clone());
-        glib::spawn_future_local(async move {
-            let done = gtk::gio::spawn_blocking(move || crate::wiki::fetch(&key(x), x.article).map(|_| ()).map_err(|e| crate::wiki::reason(&e))).await;
-            let (Some(i), Ok(Err(e))) = (i.upgrade(), done) else { return };
-            // the way to try again, and why
-            article(&c2, x, &i);
-            if let Some(b) = i.first_child().and_then(|f| f.next_sibling()).and_downcast::<gtk::Button>() {
-                b.set_label(&t("Try again"));
-            }
-            if let Some(w) = i.last_child().and_downcast::<gtk::Label>() {
-                // "no internet connection", as a sentence
-                say(&w, &format!("{}{}.", e[..1].to_uppercase(), &e[1..]));
-            }
-        });
-        empty(&into);
-        coming(&c, x, &into);
-    });
-    into.append(&get);
-    into.append(&why);
-}
-
-fn say(l: &gtk::Label, text: &str) {
-    l.set_text(text);
-    l.set_visible(!text.is_empty());
-    l.announce(text, gtk::AccessibleAnnouncementPriority::Medium);
-}
-
-fn make_room(from: &gtk::Box) {
-    if let Some(d) = from.ancestor(adw::Dialog::static_type()).and_downcast::<adw::Dialog>() {
-        d.set_content_height(TALL);
-    }
-}
-
-/// What a download is doing, in words.
-fn doing(p: crate::wiki::Progress) -> String {
-    match p {
-        p if !p.text => t("Getting the article…"),
-        p if p.pictures == 0 => t("Finishing…"),
-        p => format!("{}: {} {} {}", t("Getting its pictures"), p.done, t("of"), p.pictures),
-    }
-}
-
-/// On its way: something moving and what it's doing, then its words as soon
-/// as they're here, then the pictures.
-fn coming(ctx: &Rc<Ctx>, x: &'static Author, into: &gtk::Box) {
-    let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-    row.set_widget_name("author-coming");
-    row.append(&crate::loader::new(28));
-    let l = label(&doing(crate::wiki::going(&key(x)).unwrap_or_default()), &[]);
-    row.append(&l);
-    into.append(&row);
-    l.announce(&l.text(), gtk::AccessibleAnnouncementPriority::Medium);
-    let (c, i, r) = (ctx.clone(), into.downgrade(), row.downgrade());
-    let (begun, words) = (std::time::Instant::now(), std::cell::Cell::new(false));
-    glib::timeout_add_local(std::time::Duration::from_millis(200), move || {
-        let (Some(i), Some(r)) = (i.upgrade(), r.upgrade()) else { return glib::ControlFlow::Break };
-        if r.parent().is_none() {
-            return glib::ControlFlow::Break; // the card moved on
-        }
-        match crate::wiki::going(&key(x)) {
-            Some(p) => {
-                if l.text() != doing(p) {
-                    l.set_text(&doing(p));
-                }
-                if p.text && !words.get() {
-                    if let Some((art, dir)) = crate::wiki::load_text(&key(x)) {
-                        words.set(true);
-                        let i2 = i.clone();
-                        crate::article::show(&c, &art, &dir, &move |w| i2.append(w));
-                        make_room(&i);
-                    }
-                }
-                glib::ControlFlow::Continue
-            }
-            // (not begun yet: its thread is only starting)
-            None if crate::wiki::load(&key(x)).is_none() && begun.elapsed().as_secs() < 5 => glib::ControlFlow::Continue,
-            None => {
-                let reading = i.ancestor(gtk::ScrolledWindow::static_type()).and_downcast::<gtk::ScrolledWindow>().is_some_and(|s| s.vadjustment().value() > 40.0);
-                if words.get() && reading {
-                    // you're reading it: the pictures wait to be asked for,
-                    // or they'd push your line away
-                    empty(&r);
-                    let b = gtk::Button::builder().label(t("Show Its Pictures")).css_classes(["pill"]).halign(gtk::Align::Start).build();
-                    let (c, i) = (c.clone(), i.downgrade());
-                    b.connect_clicked(move |_| {
-                        if let Some(i) = i.upgrade() {
-                            article(&c, x, &i);
-                        }
-                    });
-                    r.append(&b);
-                } else {
-                    article(&c, x, &i);
-                }
-                glib::ControlFlow::Break
-            }
-        }
-    });
+    let want = Want {
+        key: key(x),
+        say: t("Read who he was, in Wikipedia’s article with its pictures. It downloads once and then reads offline."),
+        label: t("Get the Article"),
+        none: String::new(),
+        get: Arc::new(move || crate::wiki::fetch(&key(x), x.article).map(|_| true)),
+    };
+    crate::article::kept_or_offered(ctx, &Rc::new(want), into);
 }
 
 #[cfg(test)]
@@ -422,7 +296,7 @@ mod tests {
             // words show before the pictures (the owner: "no showing it's active?")
             let dir = crate::wiki::dir().join(key(aug));
             std::fs::create_dir_all(&dir).unwrap();
-            let some = |words: &str| serde_json::to_string(&crate::wiki::Article { title: "Augustine of Hippo".into(), url: String::new(), fetched: String::new(), blocks: vec![crate::wiki::Block::Para { markup: words.into() }] }).unwrap();
+            let some = |words: &str| serde_json::to_string(&crate::wiki::Article { title: "Augustine of Hippo".into(), url: String::new(), fetched: String::new(), blocks: vec![crate::wiki::Block::Para { markup: words.into() }], from: Default::default() }).unwrap();
             crate::wiki::pretend(&key(aug), Some(crate::wiki::Progress::default()));
             let p = page(&c, aug, "npnf107", None, "About Augustine");
             let win = crate::testutil::in_window(&p);
@@ -447,7 +321,7 @@ mod tests {
             let n = crate::wiki::count();
             let dir = crate::wiki::dir().join(key(aug));
             std::fs::create_dir_all(&dir).unwrap();
-            let art = crate::wiki::Article { title: "Augustine of Hippo".into(), url: "https://en.wikipedia.org/wiki/Augustine_of_Hippo".into(), fetched: "2026-12-25".into(), blocks: vec![crate::wiki::Block::Para { markup: "A <b>theologian</b> and bishop.".into() }] };
+            let art = crate::wiki::Article { title: "Augustine of Hippo".into(), url: "https://en.wikipedia.org/wiki/Augustine_of_Hippo".into(), fetched: "2026-12-25".into(), blocks: vec![crate::wiki::Block::Para { markup: "A <b>theologian</b> and bishop.".into() }], from: Default::default() };
             std::fs::write(dir.join("article.json"), serde_json::to_string(&art).unwrap()).unwrap();
             let p = page(&c, aug, "npnf107", None, "About Augustine");
             pump();

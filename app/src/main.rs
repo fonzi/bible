@@ -49,7 +49,6 @@ mod lang;
 mod splash;
 mod sections;
 mod characters;
-mod characters_view;
 mod colours;
 mod suggest;
 mod searchprovider;

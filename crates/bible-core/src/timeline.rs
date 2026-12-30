@@ -37,6 +37,9 @@ pub struct Event {
     pub approx: bool,
     #[serde(default)]
     pub note: Option<String>,
+    /// Wikipedia's article on it, by its exact title
+    #[serde(default)]
+    pub wiki: String,
 }
 
 impl Event {
@@ -146,5 +149,14 @@ mod tests {
         assert_eq!(span(-931, -910, false), "931–910 BC");
         assert_eq!(span(-5, 30, true), "c. 5 BC – AD 30");
         assert_eq!(ref_label("Exod.12.1-Exod.15.21").unwrap().1, "Exodus 12–15");
+    }
+
+    #[test]
+    fn every_event_names_its_article() {
+        for e in &timeline().events {
+            assert!(!e.wiki.trim().is_empty(), "{}", e.title);
+        }
+        let of = |t: &str| timeline().events.iter().find(|e| e.title == t).unwrap().wiki.as_str();
+        assert_eq!((of("Hammurabi"), of("Zimri"), of("Council of Nicaea")), ("Hammurabi", "Zimri (king)", "First Council of Nicaea"));
     }
 }

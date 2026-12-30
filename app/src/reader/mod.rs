@@ -47,6 +47,7 @@ pub struct Reader {
     verse_flow: gtk::FlowBox,
     nav_box: gtk::Box,
     panel_toggle: gtk::ToggleButton,
+    plus_box: gtk::Box,
     passage_popover: gtk::Popover,
     book_list: gtk::ListBox,
     chapter_box: gtk::FlowBox,
@@ -254,7 +255,7 @@ fn icon_button(icon: &str, tip: &str) -> gtk::Button {
 
 impl Reader {
     pub fn new(ctx: &Rc<Ctx>) -> Rc<Reader> {
-        let build::Header { header, prev, next, passage_btn, passage_popover, version_dd, version_notes, title_box, verse_btn, verse_flow, verse_pop, panel_toggle, par_toggle, par_dd, par_btn: _, il_toggle, study_btn, panel_slot, listen_toggle, listen_b, present_b, arcs_b, export_b, copy_ch_b, more_pop, player } = build::header(ctx);
+        let build::Header { header, prev, next, passage_btn, passage_popover, version_dd, version_notes, title_box, verse_btn, verse_flow, verse_pop, panel_toggle, par_toggle, par_dd, par_btn: _, il_toggle, study_btn, plus_box, listen_toggle, present_b, arcs_b, export_b, copy_ch_b, more_pop, player } = build::header(ctx);
         let build::Picker { picker_stack, go_entry, book_list, chapter_box, back, picker_book_title } = build::picker(&passage_popover);
         let build::Text { list, clamp, tip_label, tip_btn, tip_close, tip, scroller, empty_btn, content_stack } = build::text(&player);
         let interlinear::Pane { il_title, il_sub, il_prev, il_next, il_flow, il_missing, il_dl_btn, il_progress, il_stack, il_box, il_revealer } = interlinear::pane();
@@ -265,7 +266,7 @@ impl Reader {
         main_area.append(&content_stack);
         main_area.append(&il_revealer);
 
-        let build::StudyPanel { panel_stack, fathers, xref_list, xref_more, xref_none, panel_ref, away, away_text, away_jump, com_dd, com_ref, com_text, com_none, com_get, com_stack, note_ref, hl_box, note_view, note_bar, note_files, note_status, w_lemma, w_sub, w_form, w_gloss, w_def, w_dicts, w_search, w_stack, map, split, under, width_sense } = build::study_panel(ctx, build::PanelParts { header: header.clone(), il_box: il_box.clone(), il_stack: il_stack.clone(), il_toggle: il_toggle.clone(), panel_toggle: panel_toggle.clone(), study_btn: study_btn.clone(), panel_slot, arcs_b: arcs_b.clone(), main_area: main_area.clone(), player: player.clone() });
+        let build::StudyPanel { panel_stack, fathers, xref_list, xref_more, xref_none, panel_ref, away, away_text, away_jump, com_dd, com_ref, com_text, com_none, com_get, com_stack, note_ref, hl_box, note_view, note_bar, note_files, note_status, w_lemma, w_sub, w_form, w_gloss, w_def, w_dicts, w_search, w_stack, map, split, under, width_sense } = build::study_panel(ctx, build::PanelParts { header: header.clone(), il_box: il_box.clone(), il_stack: il_stack.clone(), il_toggle: il_toggle.clone(), panel_toggle: panel_toggle.clone(), study_btn: study_btn.clone(), arcs_b: arcs_b.clone(), main_area: main_area.clone(), player: player.clone() });
         let root = split.clone();
 
         let cfg = ctx.config.borrow();
@@ -288,6 +289,7 @@ impl Reader {
             verse_flow,
             nav_box: title_box.clone(),
             panel_toggle: panel_toggle.clone(),
+            plus_box,
             passage_popover,
             book_list,
             chapter_box,
@@ -458,7 +460,7 @@ impl Reader {
             });
         }
         r.wire_place();
-        signals::connect(r, ctx, signals::Controls { arcs_b, back, com_get, copy_ch_b, empty_btn, export_b, go_entry, il_dl_btn, il_next, il_prev, il_toggle, listen_b, more_pop, next, present_b, prev, tip_btn, tip_close, tip_label, verse_pop, w_search })
+        signals::connect(r, ctx, signals::Controls { arcs_b, back, com_get, copy_ch_b, empty_btn, export_b, go_entry, il_dl_btn, il_next, il_prev, il_toggle, more_pop, next, present_b, prev, tip_btn, tip_close, tip_label, verse_pop, w_search })
     }
 
     fn primary(&self) -> Option<Arc<Module>> {
@@ -905,14 +907,14 @@ impl Reader {
             self.nav_box.set_visible(false);
             self.par_toggle.set_visible(false);
             self.par_dd.set_visible(false);
-            self.panel_stack.switches.set_visible(false);
+            self.panel_toggle.set_sensitive(false);
             self.split.set_show_sidebar(false);
             return;
         };
         if !self.nav_box.is_visible() {
             self.nav_box.set_visible(true);
             self.par_toggle.set_visible(true);
-            self.panel_stack.switches.set_visible(true);
+            self.panel_toggle.set_sensitive(true);
             self.split.set_show_sidebar(true);
         }
         self.par_dd.set_visible(self.par_toggle.is_active());
@@ -1524,7 +1526,9 @@ impl Reader {
             }
         }
         let had = self.verse_btn.label().map_or(0, |l| l.len());
-        self.verse_btn.set_label(&if v > 0 { format!("v. {v}") } else { crate::i18n::t("Verse") });
+        // (a chapter just opened is at its first verse, and says so, as it
+        // does when you scroll back up to it)
+        self.verse_btn.set_label(&format!("v. {}", v.max(1)));
         if self.verse_btn.label().map_or(0, |l| l.len()) > had {
             self.fit_soon();
         }
@@ -2686,7 +2690,13 @@ impl Reader {
             self.com_text.set_markup("<i>The book’s introduction is shown in the main view. Open a chapter to see the commentary for each verse.</i>");
             return;
         }
-        let (head, text) = commentary_entry(&c, &book, chapter, sel.max(1), self.dark());
+        let (head, mut text) = commentary_entry(&c, &book, chapter, sel.max(1), self.dark());
+        // (asked only when the verse has nothing: the whole book is looked at)
+        if text.contains("Nothing on this verse") {
+            if let Some(said) = crate::sections::not_on_this_book(&self.ctx, &c, &book) {
+                text = glib::markup_escape_text(&said).to_string();
+            }
+        }
         self.com_ref.set_text(&head);
         self.com_text.set_markup(&text);
         let missing = sel > 0 && crate::sections::no_part_on(&self.com_text.text(), sel);
@@ -2991,7 +3001,16 @@ impl Reader {
         }
         let mut changed = false;
         if app + reader + panel > width && panel > 0 {
-            self.split.set_show_sidebar(false);
+            // at once: sliding away, it kept the page wider than its window for
+            // as long as it slid (the owner's log at half a screen)
+            if let Some(g) = gtk::Settings::default() {
+                let moves = g.is_gtk_enable_animations();
+                g.set_gtk_enable_animations(false);
+                self.split.set_show_sidebar(false);
+                g.set_gtk_enable_animations(moves);
+            } else {
+                self.split.set_show_sidebar(false);
+            }
             changed = true;
         }
         if app + reader > width && app > 0 {
@@ -3028,8 +3047,6 @@ impl Reader {
                 b.set_always_show_arrow(!on);
             }
         }
-        // Listen is in ⋮ at half a screen
-        self.listen_toggle.set_visible(!on);
         // the round of icons a little closer: five switches and the views
         if let Some(h) = self.nav_box.ancestor(adw::HeaderBar::static_type()) {
             if on {

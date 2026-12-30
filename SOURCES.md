@@ -9,7 +9,7 @@ page lists each one, and says plainly where the app doesn't do that yet.
 
 | What | From | Licence |
 |---|---|---|
-| Characters and family trees: names, family, tribe, time and verses | [STEPBible.org](https://www.stepbible.org), Tyndale House, Cambridge: the same TIPNR file. We changed a few things, each written down in `tools/mkpeople.py`: people first named in 1 Chronicles 11 to 29 are in David’s time, those in the lists before have no time, no parent lives after their child, and what is a reading of the text says “perhaps” | CC BY 4.0 |
+| Characters and family trees: names, family, tribe, time and verses | [STEPBible.org](https://www.stepbible.org), Tyndale House, Cambridge: the same TIPNR file. We changed a few things, each written down in `tools/mkpeople.py`: people first named in 1 Chronicles 11 to 29 are in David’s time, those in the lists before have no time, who has no time stands on the tree where the text first names them, no parent lives after their child, and what is a reading of the text says “perhaps” | CC BY 4.0 |
 | Who a character was | *Illustrated Bible Dictionary*, M. G. Easton, third edition, 1897, in its own words. The text is from [JWBickel/BibleDictionaries](https://huggingface.co/datasets/JWBickel/BibleDictionaries); matched to people by the verses it cites, in `tools/mkeaston.py` | Public domain |
 | Places: names, and the verses that mention them | [STEPBible.org](https://www.stepbible.org), Tyndale House, Cambridge: the TIPNR file in [STEPBible-Data](https://github.com/STEPBible/STEPBible-Data) | CC BY 4.0 |
 | Places: where they are on the map | [OpenBible.info](https://www.openbible.info) | CC BY 4.0 |
@@ -32,7 +32,8 @@ them: only names, family, tribe, time and verses.
 | Greek and Hebrew word by word, grammar and lexicons | [STEPBible.org](https://www.stepbible.org), Tyndale House, Cambridge | CC BY 4.0 |
 | Church fathers | [Christian Classics Ethereal Library](https://ccel.org) (Roberts, Donaldson and Schaff) | public domain |
 | Berean Standard Bible audio, read by Bob Souer | [OpenBible.com](https://openbible.com) | public domain |
-| Articles and pictures | [Wikipedia](https://en.wikipedia.org) and [Wikimedia Commons](https://commons.wikimedia.org) | CC BY-SA 4.0; each picture its own |
+| Articles on a character, for those who choose it | [Encyclopædia Britannica, 11th edition](https://en.wikisource.org/wiki/1911_Encyclop%C3%A6dia_Britannica), 1911, from Wikisource | Public domain |
+| Articles and pictures: books, characters, the timeline, church history | [Wikipedia](https://en.wikipedia.org) and [Wikimedia Commons](https://commons.wikimedia.org) | CC BY-SA 4.0; each picture its own |
 | The Quran: text and transliteration | [Tanzil](https://tanzil.net) | Tanzil's terms |
 
 ## Written for this app, with no source given yet

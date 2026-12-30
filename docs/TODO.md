@@ -23,9 +23,8 @@ the sidebar. Mocked on the canvas ("Characters and family trees").
   the fasting calendar. Replace each from a named source, or take it out.
 - Done for 0.23: the pages, the search, the tree, and the names in a verse's
   menu. Someone is TIPNR's own entry, never a name.
-- [ ] A Wikipedia article for each, read in the app as the book introductions
-  are. Which article is about which person has to come from a source (Wikidata
-  has it), not a guess. Until then the page searches Wikipedia in the browser.
+- [x] A Wikipedia article for each, read in the app; or the Britannica of
+  1911. One counts only if it names a verse of theirs.
 - [ ] The tree shows no dates: our timeline's have no source yet.
 - [ ] Angels and demons without a name need another source.
 
@@ -49,9 +48,8 @@ one who loves the app, one who hates it, one undecided) ran into it.
 
 - [x] Opening a passage landed on a later verse, so a note could go on the
   wrong one (three users; in every release since 0.18.1).
-- [ ] A crash: GTK shows a pop-up while the app removes it
-  (gdk_surface_request_motion on no surface, from the popover's present).
-  Seen once: Original open, a verse clicked, Escape. Repeat it, then fix.
+- [x] A crash as a menu closed (0.23.1): GTK read what had had the keyboard
+  after letting go of it.
 - [x] A study moved down its chapter each time it was opened: the same
   cause. Its Genesis 22 tab had followed the cross-reference to Hebrews 11,
   as tabs do; its trail still leads back.
@@ -62,8 +60,7 @@ one who loves the app, one who hates it, one undecided) ran into it.
 - [x] The panel said Hebrews 10:39 while the page was at 10:1 (seen once).
 - [x] Tabs shrink to "Ho..." with the side panel open, though there's room.
 - [x] The note toolbar's last button is cut off in the side panel.
-- [ ] The window asked for 1319 px where 1270 were free (once): find which
-  page, and test it.
+- [x] The window asked for more than it had, while the side panel slid away.
 - [x] Stray underscores in Greek dictionary entries ("__I.").
 - [x] "Downloaded the greek new testament": keep the capitals.
 - [x] The book list doesn't filter while you type "psalm 23" (tried once).

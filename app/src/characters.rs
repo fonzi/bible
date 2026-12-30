@@ -6,8 +6,11 @@
 //! Only what the source's data gives. Someone is always their own entry:
 //! where a name is shared, the first verse that names them is beside it.
 
+use crate::article::Want;
 use crate::ctx::Ctx;
 use crate::i18n::t;
+use crate::sections::folding;
+use crate::wiki::{From, Who};
 use adw::prelude::*;
 use bible_core::people::{people, Kind, Person, Tie, ERAS};
 use bible_core::refs::parse_osis;
@@ -46,6 +49,54 @@ pub fn told_apart(p: &Person) -> String {
         Some(r) if people().sharing(&p.name) > 1 => format!("{} ({r})", p.name),
         _ => p.name.clone(),
     }
+}
+
+/// Why someone stands where they do on the tree when no time is given for
+/// them: said plainly, so the place isn't taken for a date.
+pub fn no_date(i: usize) -> Option<String> {
+    let list = &people().list;
+    let p = &list[i];
+    if p.era.is_some() || [Kind::God, Kind::Angel, Kind::Demon].contains(&p.kind) {
+        return None;
+    }
+    let named = |p: &Person| p.first().map(|r| r.to_string()).unwrap_or_default();
+    let why = if p.layer == 0 {
+        // on Adam's line: after who they come from
+        let beside = p.mates.first().or(p.siblings.first()).or(p.children.first()).map(|x| list[x.who].name.clone());
+        match (p.up, beside) {
+            (Some(u), _) => format!("{} {}{}", t("They stand after"), list[u].name, t(", whose line they’re on.")),
+            (None, Some(b)) => format!("{} {b}, {}", t("They stand beside"), t("their family.")),
+            (None, None) => t("They stand with their family."),
+        }
+    } else if p.layer == 1 {
+        let mut root = i;
+        while let Some(u) = list[root].up {
+            root = u;
+        }
+        // everyone who comes from there
+        let kin: Vec<&Person> = list.iter().filter(|q| {
+            let mut at = *q;
+            while let Some(u) = at.up {
+                at = &list[u];
+            }
+            std::ptr::eq(at, &list[root])
+        }).collect();
+        if kin.iter().any(|q| q.era.is_some()) {
+            t("They stand with their family, whose time is known in part.")
+        } else {
+            let first = kin.into_iter().filter_map(|q| Some((q.first()?, q))).min_by_key(|(r, _)| order(r)).map(|(_, q)| q).unwrap_or(p);
+            format!("{} {}.", t("Their family stands where the text first names one of them:"), named(first))
+        }
+    } else {
+        format!("{} {}.", t("They stand where the text first names them:"), named(p))
+    };
+    Some(why)
+}
+
+/// Where a verse comes in the Bible.
+fn order(r: &bible_core::refs::Ref) -> (usize, u16, u16) {
+    let books = &bible_core::v11n::kjv().books;
+    (books.iter().position(|b| b.osis == r.book).unwrap_or(usize::MAX), r.chapter, r.verse)
 }
 
 /// Their family, as rows: what they are to them, and who.
@@ -182,19 +233,86 @@ pub fn in_words(p: &Person) -> String {
 
 /// Easton's Bible Dictionary on them, a click away: it's one man's telling,
 /// so it's under his name and not on the page as the app's own.
-fn easton(all: &'static [String]) -> gtk::Box {
-    let b = gtk::Box::new(gtk::Orientation::Vertical, 6);
-    b.set_widget_name("character-easton");
+fn easton(ctx: &Rc<Ctx>, all: &'static [String]) -> gtk::Box {
     let l = gtk::Label::builder().label(all.join("\n\n")).xalign(0.0).wrap(true).selectable(true).build();
+    l.set_widget_name("character-easton");
     let by = gtk::Label::builder().label(t("M. G. Easton, Illustrated Bible Dictionary, 1897, in his own words and by his own lights")).xalign(0.0).wrap(true).css_classes(["caption", "dim-label"]).build();
-    let inside = gtk::Box::new(gtk::Orientation::Vertical, 6);
-    inside.set_margin_top(6);
+    let inside = body();
     inside.append(&by);
     inside.append(&l);
-    let more = gtk::Expander::builder().label(t("What Easton’s dictionary says (1897)")).child(&inside).build();
-    more.set_widget_name("character-easton-open");
-    b.append(&more);
+    folding(ctx, "easton", "accessories-dictionary-symbolic", &t("Easton’s dictionary"), "1897", &inside, true)
+}
+
+/// What's under a folding heading, in from its edge.
+fn body() -> gtk::Box {
+    let b = gtk::Box::new(gtk::Orientation::Vertical, 8);
+    b.set_margin_start(6);
+    b.set_margin_bottom(8);
     b
+}
+
+/// The verses that name someone, and those of the others with the name: how
+/// an article is known to be about them.
+fn known_by(i: usize, same: &[usize]) -> Who {
+    let verses = |o: usize| people().list[o].refs.iter().filter_map(|r| parse_osis(r)).map(|r| (r.book, r.chapter, r.verse)).collect::<std::collections::HashSet<_>>();
+    let p = &people().list[i];
+    let mine = verses(i);
+    Who {
+        names: std::iter::once(p.name.clone()).chain(p.also.iter().cloned()).collect(),
+        book: p.books().first().map(|b| b.0.clone()).unwrap_or_default(),
+        others: same.iter().map(|o| verses(*o).difference(&mine).cloned().collect()).collect(),
+        verses: mine,
+    }
+}
+
+/// "No date given", in a box of its own: it's the first thing to know of
+/// someone found on the tree under a time.
+fn undated(i: usize) -> Option<gtk::Box> {
+    let why = no_date(i)?;
+    let b = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+    b.set_widget_name("character-no-date");
+    b.add_css_class("no-date");
+    let icon = gtk::Image::from_icon_name("dialog-information-symbolic");
+    icon.set_valign(gtk::Align::Start);
+    let words = gtk::Box::new(gtk::Orientation::Vertical, 2);
+    words.append(&gtk::Label::builder().label(t("No date given")).xalign(0.0).css_classes(["heading"]).build());
+    words.append(&gtk::Label::builder().label(why).xalign(0.0).wrap(true).build());
+    b.append(&icon);
+    b.append(&words);
+    Some(b)
+}
+
+/// The same for someone by their id, for the tests of the articles.
+#[cfg(test)]
+pub fn who_is(id: &str) -> Who {
+    let i = people().find(id).unwrap_or_else(|| panic!("{id}"));
+    let same: Vec<usize> = (0..people().list.len()).filter(|o| *o != i && people().list[*o].name == people().list[i].name).collect();
+    known_by(i, &same)
+}
+
+/// Two encyclopedias, for the reader to choose: Wikipedia, and the 1911
+/// Britannica. Each downloads once and is read here.
+fn articles(ctx: &Rc<Ctx>, i: usize, same: &[usize]) -> Vec<gtk::Box> {
+    let p = &people().list[i];
+    let who = known_by(i, same);
+    let id: String = p.id.to_lowercase().replace(|c: char| !c.is_ascii_alphanumeric(), "-");
+    [(From::Wikipedia, "wikipedia", "Wikipedia", ""), (From::Britannica, "britannica", "Encyclopædia Britannica", "1911")]
+        .map(|(from, name, title, year)| {
+            let key = format!("{}bible-{id}-{name}", crate::wiki::PERSON);
+            let (k, w) = (key.clone(), who.clone());
+            let want = Want {
+                key,
+                say: t(if from == From::Wikipedia { "The article on them, with its pictures. It downloads once and then reads offline." } else { "What the encyclopedia of 1911 says of them. It downloads once and then reads offline." }),
+                label: t("Get the Article"),
+                none: format!("{title} {} {}: {}", t("has nothing that’s surely about this"), p.name, t("no article there names one of their verses.")),
+                get: std::sync::Arc::new(move || crate::wiki::fetch_about(&k, from, &w)),
+            };
+            let b = body();
+            b.set_widget_name(&format!("character-{name}"));
+            crate::article::kept_or_offered(ctx, &Rc::new(want), &b);
+            folding(ctx, name, "bibleapp-book-symbolic", title, year, &b, false)
+        })
+        .into()
 }
 
 /// What your own Bible dictionary says under this name, in its words; or
@@ -209,18 +327,20 @@ fn dictionary(ctx: &Rc<Ctx>, p: &Person, shared: bool, narrow: bool) -> gtk::Box
         (key.trim().eq_ignore_ascii_case(&p.name) && !text.is_empty()).then(|| (m.clone(), key, text))
     });
     if let Some((m, key, text)) = entry {
-        b.append(&gtk::Label::builder().label(m.description()).xalign(0.0).wrap(true).css_classes(["heading"]).build());
+        let inside = body();
         if shared {
-            b.append(&small(&format!("{} {}.", t("Its entry for everyone named"), p.name)));
+            inside.append(&small(&format!("{} {}.", t("Its entry for everyone named"), p.name)));
         }
         let short = cut(&text, ENTRY);
-        b.append(&gtk::Label::builder().label(short.as_deref().unwrap_or(&text)).xalign(0.0).wrap(true).selectable(true).build());
+        inside.append(&gtk::Label::builder().label(short.as_deref().unwrap_or(&text)).xalign(0.0).wrap(true).selectable(true).build());
         if short.is_some() {
             let all = gtk::Button::builder().label(t("Read It All")).halign(gtk::Align::Start).build();
             let c = ctx.clone();
+            let (m, key) = (m.clone(), key.clone());
             all.connect_clicked(move |_| c.open_book(&m.name, Some(&key)));
-            b.append(&all);
+            inside.append(&all);
         }
+        b.append(&folding(ctx, "dictionary", "accessories-dictionary-symbolic", &m.description(), "", &inside, false));
     } else if plain.is_empty() && !narrow {
         let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
         row.append(&gtk::Label::builder().label(t("A Bible dictionary tells you more about people, places and things. Several are free.")).xalign(0.0).wrap(true).hexpand(true).css_classes(["dim-label"]).build());
@@ -239,7 +359,7 @@ fn dictionary(ctx: &Rc<Ctx>, p: &Person, shared: bool, narrow: bool) -> gtk::Box
 /// The verses that name them: the first, and more as asked.
 fn verses(ctx: &Rc<Ctx>, i: usize, narrow: bool) -> gtk::Box {
     let p = &people().list[i];
-    let b = gtk::Box::new(gtk::Orientation::Vertical, 8);
+    let b = body();
     let list = gtk::ListBox::new();
     list.add_css_class("boxed-list");
     list.set_selection_mode(gtk::SelectionMode::None);
@@ -272,10 +392,6 @@ fn verses(ctx: &Rc<Ctx>, i: usize, narrow: bool) -> gtk::Box {
     fill();
     more.connect_clicked(move |_| fill());
     let n = p.refs.len();
-    let head = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    head.append(&gtk::Label::builder().label(t("Mentioned in")).css_classes(["heading"]).build());
-    head.append(&gtk::Label::builder().label(count(n)).css_classes(["dim-label"]).build());
-    b.append(&head);
     if !narrow {
         let books: Vec<String> = p.books().into_iter().map(|(b, n)| format!("{n} {} {b}", t("in"))).collect();
         if books.len() > 1 {
@@ -284,7 +400,58 @@ fn verses(ctx: &Rc<Ctx>, i: usize, narrow: bool) -> gtk::Box {
     }
     b.append(&list);
     b.append(&more);
-    b
+    folding(ctx, "verses", "bibleapp-book-symbolic", &t("Mentioned in"), &count(n), &b, false)
+}
+
+/// How many of those named with someone a page shows at first.
+const WITH: usize = 12;
+
+/// Who is named in the same verses, each opening at a press; then those of
+/// another time. Not "who they met": the text has no list of that.
+fn together(ctx: &Rc<Ctx>, i: usize, go: &Rc<dyn Fn(usize)>) -> Option<gtk::Box> {
+    let (with, others) = people().together(i);
+    if with.is_empty() && others.is_empty() {
+        return None;
+    }
+    let b = body();
+    b.set_widget_name("character-together");
+    let part = |head: &str, all: Vec<(usize, Vec<String>)>| {
+        if all.is_empty() {
+            return;
+        }
+        b.append(&small(head));
+        let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).build();
+        let all = Rc::new(all);
+        let left = all.len().saturating_sub(WITH);
+        let more = gtk::Button::builder().label(format!("{} ({left})", t("Show More"))).css_classes(["flat"]).halign(gtk::Align::Start).visible(left > 0).build();
+        let fill = {
+            let (list, all, go) = (list.clone(), all.clone(), go.clone());
+            move |from: usize, to: usize| {
+                for (o, verses) in &all[from..to.min(all.len())] {
+                    let first = parse_osis(&verses[0]).map(|r| r.to_string()).unwrap_or_default();
+                    let says = if verses.len() == 1 { first } else { format!("{} · {} {first}", count(verses.len()), t("first in")) };
+                    let row = adw::ActionRow::builder().title(glib::markup_escape_text(&people().list[*o].name)).subtitle(glib::markup_escape_text(&says)).activatable(true).build();
+                    let (go, o) = (go.clone(), *o);
+                    row.connect_activated(move |_| {
+                        let go = go.clone();
+                        glib::idle_add_local_once(move || go(o));
+                    });
+                    list.append(&row);
+                }
+            }
+        };
+        fill(0, WITH);
+        more.connect_clicked(move |m| {
+            fill(WITH, usize::MAX);
+            m.set_visible(false);
+        });
+        b.append(&list);
+        b.append(&more);
+    };
+    let n = with.len();
+    part(&t("In the same verses:"), with);
+    part(&t("In the same verses, but of another time:"), others);
+    Some(folding(ctx, "together", "avatar-default-symbolic", &t("Named together"), &if n > 0 { n.to_string() } else { String::new() }, &b, false))
 }
 
 pub fn count(n: usize) -> String {
@@ -304,6 +471,9 @@ pub fn about(ctx: &Rc<Ctx>, i: usize, narrow: bool, go: Rc<dyn Fn(usize)>, tree:
     name.set_widget_name("character-name");
     b.append(&name);
     b.append(&small(&who(p)));
+    if let Some(w) = undated(i) {
+        b.append(&w);
+    }
     if !p.also.is_empty() {
         b.append(&small(&format!("{} {}", t("Also called"), p.also.join(", "))));
     }
@@ -324,7 +494,7 @@ pub fn about(ctx: &Rc<Ctx>, i: usize, narrow: bool, go: Rc<dyn Fn(usize)>, tree:
         b.append(&l);
     }
     if let Some(all) = p.easton() {
-        b.append(&easton(all));
+        b.append(&easton(ctx, all));
     }
     // others of the same name: which one is this?
     let same: Vec<usize> = (0..people().list.len()).filter(|o| {
@@ -395,7 +565,12 @@ pub fn about(ctx: &Rc<Ctx>, i: usize, narrow: bool, go: Rc<dyn Fn(usize)>, tree:
         list.append(&gtk::ListBoxRow::builder().child(&r).activatable(false).build());
     }
     if !fam.is_empty() {
-        b.append(&list);
+        let inside = body();
+        inside.append(&list);
+        b.append(&folding(ctx, "family", "system-users-symbolic", &t("Family"), "", &inside, false));
+    }
+    if let Some(w) = together(ctx, i, &go) {
+        b.append(&w);
     }
     if [Kind::Angel, Kind::Demon].contains(&p.kind) {
         if p.up_perhaps {
@@ -425,23 +600,16 @@ pub fn about(ctx: &Rc<Ctx>, i: usize, narrow: bool, go: Rc<dyn Fn(usize)>, tree:
         see.connect_clicked(move |_| tree(i));
         does.append(&see);
     }
-    if p.kind != Kind::God && !p.people {
-        // which article is about this one, and not another of the name, is
-        // for the reader to see: the app doesn't guess
-        let wiki = gtk::Button::with_label(&t("Look Up on Wikipedia"));
-        wiki.set_tooltip_text(Some(&t("Searches Wikipedia in your browser")));
-        let (c, words) = (ctx.clone(), format!("{} Bible {}", p.name, p.books().first().map(|b| b.0.clone()).unwrap_or_default()));
-        wiki.connect_clicked(move |_| {
-            let uri = format!("https://en.wikipedia.org/w/index.php?search={}", glib::Uri::escape_string(&words, None, true));
-            c.open_web(&uri);
-        });
-        does.append(&wiki);
-    }
     if does.first_child().is_some() {
         b.append(&does);
     }
     if !p.people && !p.unnamed() && p.kind != Kind::God && p.easton().is_none() {
         b.append(&dictionary(ctx, p, !same.is_empty(), narrow));
+    }
+    if p.kind != Kind::God && !p.people && !p.unnamed() {
+        for a in articles(ctx, i, &same) {
+            b.append(&a);
+        }
     }
     if p.kind != Kind::God {
         b.append(&verses(ctx, i, narrow));
@@ -735,11 +903,12 @@ impl Characters {
         let was = self.trail.borrow_mut().pop();
         match was {
             Some(i) => self.put(i),
-            None if self.from_reader.get() => {
+            // (come back to by the sidebar, it's nobody's way out)
+            None if self.from_reader.get() && !self.ctx.character_from.borrow().is_empty() => {
                 self.list_again();
                 // where they were asked for: a verse, or a search
                 let from = self.ctx.character_from.borrow().clone();
-                if from.is_empty() || from == "bible" {
+                if from == "bible" {
                     self.ctx.go("bible");
                     self.ctx.focus_text();
                 } else {
@@ -758,12 +927,6 @@ impl Characters {
         self.list_again();
         self.from_reader.set(true);
         self.put(i);
-    }
-
-    /// Come to by the sidebar: Back is to the list, not to where someone was
-    /// opened from a while ago.
-    pub fn arrived(&self) {
-        self.from_reader.set(false);
     }
 
     /// The keyboard goes to the search.
@@ -861,7 +1024,16 @@ mod tests {
         gtk_test(|| {
             let c = Characters::new(&crate::testutil::ctx());
             c.show(id("Mary@Mat.1.16"));
-            assert!(!find_named(c.root.upcast_ref(), "character-easton-open").and_downcast::<gtk::Expander>().unwrap().is_expanded());
+            let words = || find_named(c.root.upcast_ref(), "character-easton").unwrap();
+            let shut = |w: gtk::Widget| !w.ancestor(gtk::Revealer::static_type()).unwrap().property::<bool>("visible");
+            assert!(shut(words()), "closed to begin with");
+            // opened, it stays so for whoever comes next; and closed again
+            for closed in [false, true] {
+                find_named(c.root.upcast_ref(), "fold-easton").and_downcast::<gtk::Button>().unwrap().emit_clicked();
+                c.show(id("Moses@Exo.2.10"));
+                assert_eq!(shut(words()), closed);
+                c.show(id("Mary@Mat.1.16"));
+            }
         });
     }
 
@@ -920,6 +1092,31 @@ mod tests {
             c.show(id("Satan@Deu.13.13"));
             assert!(find_named(c.root.upcast_ref(), "character-why").is_some());
             win.close();
+        });
+    }
+
+    /// The owner: "when clicked make it obvious there's no date and that's
+    /// why they're there".
+    #[test]
+    fn who_has_no_date_says_so_and_why_they_stand_there() {
+        gtk_test(|| {
+            let ctx = crate::testutil::ctx();
+            let p = people();
+            let page = |i: usize| about(&ctx, i, true, Rc::new(|_| {}), None);
+            let none = |i: usize| find_named(page(i).upcast_ref(), "character-no-date");
+            let alone = (0..p.list.len()).find(|i| p.list[*i].layer == 2 && p.list[*i].era.is_none()).unwrap();
+            let note = none(alone).expect("a note on the page");
+            assert!(crate::testutil::has_text(&note, "No date given"));
+            let first = p.list[alone].first().unwrap().to_string();
+            assert!(no_date(alone).unwrap().contains(&first), "{:?}", no_date(alone));
+            for id in ["Moses@Exo.2.10", "LORD@Gen.1.1", "Lucifer@Isa.14.12"] {
+                assert!(none(p.find(id).unwrap()).is_none(), "{id}");
+            }
+            // everyone without a date has a reason
+            for i in 0..p.list.len() {
+                let q = &p.list[i];
+                assert_eq!(no_date(i).is_some(), q.era.is_none() && [Kind::Person, Kind::OtherGod].contains(&q.kind), "{}", q.id);
+            }
         });
     }
 }

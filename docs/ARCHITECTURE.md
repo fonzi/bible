@@ -38,7 +38,6 @@ flowchart TB
       today["today (Today)"]
       reader["reader (Bible; interlinear, intro)"]
       books["books (Reading room)"]
-      characters_view["characters_view (Characters and the family tree)"]
       plans["plans (Reading plans)"]
     end
     subgraph Explore

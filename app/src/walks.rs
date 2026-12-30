@@ -414,7 +414,7 @@ fn tabs_listening_and_a_study_keep_the_header_in_shape() {
             w.ctx.go("bible");
             w.ctx.move_to(&Ref::new("Isa", 26, 14));
             w.look(&format!("{width}: one passage"));
-            button(&w.page(), "New Tab").expect("New Tab").emit_clicked();
+            w.named("menu-new-tab").downcast::<gtk::Button>().expect("New tab, under the plus").emit_clicked();
             wait(200);
             button(&w.page(), "New Tab").expect("New Tab").emit_clicked();
             wait(200);
@@ -484,7 +484,7 @@ fn the_sidebar_opens_what_it_says() {
         wait(300);
         let showing = |w: &Walk| w.ctx.stack.get().unwrap().visible_child_name().unwrap().to_string();
         assert_eq!(showing(&w), "crossrefs");
-        for (title, id) in [("Bible", "bible"), ("Verse map", "versemap"), ("Studies", "studies"), ("Search", "search"), ("Timeline", "timeline"), ("Reading room", "books"), ("Characters", "characters"), ("Bookmarks", "bookmarks"), ("Downloads", "library"), ("Today", "today")] {
+        for (title, id) in [("Bible", "bible"), ("Verse map", "versemap"), ("Studies", "studies"), ("Search", "search"), ("Timeline", "timeline"), ("Reading room", "books"), ("Bookmarks", "bookmarks"), ("Downloads", "library"), ("Today", "today")] {
             w.side(title);
             assert_eq!(showing(&w), id, "“{title}”");
             w.look(title);
@@ -501,7 +501,7 @@ fn a_study_kept_changed_and_opened_again() {
         w.ctx.go("bible");
         w.ctx.move_to(&Ref::new("John", 3, 14));
         wait(300);
-        button(&w.page(), "Keep These Tabs").expect("in the menu").emit_clicked();
+        button(&w.page(), "New study").expect("under the plus").emit_clicked();
         wait(300);
         w.named("study-name").downcast::<gtk::Entry>().unwrap().set_text("Sunday");
         w.named("study-keep-go").downcast::<gtk::Button>().unwrap().emit_clicked();
@@ -527,7 +527,7 @@ fn every_page_is_in_shape() {
     gtk_test(|| {
         for width in [1280, 700] {
             let Some(w) = Walk::start(&format!("shape{width}"), width) else { return };
-            for id in ["today", "bible", "versemap", "library", "books", "characters", "studies", "notes", "timeline", "fasting", "search", "bookmarks", "plans", "wordstudy", "journey"] {
+            for id in ["today", "bible", "versemap", "library", "books", "studies", "notes", "timeline", "fasting", "search", "bookmarks", "plans", "wordstudy", "journey"] {
                 w.ctx.go(id);
                 w.look(&format!("{width} {id}"));
             }
@@ -1118,18 +1118,18 @@ fn back_from_a_person_goes_where_you_asked() {
         adw::prelude::ActionRowExt::activate(&row);
         wait(400);
         let showing = |w: &Walk| w.ctx.stack.get().unwrap().visible_child_name().unwrap().to_string();
-        assert_eq!(showing(&w), "characters");
+        assert_eq!(showing(&w), "books");
         w.press("Back");
         assert_eq!(showing(&w), "search", "the search, with its verses");
         // come to by the sidebar, Back stays among the people
         w.ctx.open_character(5);
         w.side("Today");
-        w.side("Characters");
-        assert_eq!(showing(&w), "characters");
+        w.side("Reading room");
+        assert_eq!(showing(&w), "books");
         if descendants(&w.page()).iter().any(|x| x.is_mapped() && x.widget_name() == "character-back") {
             w.named("character-back").downcast::<gtk::Button>().unwrap().emit_clicked();
             wait(300);
-            assert_eq!(showing(&w), "characters");
+            assert_eq!(showing(&w), "books");
         }
         w.end();
     });
@@ -1234,7 +1234,7 @@ fn tab_is_never_stuck() {
         }
         wait(800);
         let mut stuck = vec![];
-        for id in ["bible", "today", "search", "characters", "notes"] {
+        for id in ["bible", "today", "search", "books", "notes"] {
             w.ctx.go(id);
             wait(400);
             let start = if id == "bible" {

@@ -835,9 +835,6 @@ msgstr "Aquí se abren los padres de la Iglesia y el Corán. Elige un volumen en
 msgid "Reading trail: passages opened this time"
 msgstr "Recorrido de lectura: pasajes abiertos esta vez"
 
-msgid "Clear trail"
-msgstr "Borrar recorrido"
-
 msgid "Verse map"
 msgstr "Mapa de versículos"
 
@@ -934,9 +931,6 @@ msgstr "versículos encontrados"
 msgid "Panel"
 msgstr "Panel"
 
-msgid "Side panel: commentary, notes and map"
-msgstr "Panel lateral: comentario, notas y mapa"
-
 msgid "Study mode: the commentary and the Greek or Hebrew open beside the text and follow the verse you're reading"
 msgstr "Modo estudio: el comentario y el griego o hebreo se abren junto al texto y siguen el versículo que lees"
 
@@ -990,12 +984,6 @@ msgstr "sigue como lo guardaste"
 
 msgid "Update It"
 msgstr "Actualizarlo"
-
-msgid "Update This Study"
-msgstr "Actualizar este estudio"
-
-msgid "Keep the study with the tabs as they are now"
-msgstr "Guardar el estudio con las pestañas como están ahora"
 
 msgid "Word study here needs the Greek download"
 msgstr "Para estudiar esta palabra hace falta descargar el griego"
@@ -1396,12 +1384,6 @@ msgstr "En el árbol genealógico una línea llega aquí desde Dios: hecho por �
 msgid "Family Tree"
 msgstr "Árbol genealógico"
 
-msgid "Look Up on Wikipedia"
-msgstr "Buscar en Wikipedia"
-
-msgid "Searches Wikipedia in your browser"
-msgstr "Busca en Wikipedia con tu navegador"
-
 msgid "Find someone"
 msgstr "Busca a alguien"
 
@@ -1443,9 +1425,6 @@ msgstr "Personas nombradas sin familia"
 
 msgid "Gods of the nations"
 msgstr "Dioses de las naciones"
-
-msgid "Each stands under the time they lived in. The thick line runs from Adam to Jesus, or to whoever you pick. A gold bracket joins husband and wife. Dotted isn’t certain, or isn’t by birth."
-msgstr "Cada uno está bajo la época en que vivió. La línea gruesa va de Adán a Jesús, o a quien elijas. Un corchete dorado une a marido y mujer. Los puntos: no es seguro, o no es por nacimiento."
 
 msgid "Unknown"
 msgstr "Desconocida"
@@ -1524,9 +1503,6 @@ msgstr "El nombre del color"
 
 msgid "Go to a passage, or down to the books"
 msgstr "Ir a un pasaje, o baja a los libros"
-
-msgid "You’re not connected to the internet. Try again when you’re online."
-msgstr "No tienes conexión a internet. Inténtalo cuando la tengas."
 
 msgid "Your browser didn’t open."
 msgstr "No se abrió tu navegador."
@@ -1621,9 +1597,6 @@ msgstr "tiene una página: está antes de los versículos"
 msgid "Family tree"
 msgstr "Árbol familiar"
 
-msgid "What Easton’s dictionary says (1897)"
-msgstr "Lo que dice el diccionario de Easton (1897, en inglés)"
-
 msgid "M. G. Easton, Illustrated Bible Dictionary, 1897, in his own words and by his own lights"
 msgstr "M. G. Easton, Illustrated Bible Dictionary, 1897, con sus palabras y según su parecer"
 
@@ -1698,3 +1671,138 @@ msgstr "Inglés moderno, con los deuterocanónicos"
 
 msgid "Your computer’s voice, until the recording is downloaded"
 msgstr "La voz de tu computadora, hasta que se descargue la grabación"
+
+msgid "Each stands under the time they lived in or, with no date, where the text first names them. The thick line runs from Adam to Jesus, or to whoever you pick, and thin gold lines go from them to everyone named in the same verses. A gold bracket joins husband and wife. Dotted isn’t certain, or isn’t by birth."
+msgstr "Cada uno está bajo el tiempo en que vivió o, si no hay fecha, donde el texto lo nombra por primera vez. La línea gruesa va de Adán a Jesús, o a quien elijas, y unas líneas doradas finas van de esa persona a todos los nombrados en los mismos versículos. Un corchete dorado une a marido y mujer. Lo punteado no es seguro, o no es de nacimiento."
+
+msgid ", whose line they’re on."
+msgstr ", de cuya línea son."
+
+msgid "Choose one above."
+msgstr "Elige uno arriba."
+
+msgid "Easton’s dictionary"
+msgstr "Diccionario de Easton"
+
+msgid "Family"
+msgstr "Familia"
+
+msgid "Get the Article"
+msgstr "Descargar el artículo"
+
+msgid "In the same verses, but of another time:"
+msgstr "En los mismos versículos, pero de otro tiempo:"
+
+msgid "In the same verses:"
+msgstr "En los mismos versículos:"
+
+msgid "Keep these tabs in"
+msgstr "Guardar estas pestañas en"
+
+msgid "Named together"
+msgstr "Nombrados juntos"
+
+msgid "New"
+msgstr "Nuevo"
+
+msgid "New note"
+msgstr "Nota nueva"
+
+msgid "New study…"
+msgstr "Estudio nuevo…"
+
+msgid "New tab"
+msgstr "Pestaña nueva"
+
+msgid "New: a tab, a study or a note"
+msgstr "Nuevo: una pestaña, un estudio o una nota"
+
+msgid "No date given"
+msgstr "Sin fecha"
+
+msgid "No study by that name"
+msgstr "No hay ningún estudio con ese nombre"
+
+msgid "On the verse you’re at"
+msgstr "Sobre el versículo en que estás"
+
+msgid "Open now"
+msgstr "Abierto ahora"
+
+msgid "Replace It"
+msgstr "Reemplazarlo"
+
+msgid "Save changes"
+msgstr "Guardar cambios"
+
+msgid "Save this study"
+msgstr "Guardar este estudio"
+
+msgid "Side panel"
+msgstr "Panel lateral"
+
+msgid "Side panel: commentary, notes, cross-references and map"
+msgstr "Panel lateral: comentario, notas, referencias cruzadas y mapa"
+
+msgid "Starts with what you have open"
+msgstr "Empieza con lo que tienes abierto"
+
+msgid "Text size"
+msgstr "Tamaño del texto"
+
+msgid "The article"
+msgstr "El artículo"
+
+msgid "The article on them, with its pictures. It downloads once and then reads offline."
+msgstr "El artículo sobre esta persona, con sus imágenes. Se descarga una vez y luego se lee sin conexión."
+
+msgid "What the encyclopedia of 1911 says of them. It downloads once and then reads offline."
+msgstr "Lo que dice la enciclopedia de 1911. Se descarga una vez y luego se lee sin conexión."
+
+msgid "Their family stands where the text first names one of them:"
+msgstr "Su familia está donde el texto nombra por primera vez a uno de ellos:"
+
+msgid "They stand after"
+msgstr "Está después de"
+
+msgid "They stand beside"
+msgstr "Está junto a"
+
+msgid "They stand where the text first names them:"
+msgstr "Está donde el texto lo nombra por primera vez:"
+
+msgid "They stand with their family, whose time is known in part."
+msgstr "Está con su familia, cuyo tiempo se conoce en parte."
+
+msgid "They stand with their family."
+msgstr "Está con su familia."
+
+msgid "their family."
+msgstr "de su familia."
+
+msgid "Yours that do:"
+msgstr "De los tuyos, sí lo tienen:"
+
+msgid "first in"
+msgstr "primero en"
+
+msgid "has nothing on"
+msgstr "no tiene nada sobre"
+
+msgid "has nothing that’s surely about this"
+msgstr "no tiene nada que trate con seguridad de este"
+
+msgid "no article there names one of their verses."
+msgstr "ningún artículo suyo cita uno de sus versículos."
+
+msgid "tabs"
+msgstr "pestañas"
+
+msgid "Studies"
+msgstr "Estudios"
+
+msgid "Switch study"
+msgstr "Cambiar de estudio"
+
+msgid "Commentary, notes, cross-references and maps open in the side panel. This button opens and closes it."
+msgstr "El comentario, las notas, las referencias cruzadas y los mapas se abren en el panel lateral. Este botón lo abre y lo cierra."

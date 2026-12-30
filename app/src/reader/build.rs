@@ -203,10 +203,9 @@ pub(super) struct Header {
     pub il_toggle: gtk::ToggleButton,
     /// "Follow my reading", at the top of the side panel
     pub study_btn: gtk::Switch,
-    /// where the side panel's switches go: the header's right end, beside the panel
-    pub panel_slot: gtk::Box,
+    /// what the plus opens
+    pub plus_box: gtk::Box,
     pub listen_toggle: gtk::ToggleButton,
-    pub listen_b: gtk::Button,
     pub present_b: gtk::Button,
     pub arcs_b: gtk::Button,
     pub export_b: gtk::Button,
@@ -226,7 +225,8 @@ fn version_picker(version_dd: &gtk::DropDown, version_notes: &Rc<RefCell<Vec<Str
     version_btn.set_tooltip_text(Some(crate::i18n::t(what).as_str()));
     let version_lab = gtk::Label::new(None);
     version_lab.set_ellipsize(gtk::pango::EllipsizeMode::End);
-    version_lab.set_max_width_chars(10);
+    // (the whole name where there's room, never wider than there is)
+    version_lab.set_max_width_chars(24);
     version_lab.set_width_chars(4);
     version_btn.set_child(Some(&version_lab));
     let version_list = gtk::ListBox::new();
@@ -305,6 +305,16 @@ fn version_picker(version_dd: &gtk::DropDown, version_notes: &Rc<RefCell<Vec<Str
     version_btn
 }
 
+/// The button that opens the side panel, and closes it again.
+fn drawer() -> gtk::ToggleButton {
+    let b = gtk::ToggleButton::new();
+    b.set_icon_name("sidebar-show-right-symbolic");
+    b.set_widget_name("drawer");
+    b.set_tooltip_text(Some(&crate::i18n::t("Side panel: commentary, notes, cross-references and map")));
+    b.update_property(&[gtk::accessible::Property::Label(&crate::i18n::t("Side panel"))]);
+    b
+}
+
 pub(super) fn header(ctx: &Rc<Ctx>) -> Header {
     let header = adw::HeaderBar::new();
     header.pack_start(&sidebar_button(ctx));
@@ -353,33 +363,24 @@ pub(super) fn header(ctx: &Rc<Ctx>) -> Header {
     // long abbreviation never widens the window; it drives version_dd
     let version_btn = version_picker(&version_dd, &version_notes, "Version");
     title_box.append(&version_btn);
+    // new things: a tab, a study, a note (filled by tabs.rs and studies.rs)
+    let plus = gtk::MenuButton::new();
+    plus.set_icon_name("list-add-symbolic");
+    plus.set_widget_name("new-menu");
+    plus.set_tooltip_text(Some(&crate::i18n::t("New: a tab, a study or a note")));
+    plus.update_property(&[gtk::accessible::Property::Label(&crate::i18n::t("New"))]);
+    let plus_box = gtk::Box::new(gtk::Orientation::Vertical, 2);
+    for m in [gtk::Box::set_margin_top, gtk::Box::set_margin_bottom, gtk::Box::set_margin_start, gtk::Box::set_margin_end] {
+        m(&plus_box, 6);
+    }
+    plus.set_popover(Some(&gtk::Popover::builder().child(&plus_box).build()));
     header.pack_start(&title_box);
     header.set_title_widget(Some(&gtk::Box::new(gtk::Orientation::Horizontal, 0)));
 
-    // labelled, so the study tools can be found without hovering
-    let panel_toggle = gtk::ToggleButton::new();
-    panel_toggle.set_child(Some(
-        &adw::ButtonContent::builder()
-            .icon_name("sidebar-show-right-symbolic")
-            .label(crate::i18n::t("Panel").as_str())
-            // in a narrow window the word gives way to the icon
-            .can_shrink(true)
-            .build(),
-    ));
-    panel_toggle.set_tooltip_text(Some(crate::i18n::t("Side panel: commentary, notes and map").as_str()));
-    // The word only shows while the panel is closed: open, the panel
-    // names itself and the header needs the room.
-    panel_toggle.connect_active_notify(|b| {
-        if let Some(c) = b.child().and_downcast::<adw::ButtonContent>() {
-            c.set_label(if b.is_active() { "" } else { crate::i18n::ts("Panel") });
-        }
-    });
+    // the drawer: opens and closes the side panel. The panel's own header has
+    // its twin at the same place, so a second press closes it again
+    let panel_toggle = drawer();
     panel_toggle.set_active(true);
-    // the panel's own switches (Commentary, Notes, Cross-references, Map)
-    // take its place, at the header's right end; this one stays, unseen, as
-    // "the panel is open", which the rest of the reader asks about
-    let panel_slot = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-    panel_slot.set_widget_name("view-switches");
     // icons only, each naming itself and what it does on hover
     let tip = |b: &gtk::Widget, name: &str, what: &str| {
         let (name, what) = (crate::i18n::t(name), crate::i18n::t(what));
@@ -407,9 +408,10 @@ pub(super) fn header(ctx: &Rc<Ctx>) -> Header {
     tip(il_toggle.upcast_ref(), "Original", "The Greek or Hebrew under the text, word by word");
     // the second version's picker sits with the first, where you choose what you read
     title_box.append(&par_btn);
-    // right to left: the panel's switches, the chapter's actions, then
-    // what goes over the text
-    header.pack_end(&panel_slot);
+    title_box.append(&plus);
+    // right to left: the drawer, the chapter's actions, then what goes over
+    // the text
+    header.pack_end(&panel_toggle);
     // "Follow my reading": the side panel moves with the verse you're reading
     let study_btn = gtk::Switch::new();
     study_btn.set_valign(gtk::Align::Center);
@@ -441,7 +443,6 @@ pub(super) fn header(ctx: &Rc<Ctx>) -> Header {
         more_box.append(&b);
         b
     };
-    let listen_b = menu_item("Listen to this chapter", "audio-headphones-symbolic");
     let present_b = menu_item("Present full screen", "view-fullscreen-symbolic");
     // opens the cross-reference page at this verse: it lives on the panel's
     // Cross-references heading, not in this menu
@@ -450,18 +451,6 @@ pub(super) fn header(ctx: &Rc<Ctx>) -> Header {
     tip(arcs_b.upcast_ref(), "Open in cross-references", "See this verse’s links drawn across the whole Bible");
     let export_b = menu_item("Save the chapter as a text file", "document-save-symbolic");
     let copy_ch_b = menu_item("Copy chapter", "edit-copy-symbolic");
-    // text size lives here now, with its shortcuts shown so they can be learnt
-    let with_key = |b: &gtk::Button, key: &str| {
-        if let Some(r) = b.child().and_downcast::<gtk::Box>() {
-            if let Some(l) = r.last_child().and_downcast::<gtk::Label>() {
-                l.set_hexpand(true);
-            }
-            let k = gtk::Label::new(Some(key));
-            k.add_css_class("dim-label");
-            k.add_css_class("caption");
-            r.append(&k);
-        }
-    };
     let original_b = menu_item("Greek and Hebrew under the text", "bibleapp-words-symbolic");
     original_b.set_widget_name("original-menu");
     let t2 = il_toggle.clone();
@@ -469,14 +458,24 @@ pub(super) fn header(ctx: &Rc<Ctx>) -> Header {
         t2.set_visible(true);
         t2.set_active(true);
     });
-    let bigger_b = menu_item("Larger text", "zoom-in-symbolic");
-    with_key(&bigger_b, "Ctrl +");
-    let smaller_b = menu_item("Smaller text", "zoom-out-symbolic");
-    with_key(&smaller_b, "Ctrl −");
-    for (b, step) in [(&bigger_b, 1), (&smaller_b, -1)] {
+    // text size: side by side, so it can be pressed more than once
+    let size = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    size.set_margin_start(10);
+    size.append(&gtk::Label::builder().label(crate::i18n::t("Text size")).xalign(0.0).hexpand(true).css_classes(["heading"]).build());
+    for (icon, what, key, step) in [("list-remove-symbolic", "Smaller text", "Ctrl −", -1), ("list-add-symbolic", "Larger text", "Ctrl +", 1)] {
+        let b = gtk::Button::from_icon_name(icon);
+        let what = crate::i18n::t(what);
+        b.set_tooltip_text(Some(&format!("{what} ({key})")));
+        b.update_property(&[gtk::accessible::Property::Label(&what)]);
         let c = ctx.clone();
         b.connect_clicked(move |_| c.zoom(step));
+        size.append(&b);
     }
+    let line = gtk::Separator::new(gtk::Orientation::Horizontal);
+    line.set_margin_top(4);
+    line.set_margin_bottom(4);
+    more_box.prepend(&line);
+    more_box.prepend(&size);
     let more_pop = gtk::Popover::new();
     more_pop.set_child(Some(&more_box));
     more.set_popover(Some(&more_pop));
@@ -488,7 +487,7 @@ pub(super) fn header(ctx: &Rc<Ctx>) -> Header {
     header.pack_end(&par_toggle);
     let player = crate::audio::Player::new(ctx);
 
-    Header { header, prev, next, passage_btn, passage_popover, version_dd, version_notes, title_box, verse_btn, verse_flow, verse_pop, panel_toggle, par_toggle, par_dd, par_btn, il_toggle, study_btn, panel_slot, listen_toggle, listen_b, present_b, arcs_b, export_b, copy_ch_b, more_pop, player }
+    Header { header, prev, next, passage_btn, passage_popover, version_dd, version_notes, title_box, verse_btn, verse_flow, verse_pop, panel_toggle, par_toggle, par_dd, par_btn, il_toggle, study_btn, plus_box, listen_toggle, present_b, arcs_b, export_b, copy_ch_b, more_pop, player }
 }
 
 /// The study panel beside the text (Commentary, Notes, Map), the word details under the Original pane, and the split view that holds them.
@@ -562,14 +561,13 @@ pub(super) struct PanelParts {
     pub il_toggle: gtk::ToggleButton,
     pub panel_toggle: gtk::ToggleButton,
     pub study_btn: gtk::Switch,
-    pub panel_slot: gtk::Box,
     pub arcs_b: gtk::Button,
     pub main_area: gtk::Box,
     pub player: Rc<crate::audio::Player>,
 }
 
 pub(super) fn study_panel(ctx: &Rc<Ctx>, parts: PanelParts) -> StudyPanel {
-    let PanelParts { header, il_box, il_stack, il_toggle, panel_toggle, study_btn, panel_slot, arcs_b, main_area, player } = parts;
+    let PanelParts { header, il_box, il_stack, il_toggle, panel_toggle, study_btn, arcs_b, main_area, player } = parts;
     // ----- study panel -----
     let com_dd = gtk::DropDown::from_strings(&[]);
     com_dd.set_enable_search(true);
@@ -830,9 +828,6 @@ pub(super) fn study_panel(ctx: &Rc<Ctx>, parts: PanelParts) -> StudyPanel {
             }
         });
     }
-    let slot_sep = gtk::Separator::new(gtk::Orientation::Vertical);
-    panel_slot.append(&slot_sep);
-    panel_slot.append(&sections.switches);
 
     // the panel's top: the verse it shows, and "Follow my reading"
     let panel_ref = gtk::Label::new(None);
@@ -847,13 +842,15 @@ pub(super) fn study_panel(ctx: &Rc<Ctx>, parts: PanelParts) -> StudyPanel {
     follow_row.append(&study_btn);
     follow_row.set_margin_start(12);
     follow_row.set_margin_end(4);
-    // the panel's header: its switches while it's open (over the panel they
-    // act on, as in the mock), then the window buttons
+    // the panel's header: its switches, over the panel they act on, the
+    // drawer, then the window buttons
     let panel_header = adw::HeaderBar::new();
     panel_header.set_show_start_title_buttons(false);
     panel_header.set_title_widget(Some(&gtk::Box::new(gtk::Orientation::Horizontal, 0)));
-    let head_slot = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-    panel_header.pack_start(&head_slot);
+    panel_header.pack_start(&sections.switches);
+    let shut = drawer();
+    shut.set_active(true);
+    panel_header.pack_end(&shut);
     follow_row.set_hexpand(true);
     follow_row.set_margin_top(6);
     follow_row.set_margin_bottom(6);
@@ -910,24 +907,27 @@ pub(super) fn study_panel(ctx: &Rc<Ctx>, parts: PanelParts) -> StudyPanel {
         .sync_create()
         .build();
 
-    // the switches sit over the panel while it's open, at the text
-    // header's right end while it's closed; either way beside the panel
-    {
-        let (sw, slot, head, sep) = (sections.switches.clone(), panel_slot.clone(), head_slot.clone(), slot_sep.clone());
-        let place = move |open: bool| {
-            let target: &gtk::Box = if open { &head } else { &slot };
-            if sw.parent().as_ref() == Some(target.upcast_ref()) {
-                return;
-            }
-            if let Some(p) = sw.parent().and_downcast::<gtk::Box>() {
-                p.remove(&sw);
-            }
-            target.append(&sw);
-            sep.set_visible(!open);
-        };
-        place(split.shows_sidebar());
-        split.connect_show_sidebar_notify(move |s| place(s.shows_sidebar()));
-    }
+    // one drawer in sight: the text's while it's closed, the panel's (at the
+    // same place) while it's open
+    split.bind_property("show-sidebar", &shut, "active").bidirectional().sync_create().build();
+    split.bind_property("show-sidebar", &panel_toggle, "visible").invert_boolean().sync_create().build();
+    // and the keyboard stays on it
+    let other = panel_toggle.downgrade();
+    shut.connect_clicked(move |_| {
+        if let Some(o) = other.upgrade() {
+            glib::idle_add_local_once(move || {
+                o.grab_focus();
+            });
+        }
+    });
+    let other = shut.downgrade();
+    panel_toggle.connect_clicked(move |_| {
+        if let Some(o) = other.upgrade() {
+            glib::idle_add_local_once(move || {
+                o.grab_focus();
+            });
+        }
+    });
     StudyPanel { panel_stack: sections, fathers, xref_list, xref_more, xref_none, panel_ref, away, away_text, away_jump, com_dd, com_ref, com_text, com_none, com_get, com_stack, note_ref, hl_box, note_view, note_bar, note_files, note_status, w_lemma, w_sub, w_form, w_gloss, w_def, w_dicts, w_search, w_stack, map, split, under, width_sense }
 }
 
@@ -1083,13 +1083,13 @@ mod tests {
             h.par_dd.set_visible(true);
             assert!(h.par_btn.is_visible());
             let label = |b: &gtk::MenuButton| b.child().and_downcast::<gtk::Label>().map(|l| (l.text().to_string(), l.max_width_chars(), l.ellipsize()));
-            assert_eq!(h.title_box.last_child().as_ref(), Some(h.par_btn.upcast_ref::<gtk::Widget>()), "the second picker beside the first");
+            assert!(h.par_btn.next_sibling().is_some_and(|w| w.widget_name() == "new-menu"), "the second picker beside the first, then the plus");
             let first = h.par_btn.prev_sibling().and_downcast::<gtk::MenuButton>().expect("the version picker");
             let (a, b) = (label(&first).unwrap(), label(&h.par_btn).unwrap());
             assert_eq!((a.0.as_str(), b.0.as_str()), ("KJV (Authorized)", "ASV"));
             assert_eq!((a.1, a.2), (b.1, b.2), "same width and shortening");
             assert!(h.par_btn.popover().is_some() && h.par_btn.tooltip_text().is_some_and(|t| t.ends_with(": ASV")));
-            for b in [&h.listen_b, &h.present_b, &h.arcs_b, &h.export_b, &h.copy_ch_b] {
+            for b in [&h.present_b, &h.arcs_b, &h.export_b, &h.copy_ch_b] {
                 assert!(b.child().is_some(), "every More item has a label");
             }
         });

@@ -164,8 +164,6 @@ pub struct Player {
     other_row: gtk::Box,
     other_what: gtk::Label,
     other_btn: gtk::Button,
-    /// what's playing; a click opens the whole player
-    info: gtk::MenuButton,
     speaker: crate::speech::Speaker,
     /// the chapter's verses and their language, for the voice
     verses: RefCell<Option<Box<dyn Fn() -> (Vec<(u16, String)>, String)>>>,
@@ -435,7 +433,6 @@ impl Player {
             other_row,
             other_what,
             other_btn: other_btn.clone(),
-            info: info.clone(),
             speaker: crate::speech::Speaker::new(),
             verses: RefCell::new(None),
             on_verse: RefCell::new(None),
@@ -688,13 +685,6 @@ impl Player {
         self.tip.set_reveal_child(false);
     }
 
-    /// Shows the pill and opens the whole player from it.
-    pub fn open_player(&self) {
-        self.show();
-        let i = self.info.clone();
-        // once the pill has its place, so the player points at it
-        glib::idle_add_local_once(move || i.popup());
-    }
 
     pub fn hide(&self) {
         self.stop_voice();
@@ -1119,7 +1109,7 @@ mod tests {
                 assert!(b.child().and_downcast::<adw::ButtonContent>().is_some_and(|c| !c.label().is_empty()));
             }
             // the whole player opens from the pill
-            let pop = p.info.popover().expect("the player");
+            let pop = crate::testutil::find_named(p.root.upcast_ref(), "player-info").and_downcast::<gtk::MenuButton>().and_then(|b| b.popover()).expect("the player");
             let inside = crate::testutil::descendants(pop.upcast_ref());
             assert!(inside.iter().any(|w| w.widget_name() == "player-big"), "play and pause, large");
             assert!(inside.iter().any(|w| w.is::<gtk::Scale>()), "the scrubber");

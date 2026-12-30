@@ -457,6 +457,11 @@ impl Module {
         }
     }
 
+    /// Whether it has anything at all on a book.
+    pub fn covers(&self, book: &str) -> bool {
+        self.v11n.book(book).is_some_and(|b| (1..=b.chapters()).any(|c| (0..=b.verse_count(c)).any(|v| self.raw_entry(book, c, v).is_some_and(|e| !e.trim().is_empty()))))
+    }
+
     /// Books this module actually contains, in canonical order.
     pub fn books(&self) -> Vec<String> {
         self.v11n

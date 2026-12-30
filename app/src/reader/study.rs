@@ -424,14 +424,21 @@ mod tests {
     }
 
     #[test]
-    fn the_switches_sit_over_the_panel_while_it_is_open() {
+    fn the_drawer_opens_and_closes_from_one_place() {
         crate::testutil::gtk_test(|| {
             let Some((_ctx, r, win)) = reader_in_window() else { return };
             let side = r.split.sidebar().unwrap();
             r.panel_stack.set_visible_child_name("notes");
             assert!(r.panel_stack.switches.is_ancestor(&side), "open: over the panel");
             r.panel_stack.set_open(false);
-            assert!(!r.panel_stack.switches.is_ancestor(&side) && r.panel_stack.switches.parent().is_some(), "closed: in the text's header");
+            assert!(r.panel_toggle.property::<bool>("visible"), "closed: the text's header has the drawer");
+            // opened again, it's as it was left: both of them
+            r.panel_stack.toggle("xrefs").unwrap().set_active(true);
+            r.panel_stack.toggle("notes").unwrap().set_active(true);
+            r.panel_toggle.set_active(false);
+            assert!(!r.panel_stack.any_on());
+            r.panel_toggle.set_active(true);
+            assert!(r.panel_stack.is_on("notes") && r.panel_stack.is_on("xrefs") && !r.panel_toggle.property::<bool>("visible"));
             win.close();
         });
     }

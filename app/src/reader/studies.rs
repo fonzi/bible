@@ -33,7 +33,7 @@ impl Reader {
 
     /// The open study with the tabs as they are now, if they show something
     /// else than it was kept with. A study changes only when you say so.
-    fn changed_study(&self) -> Option<Study> {
+    pub(super) fn changed_study(&self) -> Option<Study> {
         let mut s = self.current_study()?;
         let t = self.tabs_now();
         let what = |t: &[Tab]| t.iter().map(|t| (t.book.clone(), t.chapter, t.bible.clone(), t.side_by_side.then(|| t.parallel.clone()), t.commentary.clone())).collect::<Vec<_>>();
@@ -45,7 +45,7 @@ impl Reader {
         Some(s)
     }
 
-    /// "Update This Study": it keeps the tabs as they are now instead.
+    /// "Save changes": it keeps the tabs as they are now instead.
     pub(super) fn update_study(&self) {
         match self.changed_study() {
             Some(s) => self.put_study(&s),
@@ -55,6 +55,16 @@ impl Reader {
             t.beside = false;
         }
         self.save_tabs();
+        self.fill_tabs();
+    }
+
+    /// Ctrl+S: keeps the open study as it is now, or these tabs as a new one.
+    pub fn save_study(&self) {
+        if self.current_study().is_some() {
+            self.update_study();
+        } else {
+            self.open_keep_dialog(false);
+        }
     }
 
     fn put_study(&self, s: &Study) {
@@ -157,35 +167,30 @@ impl Reader {
             self.open_keep_dialog(true);
             return;
         }
-        let dialog = adw::Dialog::builder().title(crate::i18n::t("Switch study")).content_width(880).build();
+        let dialog = adw::Dialog::builder().title(crate::i18n::t("Switch study")).content_width(520).build();
         dialog.set_widget_name("study-switcher");
         let col = gtk::Box::new(gtk::Orientation::Vertical, 14);
         col.set_margin_top(6);
         col.set_margin_bottom(18);
         col.set_margin_start(18);
         col.set_margin_end(18);
-        let hint = gtk::Label::new(Some(&crate::i18n::t("Ctrl+Shift+S or the arrows to move, Return to open, Esc to stay")));
-        hint.add_css_class("dim-label");
-        hint.set_xalign(0.0);
         let find = gtk::SearchEntry::builder().placeholder_text(crate::i18n::t("Type to find a study")).build();
         find.set_widget_name("study-find");
-        let cards = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-        let foot = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        let cards = gtk::Box::new(gtk::Orientation::Vertical, 2);
+        cards.set_widget_name("study-rows");
+        let none = gtk::Label::new(Some(&crate::i18n::t("No study by that name")));
+        none.add_css_class("dim-label");
+        none.set_margin_top(12);
+        none.set_margin_bottom(12);
         let more = gtk::Button::with_label(&format!("{} ({})…", crate::i18n::t("All Studies"), all.len()));
         more.add_css_class("flat");
-        more.set_hexpand(true);
-        more.set_halign(gtk::Align::Start);
-        let stay = gtk::Button::with_label(&crate::i18n::t("Stay Here"));
-        let open = gtk::Button::with_label(&crate::i18n::t("Open"));
-        open.add_css_class("suggested-action");
-        open.set_widget_name("study-open");
-        foot.append(&more);
-        foot.append(&stay);
-        foot.append(&open);
-        col.append(&hint);
+        more.set_halign(gtk::Align::Center);
+        // only when there are more than are shown
+        more.set_visible(all.len() > RECENT);
         col.append(&find);
         col.append(&cards);
-        col.append(&foot);
+        col.append(&none);
+        col.append(&more);
         let tv = adw::ToolbarView::new();
         tv.add_top_bar(&adw::HeaderBar::new());
         // scrolls rather than ever being taller than the window
@@ -194,10 +199,21 @@ impl Reader {
         // which card is picked; the next study after this one to begin with
         let shown: Rc<RefCell<Vec<Study>>> = Rc::new(RefCell::new(vec![]));
         let picked = Rc::new(Cell::new(0usize));
+        // opening one, by a click or by Return
+        let choose: Rc<dyn Fn(&str)> = {
+            let (dialog, w) = (dialog.downgrade(), self.me.borrow().clone());
+            Rc::new(move |name| {
+                if let Some(d) = dialog.upgrade() {
+                    d.close();
+                }
+                if let Some(r) = w.upgrade() {
+                    r.open_study(name);
+                }
+            })
+        };
         let draw: Rc<dyn Fn()> = {
-            let (cards, shown, picked, find, open) = (cards.clone(), shown.clone(), picked.clone(), find.clone(), open.clone());
-            let label = move |open: &gtk::Button, s: &Study| open.set_label(&format!("{} {}", crate::i18n::t("Open"), s.name));
-            let (all, current, w) = (all.clone(), current.clone(), self.me.borrow().clone());
+            let (cards, shown, picked, find, none, choose) = (cards.clone(), shown.clone(), picked.clone(), find.clone(), none.clone(), choose.clone());
+            let (all, current) = (all.clone(), current.clone());
             Rc::new(move || {
                 while let Some(c) = cards.first_child() {
                     cards.remove(&c);
@@ -207,34 +223,15 @@ impl Reader {
                     picked.set(0);
                 }
                 for (i, s) in list.iter().enumerate() {
-                    let card = study_card(s, &current, w.upgrade().as_deref());
+                    let row = study_row(s, &current);
                     if i == picked.get() {
-                        card.add_css_class("picked");
+                        row.add_css_class("picked");
                     }
-                    let p = picked.clone();
-                    let cs = cards.clone();
-                    let (o, st) = (open.clone(), s.clone());
-                    card.connect_clicked(move |b| {
-                        p.set(i);
-                        label(&o, &st);
-                        let mut c = cs.first_child();
-                        while let Some(w) = c {
-                            if let Some(card) = w.downcast_ref::<adw::Clamp>().and_then(|cl| cl.child()) {
-                                card.remove_css_class("picked");
-                            }
-                            c = w.next_sibling();
-                        }
-                        b.add_css_class("picked");
-                    });
-                    // never wider than a quarter of the switcher
-                    let clamp = adw::Clamp::builder().maximum_size(205).tightening_threshold(205).child(&card).build();
-                    clamp.set_halign(gtk::Align::Start);
-                    cards.append(&clamp);
+                    let (go, name) = (choose.clone(), s.name.clone());
+                    row.connect_clicked(move |_| go(&name));
+                    cards.append(&row);
                 }
-                open.set_sensitive(!list.is_empty());
-                if let Some(s) = list.get(picked.get()) {
-                    label(&open, s);
-                }
+                none.set_visible(list.is_empty());
                 *shown.borrow_mut() = list;
             })
         };
@@ -253,26 +250,19 @@ impl Reader {
             }
         };
         let go = {
-            let (shown, picked, dialog, w, draw) = (shown.clone(), picked.clone(), dialog.clone(), self.me.borrow().clone(), draw.clone());
+            let (shown, picked, draw, choose) = (shown.clone(), picked.clone(), draw.clone(), choose.clone());
             move || {
                 // the search box waits a moment after a letter: don't
                 draw();
                 let name = shown.borrow().get(picked.get()).map(|s| s.name.clone());
-                dialog.close();
-                if let (Some(n), Some(r)) = (name, w.upgrade()) {
-                    r.open_study(&n);
+                if let Some(n) = name {
+                    choose(&n);
                 }
             }
         };
         let go = Rc::new(go);
         let g = go.clone();
-        open.connect_clicked(move |_| g());
-        let g = go.clone();
         find.connect_activate(move |_| g());
-        let d = dialog.clone();
-        stay.connect_clicked(move |_| {
-            d.close();
-        });
         let (d, c) = (dialog.clone(), self.ctx.clone());
         more.connect_clicked(move |_| {
             d.close();
@@ -285,7 +275,7 @@ impl Reader {
         let esc = move || {
             d.close();
         };
-        let (cs, rt) = (cards.clone(), self.root.clone());
+        let rt = self.root.clone();
         keys.connect_key_pressed(move |_, key, _, state| {
             use gtk::gdk::{Key, ModifierType};
             let ctrl_shift = state.contains(ModifierType::CONTROL_MASK | ModifierType::SHIFT_MASK);
@@ -294,12 +284,10 @@ impl Reader {
                 Key::Left | Key::Up => step(-1),
                 Key::S | Key::s if ctrl_shift => step(1),
                 Key::Return | Key::KP_Enter => {
-                    // a card under the keyboard opens; another button does what it says
+                    // a button under the keyboard does what it says
                     if let Some(b) = rt.root().and_then(|r| r.focus()).and_downcast::<gtk::Button>() {
-                        if !b.is_ancestor(&cs) {
-                            return gtk::glib::Propagation::Proceed;
-                        }
                         b.emit_clicked();
+                        return gtk::glib::Propagation::Stop;
                     }
                     go()
                 }
@@ -371,6 +359,12 @@ impl Reader {
         not_now.connect_clicked(move |_| {
             d.close();
         });
+        let (go_b, over) = (keep.clone(), Rc::new(RefCell::new(String::new())));
+        let (b2, o2, first) = (keep.clone(), over.clone(), keep.label().unwrap_or_default());
+        name.connect_changed(move |_| {
+            o2.borrow_mut().clear();
+            b2.set_label(&first);
+        });
         let (d, w, n) = (dialog.clone(), self.me.borrow().clone(), name.clone());
         let go = Rc::new(move || {
             let Some(r) = w.upgrade() else { return };
@@ -379,8 +373,11 @@ impl Reader {
                 n.grab_focus();
                 return;
             }
-            if studies::taken(&r.notes_dir(), &title) {
+            // the name of one you have: said, and a second press replaces it
+            if studies::taken(&r.notes_dir(), &title) && *over.borrow() != title {
                 r.ctx.toast(&format!("{} “{title}”", crate::i18n::t("There's already a study called")));
+                go_b.set_label(&crate::i18n::t("Replace It"));
+                *over.borrow_mut() = title;
                 n.grab_focus();
                 return;
             }
@@ -399,7 +396,7 @@ impl Reader {
         name.grab_focus();
     }
 
-    /// Ctrl+Shift+S, ⋮ › Keep These Tabs as a Study, and the Studies page's
+    /// Ctrl+Shift+S, New study under the plus, and the Studies page's
     /// ways in.
     pub(super) fn wire_studies(self: &Rc<Self>) {
         let keys = gtk::ShortcutController::new();
@@ -414,17 +411,30 @@ impl Reader {
                 gtk::glib::Propagation::Stop
             })),
         ));
+        // Ctrl+S saves, as everywhere: it did nothing here
+        let w = Rc::downgrade(self);
+        keys.add_shortcut(gtk::Shortcut::new(
+            gtk::ShortcutTrigger::parse_string("<Control>s"),
+            Some(gtk::CallbackAction::new(move |_, _| {
+                if let Some(r) = w.upgrade() {
+                    r.save_study();
+                }
+                gtk::glib::Propagation::Stop
+            })),
+        ));
         self.root.add_controller(keys);
-        if let Some(menu) = self.more_box() {
+        {
+            let menu = &self.plus_box;
             let b = gtk::Button::new();
             let row = gtk::Box::new(gtk::Orientation::Horizontal, 10);
             row.append(&gtk::Image::from_icon_name("view-paged-symbolic"));
-            let l = gtk::Label::new(Some(&crate::i18n::t("Keep These Tabs as a Study…")));
+            let l = gtk::Label::new(Some(&crate::i18n::t("New study…")));
             l.set_xalign(0.0);
             row.append(&l);
             b.set_child(Some(&row));
             b.add_css_class("flat");
             b.set_widget_name("menu-keep-study");
+            b.set_tooltip_text(Some(&crate::i18n::t("Starts with what you have open")));
             let w = Rc::downgrade(self);
             b.connect_clicked(move |b| {
                 if let Some(p) = b.ancestor(gtk::Popover::static_type()).and_downcast::<gtk::Popover>() {
@@ -434,37 +444,30 @@ impl Reader {
                     r.open_keep_dialog(false);
                 }
             });
-            // after New Tab, at the top
             match menu.first_child() {
                 Some(first) => menu.insert_child_after(&b, Some(&first)),
                 None => menu.append(&b),
             }
-            // in a study: keep it as it is now instead
-            let u = gtk::Button::new();
+            // and a note, on the verse you're at
+            let n = gtk::Button::new();
             let row = gtk::Box::new(gtk::Orientation::Horizontal, 10);
-            row.append(&gtk::Image::from_icon_name("view-refresh-symbolic"));
-            let l = gtk::Label::new(Some(&crate::i18n::t("Update This Study")));
-            l.set_xalign(0.0);
-            row.append(&l);
-            u.set_child(Some(&row));
-            u.add_css_class("flat");
-            u.set_widget_name("menu-update-study");
-            u.set_tooltip_text(Some(&crate::i18n::t("Keep the study with the tabs as they are now")));
-            u.set_visible(!self.ctx.config.borrow().current_study.is_empty());
+            row.append(&gtk::Image::from_icon_name("document-edit-symbolic"));
+            row.append(&gtk::Label::builder().label(crate::i18n::t("New note")).xalign(0.0).build());
+            n.set_child(Some(&row));
+            n.add_css_class("flat");
+            n.set_widget_name("menu-new-note");
+            n.set_tooltip_text(Some(&crate::i18n::t("On the verse you’re at")));
             let w = Rc::downgrade(self);
-            u.connect_clicked(move |b| {
+            n.connect_clicked(move |b| {
                 if let Some(p) = b.ancestor(gtk::Popover::static_type()).and_downcast::<gtk::Popover>() {
                     p.popdown();
                 }
-                if let Some(r) = w.upgrade() {
-                    r.update_study();
+                if let Some(r) = w.upgrade().filter(|r| r.state.borrow().chapter > 0) {
+                    let v = r.state.borrow().sel.max(1);
+                    r.open_note(v);
                 }
             });
-            menu.insert_child_after(&u, Some(&b));
-            if let Some(p) = menu.ancestor(gtk::Popover::static_type()) {
-                let c = self.ctx.clone();
-                p.connect_map(move |_| u.set_visible(!c.config.borrow().current_study.is_empty()));
-            }
+            menu.append(&n);
         }
         let w = Rc::downgrade(self);
         self.ctx.set_open_study(move |name| {
@@ -481,58 +484,33 @@ impl Reader {
     }
 }
 
-/// One study in the switcher: its colour, name, when, what it holds, its
-/// passages, and a verse from the first.
-fn study_card(s: &Study, current: &str, r: Option<&Reader>) -> gtk::Button {
-    let b = gtk::Button::new();
-    b.add_css_class("card");
-    b.add_css_class("study-switch-card");
-    // four fit side by side; one or two don't stretch across
-    b.set_size_request(196, -1);
-    b.set_hexpand(false);
-    b.set_halign(gtk::Align::Start);
-    b.set_valign(gtk::Align::Start);
-    let col = gtk::Box::new(gtk::Orientation::Vertical, 6);
-    let head = gtk::Box::new(gtk::Orientation::Horizontal, 7);
-    head.append(&studies::swatch(&s.colour, 12));
-    let name = gtk::Label::new(Some(&s.name));
-    name.add_css_class("heading");
-    name.set_wrap(true);
-    name.set_max_width_chars(18);
-    name.set_xalign(0.0);
-    name.set_hexpand(true);
-    head.append(&name);
-    let today = chrono::Local::now().date_naive();
-    let when = gtk::Label::new(Some(&if s.name == current { crate::i18n::t("now") } else { s.when(today).replace("Opened ", "") }));
-    when.add_css_class("dim-label");
+/// A study in the switcher: its colour, its name, what it's open at, and
+/// when it was last opened.
+fn study_row(s: &Study, current: &str) -> gtk::Button {
+    let line = |text: &str, class: &str| {
+        let l = gtk::Label::new(Some(text));
+        l.set_xalign(0.0);
+        l.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        l.add_css_class(class);
+        l
+    };
+    let words = gtk::Box::new(gtk::Orientation::Vertical, 2);
+    words.set_hexpand(true);
+    words.append(&line(&s.name, "heading"));
+    let at = s.passages_once();
+    words.append(&line(&at, "dim-label"));
+    let when = if s.name == current { crate::i18n::t("Open now") } else { s.when(chrono::Local::now().date_naive()) };
+    let when = line(&when, "dim-label");
     when.add_css_class("caption");
-    head.append(&when);
-    col.append(&head);
-    let short = |n: &str| r.map(|r| r.ctx.short_name(n)).unwrap_or_else(|| n.to_string());
-    let summary = s.summary(&short);
-    let sum = gtk::Label::new(Some(&summary));
-    sum.set_xalign(0.0);
-    sum.add_css_class("caption");
-    col.append(&sum);
-    let chips: Vec<(String, &str)> = s.passages().into_iter().map(|p| (p, "study-passage")).collect();
-    col.append(&studies::chip_rows(&chips, 2));
-    if let (Some(t), Some(r)) = (s.tabs.get(s.active), r) {
-        let lib = r.ctx.lib();
-        if let Some(m) = lib.get(&t.bible).or_else(|| r.ctx.bible()) {
-            if let Some(v) = m.verse_plain(&t.book, t.chapter.max(1), t.verse.max(1)) {
-                let v: String = v.trim().chars().take(90).collect();
-                let l = gtk::Label::new(Some(&format!("“{v}…”")));
-                l.set_wrap(true);
-                l.set_max_width_chars(26);
-                l.set_xalign(0.0);
-                l.add_css_class("dim-label");
-                l.add_css_class("scripture-snippet");
-                col.append(&l);
-            }
-        }
-    }
-    b.set_child(Some(&col));
-    b.update_property(&[gtk::accessible::Property::Label(&format!("{}, {summary}", s.name))]);
+    when.set_ellipsize(gtk::pango::EllipsizeMode::None);
+    let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+    let dot = studies::swatch(&s.colour, 14);
+    dot.set_valign(gtk::Align::Center);
+    row.append(&dot);
+    row.append(&words);
+    row.append(&when);
+    let b = gtk::Button::builder().child(&row).css_classes(["flat", "study-row"]).build();
+    b.update_property(&[gtk::accessible::Property::Label(&format!("{}, {at}, {}", s.name, when.text()))]);
     b
 }
 
@@ -611,7 +589,12 @@ mod tests {
             assert_eq!((r.state.borrow().book.clone(), r.state.borrow().chapter), ("John".into(), 3));
             // until you say otherwise
             c.open_ref(&Ref::new("1Pet", 1, 3));
-            r.update_study();
+            let save = || find_named(r.root.upcast_ref(), "study-save").and_downcast::<gtk::Button>();
+            save().expect("Save changes, beside its name").emit_clicked();
+            for _ in 0..20 {
+                crate::testutil::pump();
+            }
+            assert!(save().is_none(), "nothing to save now");
             assert_eq!(studies::load(&dir, "Thursday").unwrap().passages(), ["John 3", "1 Peter 1"]);
             assert!(r.tabs.borrow().items.iter().all(|t| !t.beside), "part of it now");
             assert!(r.changed_study().is_none());
@@ -633,8 +616,8 @@ mod tests {
             let dir = scratch(&c);
             let r = Reader::new(&c);
             r.open(&Ref::new("John", 3, 0));
-            assert!(find_named(r.root.upcast_ref(), "menu-keep-study").is_some(), "in the ⋮ menu");
-            let card = study_card(&Study { name: "Romans".into(), colour: "#009E73".into(), tabs: vec![Tab { book: "Rom".into(), chapter: 3, ..Default::default() }], active: 0, opened: "2026-12-01".into() }, "", None);
+            assert!(find_named(r.root.upcast_ref(), "menu-keep-study").is_some(), "under the plus");
+            let card = study_row(&Study { name: "Romans".into(), colour: "#009E73".into(), tabs: vec![Tab { book: "Rom".into(), chapter: 3, ..Default::default() }], active: 0, opened: "2026-12-01".into() }, "");
             assert!(crate::testutil::has_text(card.upcast_ref(), "Romans 3"));
             assert!(studies::list(&dir).is_empty());
             let _ = std::fs::remove_dir_all(&dir);
@@ -697,6 +680,12 @@ mod tests {
                 crate::testutil::pump();
             }
             assert_eq!(studies::list(&dir).len(), 1);
+            // a second press replaces it with what's open now
+            assert_eq!(find_named(&d, "study-keep-go").and_downcast::<gtk::Button>().unwrap().label().as_deref(), Some("Replace It"));
+            r.open(&Ref::new("John", 7, 0));
+            click(&d, "study-keep-go");
+            assert_eq!(studies::list(&dir).len(), 1);
+            assert_eq!(studies::load(&dir, "Nicodemus").unwrap().passages(), ["John 7"]);
             c.config.borrow_mut().tabs.clear();
             c.config.borrow_mut().current_study.clear();
             win.close();
@@ -720,9 +709,10 @@ mod tests {
             // in Romans now: the switcher starts on the other one
             r.open_switcher();
             let d = dialog("study-switcher").expect("the switcher");
-            let open = find_named(&d, "study-open").and_downcast::<gtk::Button>().unwrap();
-            assert_eq!(open.label().as_deref(), Some("Open Advent"));
-            click(&d, "study-open");
+            let picked = |d: &gtk::Widget| crate::testutil::descendants(d).into_iter().find(|w| w.has_css_class("picked")).and_downcast::<gtk::Button>();
+            let says = |d: &gtk::Widget| picked(d).map(|b| crate::testutil::label_texts(b.upcast_ref())[0].clone());
+            assert_eq!(says(&d).as_deref(), Some("Advent"));
+            picked(&d).unwrap().emit_clicked();
             assert_eq!(c.config.borrow().current_study, "Advent");
             assert_eq!(r.tabs.borrow().items[0].book, "Isa");
             // typing finds one, Return opens it
@@ -730,7 +720,7 @@ mod tests {
             let d = dialog("study-switcher").unwrap();
             let find = find_named(&d, "study-find").and_downcast::<gtk::SearchEntry>().unwrap();
             find.set_text("rom");
-            settle(|| find_named(&d, "study-open").and_downcast::<gtk::Button>().and_then(|b| b.label()).is_some_and(|l| l == "Open Romans"));
+            settle(|| says(&d).as_deref() == Some("Romans"));
             find.emit_activate();
             for _ in 0..10 {
                 crate::testutil::pump();
@@ -741,9 +731,35 @@ mod tests {
             let d = dialog("study-switcher").unwrap();
             let find = find_named(&d, "study-find").and_downcast::<gtk::SearchEntry>().unwrap();
             find.set_text("zzz");
-            settle(|| !find_named(&d, "study-open").unwrap().is_sensitive());
-            assert!(!find_named(&d, "study-open").unwrap().is_sensitive());
+            settle(|| picked(&d).is_none());
+            assert!(picked(&d).is_none() && crate::testutil::has_text(&d, "No study by that name"));
             d.downcast_ref::<adw::Dialog>().map(|d| d.close());
+            c.config.borrow_mut().tabs.clear();
+            c.config.borrow_mut().current_study.clear();
+            c.save_config();
+            win.close();
+            let _ = std::fs::remove_dir_all(&dir);
+        });
+    }
+
+    /// The owner pressed it six times in one evening (his log), and it did
+    /// nothing.
+    #[test]
+    fn ctrl_s_keeps_a_new_study_and_then_saves_over_it() {
+        gtk_test(|| {
+            let c = ctx();
+            let dir = scratch(&c);
+            let r = Reader::new(&c);
+            let win = crate::testutil::in_window(&r.root);
+            r.open(&Ref::new("Rom", 8, 0));
+            r.save_study();
+            let d = dialog("study-keep").expect("no study yet: asks for a name");
+            d.downcast_ref::<adw::Dialog>().map(|d| d.close());
+            r.keep_study("Romans", "#009E73").unwrap();
+            r.open(&Ref::new("Rom", 9, 0));
+            r.save_study();
+            assert_eq!(studies::load(&dir, "Romans").unwrap().tabs[0].chapter, 9, "saved over it");
+            assert_eq!(studies::list(&dir).len(), 1);
             c.config.borrow_mut().tabs.clear();
             c.config.borrow_mut().current_study.clear();
             c.save_config();

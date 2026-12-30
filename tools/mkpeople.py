@@ -225,6 +225,34 @@ def assign(rt,a,c):
             if y not in COL: COL[y]=max(COL[x]+1,ST[ey])
             go(y,ey)
     go(rt,era0(rt) or 0)
+# No time given: they stand where the text first names them, never before Adam.
+# (The owner, 29 December 2026: in the order they appear.) The time each part
+# of the Bible is set in, by ERAS in people.rs.
+def setting(b,c):
+    if b=='Gen': return 0 if c<4 else 1 if c<10 else 2
+    if b in('Exo','Lev','Num','Deu'): return 3
+    if b in('Jos','Jdg','Rut'): return 4
+    if b=='Job': return 2
+    if b in('1Sa','2Sa','1Ch','Psa','Pro','Ecc','Sng') or (b=='1Ki' and c<12) or (b=='2Ch' and c<10): return 5
+    if b in('Lam','Ezk','Dan','Ezr','Neh','Est','Hag','Zec','Mal'): return 7
+    return 6 if BOOKS.index(b)<BOOKS.index('Mat') else 8
+def first(k):
+    # their entry is named for the first verse that has them: "Ahi@1Ch.5.15"
+    m=re.match(r'.*?@([1-3]?[A-Z][a-z]+)\.(\d+)\.(\d+)',k)
+    return (BOOKS.index(m[1]),int(m[2]),int(m[3])) if m else (99,0,0)
+def named_in(k):
+    b,c,_=first(k); return setting(BOOKS[b],c)
+def begin(rt):
+    # a family's first column: just before the first of them with a time, or
+    # else where the text first names one of them
+    below=[]; every=[]
+    def go(x,n):
+        every.append(x)
+        if era0(x) is not None: below.append(ST[era0(x)]-n)
+        for y in kids[x]: go(y,n+1)
+    go(rt,0)
+    if below: return max(1,min(below)),True
+    return ST[named_in(min(every,key=first))],False
 done=set()
 def merge(A,B,sh):
     na,ca=A;nb,cb=B
@@ -305,17 +333,19 @@ for k in sorted(pp,key=str.lower):
     rt=root(k)
     if rt in done or rt in pos: rt=k
     e=era0(rt)
-    if rt not in COL: assign(rt,rt,-12 if e is None else ST[e])
+    if rt not in COL: assign(rt,rt,begin(rt)[0] if e is None else ST[e])
     N=build(rt,COL[rt]); (fam if len(N[0])>1 else one).append(N)
-Z=[(-12,0)]+[(ST[i],ST[i+1]) for i in range(9)]
-def zone(e): return Z[0 if e is None else e+1]
+def zone(e): return ST[e],ST[e+1]
 bot=max(y for d,y in pos.values()); lay={}; LAYER={}
 def pack(items,y0,L):
     sky=C.defaultdict(lambda:y0); 
     for nodes,cont in items:
         lo=min(cont);hi=max(cont); m=min(nodes.values())
         best=None
-        k0=min(nodes,key=lambda q:D[q]); e=era0(k0) if k0 in pp else ERAX[k0]; za,zb=zone(e); w=hi-lo+1
+        k0=min(nodes,key=lambda q:D[q]); w=hi-lo+1
+        if era0(k0) is not None: za,zb=zone(era0(k0))
+        elif any(era0(q) is not None for q in nodes): za,zb=lo,lo+1   # by the ones with a time
+        else: za,zb=zone(named_in(min(nodes,key=first)))
         for x in range(za,max(za+1,zb-w+1)):
             y=max(sky[x+c-lo]-(cont[c][0]-m) for c in cont)
             if best is None or y<best[0]: best=(y,x)
@@ -323,14 +353,22 @@ def pack(items,y0,L):
         for q,v in nodes.items(): pos[q]=(x+D[q]-lo,y+v-m); LAYER[q]=L
         for c in cont: sky[x+c-lo]=y+cont[c][1]-m+(2 if len(nodes)>1 else 1)
     return max(sky.values())
+def in_order(them,y0,L):
+    # one by one: in their time, across it in the order the text names them
+    by=C.defaultdict(list)
+    for k,e in them: by[e].append(k)
+    low=y0
+    for e,l in by.items():
+        l.sort(key=lambda k:(first(k),k.lower())); za,zb=zone(e); at=C.Counter()
+        for i,k in enumerate(l):
+            x=za+i*(zb-za)//len(l); pos[k]=(x,y0+at[x]); LAYER[k]=L; at[x]+=1; low=max(low,y0+at[x])
+    return low
 fam.sort(key=lambda b:-len(b[0]))
 y1=bot+8; e1=pack(fam,y1,1)
-y2=e1+7; e2=pack(one,y2,2)
-BOOKERA={'Gen':2,'Exo':3,'Lev':3,'Num':3,'Deu':3,'Jos':4,'Jdg':4,'1Sa':5,'2Sa':5,'1Ki':5,'2Ki':6,'Isa':6,'Amo':6,'Jer':6,'Nam':6,'Ezk':7,'Mat':8,'Mrk':8,'Luk':8,'Jhn':8,'Act':8,'Rom':8}
+y2=e1+7; e2=in_order([(k,named_in(k) if era0(k) is None else era0(k)) for n,_ in one for k in n],y2,2)
 GD=sorted([k for k,p in P.items() if p['type']=='Supernatural' and 'deit' in p['desc'] and k not in order and k!=LK],key=str.lower)
-ERAX={k:BOOKERA.get(k.split('@')[1][:3]) for k in GD}
-for k in GD: D[k]=0
-y3=e2+7; e3=pack([({k:0},{0:(0,0)}) for k in GD],y3,3)
+ERAX={k:named_in(k) for k in GD}
+y3=e2+7; e3=in_order(list(ERAX.items()),y3,3)
 
 # Mary as Heli's daughter is a reading of Luke 3:23, not the text
 unc |= {k for k in pos if k.startswith('Mary@Mat.1.16')}

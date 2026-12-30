@@ -30,6 +30,8 @@ pub struct Sections {
     /// the open sections, the one opened longest ago first
     order: RefCell<Vec<&'static str>>,
     quiet: Cell<bool>,
+    /// what was on when the panel was closed
+    left: RefCell<Vec<&'static str>>,
 }
 
 /// One section: its name, title, icon, what its switch's tooltip says, its
@@ -101,7 +103,7 @@ impl Sections {
             items.push(Item { name: s.name, toggle, section, body, fold, note });
         }
         let first = items.first().map(|i| i.name).unwrap_or("");
-        let me = Rc::new(Sections { root, switches, items, last: RefCell::new(first), changed: RefCell::default(), order: RefCell::default(), quiet: Cell::new(false) });
+        let me = Rc::new(Sections { root, switches, items, last: RefCell::new(first), changed: RefCell::default(), order: RefCell::default(), quiet: Cell::new(false), left: RefCell::default() });
         for (i, it) in me.items.iter().enumerate() {
             let w = Rc::downgrade(&me);
             it.toggle.connect_active_notify(move |t| {
@@ -199,9 +201,17 @@ impl Sections {
             return;
         }
         if open {
+            // as it was left: everything that was on, or the last one
+            let left = std::mem::take(&mut *self.left.borrow_mut());
             let last = *self.last.borrow();
+            self.quiet.set(true);
+            for n in left.iter().filter(|n| **n != last) {
+                self.set_visible_child_name(n);
+            }
+            self.quiet.set(false);
             self.set_visible_child_name(last);
         } else {
+            *self.left.borrow_mut() = self.items.iter().filter(|i| i.toggle.is_active()).map(|i| i.name).collect();
             self.quiet.set(true);
             for it in &self.items {
                 it.toggle.set_active(false);
@@ -211,15 +221,9 @@ impl Sections {
         }
     }
 
-    /// In a narrow window: no gap or line before the switches.
+    /// In a narrow window: no gap between the switches.
     pub fn set_compact(&self, on: bool) {
         self.switches.set_spacing(if on { 0 } else { 2 });
-        if let Some(slot) = self.switches.parent().and_downcast::<gtk::Box>() {
-            slot.set_spacing(if on { 0 } else { 6 });
-            if let Some(sep) = slot.first_child().filter(|w| w.is::<gtk::Separator>()) {
-                sep.set_visible(!on && !self.any_on());
-            }
-        }
     }
 
     pub fn note(&self, name: &str, text: &str) {
@@ -251,16 +255,90 @@ impl Sections {
 use bible_core::Ref;
 use crate::ctx::Ctx;
 use crate::render::long_markup;
+/// A heading that folds what's under it, as the reader's side panel has: for
+/// the panels beside the family tree and the timeline, and someone's page.
+/// It stays as you leave it, whoever is shown next.
+pub fn folding(ctx: &Rc<crate::ctx::Ctx>, id: &'static str, icon: &str, title: &str, note: &str, body: &impl IsA<gtk::Widget>, closed: bool) -> gtk::Box {
+    // (the config keeps the ones that are the other way than they start)
+    let folded = ctx.config.borrow().folds.iter().any(|f| f == id) != closed;
+    let arrow = gtk::Image::from_icon_name("pan-down-symbolic");
+    let pic = gtk::Image::from_icon_name(icon);
+    pic.add_css_class("dim-label");
+    let label = gtk::Label::builder().label(title).css_classes(["heading"]).xalign(0.0).wrap(true).build();
+    let small = gtk::Label::builder().label(note).css_classes(["dim-label", "caption"]).xalign(0.0).hexpand(true).ellipsize(gtk::pango::EllipsizeMode::End).build();
+    let head = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    for w in [arrow.upcast_ref::<gtk::Widget>(), pic.upcast_ref(), label.upcast_ref(), small.upcast_ref()] {
+        head.append(w);
+    }
+    let b = gtk::Button::builder().child(&head).css_classes(["flat", "fold-head"]).build();
+    b.set_widget_name(&format!("fold-{id}"));
+    let hold = gtk::Revealer::builder().child(body).transition_type(gtk::RevealerTransitionType::SlideDown).build();
+    let set = {
+        let (arrow, title, note) = (arrow.clone(), title.to_string(), note.to_string());
+        move |b: &gtk::Button, hold: &gtk::Revealer, folded: bool| {
+            hold.set_reveal_child(!folded);
+            // (nothing in a folded part for Tab, or a screen reader)
+            hold.set_can_focus(!folded);
+            hold.set_visible(!folded);
+            arrow.set_icon_name(Some(if folded { "pan-end-symbolic" } else { "pan-down-symbolic" }));
+            b.update_property(&[gtk::accessible::Property::Label(format!("{title} {note}").trim())]);
+            b.update_state(&[gtk::accessible::State::Expanded(Some(!folded))]);
+        }
+    };
+    set(&b, &hold, folded);
+    let (c, h) = (ctx.clone(), hold.clone());
+    b.connect_clicked(move |b| {
+        let folded = h.is_visible();
+        set(b, &h, folded);
+        {
+            let mut conf = c.config.borrow_mut();
+            conf.folds.retain(|f| f != id);
+            if folded != closed {
+                conf.folds.push(id.into());
+            }
+        }
+        c.save_config();
+    });
+    let all = gtk::Box::new(gtk::Orientation::Vertical, 4);
+    all.append(&b);
+    all.append(&hold);
+    all
+}
+
 use bible_sword::{Kind, Module};
 use std::sync::Arc;
 
-/// The commentary chosen in Preferences, or else the first readable one.
+/// The commentary you chose, or else the first that says something on the
+/// book you're reading: the first of all was the Catena Aurea, which is on
+/// the Gospels alone, at Genesis.
 pub fn commentary_module(ctx: &Ctx) -> Option<Arc<Module>> {
-    let name = ctx.config.borrow().commentary.clone();
+    let (name, book) = {
+        let c = ctx.config.borrow();
+        (c.commentary.clone(), c.book.clone())
+    };
     let lib = ctx.lib();
     lib.get(&name)
         .filter(|m| m.kind == Kind::Commentary && m.is_readable())
-        .or_else(|| lib.of_kind(Kind::Commentary).into_iter().find(|m| m.is_readable()))
+        .or_else(|| {
+            let all: Vec<_> = lib.of_kind(Kind::Commentary).into_iter().filter(|m| m.is_readable()).collect();
+            all.iter().find(|m| m.covers(&book)).or(all.first()).cloned()
+        })
+}
+
+/// What's said of a commentary that has nothing on a whole book: that, and
+/// which of yours do.
+pub fn not_on_this_book(ctx: &Ctx, c: &Module, book: &str) -> Option<String> {
+    if c.covers(book) {
+        return None;
+    }
+    let lib = ctx.lib();
+    let others: Vec<String> = lib.of_kind(Kind::Commentary).into_iter().filter(|m| m.is_readable() && m.name != c.name && m.covers(book)).map(|m| ctx.plain_name(&m.name)).take(4).collect();
+    let name = Ref::new(book, 1, 0).book_name();
+    let mut said = format!("{} {} {name}.", ctx.plain_name(&c.name), crate::i18n::t("has nothing on"));
+    if !others.is_empty() {
+        said.push_str(&format!(" {} {}. {}", crate::i18n::t("Yours that do:"), others.join(", "), crate::i18n::t("Choose one above.")));
+    }
+    Some(said)
 }
 
 /// A commentary's entry on a verse: a heading naming the verses it covers

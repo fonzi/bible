@@ -14,6 +14,7 @@ use adw::prelude::*;
 use bible_core::people::{people, Kind, Person, ERAS};
 use gtk::{gdk, glib, pango};
 use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::rc::Rc;
 
 /// The drawing's units: a column (a generation) and a row.
@@ -21,20 +22,25 @@ const GX: f64 = 205.0;
 const GY: f64 = 21.0;
 /// The times at the top, which stay.
 const HEAD: f64 = 30.0;
-/// Columns before Adam: God, the angels and demons, and those whose time
-/// isn't known.
-const UNKNOWN: f64 = -12.0;
+/// Columns before Adam, for God, the angels and demons: no one else, and not
+/// a time, so it has no name.
+const BEFORE: f64 = -12.0;
 const LEAST: f64 = 0.02;
 const MOST: f64 = 2.2;
 const LAYERS: [&str; 3] = ["Families not linked to Adam", "People without family", "Other gods"];
 const LAYER_HEADS: [&str; 3] = ["Families whose line to Adam isn’t given", "People named without a family", "Gods of the nations"];
 /// The eras in a word, where the whole name doesn't fit.
-const SHORT: [&str; 10] = ["Unknown", "Eden", "Flood", "Patriarchs", "Egypt", "Judges", "United", "Divided", "Exile", "NT"];
+const SHORT: [&str; 10] = ["", "Eden", "Flood", "Patriarchs", "Egypt", "Judges", "United", "Divided", "Exile", "NT"];
 /// Named from afar, when the rest are dots.
 const LANDMARKS: [&str; 19] = [
     "LORD@Gen.1.1", "Lucifer@Isa.14.12", "Adam@Gen.2.19", "Noah@Gen.5.29", "Shem@Gen.5.32", "Ham@Gen.5.32", "Japheth@Gen.5.32", "Abraham@Gen.11.26", "Israel@Gen.25.26", "Esau@Gen.25.25",
     "Judah@Gen.29.35", "Levi@Gen.29.34", "Moses@Exo.2.10", "Aaron@Exo.4.14", "Saul@1Sa.9.2", "David@Rut.4.17", "Hezekiah@2Ki.16.20", "Zerubbabel@1Ch.3.19", "Jesus@Isa.7.14",
 ];
+
+/// Who is drawn in gold: God and Jesus, and the angels and demons.
+fn golden(p: &Person) -> bool {
+    p.kind != Kind::Person && p.kind != Kind::OtherGod || p.id == "Jesus@Isa.7.14"
+}
 
 /// Where the view is: the point at its top left, and its scale.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -46,6 +52,7 @@ struct View {
 
 pub struct FamilyTree {
     ctx: Rc<Ctx>,
+    together: RefCell<(Option<usize>, HashMap<usize, usize>)>,
     pub root: gtk::Box,
     area: gtk::DrawingArea,
     search: gtk::SearchEntry,
@@ -127,7 +134,7 @@ impl FamilyTree {
         let over = gtk::Overlay::builder().child(&area).build();
         over.add_overlay(&side);
         let note = gtk::Label::builder()
-            .label(format!("{} {}", t("Each stands under the time they lived in. The thick line runs from Adam to Jesus, or to whoever you pick. A gold bracket joins husband and wife. Dotted isn’t certain, or isn’t by birth."), bible_core::people::CREDIT))
+            .label(format!("{} {}", t("Each stands under the time they lived in or, with no date, where the text first names them. The thick line runs from Adam to Jesus, or to whoever you pick, and thin gold lines go from them to everyone named in the same verses. A gold bracket joins husband and wife. Dotted isn’t certain, or isn’t by birth."), bible_core::people::CREDIT))
             .css_classes(["caption", "dim-label"])
             .wrap(true)
             .xalign(0.0)
@@ -154,6 +161,7 @@ impl FamilyTree {
             hits_pop,
             found: RefCell::new(vec![]),
             layers,
+            together: RefCell::default(),
             side,
             side_scroll,
             view: Rc::new(Cell::new(View { x: 0.0, y: 0.0, s: 0.05 })),
@@ -578,6 +586,15 @@ impl FamilyTree {
         out
     }
 
+    /// Who on the tree is named in the same verses as someone, and in how
+    /// many. Kept for the one picked: it's asked at every frame.
+    fn with(&self, i: usize) -> HashMap<usize, usize> {
+        if self.together.borrow().0 != Some(i) {
+            *self.together.borrow_mut() = (Some(i), people().together(i).0.into_iter().map(|(o, v)| (o, v.len())).collect());
+        }
+        self.together.borrow().1.iter().filter(|(o, _)| self.shows(&people().list[**o])).map(|(o, n)| (*o, *n)).collect()
+    }
+
     fn draw(&self, area: &gtk::DrawingArea, cr: &gtk::cairo::Context, w: f64, h: f64) {
         self.written.borrow_mut().clear();
         let list = &people().list;
@@ -600,7 +617,7 @@ impl FamilyTree {
         };
         let cols = &people().columns;
         // each era: its first column, the next one's, and its name
-        let eras: Vec<(f64, f64, String)> = std::iter::once((UNKNOWN, 0.0, t("Unknown"))).chain(ERAS.iter().enumerate().map(|(i, e)| (cols[i], cols[i + 1], t(e)))).collect();
+        let eras: Vec<(f64, f64, String)> = std::iter::once((BEFORE, 0.0, String::new())).chain(ERAS.iter().enumerate().map(|(i, e)| (cols[i], cols[i + 1], t(e)))).collect();
         let edge = |c: f64| (c * GX - 12.0 - v.x) * v.s;
         for (a, b, _) in eras.iter().step_by(2) {
             set(ink, 0.035);
@@ -689,6 +706,22 @@ impl FamilyTree {
             }
         }
         cr.set_dash(&[], 0.0);
+        // who's named in the same verses as the one picked: a thin gold curve
+        // to each, stronger the more verses they share
+        let with = sel.map(|i| self.with(i)).unwrap_or_default();
+        if let Some(i) = sel {
+            let (ax, ay) = self.at(&list[i]);
+            for (o, n) in &with {
+                let (bx, by) = self.at(&list[*o]);
+                set(gold, (0.28 + *n as f64 * 0.06).min(0.85));
+                cr.set_line_width(if *n > 4 { 1.8 } else { 1.0 });
+                // out to the side, so those in one column don't lie on each other
+                let out = ((ay - by).abs() * 0.35).clamp(24.0, 260.0);
+                cr.move_to(ax - 6.0, ay);
+                cr.curve_to(ax - out, ay, bx - out, by, bx - 5.0, by);
+                let _ = cr.stroke();
+            }
+        }
         let write = |i: usize, x: f64, size: f64, bold: bool| -> f64 {
             let p = &list[i];
             let (_, y) = self.at(p);
@@ -700,7 +733,7 @@ impl FamilyTree {
             set(paper, 0.86);
             cr.rectangle(x - 2.0, y - th / 2.0, tw + 5.0, th);
             let _ = cr.fill();
-            if holy(p) || p.kind == Kind::OtherGod {
+            if golden(p) || p.kind == Kind::OtherGod {
                 set(gold, 1.0);
             } else if bold && sel != Some(i) {
                 set(accent, 1.0);
@@ -721,16 +754,16 @@ impl FamilyTree {
             for i in &shown {
                 let (x, y) = self.at(&list[*i]);
                 if (-260.0..w).contains(&x) && (-12.0..h + 12.0).contains(&y) {
-                    write(*i, x, size, hot(*i) || sel == Some(*i));
+                    write(*i, x, size, hot(*i) || sel == Some(*i) || with.contains_key(i));
                 }
             }
         } else {
             for i in &shown {
                 let p = &list[*i];
                 let (x, y) = self.at(p);
-                let strong = hot(*i) || holy(p);
+                let strong = hot(*i) || holy(p) || with.contains_key(i);
                 let r = if strong { 2.0 } else { 1.2 };
-                if holy(p) {
+                if golden(p) {
                     set(gold, 1.0);
                 } else if strong {
                     set(accent, 1.0);
@@ -742,7 +775,9 @@ impl FamilyTree {
             }
             // the best known by name, where there's room
             let mut taken: Vec<(f64, f64, f64)> = vec![];
-            for i in sel.into_iter().chain(LANDMARKS.iter().filter_map(|l| people().find(l))) {
+            let mut most: Vec<(&usize, &usize)> = with.iter().collect();
+            most.sort_by_key(|(i, n)| (std::cmp::Reverse(**n), **i));
+            for i in sel.into_iter().chain(most.into_iter().map(|(i, _)| *i)).chain(LANDMARKS.iter().filter_map(|l| people().find(l))) {
                 let (x, y) = self.at(&list[i]);
                 pl.set_font_description(Some(&font(13.0, true)));
                 pl.set_text(&list[i].name);
@@ -762,7 +797,7 @@ impl FamilyTree {
                 let y = ((self.spans[l].0 - 3.0 - self.above(l)) * GY - v.y) * v.s;
                 pl.set_text(&t(LAYER_HEADS[l - 1]));
                 let (tw, th) = pl.pixel_size();
-                let x = edge(-1.0).max(14.0);
+                let x = edge(BEFORE).max(14.0);
                 set(paper, 0.9);
                 cr.rectangle(x - 3.0, y - th as f64 / 2.0, tw as f64 + 6.0, th as f64);
                 let _ = cr.fill();
@@ -929,6 +964,32 @@ mod tests {
             tree.zoom(1.5, Some((100.0, 80.0)));
             let now = under(tree.view.get());
             assert!((was.0 - now.0).abs() < 0.01 && (was.1 - now.1).abs() < 0.01);
+            win.close();
+        });
+    }
+
+    /// The owner: "make Jesus golden like God", and "clicking Jesus should
+    /// show a link to everyone".
+    #[test]
+    fn jesus_is_gold_and_picking_someone_links_who_they_re_named_with() {
+        gtk_test(|| {
+            let p = people();
+            let at = |id: &str| p.find(id).unwrap();
+            let jesus = at("Jesus@Isa.7.14");
+            assert!(golden(&p.list[jesus]) && golden(&p.list[at("LORD@Gen.1.1")]));
+            assert!(!golden(&p.list[at("Moses@Exo.2.10")]));
+            let ctx = crate::testutil::ctx();
+            let tree = FamilyTree::new(&ctx);
+            let win = crate::testutil::in_window(&tree.root);
+            tree.layers[0].set_active(true);
+            tree.layers[1].set_active(true);
+            tree.show(jesus);
+            let with = tree.with(jesus);
+            assert!(with.contains_key(&at("Nicodemus@Jhn.3.1")), "his own time");
+            assert!(!with.contains_key(&at("Moses@Exo.2.10")), "another time: no line");
+            // and in words beside the tree, each a press away
+            let list = find_named(tree.root.upcast_ref(), "character-together").expect("who he's named with");
+            assert!(crate::testutil::has_text(&list, "Peter") && crate::testutil::has_text(&list, "In the same verses, but of another time:"));
             win.close();
         });
     }

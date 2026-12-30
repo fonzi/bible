@@ -202,46 +202,35 @@ fn renaming_the_open_study_renames_its_chip() {
     });
 }
 #[test]
-fn the_switcher_opens_what_its_button_says_and_stay_stays() {
+fn the_switcher_is_a_plain_list_and_a_click_opens_one() {
     gtk_test(|| {
         let (c, r) = fresh();
         let win = adw::Window::builder().default_width(1280).default_height(800).content(&r.root).build();
         win.present();
         r.open(&Ref::new("John", 3, 0));
         r.keep_study("Advent", studies::COLOURS[0].1).unwrap();
+        for _ in 0..3 {
+            r.new_tab();
+        }
+        r.open(&Ref::new("Num", 9, 0));
         r.keep_study("Romans", studies::COLOURS[1].1).unwrap();
         r.keep_study("Zech", studies::COLOURS[1].1).unwrap();
         r.open_switcher();
         wait(400);
         let d = descendants(win.upcast_ref()).into_iter().find(|w| w.widget_name() == "study-switcher").unwrap();
-        let cards: Vec<gtk::Button> = descendants(&d).into_iter().filter(|w| w.has_css_class("study-switch-card")).filter_map(|w| w.downcast().ok()).collect();
-        let open = find_named(&d, "study-open").and_downcast::<gtk::Button>().unwrap();
-        cards[1].emit_clicked();
-        let name = crate::testutil::label_texts(cards[1].upcast_ref())[0].clone();
-        let says = open.label().unwrap().to_string();
-        // Tab to Stay Here, then Return
-        let stay = crate::testutil::button(&d, "Stay Here").unwrap();
-        stay.grab_focus();
-        let ctls = d.observe_controllers();
-        let mut handled = None;
-        for i in 0..ctls.n_items() {
-            if let Some(k) = ctls.item(i).and_downcast::<gtk::EventControllerKey>() {
-                if k.propagation_phase() == gtk::PropagationPhase::Capture {
-                    use glib::translate::IntoGlib;
-                    let h: bool = k.emit_by_name("key-pressed", &[&gdk::Key::Return.into_glib(), &36u32, &gdk::ModifierType::empty()]);
-                    if h {
-                        handled = Some(h);
-                    }
-                }
-            }
-        }
+        let rows: Vec<gtk::Button> = descendants(&d).into_iter().filter(|w| w.has_css_class("study-row")).filter_map(|w| w.downcast().ok()).collect();
+        let says: Vec<Vec<String>> = rows.iter().map(|b| crate::testutil::label_texts(b.upcast_ref())).collect();
+        let tall: Vec<i32> = rows.iter().map(|b| b.height()).collect();
+        rows.iter().zip(&says).find(|(_, s)| s[0] == "Advent").unwrap().0.emit_clicked();
         wait(400);
         let now = c.config.borrow().current_study.clone();
         win.close();
         clean(&c);
-        assert!(handled.is_none(), "Return on Stay Here is Stay Here's");
-        assert_eq!(says, format!("Open {name}"));
-        assert_eq!(now, "Zech");
+        assert_eq!(says.len(), 3);
+        // a passage open in three tabs is said once
+        assert!(says.iter().any(|s| s[0] == "Romans" && s[1] == "John 3 (3 tabs) · Numbers 9"), "{says:?}");
+        assert!(tall.iter().all(|h| *h == tall[0]), "rows of one height: {tall:?}");
+        assert_eq!(now, "Advent");
     });
 }
 #[test]
@@ -1014,6 +1003,23 @@ fn the_voice_reads_from_the_verse_you_re_on() {
         assert_eq!(first, Some(16));
         r.open(&Ref::new("John", 3, 0));
         assert_eq!(r.player.to_read().first().map(|v| v.0), Some(1));
+        clean(&c);
+    });
+}
+
+/// The owner: ‹ and › left the verse button saying "Verse", though scrolling
+/// to the same place says "v. 1".
+#[test]
+fn the_verse_button_says_verse_one_in_a_new_chapter() {
+    gtk_test(|| {
+        let (c, r) = fresh();
+        r.open(&Ref::new("Gen", 24, 15));
+        assert_eq!(r.verse_btn.label().as_deref(), Some("v. 15"));
+        for step in [1, -1] {
+            r.step_chapter(step);
+            wait(200);
+            assert_eq!(r.verse_btn.label().as_deref(), Some("v. 1"));
+        }
         clean(&c);
     });
 }

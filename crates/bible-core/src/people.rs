@@ -193,7 +193,6 @@ impl People {
         self.named.get(name).copied().unwrap_or(0)
     }
 
-    /// Who a verse names.
     /// Brother or sister by one parent only: both have two that are given, and
     /// share one. And Abraham and Sarah, by his own word (Genesis 20:12).
     pub fn half(&self, a: &Person, b: &Person) -> bool {
@@ -206,6 +205,25 @@ impl People {
         two.contains(&"Abraham@Gen.11.26") && two.contains(&"Sarah@Gen.11.29")
     }
 
+    /// Who is named in the same verses as someone, with those verses, the most
+    /// often first; then those of another time (Moses, with Jesus in John
+    /// 1:17), who can't have met. That's what the text gives: who spoke to whom
+    /// it has no list of.
+    pub fn together(&self, i: usize) -> (Vec<(usize, Vec<String>)>, Vec<(usize, Vec<String>)>) {
+        let mut with: HashMap<usize, Vec<String>> = HashMap::new();
+        for r in &self.list[i].refs {
+            let Some(v) = parse_osis(r) else { continue };
+            for o in self.in_verse(&v.book, v.chapter, v.verse).iter().filter(|o| **o != i) {
+                with.entry(*o).or_default().push(r.clone());
+            }
+        }
+        let mut all: Vec<_> = with.into_iter().collect();
+        all.sort_by_key(|(o, v)| (std::cmp::Reverse(v.len()), self.list[*o].name.clone(), *o));
+        let mine = self.list[i].era;
+        all.into_iter().partition(|(o, _)| mine.is_none() || self.list[*o].era.is_none() || self.list[*o].era == mine)
+    }
+
+    /// Who a verse names.
     pub fn in_verse(&self, book: &str, chapter: u16, verse: u16) -> &[usize] {
         self.by_verse.get(&(book.to_string(), chapter, verse)).map(Vec::as_slice).unwrap_or_default()
     }
@@ -483,5 +501,66 @@ mod tests {
     fn the_data_has_no_descriptions() {
         assert!(people().list.iter().all(|p| p.role.split(' ').count() < 9 && !p.role.contains('.')), "roles are a few words");
         assert!(people().list.len() > 3100);
+    }
+
+    /// The owner: families without a line to Adam, and people without a
+    /// family, stood before Adam, beside God. With no time given they stand
+    /// where the text first names them.
+    #[test]
+    fn no_one_stands_before_adam_but_god_and_the_spirits() {
+        let p = people();
+        for a in &p.list {
+            assert_eq!(a.x < 0.0, [Kind::God, Kind::Angel, Kind::Demon].contains(&a.kind), "{} at {}", a.id, a.x);
+        }
+        // nor in Eden, but Adam and Eve
+        let eden: Vec<&str> = p.list.iter().filter(|a| (0.0..1.0).contains(&a.x)).map(|a| a.name.as_str()).collect();
+        assert_eq!(eden, ["Adam", "Eve"]);
+    }
+
+    #[test]
+    fn who_has_no_date_stands_where_the_text_first_names_them() {
+        let p = people();
+        // the time a column is under
+        let under = |a: &Person| ERAS[(0..9).rev().find(|e| p.columns[*e] <= a.x).unwrap()];
+        // each alone, and without a date
+        let alone: Vec<&Person> = p.list.iter().filter(|a| a.layer == 2 && a.era.is_none()).collect();
+        assert!(alone.len() > 50);
+        for a in &alone {
+            let r = a.first().unwrap();
+            match r.book.as_str() {
+                "Exod" | "Lev" | "Num" | "Deut" => assert_eq!(under(a), "Egypt and the wilderness", "{}", a.id),
+                "Matt" | "Mark" | "Luke" | "John" | "Acts" | "Rom" => assert_eq!(under(a), "New Testament", "{}", a.id),
+                "Ezra" | "Neh" | "Esth" => assert_eq!(under(a), "Exile and return", "{}", a.id),
+                _ => {}
+            }
+        }
+        // and in the order they appear, left to right, within a time
+        let books = &crate::v11n::kjv().books;
+        let at = |a: &Person| a.first().map(|r| (books.iter().position(|b| b.osis == r.book), r.chapter, r.verse)).unwrap();
+        for x in alone.iter().filter(|a| under(a) == "Egypt and the wilderness") {
+            for y in alone.iter().filter(|a| under(a) == "Egypt and the wilderness" && at(a) > at(x)) {
+                assert!(y.x >= x.x, "{} before {}", y.id, x.id);
+            }
+        }
+        // no two in one place, and no one before who they come from
+        let mut seen = std::collections::HashSet::new();
+        for a in &p.list {
+            assert!(seen.insert((a.x.to_bits(), a.y.to_bits())), "{} on someone else", a.id);
+            assert!(a.up.is_none_or(|u| p.list[u].x < a.x), "{} not after {:?}", a.id, a.up);
+        }
+    }
+
+    #[test]
+    fn who_is_named_together_is_told_from_who_lived_at_another_time() {
+        let p = people();
+        let (with, others) = p.together(p.find("Jesus@Isa.7.14").unwrap());
+        let find = |l: &[(usize, Vec<String>)], id: &str| l.iter().find(|(i, _)| p.list[*i].id == id).map(|(_, v)| v.clone());
+        let peter = with.iter().find(|(i, _)| p.list[*i].name == "Peter").expect("Peter");
+        assert!(peter.1.len() > 10 && peter.1.iter().all(|r| p.list[peter.0].refs.contains(r)));
+        assert!(find(&with, "Nicodemus@Jhn.3.1").is_some_and(|v| v.iter().all(|r| r.starts_with("John."))));
+        // "For the law was given by Moses, but grace and truth came by Jesus Christ"
+        assert!(find(&others, "Moses@Exo.2.10").is_some_and(|v| v.contains(&"John.1.17".to_string())));
+        assert!(find(&with, "Moses@Exo.2.10").is_none());
+        assert!(with.windows(2).all(|w| w[0].1.len() >= w[1].1.len()), "most often first");
     }
 }

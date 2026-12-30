@@ -127,6 +127,8 @@ pub struct Config {
     /// a second Bible shown beside it (each tab keeps its own)
     pub side_by_side: bool,
     pub commentary: String,
+    /// headings folded, or opened, other than they start: "family", "easton"
+    pub folds: Vec<String>,
     pub book: String,
     pub chapter: u16,
     /// the verse at the top of the page when you left it (0: the chapter's top)
@@ -243,6 +245,7 @@ impl Default for Config {
             parallel: String::new(),
             side_by_side: false,
             commentary: String::new(),
+            folds: vec![],
             book: "John".into(),
             chapter: 1,
             dismissed_tips: vec![],

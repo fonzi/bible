@@ -17,7 +17,6 @@ pub(super) struct Controls {
     pub il_next: gtk::Button,
     pub il_prev: gtk::Button,
     pub il_toggle: gtk::ToggleButton,
-    pub listen_b: gtk::Button,
     pub more_pop: gtk::Popover,
     pub next: gtk::Button,
     pub present_b: gtk::Button,
@@ -379,7 +378,7 @@ fn panel_and_tips(r: &Rc<Reader>, ctx: &Rc<Ctx>, c: &Controls) {
 
 /// First fill, then the More menu, listening and the keyboard.
 fn menus(r: &Rc<Reader>, ctx: &Rc<Ctx>, c: &Controls) {
-    let Controls { arcs_b, copy_ch_b, export_b, listen_b, more_pop, present_b, verse_pop, .. } = c.clone();
+    let Controls { arcs_b, copy_ch_b, export_b, more_pop, present_b, verse_pop, .. } = c.clone();
     r.fill_versions();
     r.fill_books();
     r.render();
@@ -460,12 +459,6 @@ fn menus(r: &Rc<Reader>, ctx: &Rc<Ctx>, c: &Controls) {
                 }
             }
             c.show_xref_view(None);
-        });
-        let pl = r.player.clone();
-        let p = more_pop.clone();
-        listen_b.connect_clicked(move |_| {
-            p.popdown();
-            pl.open_player();
         });
         let w = Rc::downgrade(r);
         let p = more_pop.clone();

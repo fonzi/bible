@@ -233,6 +233,8 @@ impl Reader {
 
     /// Draws the row of tabs.
     pub(super) fn fill_tabs(&self) {
+        // (asked before the row is emptied: it can fill the row itself)
+        let changed = self.changed_study().is_some();
         let row = &self.under.tabs_box;
         while let Some(c) = row.first_child() {
             row.remove(&c);
@@ -252,6 +254,22 @@ impl Reader {
         }
         if let Some(s) = &study {
             row.append(&self.study_chip(s));
+            // it shows something else than it was kept with: one press keeps
+            // it as it is now (it was only in a menu, and not found)
+            if changed {
+                let b = gtk::Button::with_label(&crate::i18n::t("Save changes"));
+                b.add_css_class("suggested-action");
+                b.add_css_class("study-save");
+                b.set_widget_name("study-save");
+                b.set_tooltip_text(Some(&format!("{} “{}” (Ctrl+S)", crate::i18n::t("Keep these tabs in"), s.name)));
+                let w = self.me.borrow().clone();
+                b.connect_clicked(move |_| {
+                    if let Some(r) = w.upgrade() {
+                        glib::idle_add_local_once(move || r.update_study());
+                    }
+                });
+                row.append(&b);
+            }
             let sep = gtk::Separator::new(gtk::Orientation::Vertical);
             sep.set_margin_top(8);
             sep.set_margin_bottom(8);
@@ -263,8 +281,12 @@ impl Reader {
         let wide = self.under.root.width();
         let room = if wide > 0 {
             let pill = if self.player.is_shown() { self.player.root.measure(gtk::Orientation::Horizontal, -1).1 } else { 0 };
-            let left = wide - pill - 130 - 170 * studied as i32;
-            ((left / TAB_WIDTH).max(1) as usize).min(most)
+            // (what's in the row already, as wide as it is, and the +)
+            let left = wide - pill - 60 - row.measure(gtk::Orientation::Horizontal, -1).1;
+            let fit = |left: i32| (left / TAB_WIDTH).max(1) as usize;
+            let all = fit(left);
+            // "2 more" takes room too, when there's need of it
+            (if all >= t.len() { all } else { fit(left - 95) }).min(most)
         } else {
             most
         };
@@ -492,12 +514,13 @@ impl Reader {
         add("<Control>Tab|<Control>Page_Down", Box::new(|r| r.step_tab(1)));
         add("<Control><Shift>Tab|<Control><Shift>ISO_Left_Tab|<Control>Page_Up", Box::new(|r| r.step_tab(-1)));
         self.root.add_controller(keys);
-        // and for the mouse: New Tab at the top of the ⋮ menu
-        if let Some(menu) = self.more_box() {
+        // and for the mouse: first under the plus
+        {
+            let menu = &self.plus_box;
             let b = gtk::Button::new();
             let row = gtk::Box::new(gtk::Orientation::Horizontal, 10);
             row.append(&gtk::Image::from_icon_name("tab-new-symbolic"));
-            let l = gtk::Label::new(Some(&crate::i18n::t("New Tab")));
+            let l = gtk::Label::new(Some(&crate::i18n::t("New tab")));
             l.set_xalign(0.0);
             l.set_hexpand(true);
             row.append(&l);
@@ -549,7 +572,7 @@ mod tests {
             let r = Reader::new(&c);
             r.open(&Ref::new("John", 3, 0));
             assert!(!r.under.tabs_row.is_visible(), "one tab: no row");
-            find_named(r.root.upcast_ref(), "menu-new-tab").and_downcast::<gtk::Button>().expect("New Tab in the ⋮ menu").emit_clicked();
+            find_named(r.root.upcast_ref(), "menu-new-tab").and_downcast::<gtk::Button>().expect("New tab under the plus").emit_clicked();
             assert!(r.under.tabs_row.is_visible(), "two tabs: the row");
             r.open(&Ref::new("Num", 21, 0));
             assert_eq!(r.tabs.borrow().items.iter().map(Tab::label).collect::<Vec<_>>(), ["John 3", "Numbers 21"]);

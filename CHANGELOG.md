@@ -1,5 +1,34 @@
 # Changelog
 
+## Unreleased
+
+- **A plus at the top**, after the Bible's name: a new tab, study or note.
+- **One button opens and closes the side panel**, always by the window's own
+  buttons; what's in the panel is chosen in the panel. The three-dot menu is
+  short now: text size, full screen, copy, save.
+- **Save over a study**: "Save changes" shows beside its name when you've
+  changed it, and Ctrl+S does the same, or keeps your tabs as a new study.
+  Keeping one under a name you have asks whether to replace it.
+- Switch study is a plain list: a name, its passages, and one click.
+- **Wikipedia articles on people and on the timeline's events**, downloaded
+  into the app with their pictures and read there. An article counts only if it
+  names one of that person's own verses, so a namesake's never shows. For
+  people there's also the Encyclopædia Britannica of 1911, free and secular.
+- **The family tree links who's named together.** Press someone, and thin gold
+  lines go to everyone of their time named in the same verses; the list says
+  how often, and where.
+- On the tree nobody stands before Adam but God, the angels and the demons.
+  Who has no date stands where the text first names them, and their page says
+  so. Jesus is in gold, as God is.
+- Characters and family trees are in the Reading room, not in the sidebar.
+- The parts of a character's page and of the timeline's panel fold, and stay
+  as you leave them.
+- The commentary is one that covers the book you're reading. If yours has
+  nothing on it, it says so and names those that do.
+- The verse button says "v. 1" in a new chapter, not "Verse".
+- "You're not connected to the internet" showed on the first press, online.
+- The page no longer asks for more than half a screen as the panel closes.
+
 ## 0.23.1
 
 - **In the Flatpak, notes, highlights and studies are kept.** They were gone

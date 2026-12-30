@@ -5,10 +5,10 @@
 
 use scraper::{ElementRef, Html, Node, Selector};
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 use std::io;
 use std::path::PathBuf;
 
-const API: &str = "https://en.wikipedia.org/w/api.php";
 const SITE: &str = "https://en.wikipedia.org";
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -33,6 +33,32 @@ pub struct Article {
     pub url: String,
     pub fetched: String,
     pub blocks: Vec<Block>,
+    /// whose it is: "" for Wikipedia
+    #[serde(default)]
+    pub from: From,
+}
+
+/// Where an article comes from. Both are free to keep: Wikipedia by its
+/// licence, the 1911 Britannica because its copyright has ended.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq)]
+pub enum From {
+    #[default]
+    Wikipedia,
+    Britannica,
+}
+
+const EB: &str = "1911 Encyclopædia Britannica/";
+
+impl From {
+    fn site(self) -> &'static str {
+        match self {
+            From::Wikipedia => SITE,
+            From::Britannica => "https://en.wikisource.org",
+        }
+    }
+    fn api(self) -> String {
+        format!("{}/w/api.php", self.site())
+    }
 }
 
 pub fn dir() -> PathBuf {
@@ -228,10 +254,14 @@ struct Found {
 /// filled in after their licences are checked.
 fn parse(html: &str) -> (Vec<Block>, Vec<(usize, Found)>) {
     let doc = Html::parse_fragment(html);
+    // (the old Britannica's page has its text in a box of its own, after
+    // the site's heading)
     let root_sel = Selector::parse(".mw-parser-output").unwrap();
+    let text_sel = Selector::parse(".prp-pages-output").unwrap();
     let root = doc
-        .select(&root_sel)
+        .select(&text_sel)
         .next()
+        .or_else(|| doc.select(&root_sel).next())
         .unwrap_or_else(|| doc.root_element());
     let img_link = Selector::parse("a[href^=\"/wiki/File:\"]").unwrap();
     let caption_sel = Selector::parse("figcaption, .thumbcaption, .infobox-caption").unwrap();
@@ -368,7 +398,11 @@ pub fn load_text(osis: &str) -> Option<(Article, PathBuf)> {
 /// Fetch and save the article for one book. `article` is the Wikipedia title.
 pub fn fetch(osis: &str, article: &str) -> io::Result<Article> {
     // pictures come from a stricter server: one at a time, gently
-    fetch_with(&Net { json: &get_json, bytes: &get_retry, pause: std::time::Duration::from_millis(600) }, osis, article)
+    fetch_with(&net(), osis, article)
+}
+
+fn net() -> Net<'static> {
+    Net { json: &get_json, bytes: &get_retry, pause: std::time::Duration::from_millis(600) }
 }
 
 /// What a fetch asks the network for (Wikipedia's, or a test's).
@@ -379,6 +413,11 @@ struct Net<'a> {
 }
 
 fn fetch_with(net: &Net, osis: &str, article: &str) -> io::Result<Article> {
+    held(osis, || fetch_place(net, osis, From::Wikipedia, &Place { title: article.into(), section: None }))
+}
+
+/// One download at a time for each article, and `going` while it runs.
+fn held<T>(osis: &str, f: impl FnOnce() -> io::Result<T>) -> io::Result<T> {
     if going(osis).is_some() {
         return Err(io::Error::other("it is downloading already"));
     }
@@ -391,24 +430,47 @@ fn fetch_with(net: &Net, osis: &str, article: &str) -> io::Result<Article> {
     }
     tell(osis, Progress::default());
     let _over = Over(osis);
+    f()
+}
+
+/// An article, or a part of one: a minor person's few lines in a list.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Place {
+    pub title: String,
+    /// its number on the page, and its heading
+    pub section: Option<(String, String)>,
+}
+
+fn fetch_place(net: &Net, osis: &str, from: From, at: &Place) -> io::Result<Article> {
+    let (api, article) = (from.api(), at.title.as_str());
+    let part = at.section.as_ref().map(|(n, _)| format!("&section={n}")).unwrap_or_default();
     let get_json = net.json;
     let get_retry = net.bytes;
     let title = urlencoding::encode(article);
     let j = get_json(&format!(
-        "{API}?action=parse&format=json&formatversion=2&redirects=1&prop=text&disableeditsection=1&disabletoc=1&page={title}"
+        "{api}?action=parse&format=json&formatversion=2&redirects=1&prop=text&disableeditsection=1&disabletoc=1&page={title}{part}"
     ))?;
     let html = j["parse"]["text"]
         .as_str()
         .ok_or_else(|| io::Error::other("no article text"))?;
     let real_title = j["parse"]["title"].as_str().unwrap_or(article).to_string();
     let (mut blocks, pics) = parse(html);
+    if blocks.is_empty() {
+        return Err(io::Error::other("the article is empty"));
+    }
+    let name = |t: &str| at.section.as_ref().map_or(t.trim_start_matches(EB).to_string(), |s| s.1.clone());
+    let link = |t: &str| {
+        let anchor = at.section.as_ref().map(|s| format!("#{}", s.1.replace(' ', "_"))).unwrap_or_default();
+        format!("{}/wiki/{}{anchor}", from.site(), urlencoding::encode(&t.replace(' ', "_")))
+    };
     let d = book_dir(osis);
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d)?;
     // its words can be read while the pictures come
     let words = Article {
-        url: format!("{SITE}/wiki/{}", urlencoding::encode(&real_title.replace(' ', "_"))),
-        title: real_title.clone(),
+        url: link(&real_title),
+        title: name(&real_title),
+        from,
         fetched: chrono::Local::now().format("%Y-%m-%d").to_string(),
         blocks: blocks.clone(),
     };
@@ -421,7 +483,7 @@ fn fetch_with(net: &Net, osis: &str, article: &str) -> io::Result<Article> {
     for chunk in names.chunks(20) {
         let titles = urlencoding::encode(&chunk.join("|")).into_owned();
         if let Ok(j) = get_json(&format!(
-            "{API}?action=query&format=json&formatversion=2&prop=imageinfo&iiprop=url|extmetadata|mime&iiurlwidth=960&titles={titles}"
+            "{api}?action=query&format=json&formatversion=2&prop=imageinfo&iiprop=url|extmetadata|mime&iiurlwidth=960&titles={titles}"
         )) {
             for p in j["query"]["pages"].as_array().into_iter().flatten() {
                 let t = p["title"].as_str().unwrap_or("").to_string();
@@ -499,14 +561,192 @@ fn fetch_with(net: &Net, osis: &str, article: &str) -> io::Result<Article> {
         );
     }
     let a = Article {
-        url: format!("{SITE}/wiki/{}", urlencoding::encode(&real_title.replace(' ', "_"))),
-        title: real_title,
+        url: link(&real_title),
+        title: name(&real_title),
+        from,
         fetched: chrono::Local::now().format("%Y-%m-%d").to_string(),
         blocks,
     };
     std::fs::write(d.join("article.json"), serde_json::to_string(&a)?)?;
     let _ = std::fs::remove_file(d.join("text.json"));
     Ok(a)
+}
+
+/// Who an article should be about, told apart from others of the name by the
+/// verses that name them.
+#[derive(Clone, Debug, Default)]
+pub struct Who {
+    pub names: Vec<String>,
+    /// the first book that names them: "Numbers"
+    pub book: String,
+    pub verses: HashSet<(String, u16, u16)>,
+    /// the verses of the others with the same name
+    pub others: Vec<HashSet<(String, u16, u16)>>,
+}
+
+/// "1 Kings xi. 7" as "1 Kings 11:7": the old Britannica's way.
+fn arabic(text: &str) -> String {
+    let words: Vec<&str> = text.split_whitespace().collect();
+    let mut out = String::with_capacity(text.len());
+    let mut skip = false;
+    for (i, w) in words.iter().enumerate() {
+        let bare = w.trim_end_matches('.');
+        let next = words.get(i + 1).is_some_and(|n| n.starts_with(|c: char| c.is_ascii_digit()));
+        if !skip && !out.is_empty() {
+            out.push(' ');
+        }
+        skip = false;
+        match (w.ends_with('.') && next).then(|| roman(bare)).flatten() {
+            Some(n) => {
+                out.push_str(&format!("{n}:"));
+                skip = true;
+            }
+            None => out.push_str(w),
+        }
+    }
+    out
+}
+
+fn roman(w: &str) -> Option<u16> {
+    let of = |c| Some(match c { 'i' => 1, 'v' => 5, 'x' => 10, 'l' => 50, 'c' => 100, _ => return None });
+    let v: Vec<u16> = w.chars().map(of).collect::<Option<_>>()?;
+    (!v.is_empty()).then(|| (0..v.len()).map(|i| if v.get(i + 1).is_some_and(|n| *n > v[i]) { -(v[i] as i32) } else { v[i] as i32 }).sum::<i32>() as u16)
+}
+
+/// The verses a page cites. "Numbers 7:72, 77" and "31:1-8" count each.
+fn cited(text: &str) -> HashSet<(String, u16, u16)> {
+    let text = arabic(&text.replace('\u{a0}', " "));
+    let mut out = HashSet::new();
+    for f in bible_core::refs::find_refs(&text) {
+        if f.r.verse == 0 {
+            continue;
+        }
+        out.insert((f.r.book.clone(), f.r.chapter, f.r.verse));
+        // what follows the first verse, as far as it's only numbers
+        let said = &text[f.start..];
+        let Some(colon) = said.find(':') else { continue };
+        let tail: String = said[colon + 1..].chars().take_while(|c| c.is_ascii_digit() || " ,-–".contains(*c)).collect();
+        for part in tail.split(',') {
+            let mut ends = part.split(['-', '–']).filter_map(|n| n.trim().parse::<u16>().ok());
+            if let Some(a) = ends.next() {
+                let b = ends.next().filter(|b| *b >= a && *b - a < 60).unwrap_or(a);
+                out.extend((a..=b).map(|v| (f.r.book.clone(), f.r.chapter, v)));
+            }
+        }
+    }
+    out
+}
+
+/// "Zechariah (New Testament figure)" and "Elhanan, son of Jair" are called
+/// by the name itself; "Book of Ruth" and "Moses in Islam" aren't.
+fn called(title: &str, names: &[String]) -> bool {
+    let t = title.trim_start_matches(EB);
+    let base = t.split([',', '(']).next().unwrap_or(t).trim();
+    let base = [" of Judah", " of Israel"].iter().fold(base, |b, e| b.strip_suffix(e).unwrap_or(b));
+    names.iter().any(|n| n.eq_ignore_ascii_case(base))
+}
+
+const LISTS: [&str; 3] = ["List of minor Hebrew Bible figures, A–K", "List of minor Hebrew Bible figures, L–Z", "List of minor New Testament figures"];
+
+/// The article about this very person, or None when there isn't one that's
+/// surely theirs. It has to be a real article (never a page of search results
+/// or a list of meanings), called by their name, and citing a verse that
+/// names them, more of theirs than of anyone else with the name.
+fn find(net: &Net, from: From, who: &Who) -> io::Result<Option<Place>> {
+    let api = from.api();
+    let before = if from == From::Britannica { EB } else { "" };
+    let names: Vec<&String> = who.names.iter().take(3).collect();
+    let more: &[&str] = match from {
+        From::Wikipedia => &["", " (biblical figure)", " (prophet)", " (king)", " (biblical person)", " (Bible)", " (apostle)", " (angel)", " of Judah", " of Israel", " (New Testament figure)", " (Genesis)"],
+        From::Britannica => &["", " (Bible)", " (New Testament)", " (Old Testament)", " (prophet)", " (king of Judah)", " (king of Israel)"],
+    };
+    let ask: Vec<String> = names.iter().flat_map(|n| more.iter().map(move |m| format!("{before}{n}{m}"))).collect();
+    let mut places: Vec<Place> = vec![];
+    let mut lists: Vec<String> = vec![];
+    let mut put = |t: &str| {
+        if LISTS.contains(&t) {
+            lists.push(t.into());
+        } else if !places.iter().any(|p| p.title == t) {
+            places.push(Place { title: t.into(), section: None });
+        }
+    };
+    let q = urlencoding::encode(&ask.join("|")).into_owned();
+    let j = (net.json)(&format!("{api}?action=query&format=json&formatversion=2&redirects=1&prop=description&titles={q}"))?;
+    let missing = |p: &serde_json::Value| p["missing"].as_bool() == Some(true) || p["title"].as_str().is_none();
+    for p in j["query"]["pages"].as_array().into_iter().flatten().filter(|p| !missing(p)) {
+        let about = p["description"].as_str().unwrap_or("");
+        if !["Topics referred to by the same term", "given name", "surname", "Name list"].iter().any(|d| about.contains(d)) {
+            put(p["title"].as_str().unwrap_or_default());
+        }
+    }
+    // and what its search finds, if it's called by the name
+    let words = match from {
+        From::Wikipedia => format!("{} Bible {}", who.names[0], who.book),
+        From::Britannica => format!("intitle:\"1911 Encyclopædia Britannica\" intitle:\"{}\"", who.names[0]),
+    };
+    let j = (net.json)(&format!("{api}?action=query&format=json&formatversion=2&list=search&srlimit=10&srprop=&srsearch={}", urlencoding::encode(&words)))?;
+    for t in j["query"]["search"].as_array().into_iter().flatten().filter_map(|h| h["title"].as_str()) {
+        if t.starts_with(before) && (called(t, &who.names) || LISTS.contains(&t)) {
+            put(t);
+        }
+    }
+    places.truncate(8);
+    let theirs = |place: &Place| -> io::Result<usize> {
+        let part = place.section.as_ref().map(|(n, _)| format!("&section={n}")).unwrap_or_default();
+        let j = (net.json)(&format!("{api}?action=parse&format=json&formatversion=2&redirects=1&prop=text&disableeditsection=1&page={}{part}", urlencoding::encode(&place.title)))?;
+        let said = cited(&strip_tags(j["parse"]["text"].as_str().unwrap_or("")));
+        let n = |v: &HashSet<(String, u16, u16)>| said.intersection(v).count();
+        let (mine, most) = (n(&who.verses), who.others.iter().map(n).max().unwrap_or(0));
+        // a list's lines on a name can be on all who have it, one by one
+        Ok(if place.section.is_some() || mine > most { mine } else { 0 })
+    };
+    let mut best: Option<(usize, Place)> = None;
+    for p in places {
+        let n = theirs(&p)?;
+        if n > best.as_ref().map_or(0, |b| b.0) {
+            best = Some((n, p));
+        }
+        if best.as_ref().is_some_and(|b| b.0 >= 12) {
+            break;
+        }
+    }
+    if best.is_some() || from == From::Britannica {
+        return Ok(best.map(|b| b.1));
+    }
+    // no article of their own: their lines in the lists of the lesser known
+    let new = {
+        let at = |osis: &str| bible_core::v11n::kjv().books.iter().position(|b| b.osis == osis);
+        bible_core::refs::canonical_book(&who.book).and_then(|b| at(&b)).is_some_and(|i| Some(i) >= at("Matt"))
+    };
+    let first = who.names[0].chars().next().unwrap_or('A').to_ascii_uppercase();
+    lists.push(LISTS[if new { 2 } else { usize::from(first > 'K') }].into());
+    lists.dedup();
+    for title in lists {
+        let j = (net.json)(&format!("{api}?action=parse&format=json&formatversion=2&redirects=1&prop=sections&page={}", urlencoding::encode(&title)))?;
+        for s in j["parse"]["sections"].as_array().into_iter().flatten() {
+            let (line, n) = (strip_tags(s["line"].as_str().unwrap_or("")), s["index"].as_str().unwrap_or(""));
+            if n.is_empty() || !who.names.iter().any(|x| x.eq_ignore_ascii_case(&line)) {
+                continue;
+            }
+            let p = Place { title: title.clone(), section: Some((n.into(), line)) };
+            if theirs(&p)? > 0 {
+                return Ok(Some(p));
+            }
+        }
+    }
+    Ok(None)
+}
+
+/// Finds the article on someone and keeps it. False: there isn't one.
+pub fn fetch_about(key: &str, from: From, who: &Who) -> io::Result<bool> {
+    about_with(&net(), key, from, who)
+}
+
+fn about_with(net: &Net, key: &str, from: From, who: &Who) -> io::Result<bool> {
+    held(key, || {
+        let Some(at) = find(net, from, who)? else { return Ok(false) };
+        fetch_place(net, key, from, &at).map(|_| true)
+    })
 }
 
 #[cfg(test)]
@@ -655,5 +895,167 @@ mod verse_link_tests {
         // GTK labels add <a> on top of Pango's markup; the rest must be valid Pango
         let plain = m.replace("</a>", "").replace(r#"<a href="bible://John.3.16">"#, "");
         assert!(gtk::pango::parse_markup(&plain, '\0').is_ok(), "{m}");
+    }
+}
+
+#[cfg(test)]
+mod finding_tests {
+    use super::*;
+    use serde_json::json;
+
+    fn who(id: &str) -> Who {
+        crate::characters::who_is(id)
+    }
+
+    /// An encyclopedia of a few pages, in the shapes Wikipedia's own answers
+    /// have (the words are ours).
+    fn pages(url: &str) -> io::Result<serde_json::Value> {
+        let url = urlencoding::decode(url).unwrap().replace('+', " ");
+        let page = |t: &str| url.contains(&format!("page={t}&")) || url.ends_with(&format!("page={t}"));
+        let text = |x: &str| Ok(json!({"parse": {"title": "", "text": format!("<div class=\"mw-parser-output\"><p>{x}</p></div>")}}));
+        let list = "List of minor Hebrew Bible figures, L–Z";
+        if url.contains("list=search") {
+            let hits: &[&str] = if url.contains("Zechariah") {
+                &["Book of Zechariah", "Zechariah (New Testament figure)"]
+            } else if url.contains("Elkanah") {
+                &["Elkanah", "List of minor Hebrew Bible figures, A–K"]
+            } else if url.contains("Pagiel") {
+                &[list]
+            } else if url.contains("Molech") {
+                &["Moloch", "Book of Leviticus", "Abomination (Bible)"]
+            } else {
+                &[]
+            };
+            return Ok(json!({"query": {"search": hits.iter().map(|t| json!({"title": t})).collect::<Vec<_>>()}}));
+        }
+        if url.contains("prop=description") {
+            let mut found = vec![json!({"title": "Nobody (king)", "missing": true})];
+            let mut have = |asked: &str, title: &str, about: &str| {
+                if url.contains(&format!("={asked}|")) || url.contains(&format!("|{asked}|")) {
+                    found.push(json!({"title": title, "description": about}));
+                }
+            };
+            have("Zur", "Zur", "Topics referred to by the same term");
+            have("Molech", "Moloch", "Canaanite deity");
+            have("Pagiel", list, "");
+            have("Zechariah (Hebrew prophet)", "Zechariah (Hebrew prophet)", "Biblical prophet");
+            have("Zechariah (prophet)", "Zechariah (Hebrew prophet)", "Biblical prophet");
+            have("1911 Encyclopædia Britannica/Moloch", "1911 Encyclopædia Britannica/Moloch", "");
+            return Ok(json!({"query": {"pages": found}}));
+        }
+        if url.contains("prop=sections") {
+            return Ok(json!({"parse": {"sections": [{"line": "L", "index": "1"}, {"line": "Ochran", "index": "40"}, {"line": "<i>Pagiel</i>", "index": "41"}, {"line": "Zur", "index": "90"}]}}));
+        }
+        if url.contains("section=41") {
+            return text("<b>Pagiel</b> was a son of Ochran and led Asher (Numbers 1:13, 7:72).");
+        }
+        if url.contains("section=90") {
+            return text("Two men: a king of Midian in Numbers 31:8, and a son of Jeiel in 1 Chronicles 8:30.");
+        }
+        if page("Elkanah") {
+            return text("The husband of Hannah and father of Samuel: 1 Samuel 1:1, 1:4, 1:8, 1:19, 2:11, 2:20 and 1 Chronicles 6:27, 6:34.");
+        }
+        if page("Moloch") {
+            return text("Named in Leviticus 18:21, Leviticus 20:2–5 and 2 Kings 23:10.");
+        }
+        if page("1911 Encyclopædia Britannica/Moloch") {
+            return Ok(json!({"parse": {"title": "1911 Encyclopædia Britannica/Moloch", "text": "<div class=\"mw-parser-output\"><div><p>See also Wikipedia</p></div><div class=\"prp-pages-output\"><p><b>MOLOCH,</b> a god (Lev. xviii.&#160;21; 1&#160;Kings xi.&#160;7).</p></div></div>"}}));
+        }
+        if page("Zechariah (Hebrew prophet)") {
+            return text("The prophet of Zechariah 1:1, 1:7, 7:1 and 7:8, named in Ezra 5:1 and 6:14.");
+        }
+        if page("Zechariah (New Testament figure)") {
+            return text("The priest of Luke 1:5, 1:12, 1:13, 1:18 and 1:67, father of John.");
+        }
+        Err(io::Error::other(format!("asked for {url}")))
+    }
+
+    fn look(from: From, id: &str) -> Option<Place> {
+        let bytes = |_: &str| -> io::Result<Vec<u8>> { Err(io::Error::other("no pictures")) };
+        find(&Net { json: &pages, bytes: &bytes, pause: std::time::Duration::ZERO }, from, &who(id)).unwrap()
+    }
+
+    /// The owner: "Pagiel Bible Numbers" and "Molech Bible Leviticus" were
+    /// pages of search results, and some led to someone else.
+    #[test]
+    fn the_article_is_about_this_very_person_or_there_is_none() {
+        // a page of his own, though it's called otherwise
+        assert_eq!(look(From::Wikipedia, "Molech@Lev.18.21").unwrap().title, "Moloch");
+        // his own few lines in the list, not the list
+        let p = look(From::Wikipedia, "Pagiel@Num.1.13").unwrap();
+        assert_eq!(p.section, Some(("41".into(), "Pagiel".into())));
+        // "Zur" is a page of meanings: never that
+        let z = look(From::Wikipedia, "Zur@Num.31.8").unwrap();
+        assert_eq!(z.section.unwrap().1, "Zur");
+        // two of one name, each to his own
+        assert_eq!(look(From::Wikipedia, "Zechariah@Ezr.5.1").unwrap().title, "Zechariah (Hebrew prophet)");
+        assert_eq!(look(From::Wikipedia, "Zechariah@Luk.1.5").unwrap().title, "Zechariah (New Testament figure)");
+        // the owner's: a warrior at Ziklag, and not Samuel's father
+        assert_eq!(look(From::Wikipedia, "Elkanah@1Ch.12.6"), None);
+        assert_eq!(look(From::Wikipedia, "Elkanah@1Sa.1.1").unwrap().title, "Elkanah");
+        // and none of them for a third
+        assert_eq!(look(From::Wikipedia, "Zechariah@1Ch.5.7"), None);
+        // the old Britannica writes its verses in Roman numbers
+        assert_eq!(look(From::Britannica, "Molech@Lev.18.21").unwrap().title, "1911 Encyclopædia Britannica/Moloch");
+        assert_eq!(look(From::Britannica, "Pagiel@Num.1.13"), None);
+    }
+
+    #[test]
+    fn a_part_and_the_old_britannica_are_kept_as_what_they_are() {
+        crate::testutil::isolate();
+        let bytes = |_: &str| -> io::Result<Vec<u8>> { Err(io::Error::other("no pictures")) };
+        let net = Net { json: &pages, bytes: &bytes, pause: std::time::Duration::ZERO };
+        assert!(about_with(&net, "person-t-pagiel", From::Wikipedia, &who("Pagiel@Num.1.13")).unwrap());
+        let (a, _) = load("person-t-pagiel").unwrap();
+        assert_eq!((a.title.as_str(), a.blocks.len()), ("Pagiel", 1));
+        assert!(a.url.ends_with("#Pagiel"), "{}", a.url);
+        assert!(about_with(&net, "person-t-moloch", From::Britannica, &who("Molech@Lev.18.21")).unwrap());
+        let (a, _) = load("person-t-moloch").unwrap();
+        assert!(a.from == From::Britannica && a.title == "Moloch" && a.url.starts_with("https://en.wikisource.org/wiki/1911"));
+        assert!(matches!(&a.blocks[..], [Block::Para { markup }] if markup.contains("MOLOCH")), "the article, not the page round it: {:?}", a.blocks);
+        // nothing: nothing's kept, and it can be asked again
+        assert!(!about_with(&net, "person-t-zech", From::Wikipedia, &who("Zechariah@1Ch.5.7")).unwrap());
+        assert!(load("person-t-zech").is_none() && going("person-t-zech").is_none());
+        for k in ["person-t-pagiel", "person-t-moloch"] {
+            remove(k);
+        }
+    }
+
+    #[test]
+    fn verses_are_read_however_they_re_written() {
+        let has = |t: &str, b: &str, c, v| cited(t).contains(&(b.to_string(), c, v));
+        assert!(has("Numbers 7:72, 77", "Num", 7, 77) && has("Num 31:1-8", "Num", 31, 8));
+        assert!(has("in 1\u{a0}Kings xi. 7, always", "1Kgs", 11, 7) && has("(Jer. vii. 31)", "Jer", 7, 31));
+        assert_eq!((roman("xxiii"), roman("iv"), roman("Lev")), (Some(23), Some(4), None));
+    }
+
+    /// Every article the timeline names is there, and is one.
+    #[test]
+    #[ignore = "needs the internet; run with --ignored download_urls"]
+    fn download_urls_timeline_articles() {
+        let all: std::collections::BTreeSet<&str> = bible_core::timeline::timeline().events.iter().map(|e| e.wiki.as_str()).collect();
+        let all: Vec<&str> = all.into_iter().collect();
+        let mut bad = vec![];
+        for some in all.chunks(50) {
+            let j = get_json(&format!("{}?action=query&format=json&formatversion=2&redirects=1&prop=description&titles={}", From::Wikipedia.api(), urlencoding::encode(&some.join("|")))).unwrap();
+            for p in j["query"]["pages"].as_array().unwrap() {
+                if p["missing"].as_bool() == Some(true) || p["description"].as_str().unwrap_or("").contains("Topics referred to") {
+                    bad.push(p["title"].to_string());
+                }
+            }
+        }
+        assert!(bad.is_empty(), "no such article: {bad:?}");
+    }
+
+    /// The real ones, for people the owner looked up.
+    #[test]
+    #[ignore = "needs the internet; run with --ignored download_urls"]
+    fn download_urls_articles_on_people() {
+        for (id, want) in [("Molech@Lev.18.21", "Moloch"), ("Pagiel@Num.1.13", "Pagiel"), ("Zur@Num.31.8", "Zur"), ("Ruth@Rut.1.4", "Ruth"), ("Nicodemus@Jhn.3.1", "Nicodemus"), ("Zechariah@Luk.1.5", "Zechariah (New Testament figure)")] {
+            let got = find(&net(), From::Wikipedia, &who(id)).unwrap();
+            let name = got.as_ref().map(|p| p.section.as_ref().map_or(p.title.clone(), |s| s.1.clone())).unwrap_or_default();
+            assert!(name.starts_with(want), "{id}: {got:?}");
+        }
+        assert!(find(&net(), From::Britannica, &who("Molech@Lev.18.21")).unwrap().is_some());
     }
 }

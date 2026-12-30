@@ -41,9 +41,9 @@ pub const STEPS: [Step; 5] = [
     },
     Step {
         page: "bible",
-        target: "view-switches",
+        target: "drawer",
         title: "Beside the text",
-        body: "Commentary, notes, cross-references and maps open in the side panel. Turn on as many as you like.",
+        body: "Commentary, notes, cross-references and maps open in the side panel. This button opens and closes it.",
         beside: false,
     },
     Step {

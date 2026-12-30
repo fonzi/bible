@@ -1,6 +1,9 @@
 //! Timeline: lanes of biblical history, kings, prophets, who was in power,
 //! world events and church history, drawn on one zoomable time axis.
 
+use crate::article::Want;
+use crate::i18n::t;
+use crate::sections::folding;
 use crate::ctx::{sidebar_button, Ctx, Section};
 use adw::prelude::*;
 use bible_core::timeline::{self, ref_label, span, Event};
@@ -754,11 +757,6 @@ impl TimelineView {
             self.detail.append(&s);
         }
         if !e.refs.is_empty() {
-            let h = gtk::Label::new(Some(crate::i18n::t("In the Bible").as_str()));
-            h.set_xalign(0.0);
-            h.set_margin_top(10);
-            h.add_css_class("heading");
-            self.detail.append(&h);
             let list = gtk::ListBox::new();
             list.add_css_class("boxed-list");
             list.set_selection_mode(gtk::SelectionMode::None);
@@ -775,7 +773,25 @@ impl TimelineView {
                 row.connect_activated(move |_| ctx.open_ref(&rf));
                 list.append(&row);
             }
-            self.detail.append(&list);
+            self.detail.append(&folding(&self.ctx, "time-bible", "bibleapp-book-symbolic", &t("In the Bible"), "", &list, false));
+        }
+        // Wikipedia's article on it, kept once it's downloaded
+        if !e.wiki.is_empty() {
+            let clean = |x: &str| x.to_lowercase().replace(|c: char| !c.is_ascii_alphanumeric(), "-");
+            let key = format!("{}time-{}-{}", crate::wiki::PERSON, clean(&e.lane), clean(&e.title));
+            let (k, title) = (key.clone(), e.wiki.as_str());
+            let want = Want {
+                key,
+                say: format!("{} “{}”. {}", t("The article"), e.wiki, t("It downloads once, with its pictures, and then reads offline.")),
+                label: t("Get the Article"),
+                none: String::new(),
+                get: std::sync::Arc::new(move || crate::wiki::fetch(&k, title).map(|_| true)),
+            };
+            let b = gtk::Box::new(gtk::Orientation::Vertical, 8);
+            b.set_widget_name("time-wikipedia");
+            b.set_margin_start(6);
+            crate::article::kept_or_offered(&self.ctx, &Rc::new(want), &b);
+            self.detail.append(&folding(&self.ctx, "time-wikipedia", "bibleapp-book-symbolic", "Wikipedia", "", &b, false));
         }
         // what else was happening
         let around: Vec<&Event> = tl
@@ -793,11 +809,6 @@ impl TimelineView {
             .take(8)
             .collect();
         if !around.is_empty() {
-            let h = gtk::Label::new(Some(crate::i18n::t("At the same time").as_str()));
-            h.set_xalign(0.0);
-            h.set_margin_top(10);
-            h.add_css_class("heading");
-            self.detail.append(&h);
             let list = gtk::ListBox::new();
             list.add_css_class("boxed-list");
             list.set_selection_mode(gtk::SelectionMode::None);
@@ -832,7 +843,7 @@ impl TimelineView {
                 });
                 list.append(&row);
             }
-            self.detail.append(&list);
+            self.detail.append(&folding(&self.ctx, "time-around", "document-open-recent-symbolic", &t("At the same time"), "", &list, false));
         }
         let mut src = lane.map(|l| l.source.clone()).unwrap_or_default();
         if let Some(n) = &e.note {

@@ -159,11 +159,12 @@ flowchart LR
     ccel["CCEL<br/>ccel.org<br/>Church fathers"]
     tz["Tanzil<br/>tanzil.net<br/>Quran text and transliteration"]
     au["OpenBible.com<br/>Berean Standard Bible audio"]
-    wp["Wikipedia<br/>en.wikipedia.org<br/>Book introductions, church history"]
+    wp["Wikipedia<br/>en.wikipedia.org<br/>Articles on books, people and history"]
+    ws["Wikisource<br/>en.wikisource.org<br/>Britannica, 1911"]
   end
   gh["GitHub<br/>api.github.com<br/>update check (not in the Flatpak)"]
   app --> cw & eb & xi
-  app --> step & ccel & tz & au & wp
+  app --> step & ccel & tz & au & wp & ws
   app -.-> gh
 ```
 
@@ -192,6 +193,7 @@ that an AI wrote.
 
 - OpenBible.info: cross-references, and where places are, CC BY 4.0
 - Wikipedia: book introductions and articles, CC BY-SA 4.0
+- Encyclopædia Britannica, 1911, from Wikisource: articles on people, public domain
 - CrossWire Bible Society and eBible.org: Bibles, commentaries and books,
   each under its own licence
 - Christian Classics Ethereal Library: the church fathers, public domain
