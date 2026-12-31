@@ -127,6 +127,8 @@ pub struct Reader {
     /// The chapter on the page, and which redrawing of it finds its place.
     rendered: RefCell<(String, u16)>,
     place_turn: Cell<u32>,
+    /// the last of those that arrived: until then the page isn't anywhere yet
+    settled: Cell<u32>,
     /// which going-somewhere the keyboard is on its way after
     landing: Cell<u32>,
     /// the page has been on screen: its passage is one you were at
@@ -382,6 +384,7 @@ impl Reader {
             user_scrolled: Cell::new(false),
             rendered: Default::default(),
             place_turn: Cell::new(0),
+            settled: Cell::new(0),
             landing: Cell::new(0),
             seen: Cell::new(false),
             tabs_wide: Cell::new(0),
@@ -1622,7 +1625,8 @@ impl Reader {
         // now, and again until it stays there: the page may still be being
         // laid out (two tabs pressed quickly left it at the chapter's end)
         let (turn, w, still, tries, ours) = (self.place_turn.get(), self.me.borrow().clone(), Cell::new(0), Cell::new(0), Cell::new(f64::NAN));
-        let go = move || {
+        let w2 = w.clone();
+        let step = move || {
             if !w.upgrade().is_some_and(|r| r.place_turn.get() == turn && !r.user_scrolled.get() && r.menu.upgrade().is_none()) {
                 // (nor under an open menu: it would close)
                 return glib::ControlFlow::Break;
@@ -1658,6 +1662,13 @@ impl Reader {
             // don't count, or it's left at its top)
             tries.set(tries.get() + if to.is_some() { 10 } else { 1 });
             if still.get() >= 3 || tries.get() >= 400 { glib::ControlFlow::Break } else { glib::ControlFlow::Continue }
+        };
+        let go = move || {
+            let on = step();
+            if let Some(r) = w2.upgrade().filter(|_| on.is_break()) {
+                r.arrived_at(turn);
+            }
+            on
         };
         glib::idle_add_local_once(move || {
             if go().is_continue() {
@@ -2084,13 +2095,18 @@ impl Reader {
         // be taken before the page is long enough again
         let (w, tries) = (self.me.borrow().clone(), Cell::new(0));
         glib::timeout_add_local(std::time::Duration::from_millis(10), move || {
-            let Some(r) = w.upgrade().filter(|r| r.place_turn.get() == turn && !r.user_scrolled.get()) else { return glib::ControlFlow::Break };
+            let Some(r) = w.upgrade().filter(|r| r.place_turn.get() == turn) else { return glib::ControlFlow::Break };
+            if r.user_scrolled.get() {
+                r.arrived_at(turn);
+                return glib::ControlFlow::Break;
+            }
             let adj = r.scroller.vadjustment();
             adj.set_value(at);
             // (until it's laid out, it can be too short for the place)
             let long_enough = adj.upper() - adj.page_size() >= at;
             tries.set(tries.get() + if long_enough { 20 } else { 1 });
             if (adj.value() - at).abs() < 0.5 && tries.get() > 160 || tries.get() > 1200 {
+                r.arrived_at(turn);
                 glib::ControlFlow::Break
             } else {
                 glib::ControlFlow::Continue

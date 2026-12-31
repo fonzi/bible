@@ -47,6 +47,13 @@ impl Reader {
         });
     }
 
+    /// One of the page's own moves is over.
+    pub(super) fn arrived_at(&self, turn: u32) {
+        if self.place_turn.get() == turn {
+            self.settled.set(turn);
+        }
+    }
+
     /// Where the page is, unless it's at the chapter's top.
     pub(super) fn place_now(&self) -> Option<(u16, f64)> {
         let at = self.scroller.vadjustment().value();
@@ -62,7 +69,11 @@ impl Reader {
         self.place_turn.set(turn);
         let (w, still, tries) = (self.me.borrow().clone(), Cell::new(0), Cell::new(0));
         glib::timeout_add_local(std::time::Duration::from_millis(20), move || {
-            let Some(r) = w.upgrade().filter(|r| r.place_turn.get() == turn && !r.user_scrolled.get()) else { return glib::ControlFlow::Break };
+            let Some(r) = w.upgrade().filter(|r| r.place_turn.get() == turn) else { return glib::ControlFlow::Break };
+            if r.user_scrolled.get() {
+                r.arrived_at(turn);
+                return glib::ControlFlow::Break;
+            }
             let adj = r.scroller.vadjustment();
             let rows = r.verse_rows();
             // (laid out: the last verse is below the first, and the page as long)
@@ -77,7 +88,11 @@ impl Reader {
                 }
             }
             tries.set(tries.get() + 1);
-            if still.get() > 15 || tries.get() > 500 { glib::ControlFlow::Break } else { glib::ControlFlow::Continue }
+            if still.get() > 15 || tries.get() > 500 {
+                r.arrived_at(turn);
+                return glib::ControlFlow::Break;
+            }
+            glib::ControlFlow::Continue
         });
     }
 

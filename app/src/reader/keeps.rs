@@ -1144,6 +1144,11 @@ fn a_tab_is_where_you_left_it() {
             wait(1500);
             assert_eq!((r.piled.get(), r.place_now().map(|p| p.0)), (under, Some(was)));
         }
+        // (as the next test expects to find it: they share a home)
+        r.par_toggle.set_active(false);
+        *r.tabs.borrow_mut() = Default::default();
+        r.save_tabs();
         win.close();
+        clean(&c);
     });
 }

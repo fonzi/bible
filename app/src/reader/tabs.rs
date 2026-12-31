@@ -189,8 +189,16 @@ impl Reader {
 
     /// Brings tab `i` to the front.
     pub fn select_tab(&self, i: usize) {
+        let before = self.tabs.borrow().items.get(self.tabs.borrow().active).cloned();
         self.sync_tab();
-        let seen = self.place_now().map(|(v, into)| (v, (into * 1000.0) as u16));
+        // (tabs pressed quickly: the page hasn't got where it's going, and
+        // where it is on the way is no place of yours)
+        let seen = if self.settled.get() == self.place_turn.get() {
+            self.place_now().map(|(v, into)| (v, (into * 1000.0) as u16))
+        } else {
+            let st = self.state.borrow();
+            before.filter(|b| b.book == st.book && b.chapter == st.chapter && b.verse == st.sel).and_then(|b| b.seen)
+        };
         let tab = {
             let mut t = self.tabs.borrow_mut();
             let on = t.active;
