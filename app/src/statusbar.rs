@@ -103,7 +103,8 @@ impl Bar {
 
     /// Whatever is being read aloud stops: something else is about to be.
     pub fn hush(&self) {
-        if let Some(a) = self.aloud.borrow().as_ref().filter(|a| (a.now)().is_some_and(|n| n.playing)) {
+        // (paused too: its Play button would start it over the other)
+        if let Some(a) = self.aloud.borrow().as_ref().filter(|a| (a.now)().is_some()) {
             (a.stop)();
         }
     }

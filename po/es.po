@@ -2266,3 +2266,12 @@ msgstr "cincuenta historias con dibujos"
 
 msgid "Remove the stories"
 msgstr "Quitar las historias"
+
+msgid "Some of the pictures aren’t here yet."
+msgstr "Todavía faltan algunos dibujos."
+
+msgid "Get the Rest"
+msgstr "Descargar el resto"
+
+msgid "Looking…"
+msgstr "Buscando…"

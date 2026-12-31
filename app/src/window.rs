@@ -343,6 +343,8 @@ pub fn build(app: &adw::Application, present: bool) -> Rc<Ctx> {
     let stack = gtk::Stack::new();
     // size to the page on show, so one wide page can't widen the window
     stack.set_hhomogeneous(false);
+    // nor a tall one push the bar at the bottom off a small window
+    stack.set_vhomogeneous(false);
     stack.set_transition_type(gtk::StackTransitionType::Crossfade);
     stack.set_transition_duration(180);
     let _ = ctx.stack.set(stack.clone());

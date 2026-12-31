@@ -366,6 +366,18 @@ once its test is in the app's own suite.
 | 327 | A slow download could seem stuck: only the logo turned | owner | medium |
 | 328 | After Download All, Browse still offered what was just downloaded | own check, before release | medium |
 | 329 | On a busy computer, a tab or verse could open at the top of its chapter. Seen once in 20 runs, not made to happen since; the likely cause is fixed | the suite, once | medium |
+| 330 | Point at a word tagged with several and one of them was picked, or the dictionary's form shown as the text's | QA, 0.25 | medium |
+| 331 | A module's update stopped halfway left half of the new one in the old one's place | QA, 0.25 | high |
+| 332 | An article fetched again without its pictures replaced the one that had them | QA, 0.25 | medium |
+| 333 | Try Again while offline, or while its list was at it, lost what had failed | QA, 0.25 | medium |
+| 334 | Find's count could be the last Bible's; ’ and æ weren't found; a verse could be listed twice, out of the Bible's order | QA, 0.25 | medium |
+| 335 | Find stayed open over a book's introduction, and Esc left the keyboard nowhere | QA, 0.25 | low |
+| 336 | The little friend stood still all session if the app opened with a splash | QA, 0.25 | high |
+| 337 | Stop, while a story's recording was still downloading, started the computer's voice instead | QA, 0.25 | high |
+| 338 | Story covers stayed blank if the list was seen before the pictures came, and nothing offered the rest | QA, 0.25 | medium |
+| 339 | A switch in Preferences, or a download ending, took the children's Bible back to verse 1 or stopped its reading | QA, 0.25 | medium |
+| 340 | A paused reading's Play in the bar could sound over another | QA, 0.25 | low |
+| 341 | In a small window the page behind pushed the bar at the bottom off its edge | own check, 0.25 | medium |
 
 ## Open
 

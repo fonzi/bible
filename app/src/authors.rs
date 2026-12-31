@@ -298,7 +298,7 @@ mod tests {
             // words show before the pictures (the owner: "no showing it's active?")
             let dir = crate::wiki::dir().join(key(aug));
             std::fs::create_dir_all(&dir).unwrap();
-            let some = |words: &str| serde_json::to_string(&crate::wiki::Article { title: "Augustine of Hippo".into(), url: String::new(), fetched: String::new(), blocks: vec![crate::wiki::Block::Para { markup: words.into() }], from: Default::default(), rev: 0, checked: String::new() }).unwrap();
+            let some = |words: &str| serde_json::to_string(&crate::wiki::Article { title: "Augustine of Hippo".into(), url: String::new(), fetched: String::new(), blocks: vec![crate::wiki::Block::Para { markup: words.into() }], from: Default::default(), rev: 0, checked: String::new(), short: false }).unwrap();
             crate::wiki::pretend(&key(aug), Some(crate::wiki::Progress::default()));
             let p = page(&c, aug, "npnf107", None, "About Augustine");
             let win = crate::testutil::in_window(&p);
@@ -323,7 +323,7 @@ mod tests {
             let n = crate::wiki::count(crate::wiki::From::Wikipedia);
             let dir = crate::wiki::dir().join(key(aug));
             std::fs::create_dir_all(&dir).unwrap();
-            let art = crate::wiki::Article { title: "Augustine of Hippo".into(), url: "https://en.wikipedia.org/wiki/Augustine_of_Hippo".into(), fetched: "2026-12-25".into(), blocks: vec![crate::wiki::Block::Para { markup: "A <b>theologian</b> and bishop.".into() }], from: Default::default(), rev: 0, checked: String::new() };
+            let art = crate::wiki::Article { title: "Augustine of Hippo".into(), url: "https://en.wikipedia.org/wiki/Augustine_of_Hippo".into(), fetched: "2026-12-25".into(), blocks: vec![crate::wiki::Block::Para { markup: "A <b>theologian</b> and bishop.".into() }], from: Default::default(), rev: 0, checked: String::new(), short: false };
             std::fs::write(dir.join("article.json"), serde_json::to_string(&art).unwrap()).unwrap();
             let p = page(&c, aug, "npnf107", None, "About Augustine");
             pump();

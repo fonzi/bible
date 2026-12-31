@@ -33,7 +33,7 @@ impl Book {
         self.verses.len() as u16
     }
     pub fn verse_count(&self, chapter: u16) -> u16 {
-        self.verses.get(chapter as usize - 1).copied().unwrap_or(0)
+        (chapter as usize).checked_sub(1).and_then(|i| self.verses.get(i)).copied().unwrap_or(0)
     }
 }
 

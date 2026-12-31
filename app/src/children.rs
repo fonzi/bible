@@ -45,6 +45,12 @@ pub struct Children {
     /// the page follows the reading till you turn it yourself
     follows: Cell<bool>,
     asked: Cell<u64>,
+    /// a recording is on its way, to be read when it's here
+    coming: Cell<bool>,
+    /// the first pictures were all here when the list was made
+    whole: Cell<bool>,
+    /// what the page shows: made again only when that changes
+    shows: RefCell<String>,
 }
 
 fn big(icon: &str, label: &str, id: &str) -> gtk::Button {
@@ -152,6 +158,9 @@ impl Children {
             playing: RefCell::new(None),
             follows: Cell::new(true),
             asked: Cell::new(0),
+            coming: Cell::new(false),
+            whole: Cell::new(false),
+            shows: RefCell::default(),
         });
         *v.me.borrow_mut() = Rc::downgrade(&v);
         let on = |f: fn(&Rc<Children>)| {
@@ -207,8 +216,39 @@ impl Children {
         self.ctx.lib().get(EASY).filter(|m| m.is_readable())
     }
 
+    /// What there is to show, in a word.
+    fn state(&self) -> String {
+        format!("{} {} {}", self.bible_t.is_active(), self.easy().is_some(), if stories::whole() { 2 } else { stories::have() as u8 })
+    }
+
+    /// Some pictures haven't come: stopped, or the connection went.
+    fn the_rest(self: &Rc<Self>) -> gtk::Box {
+        let b = gtk::Box::builder().spacing(12).halign(gtk::Align::Center).margin_top(18).build();
+        b.append(&gtk::Label::builder().label(t("Some of the pictures aren’t here yet.")).css_classes(["dim-label"]).build());
+        let get = gtk::Button::builder().label(t("Get the Rest")).valign(gtk::Align::Center).css_classes(["pill"]).build();
+        get.set_widget_name("kid-rest");
+        b.append(&get);
+        b.append(&crate::jobs::strip("stories", Some(&get)));
+        let w = self.me.borrow().clone();
+        get.connect_clicked(move |_| {
+            let w = w.clone();
+            glib::spawn_future_local(async move {
+                let r = gio::spawn_blocking(|| crate::jobs::run("stories", &t("Stories for children"), ICON, Some(stories::BYTES), stories::fetch)).await.unwrap_or_else(|_| Err("it stopped by itself".into()));
+                let Some(v) = w.upgrade() else { return };
+                if let Err(e) = r {
+                    v.ctx.toast(&crate::ctx::download_error(&e));
+                }
+                if !v.bible_t.is_active() && v.story.borrow().is_none() {
+                    v.show();
+                }
+            });
+        });
+        b
+    }
+
     /// The page as it is now: stories or Bible, here or still to get.
     fn show(self: &Rc<Self>) {
+        self.shows.replace(self.state());
         self.quiet();
         let bible = self.bible_t.is_active();
         self.back.set_visible(false);
@@ -278,12 +318,14 @@ impl Children {
                         v.ctx.rescan();
                         v.ctx.refresh_all();
                     }
+                    // (only where they're what's shown: their Bible may be being read)
+                    Ok(()) if v.bible_t.is_active() => {}
                     Ok(()) => v.show(),
                     Err(e) => {
                         why.set_text(&crate::ctx::download_error(&e));
                         why.set_visible(true);
                         // (the words came, and only a picture didn't: read on)
-                        if !bible && stories::have() {
+                        if !bible && stories::have() && !v.bible_t.is_active() {
                             v.show();
                         }
                     }
@@ -294,8 +336,15 @@ impl Children {
     }
 
     fn fill_list(self: &Rc<Self>) {
-        if self.list.first_child().is_some() {
+        // (made before the pictures had come: again, now they may have)
+        if self.list.first_child().is_some() && self.whole.get() {
             return;
+        }
+        clear(&self.list);
+        let whole = stories::whole();
+        self.whole.set(whole);
+        if !whole {
+            self.list.append(&self.the_rest());
         }
         let flow = gtk::FlowBox::builder().selection_mode(gtk::SelectionMode::None).homogeneous(true).min_children_per_line(2).max_children_per_line(5).row_spacing(16).column_spacing(16).margin_top(18).margin_bottom(18).margin_start(24).margin_end(24).build();
         flow.set_widget_name("kid-list");
@@ -500,11 +549,12 @@ impl Children {
     }
 
     fn is_reading(&self) -> bool {
-        self.speaker.is_speaking() || self.playing.borrow().is_some()
+        self.coming.get() || self.speaker.is_speaking() || self.playing.borrow().is_some()
     }
 
     fn quiet(&self) {
         self.asked.set(self.asked.get() + 1);
+        self.coming.set(false);
         self.speaker.stop();
         if let Some(p) = self.playing.take() {
             p.pause();
@@ -552,6 +602,7 @@ impl Children {
         if !self.ctx.config.borrow().use_recordings || (!stories::heard(n).exists() && bible_sword::install::is_offline()) {
             return self.story_by_voice();
         }
+        self.coming.set(true);
         self.say_button(true, &format!("{} {}", t("Read by"), stories::READER));
         let me = self.clone();
         glib::spawn_future_local(async move {
@@ -559,13 +610,22 @@ impl Children {
                 if stories::heard(n).exists() {
                     return Ok(stories::heard(n));
                 }
-                crate::jobs::run(&format!("story:{n}"), &format!("{} {n}", t("Story")), "audio-headphones-symbolic", Some(2_000_000), || stories::fetch_heard(n))
+                let key = format!("story:{n}");
+                // (asked for a moment ago, and still coming: that one will do)
+                while crate::jobs::stands(&key).is_some() {
+                    std::thread::sleep(std::time::Duration::from_millis(120));
+                }
+                if stories::heard(n).exists() {
+                    return Ok(stories::heard(n));
+                }
+                crate::jobs::run(&key, &format!("{} {n}", t("Story")), "audio-headphones-symbolic", Some(2_000_000), || stories::fetch_heard(n))
             })
             .await
             .unwrap_or_else(|_| Err("it stopped by itself".into()));
             if me.asked.get() != asked {
                 return;
             }
+            me.coming.set(false);
             match r {
                 Ok(file) if me.play(&file, page) => {}
                 Err(e) if crate::jobs::is_stopped(&e) => me.quiet(),
@@ -681,7 +741,9 @@ impl Section for Children {
             clear(&self.list);
             self.story.replace(None);
         }
-        if self.root.is_mapped() && !self.is_reading() {
+        // only for what this page is about: a switch in Preferences took a
+        // chapter back to its first verse
+        if self.root.is_mapped() && !self.is_reading() && *self.shows.borrow() != self.state() {
             self.shown();
         }
     }
@@ -713,6 +775,7 @@ mod tests {
             assert!(has_text(v.root.upcast_ref(), "50. Jesus Returns"));
             press(&v, "kid-story-3");
             assert_eq!(v.title.title(), "3. The Flood");
+            assert!(find_named(v.list.upcast_ref(), "kid-rest").is_some(), "no pictures yet: the rest can be got");
             assert_eq!(v.words.text(), "The first page of story 3.");
             assert!(!v.prev.is_sensitive() && v.next.is_sensitive() && v.after.first_child().is_none());
             press(&v, "kid-next");
@@ -749,6 +812,16 @@ mod tests {
             assert!(v.follows.get());
             v.turn(-1);
             assert!(!v.follows.get() && v.page.get() == 0);
+            // a recording on its way counts as reading: the button stops it
+            v.coming.set(true);
+            assert!(v.is_reading());
+            v.listen.emit_clicked();
+            assert!(!v.is_reading() && !v.speaker.is_speaking());
+            // something else changed: the page stays as it is
+            v.to_page(1);
+            v.words.set_text("untouched");
+            v.refresh();
+            assert_eq!(v.words.text(), "untouched");
             let _ = stories::remove();
         });
     }

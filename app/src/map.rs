@@ -309,7 +309,7 @@ impl MapView {
         if let Some(b) = m.frame.parent().and_downcast::<gtk::Box>() {
             b.remove(&m.frame);
         }
-        m.area.set_content_height(200);
+        m.area.set_content_height(140);
         m.area.set_vexpand(true);
         m.frame.remove_css_class("map-frame");
         m.frame.add_css_class("map-edge");

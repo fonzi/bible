@@ -22,6 +22,8 @@ pub struct Span {
     pub title: bool,
     pub small_caps: bool,
     pub strong: Option<String>,
+    /// it's tagged with more than one original word: `strong` is the first
+    pub several: bool,
     pub link: Option<Ref>,
     /// paragraph / line break before this span
     pub br: bool,
@@ -40,6 +42,7 @@ struct State {
     small_caps: u32,
     skip: u32,
     strong: Option<String>,
+    several: bool,
     link: Option<Ref>,
     br: bool,
 }
@@ -113,26 +116,22 @@ fn attr<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
     }
 }
 
-fn strong_from_lemma(lemma: &str) -> Option<String> {
-    lemma.split_whitespace().find_map(|l| {
-        let v = l.strip_prefix("strong:").unwrap_or(l);
-        let v = v.trim_start_matches("x-Strongs:");
-        let c = v.chars().next()?;
-        if (c == 'G' || c == 'H')
-            && v[1..]
-                .chars()
-                .next()
-                .map(|d| d.is_ascii_digit())
-                .unwrap_or(false)
-        {
-            Some(
-                v.trim_end_matches(|c: char| !c.is_alphanumeric())
-                    .to_string(),
-            )
-        } else {
-            None
-        }
-    })
+/// The original word behind an English one, and whether there are several.
+/// "The word" is often tagged with the article's number first: the article
+/// is there only when it's all there is.
+fn strong_from_lemma(lemma: &str) -> (Option<String>, bool) {
+    let all: Vec<String> = lemma
+        .split_whitespace()
+        .filter_map(|l| {
+            let v = l.strip_prefix("strong:").unwrap_or(l).trim_start_matches("x-Strongs:");
+            let mut c = v.chars();
+            (matches!(c.next(), Some('G' | 'H')) && c.next().is_some_and(|d| d.is_ascii_digit())).then(|| v.trim_end_matches(|c: char| !c.is_alphanumeric()).to_string())
+        })
+        .collect();
+    // the article, and Hebrew's sign of the object, which has no English
+    let small = |s: &&String| matches!(s.trim_start_matches(['G', 'H']).trim_start_matches('0'), "3588" | "853");
+    let own: Vec<&String> = all.iter().filter(|s| !small(s)).collect();
+    (own.first().copied().or(all.first()).cloned(), own.len() > 1)
 }
 
 struct Builder {
@@ -233,6 +232,7 @@ impl Builder {
             title: self.st.title > 0,
             small_caps: self.st.small_caps > 0,
             strong: self.st.strong.clone(),
+            several: self.st.several,
             link: self.st.link.clone(),
             br: std::mem::take(&mut self.st.br),
             image: None,
@@ -382,7 +382,7 @@ pub fn osis(src: &str) -> Vec<Span> {
             }
             ("w", false) if !selfc => {
                 b.push("w");
-                b.st.strong = attr(tok, "lemma").and_then(strong_from_lemma);
+                (b.st.strong, b.st.several) = attr(tok, "lemma").map_or((None, false), strong_from_lemma);
             }
             ("w", true) => b.pop("w"),
             ("q", false) => {

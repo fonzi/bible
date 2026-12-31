@@ -424,17 +424,34 @@ pub fn install_into(
         ));
     }
     let base = m.source.url.trim_end_matches('/');
-    let mut got = 0;
-    for (i, rel) in files.iter().enumerate() {
-        progress(i, files.len());
-        if let Some(bytes) = get(&format!("{base}/{rel}"))? {
-            let dest = root.join(rel);
-            if let Some(d) = dest.parent() {
-                fs::create_dir_all(d)?;
+    // beside the ones there are, and over them only when all have come: a
+    // download that stops halfway mixed a new index with an old text
+    let mut came: Vec<(PathBuf, PathBuf)> = vec![];
+    let mut fetch = |came: &mut Vec<(PathBuf, PathBuf)>| -> io::Result<()> {
+        for (i, rel) in files.iter().enumerate() {
+            progress(i, files.len());
+            if let Some(bytes) = get(&format!("{base}/{rel}"))? {
+                let dest = root.join(rel);
+                if let Some(d) = dest.parent() {
+                    fs::create_dir_all(d)?;
+                }
+                let mut part = dest.clone().into_os_string();
+                part.push(".part");
+                came.push((part.clone().into(), dest));
+                fs::write(part, bytes)?;
             }
-            fs::write(dest, bytes)?;
-            got += 1;
         }
+        Ok(())
+    };
+    if let Err(e) = fetch(&mut came) {
+        for (part, _) in &came {
+            let _ = fs::remove_file(part);
+        }
+        return Err(e);
+    }
+    let got = came.len();
+    for (part, dest) in came {
+        fs::rename(part, dest)?;
     }
     if got == 0 {
         return Err(io::Error::new(
@@ -1059,6 +1076,34 @@ mod local_repo {
         }
         assert!(!root.join("mods.d/sly.conf").exists(), "its own .conf is removed");
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_update_stopped_halfway_leaves_the_one_there_was() {
+        let repo = serve();
+        let cat = fetch_catalogue(&source(&repo.url)).unwrap();
+        let tiny = cat.iter().find(|m| m.name() == "Tiny").unwrap();
+        let root = repo.dir.join("installed");
+        install_into(tiny, &root, &mut |_, _| {}).unwrap();
+        let at = root.join("modules/lexdict/rawld/tiny");
+        let files = || {
+            let mut f: Vec<_> = fs::read_dir(&at).unwrap().flatten().map(|e| (e.file_name(), fs::read(e.path()).unwrap())).collect();
+            f.sort();
+            f
+        };
+        let was = files();
+        assert_eq!(was.len(), 2);
+        for f in ["tiny.idx", "tiny.dat"] {
+            fs::write(repo.dir.join("modules/lexdict/rawld/tiny").join(f), "a newer one").unwrap();
+        }
+        // one file has come when it's stopped
+        let w = std::sync::Arc::new(Watch::default());
+        let stop = w.clone();
+        let r = watching(w, || install_into(tiny, &root, &mut |i, _| if i == 1 { stop.stop.store(true, Relaxed) }));
+        assert_eq!(r.unwrap_err().to_string(), STOPPED);
+        assert_eq!(files(), was, "none of the new one, and nothing left beside it");
+        install_into(tiny, &root, &mut |_, _| {}).unwrap();
+        assert!(files().iter().all(|(_, b)| b == b"a newer one"));
     }
 
     #[test]

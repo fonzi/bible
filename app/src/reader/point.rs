@@ -52,37 +52,51 @@ const LITTLE: &[&str] = &[
 /// The original word behind one of a verse's English words. By the Bible's
 /// own numbers where it has them, else by the word-for-word English; nothing
 /// where that could be two different words.
-pub(super) fn behind<'a>(words: &'a [Word], spans: &[bible_sword::markup::Span], word: &str, nth: usize) -> Option<&'a Word> {
+pub(super) fn behind(words: &[Word], spans: &[bible_sword::markup::Span], word: &str, nth: usize) -> Option<Word> {
     let word = word.to_lowercase();
-    let same = |a: &Word, b: &Word| bible_step::plain_strong(&a.strong) == bible_step::plain_strong(&b.strong);
-    // which of the ones that could be it: the only word they are, or the
-    // one as far along as the English is
-    let pick = |could: Vec<&'a Word>, of: usize| match could.first() {
-        Some(f) if could.iter().all(|w| same(w, f)) => Some(*f),
-        _ => (could.len() == of).then(|| could.get(nth).copied()).flatten(),
+    let number = |w: &Word| bible_step::plain_strong(&w.strong);
+    // one of these, all the same word: the one as far along, where they're as
+    // many as the English; else as a dictionary has it, not in a form that
+    // may be another verse-half's
+    let form = |could: &[&Word], at: usize, of: usize| {
+        let first = could.first()?;
+        if could.iter().all(|w| w.text == first.text) {
+            return Some((*first).clone());
+        }
+        if could.len() == of {
+            return could.get(at).map(|w| (*w).clone());
+        }
+        Some(Word { text: if first.lemma.is_empty() { first.text.clone() } else { first.lemma.clone() }, translit: String::new(), ..(*first).clone() })
     };
     let has = |text: &str| whole_words(text, &word).len();
     // a little word often has none of its own: "he can" is one Greek word, "to
     // be able", and that isn't what "he" means
     let little = |text: &str| LITTLE.contains(&word.as_str()) && text.to_lowercase().split(|c: char| !c.is_alphabetic()).any(|w| !w.is_empty() && !LITTLE.contains(&w));
-    let of: usize = spans.iter().filter(|s| s.note.is_none() && !s.title).map(|s| has(&s.text)).sum();
-    if spans.iter().any(|s| s.strong.is_some()) {
+    let text: Vec<_> = spans.iter().filter(|s| s.note.is_none() && !s.title).collect();
+    if text.iter().any(|s| s.strong.is_some()) {
         let mut left = nth;
-        for s in spans.iter().filter(|s| s.note.is_none() && !s.title) {
+        for (i, s) in text.iter().enumerate() {
             let n = has(&s.text);
-            if left < n {
-                if little(&s.text) {
-                    return None;
-                }
-                // (a word the translators added has no number: nothing behind it)
-                let strong = bible_step::plain_strong(s.strong.as_deref()?);
-                return words.iter().find(|w| !w.variant && bible_step::plain_strong(&w.strong) == strong);
+            if left >= n {
+                left -= n;
+                continue;
             }
-            left -= n;
+            // (a word the translators added has no number: nothing behind it;
+            // and of several words, which one isn't said)
+            if s.several || little(&s.text) {
+                return None;
+            }
+            let strong = bible_step::plain_strong(s.strong.as_deref()?);
+            let could: Vec<&Word> = words.iter().filter(|w| !w.variant && number(w) == strong).collect();
+            let tagged = |s: &&&bible_sword::markup::Span| s.strong.as_deref().is_some_and(|x| bible_step::plain_strong(x) == strong);
+            return form(&could, text[..i].iter().filter(tagged).count(), text.iter().filter(tagged).count());
         }
         return None;
     }
-    pick(words.iter().filter(|w| !w.variant && has(&w.gloss) > 0 && !little(&w.gloss)).collect(), of)
+    let of: usize = text.iter().map(|s| has(&s.text)).sum();
+    let could: Vec<&Word> = words.iter().filter(|w| !w.variant && has(&w.gloss) > 0 && !little(&w.gloss)).collect();
+    let same = could.first().is_some_and(|f| could.iter().all(|w| number(w) == number(f)));
+    if same { form(&could, nth, of) } else { (could.len() == of).then(|| could.get(nth).map(|w| (*w).clone())).flatten() }
 }
 
 fn esc(s: &str) -> String {
@@ -115,7 +129,8 @@ pub(super) fn who_or_where(book: &str, chapter: u16, v: u16, word: &str) -> Opti
 /// and what it means.
 pub(super) fn word_line(english: &str, w: &Word) -> String {
     let means = if w.lemma_gloss.is_empty() { &w.gloss } else { &w.lemma_gloss };
-    format!("<b>{}</b>  {}  <i>{}</i>  {}  “{}”", esc(english), esc(&w.text), esc(&w.translit), esc(&bible_step::plain_strong(&w.strong)), esc(means))
+    let sounds = if w.translit.is_empty() { String::new() } else { format!("  <i>{}</i>", esc(&w.translit)) };
+    format!("<b>{}</b>  {}{sounds}  {}  “{}”", esc(english), esc(&w.text), esc(&bible_step::plain_strong(&w.strong)), esc(means))
 }
 
 /// The byte under a point of a label, if there's text there.
@@ -236,7 +251,7 @@ impl Reader {
             if found.is_some() {
                 me.tint(&l, v, Some(at));
             }
-            me.ctx.bar().tell(turn, &found.map(|w| word_line(&word, w)).unwrap_or_default());
+            me.ctx.bar().tell(turn, &found.map(|w| word_line(&word, &w)).unwrap_or_default());
         });
     }
 
@@ -312,6 +327,19 @@ mod tests {
         assert_eq!(behind(&words, &spans, "love", 0).unwrap().strong, "G5368");
         assert_eq!(behind(&words, &spans, "love", 1).unwrap().strong, "G0025");
         assert!(behind(&words, &spans, "love", 2).is_none(), "a word the translators added");
+    }
+
+    #[test]
+    fn a_word_is_told_in_its_own_form_or_the_dictionary_s() {
+        let w = |strong: &str, text: &str| Word { strong: strong.into(), text: text.into(), lemma: "λόγος".into(), translit: "x".into(), ..Default::default() };
+        let words = [w("G3588", "ὁ"), w("G3056", "λόγος"), w("G3056", "λόγον")];
+        let span = |t: &str, s: &str, several| bible_sword::markup::Span { text: t.into(), strong: Some(s.into()), several, ..Default::default() };
+        let two = [span("the Word", "G3056", false), span(" and the Word", "G3056", false)];
+        assert_eq!(behind(&words, &two, "word", 0).unwrap().text, "λόγος");
+        assert_eq!(behind(&words, &two, "word", 1).unwrap().text, "λόγον", "the second one's own form");
+        let one = behind(&words, &two[..1], "word", 0).unwrap();
+        assert_eq!((one.text.as_str(), one.translit.as_str()), ("λόγος", ""), "which form isn't known: the dictionary's");
+        assert!(behind(&words, &[span("the Word was", "G3056", true)], "word", 0).is_none(), "tagged with two words");
     }
 
     #[test]

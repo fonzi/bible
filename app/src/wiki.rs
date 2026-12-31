@@ -39,6 +39,9 @@ pub struct Article {
     /// when it was last found to be the newest, if later than `fetched`
     #[serde(default)]
     pub checked: String,
+    /// it has pictures that didn't come
+    #[serde(default)]
+    pub short: bool,
     /// whose it is: "" for Wikipedia
     #[serde(default)]
     pub from: From,
@@ -581,7 +584,8 @@ fn update_with(net: &Net, key: &str) -> io::Result<bool> {
         let (api, q) = (old.from.api(), urlencoding::encode(&title).into_owned());
         let j = (net.json)(&format!("{api}?action=query&format=json&formatversion=2&redirects=1&prop=revisions&rvprop=ids&titles={q}"))?;
         let newest = j["query"]["pages"][0]["revisions"][0]["revid"].as_u64().ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "its page isn’t there any more"))?;
-        if old.rev == newest {
+        // (some of its pictures didn't come last time: now they may)
+        if old.rev == newest && !old.short {
             old.checked = chrono::Local::now().format("%Y-%m-%d").to_string();
             std::fs::write(dir.join("article.json"), serde_json::to_string(&old)?)?;
             return Ok(false);
@@ -599,7 +603,11 @@ fn update_with(net: &Net, key: &str) -> io::Result<bool> {
         // beside the old one, and in its place only once it's whole
         let (new, was) = (super_dir(key, "new"), super_dir(key, "old"));
         let _ = std::fs::remove_dir_all(&was);
-        let got = fetch_into(net, key, &new, old.from, &Place { title, section });
+        let pictures = |a: &Article| a.blocks.iter().filter(|b| matches!(b, Block::Image { .. })).count();
+        let got = fetch_into(net, key, &new, old.from, &Place { title, section }).and_then(|a| {
+            // the words alone, for one with its pictures, isn't an update
+            if a.short && pictures(&a) < pictures(&old) { Err(io::Error::other("status code 429")) } else { Ok(a) }
+        });
         if let Err(e) = got {
             let _ = std::fs::remove_dir_all(&new);
             return Err(e);
@@ -653,6 +661,7 @@ fn fetch_into(net: &Net, osis: &str, d: &std::path::Path, from: From, at: &Place
         fetched: chrono::Local::now().format("%Y-%m-%d").to_string(),
         rev,
         checked: String::new(),
+        short: false,
         blocks: blocks.clone(),
     };
     std::fs::write(d.join("text.json"), serde_json::to_string(&words)?)?;
@@ -661,11 +670,15 @@ fn fetch_into(net: &Net, osis: &str, d: &std::path::Path, from: From, at: &Place
     // check every picture's licence: only freely licensed Commons files
     let names: Vec<&str> = pics.iter().map(|(_, f)| f.file.as_str()).take(40).collect();
     let mut info: std::collections::HashMap<String, serde_json::Value> = Default::default();
+    // pictures there are, and that didn't come
+    let mut short = false;
     for chunk in names.chunks(20) {
         let titles = urlencoding::encode(&chunk.join("|")).into_owned();
-        if let Ok(j) = get_json(&format!(
+        let asked = get_json(&format!(
             "{api}?action=query&format=json&formatversion=2&prop=imageinfo&iiprop=url|extmetadata|mime&iiurlwidth=960&titles={titles}"
-        )) {
+        ));
+        short |= asked.is_err();
+        if let Ok(j) = asked {
             for p in j["query"]["pages"].as_array().into_iter().flatten() {
                 let t = p["title"].as_str().unwrap_or("").to_string();
                 if let Some(ii) = p["imageinfo"].get(0) {
@@ -721,6 +734,7 @@ fn fetch_into(net: &Net, osis: &str, d: &std::path::Path, from: From, at: &Place
         }
         let Ok(bytes) = get_retry(thumb) else {
             refused += 1;
+            short = true;
             continue;
         };
         refused = 0;
@@ -751,6 +765,7 @@ fn fetch_into(net: &Net, osis: &str, d: &std::path::Path, from: From, at: &Place
         fetched: chrono::Local::now().format("%Y-%m-%d").to_string(),
         rev,
         checked: String::new(),
+        short,
         blocks,
     };
     std::fs::write(d.join("article.json"), serde_json::to_string(&a)?)?;
@@ -1036,6 +1051,23 @@ mod tests {
         std::fs::write(book_dir(key).join("article.json"), serde_json::to_string(&a).unwrap()).unwrap();
         assert!(update_with(&net, key).unwrap());
         assert!(asked.borrow().iter().any(|u| u.contains("section=9")), "{:?}", asked.borrow());
+        // the pictures refused: the one that has them stays, and it's asked again
+        let mut a = load(key).unwrap().0;
+        a.blocks.push(Block::Image { file: "0-0.jpg".into(), caption: String::new(), artist: String::new(), license: "CC0".into(), page: String::new() });
+        (a.rev, a.url) = (1, "https://en.wikipedia.org/wiki/Moses".into());
+        std::fs::write(book_dir(key).join("article.json"), serde_json::to_string(&a).unwrap()).unwrap();
+        let refused = |u: &str| -> io::Result<serde_json::Value> {
+            if u.contains("prop=imageinfo") {
+                return Err(io::Error::other("status code 429"));
+            }
+            if u.contains("prop=revisions") {
+                return json(u);
+            }
+            Ok(serde_json::json!({"parse": {"title": "Moses", "revid": 9, "text": "<div class=\"mw-parser-output\"><p>New words, long enough to be kept as a paragraph.</p><figure><a href=\"/wiki/File:X.jpg\"><img src=\"//upload.wikimedia.org/x.jpg\" width=\"300\" height=\"200\"></a><figcaption>X</figcaption></figure></div>"}}))
+        };
+        let slow = Net { json: &refused, bytes: &bytes, pause: std::time::Duration::ZERO };
+        assert!(update_with(&slow, key).is_err());
+        assert!(load(key).unwrap().0.blocks.iter().any(|b| matches!(b, Block::Image { .. })), "its picture is still there");
         remove(key);
         assert_eq!(place_of("https://en.wikisource.org/wiki/1911%20Encyclop%C3%A6dia_Britannica%2FMoses"), Some(("1911 Encyclopædia Britannica/Moses".into(), None)));
         assert_eq!(place_of("nonsense"), None);

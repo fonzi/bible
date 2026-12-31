@@ -943,6 +943,7 @@ impl Reader {
             (st.book.clone(), st.chapter)
         };
         if chapter == 0 {
+            self.leave_find(); // no verses here to look in
             self.render_intro(&m, &book);
             return;
         }

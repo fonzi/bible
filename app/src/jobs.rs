@@ -413,9 +413,18 @@ pub fn begin(ctx: &Rc<Ctx>, what: &str, icon: &'static str, done: &str, items: V
 
 /// Tries again what didn't download.
 pub fn try_again(ctx: &Rc<Ctx>, which: Option<&str>) {
+    if ctx.config.borrow().offline {
+        return ctx.toast(&t("Work offline is on. Turn it off in Preferences to download."));
+    }
     let (mut of, mut icon, mut items) = (String::new(), "folder-download-symbolic", vec![]);
     {
         let mut a = all();
+        // its list is at it already: what failed stays, to try after
+        let busy = a.failed.iter().find(|f| which.is_none_or(|k| k == f.item.key)).is_some_and(|f| a.jobs.iter().any(|j| j.key == format!("all:{}", f.of)));
+        if busy {
+            drop(a);
+            return ctx.toast(&t("It’s downloading already"));
+        }
         a.failed.retain(|f| {
             // (one list's at a time: each keeps its name)
             let mine = which.map_or(of.is_empty() || of == f.of, |k| k == f.item.key);
@@ -833,6 +842,22 @@ mod tests {
             until("the end", || all().end.is_some());
             assert_eq!(n.load(Relaxed), 3);
             assert!(all().end.as_ref().unwrap().why.contains("not connected"));
+            all().failed.clear();
+        });
+    }
+
+    #[test]
+    fn trying_again_offline_keeps_what_failed() {
+        gtk_test(|| {
+            let ctx = crate::testutil::ctx();
+            begin(&ctx, "Books", "folder-download-symbolic", "all downloaded", vec![item("lost", None, || Err("dns".into()))]);
+            until("the end", || all().end.is_some());
+            assert_eq!(all().failed.len(), 1);
+            ctx.config.borrow_mut().offline = true;
+            try_again(&ctx, None);
+            assert_eq!(all().failed.len(), 1, "still there to try");
+            assert!(all().jobs.is_empty(), "and nothing was fetched");
+            ctx.config.borrow_mut().offline = false;
             all().failed.clear();
         });
     }

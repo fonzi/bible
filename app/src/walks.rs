@@ -1317,3 +1317,24 @@ fn tab_reaches_every_note() {
         w.end();
     });
 }
+
+/// The page behind is taller than the window: the bar at the bottom, and
+/// Find in it, were off the window's edge.
+#[test]
+fn the_bar_stays_in_a_small_window() {
+    gtk_test(|| {
+        let Some(w) = Walk::start("small", 700) else { return };
+        let stack = w.ctx.stack.get().unwrap().clone();
+        let pages: Vec<String> = stack.pages().iter::<gtk::StackPage>().flatten().filter_map(|p| p.name().map(|n| n.to_string())).collect();
+        for page in pages.iter().filter(|p| !["prefs", "about"].contains(&p.as_str())) {
+            w.ctx.go(page);
+            wait(200);
+            let (least, now) = (w.page().measure(gtk::Orientation::Vertical, 700).0, stack.measure(gtk::Orientation::Vertical, 700).0);
+            assert!(least <= 520, "{page} can't be lower than {least}");
+            assert!(now <= 520, "on {page}, the page behind it holds the window at {now}");
+        }
+        w.ctx.go("bible");
+        wait(200);
+        w.end();
+    });
+}

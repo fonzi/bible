@@ -210,7 +210,14 @@ pub fn book_article(book: &str, from: crate::wiki::From, article: &str, bytes: O
         ask: None,
         // be gentle with the site
         wait: 3,
-        get: Arc::new(move || crate::wiki::fetch_book(&b, from, &a).map(|_| ()).map_err(|e| e.to_string())),
+        get: Arc::new(move || {
+            // (got by itself since this list was made: that one's whole, and
+            // stays so if this is stopped)
+            if crate::wiki::load(&crate::wiki::book_key(&b, from)).is_some() {
+                return Ok(());
+            }
+            crate::wiki::fetch_book(&b, from, &a).map(|_| ()).map_err(|e| e.to_string())
+        }),
     }
 }
 

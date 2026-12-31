@@ -354,6 +354,8 @@ pub struct Friend {
     from: RefCell<(Pose, f64)>,
     info: RefCell<Option<gtk::Popover>>,
     ticks: Cell<u32>,
+    /// its time has come round this often, in sight or not
+    beats: Cell<u32>,
 }
 
 impl Friend {
@@ -381,6 +383,7 @@ impl Friend {
             from: RefCell::new((Pose::new(), 1.0)),
             info: RefCell::new(None),
             ticks: Cell::new(0),
+            beats: Cell::new(0),
         });
         let w = Rc::downgrade(&f);
         f.over.connect_get_child_position(move |o, c| {
@@ -414,13 +417,13 @@ impl Friend {
             (c.friend, c.friend_is.clone())
         };
         let Some(p) = PETS.iter().find(|p| p.0 == kind).or(PETS.first()) else { return };
-        let new = on && (!self.hit.is_visible() || *self.kind.borrow() != p.0);
+        let new = on && (!self.hit.get_visible() || *self.kind.borrow() != p.0);
         self.kind.replace(p.0.to_string());
         self.hit.update_property(&[
             gtk::accessible::Property::Label(&t(p.1)),
             gtk::accessible::Property::Description(&t("A little friend. Drag it, or move it with the arrow keys. Enter says who it is")),
         ]);
-        let was = self.hit.is_visible();
+        let was = self.hit.get_visible();
         self.hit.set_visible(on);
         self.area.set_visible(on);
         if !on {
@@ -473,8 +476,13 @@ impl Friend {
     fn live(self: &Rc<Self>, w: Weak<Friend>) {
         const TICK: u64 = 33;
         glib::timeout_add_local(std::time::Duration::from_millis(TICK), move || {
-            let Some(f) = w.upgrade().filter(|f| f.hit.is_visible()) else { return glib::ControlFlow::Break };
-            let active = f.over.root().and_downcast::<gtk::Window>().is_none_or(|w| w.is_active());
+            // (switched off, it ends; only not in sight yet, behind the splash or
+            // while the window's away, it waits)
+            let Some(f) = w.upgrade().filter(|f| f.hit.get_visible()) else {
+                return glib::ControlFlow::Break;
+            };
+            f.beats.set(f.beats.get().wrapping_add(1));
+            let active = f.hit.is_mapped() && f.over.root().and_downcast::<gtk::Window>().is_none_or(|w| w.is_active());
             if !active && f.grab.borrow().is_none() {
                 return glib::ControlFlow::Continue;
             }
@@ -491,11 +499,21 @@ impl Friend {
             }
             f.ticks.set(f.ticks.get().wrapping_add(1));
             let settled = f.from.borrow().1 >= 1.0;
-            if l.mood != before || !settled || (!quiet && (l.mood != Mood::Asleep || f.ticks.get() % 3 == 0)) {
+            if l.mood != before || !settled || (!quiet && f.ticks.get() % match l.mood { Mood::Asleep => 3, Mood::Awake => 2, _ => 1 } == 0) {
                 f.area.queue_draw();
             }
             glib::ControlFlow::Continue
         });
+    }
+
+    #[cfg(test)]
+    fn ticking(self: &Rc<Self>) -> bool {
+        let n = self.beats.get();
+        let t = std::time::Instant::now();
+        while self.beats.get() == n && t.elapsed() < std::time::Duration::from_secs(5) {
+            pump_once();
+        }
+        self.beats.get() != n
     }
 
     fn paint(&self, cr: &cairo::Context) {
@@ -688,6 +706,11 @@ impl Friend {
 }
 
 #[cfg(test)]
+fn pump_once() {
+    crate::testutil::pump();
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::testutil::{ctx, find_named, gtk_test, has_text, pump};
@@ -794,6 +817,19 @@ mod tests {
             c.friend_changed();
             pump();
             assert!(f.hit.is_visible() && f.area.is_visible());
+            // out of sight a while, as behind the splash: it's alive after
+            f.over.set_visible(false);
+            let t = std::time::Instant::now();
+            while t.elapsed() < std::time::Duration::from_millis(150) {
+                pump();
+            }
+            f.over.set_visible(true);
+            f.change(Life::clicked);
+            let t = std::time::Instant::now();
+            while f.life.borrow().ms == 0.0 && f.over.root().and_downcast::<gtk::Window>().is_some_and(|w| w.is_active()) && t.elapsed() < std::time::Duration::from_secs(5) {
+                pump();
+            }
+            assert!(f.ticking(), "its time still passes");
             // dragged past the edge, it stays whole inside
             let (x, y) = f.at.get();
             f.grab.replace(Some(Grab { dx: 10.0, dy: 10.0, moved: false, at: (x + 10.0, y + 10.0), when: std::time::Instant::now() }));
@@ -824,7 +860,7 @@ mod tests {
     #[test]
     fn what_each_tells_is_in_its_verse() {
         let c = crate::testutil::ctx();
-        let m = c.lib().get("engKJV2006eb").expect("the King James the tests read");
+        let Some(m) = c.lib().get("engKJV2006eb") else { return }; // (none on this computer)
         for ((_, name, _, book, ch, v), word) in PETS.iter().zip(["lamb", "olive", "bread", "ass", "lions", "fish"]) {
             let said = m.verse_plain(book, *ch, *v).unwrap_or_default().to_lowercase();
             assert!(said.contains(word), "{name}: {said}");

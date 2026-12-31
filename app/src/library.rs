@@ -2034,7 +2034,7 @@ mod page_tests {
             let key = crate::wiki::book_key("Obad", crate::wiki::From::Britannica);
             let dir = crate::wiki::dir().join(&key);
             std::fs::create_dir_all(&dir).unwrap();
-            let art = crate::wiki::Article { title: "Obadiah".into(), url: "https://en.wikisource.org/wiki/X".into(), fetched: "2026-12-30".into(), blocks: vec![crate::wiki::Block::Para { markup: "A prophet.".into() }], from: crate::wiki::From::Britannica, rev: 0, checked: String::new() };
+            let art = crate::wiki::Article { title: "Obadiah".into(), url: "https://en.wikisource.org/wiki/X".into(), fetched: "2026-12-30".into(), blocks: vec![crate::wiki::Block::Para { markup: "A prophet.".into() }], from: crate::wiki::From::Britannica, rev: 0, checked: String::new(), short: false };
             std::fs::write(dir.join("article.json"), serde_json::to_string(&art).unwrap()).unwrap();
             // downloaded elsewhere in the app: here as soon as the page is
             v.shown();

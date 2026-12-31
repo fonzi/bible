@@ -13,4 +13,4 @@ pub mod write;
 
 pub use install::{RemoteModule, Source};
 pub use markup::Span;
-pub use module::{Kind, Library, Module};
+pub use module::{fold, Kind, Library, Module};
