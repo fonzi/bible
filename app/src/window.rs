@@ -485,7 +485,18 @@ pub fn build(app: &adw::Application, present: bool) -> Rc<Ctx> {
         gtk::glib::timeout_add_seconds_local_once(5, move || crate::update::check(&c, &b, false, None));
     }
 
+    // Today and the cross-references' pages want more beside the sidebar than
+    // a window under 1190 has: their edge, with the window's buttons, was cut
+    let less = adw::Breakpoint::new(adw::BreakpointCondition::parse("max-width: 1190sp").unwrap());
     let bp = adw::Breakpoint::new(adw::BreakpointCondition::parse("max-width: 860sp").unwrap());
+    for b in [&less, &bp] {
+        let secs = sections.clone();
+        let wide = move |on: bool| secs.iter().filter(|s| ["today", "crossrefs", "versemap"].contains(&s.id())).for_each(|s| s.set_narrow(on));
+        let w = wide.clone();
+        b.connect_apply(move |_| w(true));
+        b.connect_unapply(move |_| wide(false));
+    }
+    window.add_breakpoint(less);
     bp.add_setter(&split, "collapsed", Some(&true.to_value()));
     window.add_breakpoint(bp);
     // half a laptop screen: each page lays itself out to fit

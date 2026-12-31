@@ -2275,3 +2275,135 @@ msgstr "Descargar el resto"
 
 msgid "Looking…"
 msgstr "Buscando…"
+
+msgid "Find a story"
+msgstr "Buscar una historia"
+
+msgid "No story says that"
+msgstr "Ninguna historia dice eso"
+
+msgid "Page"
+msgstr "Página"
+
+msgid "Pictures for the stories"
+msgstr "Dibujos de las historias"
+
+msgid "Also named here"
+msgstr "También se nombra aquí a"
+
+msgid "Named here"
+msgstr "Aquí se nombra a"
+
+msgid "Before you download"
+msgstr "Antes de descargar"
+
+msgid "Owning or reading a Bible is restricted or illegal in some countries. If that’s so where you are, take care before you go on."
+msgstr "Tener o leer una Biblia está restringido o es ilegal en algunos países. Si es así donde estás, ten cuidado antes de seguir."
+
+msgid "Whoever runs your internet connection may be able to see which site a download comes from."
+msgstr "Quien gestiona tu conexión a internet quizá pueda ver de qué sitio viene una descarga."
+
+msgid "Once it’s here, everything works offline."
+msgstr "Una vez aquí, todo funciona sin conexión."
+
+msgid "I Understand"
+msgstr "Entiendo"
+
+msgid "Click a chapter to see its links, or type a verse to find it"
+msgstr "Pulsa un capítulo para ver sus enlaces, o escribe un versículo para encontrarlo"
+
+msgid "Give it a snack"
+msgstr "Dale algo de comer"
+
+msgid "It downloads once, with its pictures, and then reads offline."
+msgstr "Se descarga una vez, con sus imágenes, y luego se lee sin conexión."
+
+msgid "See it large"
+msgstr "Verla en grande"
+
+msgid "The picture is on its way"
+msgstr "La imagen está en camino"
+
+msgid "The pictures are on their way."
+msgstr "Las imágenes están en camino."
+
+msgid "The words differ a little from the version on the page."
+msgstr "Las palabras difieren un poco de la versión de la página."
+
+msgid "What the Encyclopædia Britannica of 1911 says of him. It downloads once and then reads offline."
+msgstr "Lo que dice de él la Enciclopedia Británica de 1911. Se descarga una vez y luego se lee sin conexión."
+
+msgid "Who reads"
+msgstr "Quién lee"
+
+msgid "Recording"
+msgstr "Grabación"
+
+msgid "Computer’s voice"
+msgstr "Voz del ordenador"
+
+msgid "cross-references in all"
+msgstr "referencias cruzadas en total"
+
+msgid "{n} from"
+msgstr "{n} de"
+
+msgid "{} has no cross-references. The rest of the Bible’s are shown faintly."
+msgstr "{} no tiene referencias cruzadas. Las del resto de la Biblia se ven tenues."
+
+msgid "{} has only {n} cross-references of its own. OpenBible.info’s are shown with them."
+msgstr "{} solo tiene {n} referencias cruzadas propias. Se muestran junto con las de OpenBible.info."
+
+msgid "Books of the Bible"
+msgstr "Libros de la Biblia"
+
+msgid "People of the Bible"
+msgstr "Personas de la Biblia"
+
+msgid "Angels, demons and other gods"
+msgstr "Ángeles, demonios y otros dioses"
+
+msgid "Christian writers"
+msgstr "Escritores cristianos"
+
+msgid "Events on the timeline"
+msgstr "Acontecimientos de la cronología"
+
+msgid "There’s no article that’s surely about this"
+msgstr "No hay ningún artículo que trate con seguridad de esto"
+
+msgid "Downloaded"
+msgstr "Descargado"
+
+msgid "Find one"
+msgstr "Busca uno"
+
+msgid "Show more"
+msgstr "Mostrar más"
+
+msgid "left"
+msgstr "por mostrar"
+
+msgid "Whole Book"
+msgstr "Libro entero"
+
+msgid "Each is looked for as you ask: the lesser known may have no article"
+msgstr "Cada uno se busca cuando lo pides: los menos conocidos quizá no tengan artículo"
+
+msgid "On the books, people, writers and events of the Bible. Each downloads once, with its pictures, and reads offline where the app speaks of it."
+msgstr "Sobre los libros, personas, escritores y acontecimientos de la Biblia. Cada uno se descarga una vez, con sus imágenes, y se lee sin conexión donde la aplicación habla de ello."
+
+msgid "All fifty stories, with their pictures"
+msgstr "Las cincuenta historias, con sus imágenes"
+
+msgid "Remove the stories and their recordings"
+msgstr "Quitar las historias y sus grabaciones"
+
+msgid "Remove this recording"
+msgstr "Quitar esta grabación"
+
+msgid "Press one to read it."
+msgstr "Pulsa uno para leerlo."
+
+msgid "chapter"
+msgstr "capítulo"

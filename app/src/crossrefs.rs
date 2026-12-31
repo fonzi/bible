@@ -274,6 +274,8 @@ pub struct CrossRefs {
     /// "drawing every cross-reference is demanding": not said over the
     /// light views (Ripples, the Sankey, the hive plot)
     heavy: adw::Banner,
+    /// this Bible has few cross-references of its own
+    few: adw::Banner,
     status: adw::StatusPage,
     progress: gtk::ProgressBar,
     info: gtk::Label,
@@ -462,7 +464,10 @@ impl CrossRefs {
         info.set_lines(2);
         info.set_ellipsize(gtk::pango::EllipsizeMode::End);
         let foot = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+        // (what it says is in the bar along the bottom of the window)
+        info.set_visible(false);
         foot.append(&info);
+        foot.set_halign(gtk::Align::End);
         foot.append(&read);
         view.append(&foot);
         let progress = gtk::ProgressBar::new();
@@ -486,7 +491,10 @@ impl CrossRefs {
         let (root, hb) = page(ctx, "Cross-references", "", &content);
         root.add_top_bar(&crate::trail::bar(ctx));
         let heavy = crate::ctx::heavy_drawing_banner(ctx);
+        let few = adw::Banner::builder().button_label(crate::i18n::t("Got it")).build();
+        few.set_widget_name("few-links");
         root.add_top_bar(&heavy);
+        root.add_top_bar(&few);
         let title = adw::WindowTitle::new("Cross-references", "");
         hb.set_title_widget(Some(&title));
         let back = gtk::Button::from_icon_name("go-previous-symbolic");
@@ -701,6 +709,7 @@ impl CrossRefs {
             find: find.clone(),
             flow_on: Cell::new(false),
             heavy: heavy.clone(),
+            few: few.clone(),
             status,
             progress,
             info,
@@ -904,8 +913,25 @@ impl CrossRefs {
                 }
             });
         }
+        {
+            let w = Rc::downgrade(&x);
+            x.info.connect_label_notify(move |_| {
+                if let Some(x) = w.upgrade() {
+                    x.to_bar();
+                }
+            });
+        }
         x.build_themes();
         {
+            let w = Rc::downgrade(&x);
+            few.connect_button_clicked(move |b| {
+                b.set_revealed(false);
+                if let Some(x) = w.upgrade() {
+                    let tip = x.few_tip();
+                    x.ctx.config.borrow_mut().dismissed_tips.push(tip);
+                    x.ctx.save_config();
+                }
+            });
             let w = Rc::downgrade(&x);
             faint_sw.connect_active_notify(move |sw| {
                 if let Some(x) = w.upgrade() {
@@ -1189,15 +1215,7 @@ impl CrossRefs {
         *self.cache.borrow_mut() = None;
         self.kept.borrow_mut().clear();
         // cached from an earlier run?
-        if let Ok(text) = std::fs::read_to_string(cache_path(&m)) {
-            let mut lines = text.lines();
-            let source = lines.next().unwrap_or("").to_string();
-            let links: Vec<VLink> = lines
-                .filter_map(|l| {
-                    let mut p = l.split('\t').map(|x| x.parse::<u16>().ok());
-                    Some([p.next()??, p.next()??, p.next()??, p.next()??])
-                })
-                .collect();
+        if let Some((links, source)) = saved(&m) {
             self.show(links, &source);
             return;
         }
@@ -1227,15 +1245,8 @@ impl CrossRefs {
                 let (links, source) = compute(&mm, &|f| {
                     let _ = tx.send(f);
                 });
+                save(&mm, &links, &source);
                 let path = cache_path(&mm);
-                let mut text = format!("{source}\n");
-                for l in &links {
-                    text.push_str(&format!("{}\t{}\t{}\t{}\n", l[0], l[1], l[2], l[3]));
-                }
-                if let Some(d) = path.parent() {
-                    let _ = std::fs::create_dir_all(d);
-                }
-                let _ = std::fs::write(&path, text);
                 prune_cache(&path, &mm.name);
                 (links, source)
             })
@@ -1264,6 +1275,12 @@ impl CrossRefs {
         *self.links.borrow_mut() = Arc::new(by_chapter(&links));
         *self.vlinks.borrow_mut() = Arc::new(links);
         *self.source.borrow_mut() = source.to_string();
+        // the owner: "we should throw a warning at the top with low count"
+        let few = few_of_its_own(source).filter(|_| !self.ctx.config.borrow().dismissed_tips.contains(&self.few_tip()));
+        if let Some((bible, n)) = few {
+            self.few.set_title(&glib::markup_escape_text(&crate::i18n::t("{} has only {n} cross-references of its own. OpenBible.info’s are shown with them.").replace("{n}", &n.to_string()).replace("{}", bible)));
+        }
+        self.few.set_revealed(few.is_some());
         self.set_order(self.order.get());
         self.feed_flows();
         self.stack.set_visible_child_name("view");
@@ -1309,6 +1326,20 @@ impl CrossRefs {
 
     fn n(&self) -> f64 {
         self.chs.borrow().len().max(1) as f64
+    }
+
+    /// What it says, and how many there are in all, in the window's bar.
+    fn to_bar(&self) {
+        let said = self.info.label();
+        let said = if self.info.uses_markup() { said.to_string() } else { glib::markup_escape_text(&said).to_string() };
+        let n = self.vlinks.borrow().len();
+        // (nothing picked: the count is on the right, not twice)
+        let said = if self.selected.get().is_none() && !self.flow_on.get() && self.themes.borrow().is_empty() && said.contains("click a chapter") { glib::markup_escape_text(&crate::i18n::t("Click a chapter to see its links, or type a verse to find it")).to_string() } else { said };
+        self.ctx.bar().page("crossrefs", said, if n == 0 { String::new() } else { in_all(n, &self.source.borrow()) });
+    }
+
+    fn few_tip(&self) -> String {
+        format!("few-links-{}", self.module.borrow())
     }
 
     /// Lay the books out in one of the ORDERS.
@@ -2112,7 +2143,8 @@ impl CrossRefs {
         if sel != self.faint_for.get() {
             self.faint_for.set(sel);
             // nothing picked: the whole rainbow; a pick: what you last chose, or off
-            let on = sel.is_none() || self.faint_choice.get().unwrap_or(false);
+            // (and where the pick has none, or there'd be nothing to see at all)
+            let on = sel.is_none_or(|(i, v)| !self.vlinks.borrow().is_empty() && self.refs_of(i, v).is_empty()) || self.faint_choice.get().unwrap_or(false);
             self.faint_all.set(on);
             self.faint_syncing.set(true);
             self.faint_sw.set_active(on);
@@ -2498,20 +2530,15 @@ impl CrossRefs {
             // "from WEB itself", or plainly that the built-in set stands in
             let short = if let Some(own) = source.strip_prefix("Cross-references from ") {
                 format!("from {own}")
+            } else if let Some((bible, n)) = few_of_its_own(&source) {
+                format!("from OpenBible.info, and {n} from {bible} itself")
             } else if source.contains("OpenBible.info") {
                 let bible = source.split(' ').next().unwrap_or("");
                 format!("from OpenBible.info, built in ({bible} has none of its own)")
             } else {
                 format!("from {}", source.split(" (").next().unwrap_or(&source))
             };
-            let n = total.to_string();
-            let mut grouped = String::new();
-            for (k, ch) in n.chars().enumerate() {
-                if k > 0 && (n.len() - k).is_multiple_of(3) {
-                    grouped.push(',');
-                }
-                grouped.push(ch);
-            }
+            let grouped = grouped(total);
             self.info.set_text(&format!(
                 "{grouped} cross-references {short} · click a chapter to see its links"
             ));
@@ -2532,6 +2559,10 @@ impl CrossRefs {
                 .unwrap_or_default()
         };
         let here = name(i, verse);
+        if refs.is_empty() {
+            self.info.set_text(&crate::i18n::t("{} has no cross-references. The rest of the Bible’s are shown faintly.").replace("{}", &here));
+            return;
+        }
         if let Some(v) = verse {
             // every passage that meets at this verse
             let mut seen = std::collections::BTreeSet::new();
@@ -3814,6 +3845,30 @@ mod tests {
             // the most linked verse of the chapter
             let links = |v: u16| x.vlinks.borrow().iter().filter(|l| (l[0] == col && l[1] == v) || (l[2] == col && l[3] == v)).count();
             assert!((1..=29).all(|o| links(o) <= links(v)), "verse {v} has the most links");
+        });
+    }
+
+    /// The owner, on the ASV: a blank page, and "0 links".
+    #[test]
+    fn a_verse_without_links_isn_t_a_blank_page_and_a_few_are_said() {
+        crate::testutil::gtk_test(|| {
+            let Some(x) = loaded() else { return };
+            assert!(!x.few.is_revealed(), "the KJV has none of its own: that's said below");
+            let col = x.chs.borrow().iter().position(|(b, c, _)| b == "Col" && *c == 1).unwrap() as u16;
+            x.show(vec![[0, 1, 5, 2]], "ASV has only 1 cross-references of its own, so OpenBible.info’s are here");
+            assert!(x.few.is_revealed() && x.few.title().contains("ASV has only 1"), "{}", x.few.title());
+            x.selected.set(Some((col, Some(16))));
+            x.sync_faint();
+            x.describe();
+            assert!(x.bg_shown(), "the rest is drawn");
+            assert!(x.info.text().contains("has no cross-references"), "{}", x.info.text());
+            x.few.emit_by_name::<()>("button-clicked", &[]);
+            assert!(!x.few.is_revealed());
+            x.show(vec![[0, 1, 5, 2]], "ASV has only 1 cross-references of its own, so OpenBible.info’s are here");
+            assert!(!x.few.is_revealed(), "read once is enough");
+            let tip = x.few_tip();
+            x.ctx.config.borrow_mut().dismissed_tips.retain(|t| *t != tip);
+            x.ctx.save_config();
         });
     }
 

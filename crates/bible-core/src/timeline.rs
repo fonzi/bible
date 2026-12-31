@@ -40,6 +40,9 @@ pub struct Event {
     /// Wikipedia's article on it, by its exact title
     #[serde(default)]
     pub wiki: String,
+    /// the 1911 Britannica's on it, or on what it's a part of
+    #[serde(default)]
+    pub britannica: String,
 }
 
 impl Event {

@@ -439,18 +439,72 @@ pub fn who_is(id: &str) -> Who {
     known_by(i, &same)
 }
 
+/// The 1911 Britannica's articles on those it lists under more than their
+/// name: each looked up on Wikisource. "Jesus" by itself finds nothing there.
+const BRITANNICA: &[(&str, &str)] = &[
+    ("Jesus@Isa.7.14", "Jesus Christ"),
+    ("Mary@Mat.1.16", "Mary"),
+    ("Joseph@Mat.1.16", "Joseph (New Testament)"),
+    ("Joseph@Gen.30.24", "Joseph (Old Testament)"),
+    ("David@Rut.4.17", "David (king of Judah)"),
+    ("Paul@Act.7.58", "Paul, the Apostle"),
+    ("Peter@Mat.4.18", "Peter, St"),
+    ("John@Mat.4.21", "John, the Apostle"),
+    ("John@Mat.3.1", "John the Baptist"),
+    ("Andrew@Mat.4.18", "Andrew"),
+    ("Bartholomew@Mat.10.3", "Bartholomew, Saint"),
+    ("Matthew@Mat.9.9", "Matthew, St"),
+    ("Thomas@Mat.10.3", "Thomas, St"),
+    ("Judas@Mat.10.4", "Judas Iscariot"),
+    ("Mark@Act.12.12", "Mark, St"),
+    ("Luke@2Co.13.13", "Luke"),
+    ("Stephen@Act.6.5", "Stephen, St"),
+    ("Mary_Magdalene@Mat.27.56", "Mary Magdalene"),
+    ("Pilate@Mat.27.2", "Pilate, Pontius"),
+    ("Satan@Deu.13.13", "Devil"),
+];
+
+/// The title of the article on someone, where that's known beforehand.
+pub fn titled(p: &Person, from: From) -> Option<&'static str> {
+    // (his names are in no article's list of verses: these are the ones)
+    if p.kind == Kind::God {
+        return Some(if from == From::Wikipedia { "God in Abrahamic religions" } else { "God" });
+    }
+    BRITANNICA.iter().find(|b| from == From::Britannica && b.0 == p.id).map(|b| b.1)
+}
+
+/// Where the article on someone is kept, and the way to get it: false when no
+/// article is surely about them.
+pub fn article_on(i: usize, from: From) -> (String, std::sync::Arc<dyn Fn() -> std::io::Result<bool> + Send + Sync>) {
+    let p = &people().list[i];
+    let id: String = p.id.to_lowercase().replace(|c: char| !c.is_ascii_alphanumeric(), "-");
+    let key = format!("{}bible-{id}-{}", crate::wiki::PERSON, if from == From::Wikipedia { "wikipedia" } else { "britannica" });
+    let title = titled(p, from);
+    let k = key.clone();
+    let get = std::sync::Arc::new(move || match title {
+        Some(title) => crate::wiki::fetch_titled(&k, from, title).map(|_| true),
+        None => {
+            // others of the name: which one is this?
+            let list = &people().list;
+            let p = &list[i];
+            let same: Vec<usize> = (0..list.len()).filter(|o| {
+                // (Mary Magdalene is another Mary)
+                let n = &list[*o];
+                *o != i && (n.name == p.name || (!n.unnamed() && p.kind == n.kind && n.name.strip_prefix(p.name.as_str()).is_some_and(|r| r.starts_with(' '))))
+            }).collect();
+            crate::wiki::fetch_about(&k, from, &known_by(i, &same))
+        }
+    });
+    (key, get)
+}
+
 /// Two encyclopedias, for the reader to choose: Wikipedia, and the 1911
 /// Britannica. Each downloads once and is read here.
-fn articles(ctx: &Rc<Ctx>, i: usize, same: &[usize]) -> Vec<gtk::Box> {
+fn articles(ctx: &Rc<Ctx>, i: usize) -> Vec<gtk::Box> {
     let p = &people().list[i];
-    let who = known_by(i, same);
-    let id: String = p.id.to_lowercase().replace(|c: char| !c.is_ascii_alphanumeric(), "-");
     [(From::Wikipedia, "wikipedia", "Wikipedia", ""), (From::Britannica, "britannica", "Encyclopædia Britannica", "1911")]
         .map(|(from, name, title, year)| {
-            let key = format!("{}bible-{id}-{name}", crate::wiki::PERSON);
-            let (k, w) = (key.clone(), who.clone());
-            // (his names are in no article's list of verses: these are the ones)
-            let god = (p.kind == Kind::God).then_some(if from == From::Wikipedia { "God in Abrahamic religions" } else { "God" });
+            let (key, get) = article_on(i, from);
             let want = Want {
                 short: None,
                 key,
@@ -458,10 +512,7 @@ fn articles(ctx: &Rc<Ctx>, i: usize, same: &[usize]) -> Vec<gtk::Box> {
                 say: t(if from == From::Wikipedia { "The article on them, with its pictures. It downloads once and then reads offline." } else { "What the encyclopedia of 1911 says of them. It downloads once and then reads offline." }),
                 label: t("Get the Article"),
                 none: format!("{title} {} {}: {}", t("has nothing that’s surely about this"), p.name, t("no article there names one of their verses.")),
-                get: std::sync::Arc::new(move || match god {
-                    Some(title) => crate::wiki::fetch_titled(&k, from, title).map(|_| true),
-                    None => crate::wiki::fetch_about(&k, from, &w),
-                }),
+                get,
             };
             let b = body();
             b.set_widget_name(&format!("character-{name}"));
@@ -754,7 +805,7 @@ pub fn about(ctx: &Rc<Ctx>, i: usize, narrow: bool, go: Rc<dyn Fn(usize)>, tree:
         b.append(&dictionary(ctx, p, !same.is_empty(), narrow));
     }
     if !p.people && !p.unnamed() {
-        for a in articles(ctx, i, &same) {
+        for a in articles(ctx, i) {
             b.append(&a);
         }
     }
@@ -1092,6 +1143,16 @@ impl Characters {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn every_title_known_beforehand_is_someone_s() {
+        let list = &super::people().list;
+        for (id, title) in super::BRITANNICA {
+            let p = list.iter().find(|p| p.id == *id).unwrap_or_else(|| panic!("nobody is {id}"));
+            assert_eq!(super::titled(p, crate::wiki::From::Britannica), Some(*title));
+            assert!(super::titled(p, crate::wiki::From::Wikipedia).is_none());
+        }
+    }
+
     use super::*;
     use crate::testutil::{descendants, find_named, gtk_test, has_text, label_texts};
 

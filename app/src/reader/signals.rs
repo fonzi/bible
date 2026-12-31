@@ -427,19 +427,17 @@ fn menus(r: &Rc<Reader>, ctx: &Rc<Ctx>, c: &Controls) {
         // the voice reads the chapter on screen, and follows along in it
         let w = Rc::downgrade(r);
         r.player.set_verses(move || {
-            let Some(r) = w.upgrade() else { return (vec![], String::new()) };
-            let Some(m) = r.primary() else { return (vec![], String::new()) };
+            let Some(r) = w.upgrade() else { return (vec![], 0, String::new()) };
+            let Some(m) = r.primary() else { return (vec![], 0, String::new()) };
             let (bk, c) = {
                 let st = r.state.borrow();
                 (st.book.clone(), st.chapter.max(1))
             };
-            let mut verses: Vec<(u16, String)> = m.chapter(&bk, c).into_iter().filter_map(|(v, _)| m.verse_plain(&bk, c, v).map(|t| (v, t))).collect();
+            let verses: Vec<(u16, String)> = m.chapter(&bk, c).into_iter().filter_map(|(v, _)| m.verse_plain(&bk, c, v).map(|t| (v, t))).collect();
             // from where you are, not from the top; the last verse is the end
             let sel = r.state.borrow().sel;
-            if sel > 1 && verses.last().is_some_and(|l| l.0 > sel) {
-                verses.retain(|(v, _)| *v >= sel);
-            }
-            (verses, m.lang())
+            let from = if sel > 1 && verses.last().is_some_and(|l| l.0 > sel) { sel } else { 0 };
+            (verses, from, m.lang())
         });
         let w = Rc::downgrade(r);
         r.player.set_on_verse(move |v| {

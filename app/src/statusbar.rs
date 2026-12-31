@@ -38,6 +38,9 @@ pub struct Bar {
     pub root: gtk::Revealer,
     left: gtk::Box,
     right: gtk::Label,
+    /// what the page itself says, on the left
+    says: gtk::Label,
+    pages: RefCell<std::collections::HashMap<&'static str, (String, String)>>,
     aloud: RefCell<Option<Aloud>>,
     aloud_box: gtk::Box,
     play: gtk::Button,
@@ -74,9 +77,13 @@ impl Bar {
         aloud_box.append(&stop);
         aloud_box.set_visible(false);
         left.append(&aloud_box);
+        let says = gtk::Label::builder().xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).visible(false).css_classes(["caption", "numeric"]).build();
+        says.set_widget_name("bar-says");
+        says.set_margin_start(10);
+        left.append(&says);
         let root = gtk::Revealer::builder().transition_type(gtk::RevealerTransitionType::SlideUp).child(&b).build();
         root.set_widget_name("status-bar");
-        let bar = Rc::new(Bar { root, left, right, aloud: RefCell::default(), aloud_box, play, name, line, turn: Cell::new(0) });
+        let bar = Rc::new(Bar { root, left, right, says, pages: RefCell::default(), aloud: RefCell::default(), aloud_box, play, name, line, turn: Cell::new(0) });
         let w = Rc::downgrade(&bar);
         bar.play.connect_clicked(move |_| {
             if let Some(b) = w.upgrade() {
@@ -99,6 +106,18 @@ impl Bar {
     /// Something of its own on the left: it shows while it's visible.
     pub fn add(&self, w: &impl IsA<gtk::Widget>) {
         self.left.append(w);
+    }
+
+    /// What a page has to say of itself while it's shown, as markup: what
+    /// it's at on the left, what there is of it all on the right. With
+    /// something always said there, the bar stays.
+    pub fn page(&self, id: &'static str, left: String, right: String) {
+        self.pages.borrow_mut().insert(id, (left, right));
+    }
+
+    #[cfg(test)]
+    pub fn of_page(&self, id: &str) -> (String, String) {
+        self.pages.borrow().get(id).cloned().unwrap_or_default()
     }
 
     /// Whatever is being read aloud stops: something else is about to be.
@@ -130,7 +149,6 @@ impl Bar {
         }
     }
 
-    #[cfg(test)]
     pub fn told(&self) -> String {
         self.right.text().to_string()
     }
@@ -146,7 +164,8 @@ impl Bar {
     }
 
     pub fn draw(&self, ctx: &Ctx) {
-        let reading = ctx.stack.get().and_then(|s| s.visible_child_name()).is_some_and(|n| n == "bible");
+        let at = ctx.stack.get().and_then(|s| s.visible_child_name()).unwrap_or_default();
+        let reading = at == "bible";
         // (the reader has the player itself)
         let now = if reading { None } else { self.aloud.borrow().as_ref().and_then(|a| (a.now)()) };
         self.aloud_box.set_visible(now.is_some());
@@ -157,9 +176,15 @@ impl Bar {
             self.line.set_visible(n.far.is_some());
             self.line.set_fraction(n.far.unwrap_or(0.0));
         }
-        if !reading && !self.right.text().is_empty() {
-            self.right.set_text("");
+        let (left, right) = self.pages.borrow().get(at.as_str()).cloned().unwrap_or_default();
+        if !reading && self.right.label() != right {
+            self.right.set_markup(&right);
         }
+        if self.says.label() != left {
+            self.says.set_markup(&left);
+            self.says.set_tooltip_text(Some(self.says.text().as_str()).filter(|t| !t.is_empty()));
+        }
+        self.says.set_visible(!left.is_empty());
         let any = std::iter::successors(self.left.first_child(), |w| w.next_sibling()).any(|w| w.is_visible());
         let points = reading && ctx.lib().of_kind(bible_sword::Kind::Bible).iter().any(|m| m.is_readable()) && ["words", "names", "notes"].iter().any(|p| ctx.config.borrow().bar_shows(p));
         self.root.set_reveal_child(any || points || !self.right.text().is_empty());
@@ -170,6 +195,27 @@ impl Bar {
 mod tests {
     use super::*;
     use crate::testutil::{ctx, gtk_test, has_text};
+
+    /// The owner: "that way that bottom bar always has something and stays open".
+    #[test]
+    fn a_page_s_own_words_are_there_while_it_is() {
+        gtk_test(|| {
+            let c = ctx();
+            let stack = gtk::Stack::new();
+            for id in ["versemap", "today"] {
+                stack.add_named(&gtk::Box::new(gtk::Orientation::Vertical, 0), Some(id));
+            }
+            let _ = c.stack.set(stack.clone());
+            let bar = Bar::new();
+            bar.page("versemap", "Genesis: <b>12</b> links".into(), "344,799 cross-references".into());
+            bar.draw(&c);
+            assert!(bar.root.reveals_child() && bar.says.is_visible());
+            assert_eq!((bar.says.text().as_str(), bar.told().as_str()), ("Genesis: 12 links", "344,799 cross-references"));
+            stack.set_visible_child_name("today");
+            bar.draw(&c);
+            assert!(!bar.root.reveals_child() && !bar.says.is_visible() && bar.told().is_empty());
+        });
+    }
 
     #[test]
     fn reading_aloud_follows_you_to_other_pages_and_can_be_stopped_there() {

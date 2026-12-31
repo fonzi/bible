@@ -351,6 +351,34 @@ fn big(words: &str, name: &str) -> gtk::Button {
     b
 }
 
+/// Goes on to a download, by way of a word on where a Bible isn't allowed:
+/// once, and not where the notice is switched off.
+fn once_warned(f: &Rc<Flow>, then: impl Fn(&Rc<Flow>) + 'static) {
+    if !f.ctx.config.borrow().warns() {
+        return then(f);
+    }
+    let body = gtk::Box::new(gtk::Orientation::Vertical, 14);
+    for words in [
+        "Owning or reading a Bible is restricted or illegal in some countries. If that’s so where you are, take care before you go on.",
+        "Whoever runs your internet connection may be able to see which site a download comes from.",
+        "Once it’s here, everything works offline.",
+    ] {
+        body.append(&gtk::Label::builder().label(t(words)).wrap(true).xalign(0.0).build());
+    }
+    let go = big(&t("I Understand"), "setup-understood");
+    let past = quiet(&t("Not Now"), "setup-not-here");
+    let p = page(&t("Before you download"), &t("Before you download"), "", body.upcast_ref(), Some(&bar("", &past, &go)), "setup-legal");
+    let ff = f.clone();
+    go.connect_clicked(move |_| {
+        ff.ctx.config.borrow_mut().warned();
+        ff.ctx.save_config();
+        then(&ff);
+    });
+    let ff = f.clone();
+    past.connect_clicked(move |_| ff.nav.push(&look_page(&ff)));
+    f.nav.push(&p);
+}
+
 /// First: which Bible. `links` leaves out the move from another app when
 /// that's what was just done.
 pub fn bible_page(f: &Rc<Flow>, links: bool) -> adw::NavigationPage {
@@ -401,7 +429,8 @@ pub fn bible_page(f: &Rc<Flow>, links: bool) -> adw::NavigationPage {
     left(&other);
     ways.append(&other);
     let ff = f.clone();
-    other.connect_clicked(move |_| ff.nav.push(&other_page(&ff)));
+    // (its list comes from the same places as the Bibles)
+    other.connect_clicked(move |_| once_warned(&ff, |f| f.nav.push(&other_page(f))));
     if links {
         let bring = quiet(&t("I’m coming from another Bible app…"), "setup-bring");
         bring.set_tooltip_text(Some(&t("Bring your notes over from e-Sword, theWord, MySword, Xiphos or BibleTime")));
@@ -425,8 +454,13 @@ pub fn bible_page(f: &Rc<Flow>, links: bool) -> adw::NavigationPage {
     let ff = f.clone();
     go.connect_clicked(move |_| {
         let (names, title, ..) = FIRST[pick.get()];
-        want(&ff, Want { names: names.iter().map(|s| s.to_string()).collect(), title: title.into(), kind: Kind::Bible, module: None });
-        ff.nav.push(&devotional_page(&ff));
+        let w = Want { names: names.iter().map(|s| s.to_string()).collect(), title: title.into(), kind: Kind::Bible, module: None };
+        let on = move |f: &Rc<Flow>| {
+            want(f, w.clone());
+            f.nav.push(&devotional_page(f));
+        };
+        // (here already: nothing's downloaded)
+        if here(&ff.ctx, &names.iter().map(|s| s.to_string()).collect::<Vec<_>>()).is_some() { on(&ff) } else { once_warned(&ff, on) }
     });
     // no Bible now: a devotional can wait too
     let ff = f.clone();
@@ -644,44 +678,16 @@ fn look_page(f: &Rc<Flow>) -> adw::NavigationPage {
     g.add(&crate::accent::chooser(c, move || stale.prefs_stale.set(true)));
     body.append(&g);
 
-    // four of each: the rest are in Preferences
+    // all of them, from the same place as Preferences has them
     let g = adw::PreferencesGroup::new();
     let cc = c.clone();
-    g.add(&crate::gallery::gallery(
-        &t("When Bible opens"),
-        &t("Pick one to see it full size"),
-        crate::splash::STYLES.iter().filter(|s| ["minimal", "dawn", "scroll", "journey"].contains(&s.0)).map(|s| (s.0, s.1)).collect(),
-        &cfg.splash_style,
-        |id| crate::splash::thumbnail(id, 92, 64).upcast(),
-        move |id: &str| {
-            {
-                let mut cfg = cc.config.borrow_mut();
-                cfg.splash_style = id.to_string();
-                cfg.splash = true;
-            }
-            cc.save_config();
-            cc.prefs_stale.set(true);
-            if let Some(app) = cc.window.get().and_then(|w| w.application()).and_downcast::<adw::Application>() {
-                crate::splash::preview(&app, id);
-            }
-        },
-    ));
+    g.add(&crate::gallery::splashes(c, move || {
+        cc.config.borrow_mut().splash = true;
+        cc.prefs_stale.set(true);
+    }));
     let cc = c.clone();
-    g.add(&crate::gallery::gallery(
-        &t("While it works"),
-        &t("The animation for downloads and drawing"),
-        crate::loader::STYLES.iter().filter(|s| ["cross", "ichthys", "dove", "dots"].contains(&s.0)).map(|s| (s.0, s.1)).collect(),
-        &cfg.loader,
-        |id| crate::loader::new_with(56, crate::loader::STYLES.iter().position(|s| s.0 == id)).upcast(),
-        move |id: &str| {
-            crate::loader::set_style(id);
-            cc.config.borrow_mut().loader = id.to_string();
-            cc.save_config();
-            cc.prefs_stale.set(true);
-        },
-    ));
+    g.add(&crate::gallery::loaders(c, move || cc.prefs_stale.set(true)));
     body.append(&g);
-    body.append(&note(&t("There are more of each in Preferences.")));
 
     let go = big(&t("Continue"), "setup-look-go");
     let past = quiet(&t("Skip"), "setup-look-skip");
@@ -817,6 +823,19 @@ mod tests {
             find_named(&p, "setup-engWEB2015eb").and_downcast::<gtk::ToggleButton>().unwrap().set_active(true);
             assert!(button(&p, "setup-get").label().unwrap().contains("World English Bible"));
             button(&p, "setup-get").emit_clicked();
+            // the owner: "clicking that big GET Button should come with a
+            // warning about countries that deem the bible illegal"
+            if on(&f).0 == "setup-devotional" {
+                // (this Bible is on the computer that runs the test: as if not)
+                f.nav.pop();
+                once_warned(&f, |f| f.nav.push(&devotional_page(f)));
+            }
+            let (tag, p) = on(&f);
+            assert_eq!(tag, "setup-legal");
+            assert!(f.getting.now.borrow().is_none() && ctx.config.borrow().warns(), "nothing goes out before it's read");
+            assert_eq!(crooked(&p), Vec::<String>::new());
+            button(&p, "setup-understood").emit_clicked();
+            assert!(!ctx.config.borrow().warns(), "once is enough");
             let (tag, p) = on(&f);
             assert_eq!(tag, "setup-devotional");
             assert!(f.dialog.parent().is_some() && !ctx.config.borrow().welcomed, "still open");
@@ -899,6 +918,9 @@ mod tests {
             find_named(&p, "setup-style-dark").and_downcast::<gtk::ToggleButton>().unwrap().set_active(true);
             assert_eq!(ctx.config.borrow().style, "dark");
             assert!(ctx.prefs_stale.get(), "Preferences shows it too");
+            // the owner: "this is missing more that we have": all of them
+            let n = |id: &str| crate::testutil::descendants(&find_named(&p, id).unwrap()).into_iter().filter(|w| w.is::<gtk::ToggleButton>()).count();
+            assert_eq!((n("splashes"), n("loaders")), (crate::splash::STYLES.len(), crate::loader::STYLES.len()));
             crate::theme::apply_style("system");
             win.close();
         });

@@ -40,6 +40,8 @@ pub trait Section {
 
 pub struct Ctx {
     pub config: RefCell<Config>,
+    /// the verse to open in the children's Bible
+    pub kids_verse: RefCell<Option<Ref>>,
     pub library: RefCell<Arc<Library>>,
     pub window: OnceCell<adw::ApplicationWindow>,
     bar: OnceCell<Rc<crate::statusbar::Bar>>,
@@ -125,6 +127,7 @@ impl Ctx {
     pub fn new() -> Rc<Ctx> {
         Rc::new(Ctx {
             config: RefCell::new(Config::load()),
+            kids_verse: RefCell::default(),
             library: RefCell::new(Arc::new(Library::scan())),
             window: OnceCell::new(),
             bar: OnceCell::new(),
@@ -386,6 +389,16 @@ impl Ctx {
         *self.bible_wanted.borrow_mut() = Some(bible.to_string()).filter(|b| !b.is_empty());
         self.open_ref(r);
         self.bible_wanted.take();
+    }
+
+    /// Opens a verse in the children's own Bible, where their page is on; else
+    /// in the reader.
+    pub fn open_for_kids(&self, r: &Ref) {
+        if !self.config.borrow().children {
+            return self.open_ref(r);
+        }
+        self.kids_verse.replace(Some(r.clone()));
+        self.go("children");
     }
 
     /// Open a passage in the Bible reader.

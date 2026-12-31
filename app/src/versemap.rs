@@ -132,6 +132,8 @@ pub struct VerseMap {
     chapters: RefCell<Vec<(String, u16, u16)>>,
     blocks: RefCell<Vec<Block>>,
     links: RefCell<Vec<VLink>>,
+    /// whose they are
+    source: RefCell<String>,
     marked: RefCell<HashSet<(u16, u16)>>,
     wires: RefCell<Vec<VLink>>,
     picked: Cell<Option<usize>>,
@@ -210,18 +212,13 @@ impl VerseMap {
         area_overlay.set_child(Some(&area));
         area_overlay.add_overlay(&zoom_hint);
         let info = gtk::Label::builder().xalign(0.0).wrap(true).css_classes(["dim-label"]).build();
-        let sources = gtk::Label::builder()
-            .xalign(0.0)
-            .wrap(true)
-            .css_classes(["dim-label", "caption"])
-            .label(crate::i18n::t("Text: your reading Bible · Cross-references: OpenBible.info, CC BY 4.0, from the Treasury of Scripture Knowledge · Themes: the topical index you choose").as_str())
-            .build();
+        // (what it says, and whose the links are, is in the window's bar)
+        info.set_visible(false);
         let foot = gtk::Box::new(gtk::Orientation::Vertical, 2);
         foot.set_margin_start(12);
         foot.set_margin_end(12);
         foot.set_margin_bottom(8);
         foot.append(&info);
-        foot.append(&sources);
         let accent = gtk::Label::new(None);
         accent.add_css_class("accent");
         accent.set_visible(false);
@@ -400,6 +397,7 @@ impl VerseMap {
             chapters: RefCell::new(vec![]),
             blocks: RefCell::new(vec![]),
             links: RefCell::new(vec![]),
+            source: RefCell::default(),
             marked: RefCell::new(HashSet::new()),
             wires: RefCell::new(vec![]),
             picked: Cell::new(None),
@@ -1038,11 +1036,12 @@ impl VerseMap {
         glib::spawn_future_local(async move {
             let res = gio::spawn_blocking(move || {
                 let chs = chapters(&m);
-                let (links, _) = load_or_compute(&m);
-                (chs, links)
+                let (links, source) = load_or_compute(&m);
+                (chs, links, source)
             })
             .await;
-            let (Some(v), Ok((chs, links))) = (w.upgrade(), res) else { return };
+            let (Some(v), Ok((chs, links, source))) = (w.upgrade(), res) else { return };
+            *v.source.borrow_mut() = source;
             v.set_data(chs, links);
         });
     }
@@ -1116,6 +1115,8 @@ impl VerseMap {
             crate::i18n::t("Scroll to zoom, drag to move. Type a word to highlight it, or click a book to see its connections; double-click a verse to read it.")
         };
         self.info.set_text(&text);
+        let n = self.links.borrow().len();
+        self.ctx.bar().page("versemap", glib::markup_escape_text(&text).to_string(), if n == 0 { String::new() } else { crate::crossrefs_data::in_all(n, &self.source.borrow()) });
     }
 
     /// Map units to screen pixels.

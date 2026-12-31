@@ -129,6 +129,11 @@ pub fn remove() -> std::io::Result<()> {
     std::fs::remove_dir_all(dir())
 }
 
+/// One recording goes; the words and pictures stay.
+pub fn remove_heard(n: usize) -> std::io::Result<()> {
+    std::fs::remove_file(heard(n))
+}
+
 /// The stories out of the archive: all fifty, or none.
 fn unpack(zip: &[u8]) -> Result<Vec<(usize, String)>, String> {
     let mut ar = zip::ZipArchive::new(std::io::Cursor::new(zip)).map_err(|e| e.to_string())?;
@@ -161,7 +166,7 @@ pub fn fetch() -> Result<(), String> {
             std::fs::write(words_of(n), text).map_err(|e| e.to_string())?;
         }
     }
-    let want: Vec<String> = (1..=TITLES.len()).filter_map(load).flat_map(|s| s.pages).map(|p| p.picture).filter(|p| !p.is_empty()).collect();
+    let want = in_order((1..=TITLES.len()).filter_map(load).collect());
     for (i, p) in want.iter().enumerate() {
         crate::jobs::parts(i as u64, want.len() as u64);
         let to = picture(p);
@@ -175,6 +180,14 @@ pub fn fetch() -> Result<(), String> {
         };
     }
     Ok(())
+}
+
+/// Every picture there is to get, each story's first one before the rest:
+/// those are the covers in the list.
+fn in_order(all: Vec<Story>) -> Vec<String> {
+    let mut pages: Vec<(usize, String)> = all.into_iter().flat_map(|s| s.pages.into_iter().enumerate()).map(|(i, p)| (i.min(1), p.picture)).filter(|(_, p)| !p.is_empty()).collect();
+    pages.sort_by_key(|(i, _)| *i);
+    pages.into_iter().map(|(_, p)| p).collect()
 }
 
 /// The whole of what's wanted is here.
@@ -223,6 +236,12 @@ mod tests {
         // a picture's name can't lead out of its folder
         let bad = parse(1, "# 1. X\n\n![OBS Image](https://x/..%2f..%2fetc.jpg)\n\nWords.").unwrap();
         assert_eq!(bad.pages[0].picture, "");
+    }
+
+    #[test]
+    fn the_covers_come_first() {
+        let all: Vec<Story> = (1..=3).map(|n| parse(n, &sample(n)).unwrap()).collect();
+        assert_eq!(in_order(all), [1, 2, 3].map(|n| format!("obs-en-{n:02}-01.jpg")).into_iter().chain([1, 2, 3].map(|n| format!("obs-en-{n:02}-02.jpg"))).collect::<Vec<_>>());
     }
 
     #[test]

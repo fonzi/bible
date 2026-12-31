@@ -152,8 +152,57 @@ pub fn line(x: &Author) -> String {
     [x.years, x.was].iter().filter(|s| !s.is_empty()).copied().collect::<Vec<_>>().join(" · ")
 }
 
+/// The 1911 Britannica's articles on them, each looked up on Wikisource. Those
+/// it has none on, or that couldn't be told from another of the name, aren't
+/// here.
+const BRITANNICA: &[(&str, &str)] = &[
+    ("Justin Martyr", "Justin Martyr"),
+    ("Irenaeus", "Irenaeus"),
+    ("Hermas", "Hermas, Shepherd of"),
+    ("Tatian", "Tatian"),
+    ("Athenagoras", "Athenagoras"),
+    ("Clement of Alexandria", "Clement of Alexandria"),
+    ("Tertullian", "Tertullian"),
+    ("Minucius Felix", "Minucius, Felix Marcus"),
+    ("Commodian", "Commodianus"),
+    ("Origen", "Origen"),
+    ("Hippolytus", "Hippolytus (writer)"),
+    ("Cyprian", "Cyprian, Saint"),
+    ("Novatian", "Novatianus"),
+    ("Julius Africanus", "Africanus, Sextus Julius"),
+    ("Arnobius", "Arnobius (writer)"),
+    ("Lactantius", "Lactantius Firmianus"),
+    ("Augustine", "Augustine, Saint (of Hippo)"),
+    ("Chrysostom", "Chrysostom"),
+    ("Eusebius", "Eusebius of Caesarea"),
+    ("Socrates", "Socrates (historian)"),
+    ("Sozomen", "Sozomen"),
+    ("Theodoret", "Theodoret"),
+    ("Jerome", "Jerome, St"),
+    ("Rufinus", "Rufinus, Tyrannius"),
+    ("Athanasius", "Athanasius"),
+    ("Gregory of Nyssa", "Gregory, St, of Nyssa"),
+    ("Cyril of Jerusalem", "Cyril (bishop of Jerusalem)"),
+    ("Gregory Nazianzen", "Gregory, St, of Nazianzus"),
+    ("Basil", "Basil (Caesarea)"),
+    ("Hilary of Poitiers", "Hilarius, St (Poitiers)"),
+    ("John of Damascus", "John of Damascus"),
+    ("Ambrose", "Ambrose, Saint"),
+    ("Vincent of Lérins", "Vincent of Lerins, St"),
+    ("John Cassian", "Cassianus, Joannes Eremita"),
+    ("Leo the Great", "Leo (popes)"),
+    ("Gregory the Great", "Gregory (Popes)"),
+    ("Ephraim Syrus", "Ephraem Syrus"),
+    ("Aphrahat", "Aphraates"),
+];
+
+/// The title of the Britannica's article on him.
+pub fn britannica(x: &Author) -> Option<&'static str> {
+    BRITANNICA.iter().find(|b| b.0 == x.name).map(|b| b.1)
+}
+
 /// Where the article on him is kept.
-fn key(x: &Author) -> String {
+pub fn key(x: &Author) -> String {
     format!("{}{}", crate::wiki::PERSON, x.name.to_lowercase().replace(|c: char| !c.is_ascii_alphanumeric(), "-"))
 }
 
@@ -228,6 +277,24 @@ fn page(ctx: &Rc<Ctx>, x: &'static Author, id: &str, work: Option<&str>, title: 
     art.set_widget_name("author-article");
     b.append(&art);
     article(ctx, x, &art);
+    if let Some(title) = britannica(x) {
+        let old = gtk::Box::new(gtk::Orientation::Vertical, 8);
+        old.set_widget_name("author-britannica");
+        b.append(&old);
+        let from = crate::wiki::From::Britannica;
+        let key = format!("{}{}", key(x), crate::shelf::of_the_old(from));
+        let k = key.clone();
+        let want = Want {
+            short: None,
+            key,
+            name: format!("{}, Britannica", x.name),
+            say: t("What the Encyclopædia Britannica of 1911 says of him. It downloads once and then reads offline."),
+            label: t("Get the Article"),
+            none: String::new(),
+            get: Arc::new(move || crate::wiki::fetch_titled(&k, from, title).map(|_| true)),
+        };
+        crate::article::kept_or_offered(ctx, &Rc::new(want), &old);
+    }
     b.append(&label(&t("Years and dates from Wikipedia. Where it gives none, none is given here."), &["dim-label", "caption"]));
     framed(title, b.upcast_ref())
 }
@@ -304,7 +371,9 @@ mod tests {
             let win = crate::testutil::in_window(&p);
             let on: &gtk::Widget = p.upcast_ref();
             assert!(find_named(on, "author-coming").is_some() && has_text(on, "Getting the article…"));
-            assert!(find_named(on, "author-get").is_none(), "not asked for twice");
+            let art = find_named(on, "author-article").unwrap();
+            assert!(find_named(&art, "author-get").is_none(), "not asked for twice");
+            assert!(find_named(on, "author-britannica").is_some_and(|b| has_text(&b, "Get the Article")), "the other encyclopedia's is there to get");
             std::fs::write(dir.join("text.json"), some("His words.")).unwrap();
             crate::wiki::pretend(&key(aug), Some(crate::wiki::Progress { text: true, done: 5, pictures: 23 }));
             let wait = || {
@@ -327,7 +396,7 @@ mod tests {
             std::fs::write(dir.join("article.json"), serde_json::to_string(&art).unwrap()).unwrap();
             let p = page(&c, aug, "npnf107", None, "About Augustine");
             pump();
-            assert!(has_text(p.upcast_ref(), "A theologian and bishop.") && find_named(p.upcast_ref(), "author-get").is_none());
+            assert!(has_text(p.upcast_ref(), "A theologian and bishop.") && find_named(&find_named(p.upcast_ref(), "author-article").unwrap(), "author-get").is_none());
             assert_eq!(crate::wiki::count(crate::wiki::From::Wikipedia), n);
             crate::wiki::remove(&key(aug));
         });

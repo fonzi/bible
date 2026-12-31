@@ -111,3 +111,16 @@ fn store_listing_has_this_version() {
     assert_eq!(first, ver, "the MetaInfo's newest release must be the app's version");
     assert!(meta.contains("<screenshot"), "the store listing needs screenshots");
 }
+
+/// A new icon that's left out of a package is a blank square in it.
+#[test]
+fn every_icon_of_ours_is_in_both_packages() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    let read = |p: &str| std::fs::read_to_string(root.join(p)).unwrap();
+    let (deb, flatpak) = (read("app/Cargo.toml"), read("packaging/flatpak/io.github.fonzi.Bible.json"));
+    let icons: Vec<String> = std::fs::read_dir(root.join("data/icons/hicolor/symbolic/apps")).unwrap().map(|f| f.unwrap().file_name().into_string().unwrap()).filter(|n| n.starts_with("bibleapp-")).collect();
+    assert!(icons.len() > 3);
+    for i in icons {
+        assert!(deb.contains(&i) && flatpak.contains(&i), "{i}");
+    }
+}

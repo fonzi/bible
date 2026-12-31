@@ -52,6 +52,7 @@ assets = [
   ["../data/icons/hicolor/scalable/apps/io.github.fonzi.Bible.svg", "usr/share/icons/hicolor/scalable/apps/", "644"],
   ["../data/icons/hicolor/symbolic/apps/io.github.fonzi.Bible-symbolic.svg", "usr/share/icons/hicolor/symbolic/apps/", "644"],
   ["../data/icons/hicolor/symbolic/apps/bibleapp-book-symbolic.svg", "usr/share/icons/hicolor/symbolic/apps/", "644"],
+  ["../data/icons/hicolor/symbolic/apps/bibleapp-cap-symbolic.svg", "usr/share/icons/hicolor/symbolic/apps/", "644"],
   ["../data/icons/hicolor/symbolic/apps/bibleapp-books-symbolic.svg", "usr/share/icons/hicolor/symbolic/apps/", "644"],
   ["../data/icons/hicolor/symbolic/apps/bibleapp-words-symbolic.svg", "usr/share/icons/hicolor/symbolic/apps/", "644"],
   ["../data/icons/hicolor/symbolic/apps/bibleapp-fathers-symbolic.svg", "usr/share/icons/hicolor/symbolic/apps/", "644"],

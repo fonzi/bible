@@ -53,6 +53,7 @@ mod hexbox;
 mod lang;
 mod splash;
 mod sections;
+mod shelf;
 mod characters;
 mod colours;
 mod suggest;

@@ -1338,3 +1338,100 @@ fn the_bar_stays_in_a_small_window() {
         w.end();
     });
 }
+
+/// The owner: "all the buttons moved to the bottom … it should stick to the
+/// top like before".
+#[test]
+fn the_tabs_of_preferences_stay_at_the_top() {
+    gtk_test(|| {
+        for width in [1280, 1000, 700] {
+            let Some(w) = Walk::start(&format!("prefs-top{width}"), width) else { return };
+            w.ctx.go("prefs");
+            wait(700);
+            let d = descendants(w.win.upcast_ref()).into_iter().find_map(|x| x.downcast::<adw::PreferencesDialog>().ok()).expect("Preferences");
+            let tabs: Vec<_> = descendants(d.upcast_ref()).into_iter().filter(|x| x.is_mapped() && x.type_().name() == "AdwViewSwitcherButton").collect();
+            assert_eq!(tabs.len(), 7, "{width}: each once");
+            let (dw, mut end) = (d.child().unwrap(), 0.0);
+            for t in &tabs {
+                let b = t.compute_bounds(&dw).unwrap();
+                assert!(b.y() < 60.0 && b.x() >= end - 1.0 && b.x() + b.width() <= dw.width() as f32, "{width}: a tab at {},{} {}×{}", b.x(), b.y(), b.width(), b.height());
+                end = b.x() + b.width();
+                for l in descendants(t).into_iter().filter(|l| l.is_mapped()).filter_map(|l| l.downcast::<gtk::Label>().ok()) {
+                    assert!(!l.layout().is_ellipsized(), "{width}: “{}” is cut", l.text());
+                }
+            }
+            d.close();
+            wait(500);
+            w.end();
+        }
+    });
+}
+
+/// The owner: "easy bible should also have a selector no?" and "clicking the
+/// pet should open it in the children's bible, not the normal bible".
+#[test]
+fn the_little_friend_opens_the_childrens_bible_which_has_its_selector() {
+    gtk_test(|| {
+        let Some(w) = Walk::start("kids", 1280) else { return };
+        crate::children::EASY_IN_TESTS.with(|e| e.set(WEB));
+        let raven = Ref::new("1Kgs", 17, 6);
+        // without the children's pages, it's the reader
+        w.ctx.open_for_kids(&raven);
+        wait(300);
+        assert_eq!(w.ctx.stack.get().unwrap().visible_child_name().as_deref(), Some("bible"));
+        w.ctx.config.borrow_mut().children = true;
+        w.ctx.children_changed();
+        w.ctx.go("today");
+        w.ctx.open_for_kids(&raven);
+        wait(900);
+        w.look("the raven's verse");
+        assert_eq!(w.ctx.stack.get().unwrap().visible_child_name().as_deref(), Some("children"));
+        let v = w.named("kid-v-6");
+        assert!(v.has_css_class("kid-now"), "its verse is marked");
+        let y = v.compute_bounds(&w.root()).unwrap().y();
+        assert!(y > 40.0 && y < 700.0, "and in sight: {y}");
+        // the selector's at the top, says where you are, and goes elsewhere
+        let pick = w.named("kid-pick").downcast::<gtk::MenuButton>().unwrap();
+        assert!(pick.is_mapped() && pick.compute_bounds(&w.root()).unwrap().y() < 50.0);
+        assert_eq!(pick.label().as_deref(), Some("1 Kings 17"));
+        pick.popup();
+        wait(300);
+        let menu: gtk::Widget = pick.popover().unwrap().upcast();
+        button(&menu, "Jonah").expect("Jonah").emit_clicked();
+        wait(200);
+        descendants(&menu).into_iter().filter(|x| x.is_mapped()).filter_map(|x| x.downcast::<gtk::Button>().ok()).find(|b| b.label().as_deref() == Some("2")).expect("its chapters").emit_clicked();
+        wait(500);
+        let pick = w.named("kid-pick").downcast::<gtk::MenuButton>().unwrap();
+        assert_eq!(pick.label().as_deref(), Some("Jonah 2"));
+        w.look("Jonah 2");
+        // back at the stories, their name is there again
+        w.named("kid-stories").downcast::<gtk::ToggleButton>().unwrap().set_active(true);
+        wait(300);
+        assert!(!pick.is_mapped());
+        crate::children::EASY_IN_TESTS.with(|e| e.set(""));
+        w.end();
+    });
+}
+
+/// A window between the narrow layout and the whole: no page is wider than
+/// it (Today's right edge, with the window's buttons, was cut off at 1000).
+#[test]
+fn no_page_is_wider_than_its_window() {
+    gtk_test(|| {
+        for width in [1000, 900] {
+            let Some(w) = Walk::start(&format!("wide{width}"), width) else { return };
+            let stack = w.ctx.stack.get().unwrap().clone();
+            let mut bad = vec![];
+            for p in stack.pages().iter::<gtk::StackPage>().flatten().filter_map(|p| p.name()).filter(|p| p != "prefs" && p != "about") {
+                w.ctx.go(&p);
+                wait(400);
+                let (whole, all) = (w.win.content().unwrap(), w.win.width());
+                if whole.width() > all {
+                    bad.push(format!("{p}: {} in {all}, itself {}", whole.width(), w.page().measure(gtk::Orientation::Horizontal, -1).0));
+                }
+            }
+            assert!(bad.is_empty(), "{width}: {bad:#?}");
+            w.end();
+        }
+    });
+}

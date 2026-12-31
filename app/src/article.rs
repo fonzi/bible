@@ -385,7 +385,7 @@ pub fn save_name(of: &str, caption: &str, page: &str, file: &Path) -> String {
 
 /// The picture as large as the window holds, with its caption and credit, and
 /// a way to save it. A press on it, or Esc, goes back.
-fn large(ctx: &Rc<Ctx>, file: &Path, caption: &str, of: &str, name: &str) {
+pub fn large(ctx: &Rc<Ctx>, file: &Path, caption: &str, of: &str, name: &str) {
     let pic = gtk::Picture::for_filename(file);
     pic.set_can_shrink(true);
     pic.set_content_fit(gtk::ContentFit::Contain);

@@ -53,7 +53,29 @@
   you have stays until the new one is whole.
 - **Downloads lists the articles you have**, from Wikipedia and the Britannica,
   with their sizes: press one to read it. Every kind has its icon in Installed
-  as in Browse, and the church fathers count the volumes you have, "2 of 37".
+  as in Browse.
+- **Browse in Downloads has everything there is**: the interlinear, the church
+  fathers, every Wikipedia and Britannica article by what it's about (books,
+  people, angels and others, writers, events), each children's story's
+  recording, and the audio Bible by chapter. Installed is only what you have.
+- **The Encyclopædia Britannica of 1911 on the timeline and the church
+  fathers**, beside Wikipedia. Jesus, Paul, Peter and others are found under
+  the names it gives them, and its pictures, passed over until now, come too.
+- **The bottom bar stays on the verse map and the cross-references**: what
+  you're at, how many there are in all, and whose they are.
+- **A Bible with only a few cross-references of its own** (the ASV has 11)
+  shows the built-in ones too, and says so. A verse with none no longer leaves
+  the page blank.
+- **Recording or computer's voice is one switch** at the top of the player. It
+  goes on from about the same place.
+- Before the first Bible downloads, the welcome says that in some countries
+  having one is restricted. It shows every opening screen and animation.
+- The menu on a verse is laid out anew: the word you pressed, then colours,
+  then note, commentary and cross-references.
+- In the children's stories, covers come first and show that they're on their
+  way; press a picture to see it large and save it; find a story by its words.
+  The easy Bible has its book and chapter at the top, and the little friend
+  opens there. Double-click the friend to give it a snack.
 - A line that fills beside every download, so a slow one never looks stuck.
 - A saved picture is named for what it is, "Moses - …", where every one from
   Wikipedia was "Picture".

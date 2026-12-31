@@ -103,6 +103,8 @@ pub struct Config {
     pub use_recordings: bool,
     /// play a recording even beside another version than it reads
     pub narrated: bool,
+    /// the computer's voice reads, also where a recording could
+    pub voiced: bool,
     /// a greeting on the first open of Christmas Eve and Day
     pub feast_greeting: bool,
     /// the day the feast greeting last showed (YYYY-MM-DD)
@@ -238,6 +240,7 @@ impl Default for Config {
             speech_rate: 0,
             use_recordings: true,
             narrated: false,
+            voiced: false,
             // the desktop's accent, as GNOME apps use; the church year is a choice
             accent: "system".into(),
             fathers_place: Default::default(),
@@ -336,6 +339,18 @@ pub const TODAY_CARDS: [TodayCard; 9] = [
 ];
 
 impl Config {
+    /// Where a Bible isn't allowed is still to be said before a download.
+    pub fn warns(&self) -> bool {
+        self.legal_notice && !self.dismissed_tips.iter().any(|t| t == "legal")
+    }
+
+    /// It's been read: Preferences can bring it back.
+    pub fn warned(&mut self) {
+        if self.warns() {
+            self.dismissed_tips.push("legal".into());
+        }
+    }
+
     /// Whether a card of Today is switched on.
     pub fn shows(&self, card: &str) -> bool {
         match card {

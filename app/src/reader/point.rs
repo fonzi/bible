@@ -88,6 +88,11 @@ pub(super) fn behind(words: &[Word], spans: &[bible_sword::markup::Span], word: 
             }
             let strong = bible_step::plain_strong(s.strong.as_deref()?);
             let could: Vec<&Word> = words.iter().filter(|w| !w.variant && number(w) == strong).collect();
+            // the ASV's "the waters were" has "were" tagged as "water" by
+            // itself: a little word is told only where it's what that word says
+            if LITTLE.contains(&word.as_str()) && !could.iter().any(|w| has(&w.gloss) > 0 && !little(&w.gloss)) {
+                return None;
+            }
             let tagged = |s: &&&bible_sword::markup::Span| s.strong.as_deref().is_some_and(|x| bible_step::plain_strong(x) == strong);
             return form(&could, text[..i].iter().filter(tagged).count(), text.iter().filter(tagged).count());
         }
@@ -263,35 +268,69 @@ impl Reader {
             let st = self.state.borrow();
             (st.book.clone(), st.chapter)
         };
-        let col = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        col.set_widget_name("word-ways");
-        let item = |icon: &str, label: String, id: &str| {
-            let b = gtk::Button::builder().child(&adw::ButtonContent::builder().icon_name(icon).label(label).halign(gtk::Align::Start).build()).css_classes(["flat"]).build();
+        // a card: the word and what it is, which opens it; beside it, its
+        // other ways on
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 4);
+        row.set_widget_name("word-ways");
+        row.add_css_class("word-top");
+        let card = |icon: &str, title: &str, says: &str, id: &str, tip: String| {
+            let words = gtk::Box::new(gtk::Orientation::Vertical, 0);
+            words.set_hexpand(true);
+            words.append(&gtk::Label::builder().label(title).xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["word-title", "serif"]).build());
+            if !says.is_empty() {
+                words.append(&gtk::Label::builder().label(says).xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).max_width_chars(34).css_classes(["caption", "dim-label"]).build());
+            }
+            let inside = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+            inside.append(&gtk::Image::from_icon_name(icon));
+            inside.append(&words);
+            let b = gtk::Button::builder().child(&inside).hexpand(true).tooltip_text(&tip).css_classes(["flat"]).build();
+            b.update_property(&[gtk::accessible::Property::Label(&format!("{tip}. {says}"))]);
             b.set_widget_name(id);
-            col.append(&b);
+            b
+        };
+        let small = |icon: &str, tip: String, id: &str| {
+            let b = gtk::Button::builder().icon_name(icon).tooltip_text(&tip).valign(gtk::Align::Center).css_classes(["flat"]).build();
+            b.update_property(&[gtk::accessible::Property::Label(&tip)]);
+            b.set_widget_name(id);
             b
         };
         let name = word.trim_end_matches("’s").trim_end_matches("'s");
         let all = people();
-        for (i, called) in named_in(&book, chapter, v, Some(name)).into_iter().filter(|(i, _)| all.list[*i].name == name || all.list[*i].also.iter().any(|a| a == name)) {
-            let (c, p) = (self.ctx.clone(), pop.clone());
-            item("avatar-default-symbolic", format!("{} {called}", t("Who is")), "way-who").connect_clicked(move |_| {
+        let who = named_in(&book, chapter, v, Some(name)).into_iter().filter(|(i, _)| all.list[*i].name == name || all.list[*i].also.iter().any(|a| a == name)).collect::<Vec<_>>();
+        for (i, called) in &who {
+            let (c, p, i) = (self.ctx.clone(), pop.clone(), *i);
+            // (one of two of the name is told apart by who they are)
+            let b = card("avatar-default-symbolic", called, &crate::characters::who(&all.list[i]), "way-who", format!("{} {called}", t("Who is")));
+            b.connect_clicked(move |_| {
                 p.popdown();
                 let c = c.clone();
                 glib::idle_add_local_once(move || c.open_character(i));
             });
+            row.append(&b);
         }
+        let study_tip = format!("{} “{word}”", t("Word study:"));
+        let study = if who.is_empty() {
+            // what the bar has just said of it, where it knew
+            let told = self.ctx.bar().told();
+            let says = told.strip_prefix(word).map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).unwrap_or_else(|| t("Word study"));
+            card(crate::article::ICON, word, &says, "way-study", study_tip)
+        } else {
+            small(crate::article::ICON, study_tip, "way-study")
+        };
+        row.append(&study);
         let (me, p, w) = (self.clone(), pop.clone(), word.to_string());
-        item("accessories-dictionary-symbolic", format!("{} “{word}”", t("Word study:")), "way-study").connect_clicked(move |_| {
+        study.connect_clicked(move |_| {
             p.popdown();
             me.word_study_for(v, &w);
         });
         let (me, p, w) = (self.clone(), pop.clone(), word.to_string());
-        item("system-search-symbolic", format!("{} “{word}”", t("Search the Bible for")), "way-search").connect_clicked(move |_| {
+        let find = small("system-search-symbolic", format!("{} “{word}”", t("Search the Bible for")), "way-search");
+        row.append(&find);
+        find.connect_clicked(move |_| {
             p.popdown();
             me.ctx.open_search(&w);
         });
-        col
+        row
     }
 }
 
@@ -356,6 +395,17 @@ mod tests {
         assert_eq!(behind(&words, &spans, "can", 0).unwrap().strong, "G1410");
     }
 
+    /// The owner's picture of Genesis 8:7 in the ASV: "were … “water”".
+    #[test]
+    fn a_little_word_tagged_with_the_word_beside_it_isnt_that_word() {
+        let words = [word("H4325", "the waters"), word("H1961", "were")];
+        let span = |t: &str, s: &str| bible_sword::markup::Span { text: t.into(), strong: Some(s.into()), ..Default::default() };
+        let spans = [span("waters", "H4325"), span(" were", "H4325"), span(" were", "H1961")];
+        assert!(behind(&words, &spans, "were", 0).is_none());
+        assert_eq!(behind(&words, &spans, "were", 1).unwrap().strong, "H1961");
+        assert_eq!(behind(&words, &spans, "waters", 0).unwrap().strong, "H4325");
+    }
+
     #[test]
     fn names_are_told_from_who_the_verse_names() {
         let nico = who_or_where("John", 3, 1, "Nicodemus").expect("Nicodemus is in John 3:1");
@@ -407,6 +457,9 @@ mod tests {
             let ways = find_named(row.upcast_ref(), "word-ways").expect("the word's ways on");
             let ids: Vec<String> = descendants(&ways).iter().filter(|w| w.is::<gtk::Button>()).map(|w| w.widget_name().to_string()).collect();
             assert_eq!(ids, ["way-who", "way-study", "way-search"]);
+            // nothing is there twice: he isn't among the others it names
+            let others = find_named(row.upcast_ref(), "verse-named");
+            assert!(others.is_none_or(|o| !crate::testutil::has_text(&o, "Nicodemus")));
             // another verse, by the keyboard: no word was clicked
             r.verse_clicked_v(2);
             assert!(find_named(r.row_for(2).unwrap().upcast_ref(), "word-ways").is_none());

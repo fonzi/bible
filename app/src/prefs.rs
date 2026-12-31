@@ -20,6 +20,70 @@ pub struct Prefs {
     newer: RefCell<Option<Rc<Prefs>>>,
 }
 
+/// Keeps the pages' tabs at the top. libadwaita moves them to the bottom
+/// when it thinks there are too many for the width, and seven always were
+/// (the owner: "it should stick to the top like before"). Where there's no
+/// room for the icons beside the names, they go above them.
+fn tabs_on_top(dialog: &adw::PreferencesDialog) {
+    fn all(w: &gtk::Widget, out: &mut Vec<gtk::Widget>) {
+        let mut c = w.first_child();
+        while let Some(x) = c {
+            all(&x, out);
+            c = x.next_sibling();
+            out.push(x);
+        }
+    }
+    let mut inside = vec![];
+    // (it's the dialog's child, but not under it until it's shown)
+    let Some(child) = dialog.child() else { return };
+    all(&child, &mut inside);
+    let bar = inside.iter().find_map(|w| w.downcast_ref::<adw::ViewSwitcherBar>()).cloned();
+    let top = inside.iter().filter_map(|w| w.downcast_ref::<adw::ViewSwitcher>()).find(|s| s.parent().is_some_and(|p| p.is::<gtk::Stack>())).cloned();
+    let (Some(bar), Some(top)) = (bar, top) else { return };
+    let head = top.parent().and_downcast::<gtk::Stack>().unwrap();
+    bar.set_reveal(false);
+    bar.connect_reveal_notify(|b| {
+        if b.reveals() {
+            b.set_reveal(false);
+        }
+    });
+    head.set_visible_child(&top);
+    // (till its width's known: the wide ones would hold the window open)
+    top.set_policy(adw::ViewSwitcherPolicy::Narrow);
+    let t = top.clone();
+    head.connect_visible_child_notify(move |h| {
+        if h.visible_child().as_ref() != Some(t.upcast_ref()) {
+            h.set_visible_child(&t);
+        }
+    });
+    // beside them: Search and the close button, and as much on the other side
+    const SIDES: i32 = 130;
+    let fit = move |d: &adw::PreferencesDialog| {
+        let Some(win) = d.root().and_downcast::<gtk::Window>() else { return };
+        top.set_policy(adw::ViewSwitcherPolicy::Wide);
+        let wide = top.measure(gtk::Orientation::Horizontal, -1).1 + SIDES;
+        // (a dialog keeps a margin to its window's edges)
+        let fits = win.width() - 60 >= wide;
+        d.set_content_width(if fits { wide.max(PREFS_WIDTH) } else { PREFS_WIDTH });
+        if !fits {
+            top.set_policy(adw::ViewSwitcherPolicy::Narrow);
+        }
+    };
+    let fit = Rc::new(fit);
+    let watched = Rc::new(std::cell::Cell::new(false));
+    dialog.connect_map(move |d| {
+        fit(d);
+        if let Some(win) = d.root().and_downcast::<gtk::Window>().filter(|_| !watched.replace(true)) {
+            let (f, d) = (fit.clone(), d.downgrade());
+            win.connect_default_width_notify(move |_| {
+                if let Some(d) = d.upgrade() {
+                    f(&d);
+                }
+            });
+        }
+    });
+}
+
 /// The dialog's width, and how wide its rows may grow (libadwaita keeps a
 /// page's rows to 600 px, which cuts the choices short).
 const PREFS_WIDTH: i32 = 880;
@@ -68,6 +132,7 @@ impl Prefs {
         // ("Easier to tell apart", not "Clas…"); a narrow window still
         // gets the dialog's own narrow layout
         dialog.set_content_width(PREFS_WIDTH);
+        tabs_on_top(&dialog);
         for pg in [&page, &p_look, &p_read, &p_notes, &p_today, &p_dl, &p_help] {
             widen_clamps(pg.upcast_ref(), PREFS_ROWS_WIDTH);
         }
@@ -171,41 +236,8 @@ impl Prefs {
             Box::new(|c, v| c.config.borrow_mut().feast_greeting = v),
         ));
         // splash and loading animation: pick from live previews, no restart
-        opens.add(&crate::gallery::gallery(
-            &crate::i18n::t("Splash style"),
-            &crate::i18n::t("Pick one to see it full size"),
-            crate::splash::STYLES.iter().map(|s| (s.0, s.1)).collect(),
-            &cfg.splash_style,
-            |id| crate::splash::thumbnail(id, 132, 92).upcast(),
-            {
-                let c = ctx.clone();
-                move |id: &str| {
-                    c.config.borrow_mut().splash_style = id.to_string();
-                    c.save_config();
-                    if let Some(app) = c.window.get().and_then(|w| w.application()).and_downcast::<adw::Application>() {
-                        crate::splash::preview(&app, id);
-                    }
-                }
-            },
-        ));
-        works.add(&crate::gallery::gallery(
-            &crate::i18n::t("Loading animation"),
-            &crate::i18n::t("Shown while the app is busy, such as drawing or downloading"),
-            crate::loader::STYLES.iter().map(|s| (s.0, s.1)).collect(),
-            &cfg.loader,
-            |id| {
-                let i = crate::loader::STYLES.iter().position(|s| s.0 == id);
-                crate::loader::new_with(56, i).upcast()
-            },
-            {
-                let c = ctx.clone();
-                move |id: &str| {
-                    crate::loader::set_style(id);
-                    c.config.borrow_mut().loader = id.to_string();
-                    c.save_config();
-                }
-            },
-        ));
+        opens.add(&crate::gallery::splashes(ctx, || {}));
+        works.add(&crate::gallery::loaders(ctx, || {}));
         let names: Vec<&str> = crate::sounds::SOUNDS.iter().map(|s| s.1).collect();
         let snd = adw::ComboRow::builder()
             .title(crate::i18n::t("Startup sound"))

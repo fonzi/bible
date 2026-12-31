@@ -1,7 +1,53 @@
 //! A row of live previews to pick from: the opening screens and the loading
 //! animations, in Preferences and on a new install's setup.
 
+use crate::ctx::Ctx;
+use crate::i18n::t;
 use adw::prelude::*;
+use std::rc::Rc;
+
+/// Every opening screen, the same wherever they're picked from; `picked`
+/// hears that one was.
+pub fn splashes(ctx: &Rc<Ctx>, picked: impl Fn() + 'static) -> adw::PreferencesRow {
+    let (c, now) = (ctx.clone(), ctx.config.borrow().splash_style.clone());
+    let row = gallery(
+        &t("Splash style"),
+        &t("Pick one to see it full size"),
+        crate::splash::STYLES.iter().map(|s| (s.0, s.1)).collect(),
+        &now,
+        |id| crate::splash::thumbnail(id, 132, 92).upcast(),
+        move |id: &str| {
+            c.config.borrow_mut().splash_style = id.to_string();
+            picked();
+            c.save_config();
+            if let Some(app) = c.window.get().and_then(|w| w.application()).and_downcast::<adw::Application>() {
+                crate::splash::preview(&app, id);
+            }
+        },
+    );
+    row.set_widget_name("splashes");
+    row
+}
+
+/// Every loading animation.
+pub fn loaders(ctx: &Rc<Ctx>, picked: impl Fn() + 'static) -> adw::PreferencesRow {
+    let (c, now) = (ctx.clone(), ctx.config.borrow().loader.clone());
+    let row = gallery(
+        &t("Loading animation"),
+        &t("Shown while the app is busy, such as drawing or downloading"),
+        crate::loader::STYLES.iter().map(|s| (s.0, s.1)).collect(),
+        &now,
+        |id| crate::loader::new_with(56, crate::loader::STYLES.iter().position(|s| s.0 == id)).upcast(),
+        move |id: &str| {
+            crate::loader::set_style(id);
+            c.config.borrow_mut().loader = id.to_string();
+            picked();
+            c.save_config();
+        },
+    );
+    row.set_widget_name("loaders");
+    row
+}
 
 /// `items` are (id, name); `preview` draws one, `on_pick` hears a choice.
 pub fn gallery(

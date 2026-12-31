@@ -177,17 +177,19 @@ pub struct Life {
     alone: f64,
     /// how fast it moves: as fast as it's dragged
     pace: f64,
+    /// what it eats was given to it: it doesn't go to sleep on it
+    snack: bool,
     /// nothing moves: the desktop has animations off
     pub quiet: bool,
 }
 
 impl Life {
     pub fn new() -> Life {
-        Life { mood: Mood::Awake, ms: 0.0, alone: 0.0, pace: 1.0, quiet: false }
+        Life { mood: Mood::Awake, ms: 0.0, alone: 0.0, pace: 1.0, snack: false, quiet: false }
     }
 
     fn turn_to(&mut self, m: Mood) {
-        (self.mood, self.ms, self.alone, self.pace) = (m, 0.0, 0.0, 1.0);
+        (self.mood, self.ms, self.alone, self.pace, self.snack) = (m, 0.0, 0.0, 1.0, false);
     }
 
     pub fn pass(&mut self, ms: f64) {
@@ -197,7 +199,7 @@ impl Life {
         }
         match self.mood {
             Mood::Awake if self.alone >= ALONE_MS => self.turn_to(if self.quiet { Mood::Asleep } else { Mood::Eating }),
-            Mood::Eating if self.alone >= 3_700.0 => self.turn_to(Mood::Asleep),
+            Mood::Eating if self.alone >= 3_700.0 => self.turn_to(if self.snack { Mood::Joy } else { Mood::Asleep }),
             Mood::Joy | Mood::Waking if self.alone >= 1_100.0 => self.turn_to(Mood::Awake),
             Mood::Held => self.pace += (0.35 - self.pace) * (ms / 180.0).min(1.0),
             _ => {}
@@ -224,6 +226,14 @@ impl Life {
             _ => Mood::Joy,
         };
         self.turn_to(to);
+    }
+
+    /// Given something to eat: it eats it, and then it's awake.
+    pub fn fed(&mut self) {
+        if !self.quiet {
+            self.turn_to(Mood::Eating);
+            self.snack = true;
+        }
     }
 
     pub fn bothered(&mut self) {
@@ -693,10 +703,23 @@ impl Friend {
         read.connect_clicked(move |_| {
             if let Some(f) = w.upgrade() {
                 f.shut();
-                f.ctx.open_ref(&at);
+                f.ctx.open_for_kids(&at);
             }
         });
         col.append(&read);
+        // (with animations off there's nothing to see)
+        if gtk::Settings::default().is_none_or(|s| s.is_gtk_enable_animations()) {
+            let feed = gtk::Button::builder().label(t("Give it a snack")).halign(gtk::Align::Center).css_classes(["pill"]).build();
+            feed.set_widget_name("friend-feed");
+            let w = Rc::downgrade(self);
+            feed.connect_clicked(move |_| {
+                if let Some(f) = w.upgrade() {
+                    f.shut();
+                    f.change(Life::fed);
+                }
+            });
+            col.append(&feed);
+        }
         let pop = gtk::Popover::builder().child(&col).position(gtk::PositionType::Top).build();
         pop.set_widget_name("friend-tells");
         pop.set_parent(&self.hit);
@@ -770,6 +793,20 @@ mod tests {
         assert_eq!(l.mood, Mood::Awake);
         l.clicked();
         assert_eq!(l.mood, Mood::Joy);
+    }
+
+    /// The owner: "animals are not eating … i don't see it let me watch them".
+    #[test]
+    fn given_a_snack_it_eats_there_and_then_and_is_glad() {
+        let mut l = Life::new();
+        l.fed();
+        assert_eq!(l.mood, Mood::Eating);
+        l.pass(3_600.0);
+        assert_eq!(l.mood, Mood::Eating);
+        l.pass(200.0);
+        assert_eq!(l.mood, Mood::Joy, "not asleep on it");
+        l.pass(1_200.0);
+        assert_eq!(l.mood, Mood::Awake);
     }
 
     #[test]
@@ -847,6 +884,12 @@ mod tests {
             pump();
             let pop = find_named(f.hit.upcast_ref(), "friend-tells").expect("who it is");
             assert!(has_text(&pop, "Ravens brought Elijah his bread") && has_text(&pop, "Read 1 Kings 17:6"));
+            if let Some(b) = find_named(&pop, "friend-feed").and_downcast::<gtk::Button>() {
+                f.change(|l| l.quiet = false);
+                b.emit_clicked();
+                assert!(f.life.borrow().mood == Mood::Eating && f.info.borrow().is_none());
+                f.tell();
+            }
             f.tell();
             assert!(f.info.borrow().is_none(), "again: it closes");
             c.config.borrow_mut().friend = false;

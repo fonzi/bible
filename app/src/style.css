@@ -22,6 +22,12 @@ button.flat.destructive-action { color: @error_color; }
 .commentary { font-family: "Literata", "Noto Serif", "Cambria", "Iowan Old Style", "Georgia", serif; line-height: 1.5; }
 .note-editor, .md-editor { font-size: 11pt; }
 .serif { font-family: "Literata", "Noto Serif", "Cambria", "Iowan Old Style", "Georgia", serif; }
+/* a verse's menu: the word pressed, then the verse */
+.word-top { background-color: alpha(currentColor, 0.07); border-radius: 10px; padding: 3px; }
+.word-top button { border-radius: 8px; padding: 6px 10px; }
+.word-title { font-size: 1.3em; font-weight: 600; }
+button.verse-way { padding: 8px 6px; border-radius: 10px; }
+button.who-chip { padding: 4px 8px; }
 button.swatch { min-width: 28px; min-height: 28px; padding: 0; margin: 0; border-radius: 999px; }
 .swatch-current { box-shadow: 0 0 0 2px @popover_bg_color, 0 0 0 4px @accent_bg_color; }
 .swatch-dot { min-width: 14px; min-height: 14px; border-radius: 999px; }
@@ -232,7 +238,8 @@ headerbar.tight menubutton.text-button > button { padding-left: 5px; padding-rig
 .kid-number { font-size: 1.1em; padding-top: 6px; }
 .kid-now { background: alpha(@accent_bg_color, 0.16); border-radius: 10px; }
 .kid-picture { border-radius: 14px; }
-.kid-turn { min-width: 52px; min-height: 52px; -gtk-icon-size: 24px; }
+.kid-wait { background: alpha(currentColor, 0.07); border-radius: 14px; }
+.kid-from { color: @accent_color; font-weight: 600; }
 .kid-card { padding: 10px; }
 .friend, .friend:hover, .friend:active { background: none; box-shadow: none; border: none; padding: 0; }
 .download-bar entry { min-height: 22px; font-size: 0.9em; margin: 2px 0; }

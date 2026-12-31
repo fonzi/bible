@@ -378,6 +378,21 @@ once its test is in the app's own suite.
 | 339 | A switch in Preferences, or a download ending, took the children's Bible back to verse 1 or stopped its reading | QA, 0.25 | medium |
 | 340 | A paused reading's Play in the bar could sound over another | QA, 0.25 | low |
 | 341 | In a small window the page behind pushed the bar at the bottom off its edge | own check, 0.25 | medium |
+| 342 | Preferences' tabs went to the bottom and were cut off | owner, 0.25 | medium |
+| 343 | Today, Cross-references and the verse map were wider than a small window | owner, 0.25 | medium |
+| 344 | The easy Bible had no way to another book or chapter at the top | owner, 0.25 | medium |
+| 345 | Pressing the little friend's verse opened the other Bible | owner, 0.25 | medium |
+| 346 | Story covers were blank while they downloaded, and pictures couldn't be saved | owner, 0.25 | medium |
+| 347 | Downloads said "50 of 1" beside the stories, and one recording couldn't be chosen | owner, 0.25 | medium |
+| 348 | Browse had fewer kinds than Installed: articles, fathers, stories and audio weren't in it | owner, 0.25 | high |
+| 349 | Britannica "has nothing" on Jesus, Paul and others it has under another name | owner, 0.25 | medium |
+| 350 | Britannica's pictures were passed over | owner, 0.25 | medium |
+| 351 | Cross-references on the ASV: a blank page and "0 links", with its own 11 in place of the built-in ones | owner, 0.25 | high |
+| 352 | Pointing at "were" in Genesis 8:7 (ASV) told the Hebrew for "water" | owner, 0.25 | medium |
+| 353 | The welcome showed four opening screens of ten, and four animations of eight | owner, 0.25 | low |
+| 354 | Nothing warned, before the first Bible, that some countries forbid one | owner, 0.25 | medium |
+| 355 | A story's page wasn't as drawn: no Back and Next under it, and its passage only on the last page | owner, 0.25 | low |
+| 356 | Changing between a recording and the computer's voice took finding, and lost your place | owner, 0.25 | medium |
 
 ## Open
 

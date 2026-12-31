@@ -164,6 +164,8 @@ tested or offered.
   verse by verse, following along, on the desktop's speech engine
   (speech-dispatcher); recordings first where there are some (the BSB).
 - **A "Coming from e-Sword" page on the website.**
+- **What people ask for on forums, and what we have of it:**
+  docs/WISHES.md.
 - **What e-Sword lists that we don't have yet** (its features page,
   December 2026): Compare (one verse in every Bible you have), Scripture
   tooltips (hover a reference in a note or commentary to read it),
@@ -255,6 +257,47 @@ tested or offered.
   zoomed view at lower detail first, or keep a sharper picture to stretch.
 
 ## Ideas
+
+- **0.26: a Bible from a file or a USB stick, on the first screen** (the
+  owner, 30 December 2026), for someone with no internet: beside "Another
+  Bible or language…", a file picker, then on with the setup without a
+  download. `install::import_zip` and the picker in Downloads ("Personal
+  copies") do it already; share them. With it, a way to make that file: save
+  a Bible you have to a USB stick for someone else.
+
+- **The map through time, with a play button; follow a person** (the owner,
+  30 December 2026, with pictures of beautifulbibledata.com/map; to lead
+  0.26). A year, what happens in it (the timeline's events, their places from
+  their verses), a bar along the bottom that plays at so many years a second;
+  pick a person and their stops are joined in the order of the text, each
+  opening its verse, dated only where the timeline has a date. Empires' areas
+  need borders we don't have: look for a freely licensed set (check the
+  licence), else only their names. Theirs puts the tabernacle in Egypt and
+  Moses at the Transfiguration on his route: ours mustn't. Mock first.
+
+- **A strength slider for the cross-references** (the owner, 30 December 2026,
+  from beautifulbibledata.com): only links with at least so many votes.
+  crossrefs.tsv has the votes; `crossrefs_data::compute` drops them. Their
+  /map page couldn't be opened here: ask him for a picture of it.
+
+- **From viz.bible** (the owner, 30 December 2026: "see what we can take …
+  with our data"). Robert Rouse's site; the ideas, never his drawings, made
+  from our own data: a chapter at a glance (who, where, when, the words that
+  stand out); who's in a book, chapters across and people down; the ages from
+  Adam to Abraham as bars (Genesis 5 and 11); colour words on the verse map;
+  who was in power in Jesus' day. A harmony of the Gospels needs parallels we
+  don't have: look for Eusebius's canons. Not: prophecies fulfilled
+  (interpretation), or moods scored for people. His own data, Theographic, is
+  CC BY 4.0 by its site; we don't need it.
+
+- **What words set two passages apart** (the owner's find, 30 December 2026):
+  pick two chapters or books and see which Hebrew or Greek words each uses far
+  more than the other, counted from STEP Bible's words. The method is from
+  Faigenbaum-Golovin and others, "Critical biblical studies via word frequency
+  analysis", PLOS ONE 20(6), 2025 (e0322905, CC BY 4.0): word counts compared
+  by Higher Criticism. Then maybe the verse map coloured by likeness. Only
+  counts, never who wrote what; chapters, not verses (they say it fails under
+  about 10 verses). Their data (doi 10.7924/r4cr61n46): licence not checked.
 
 - **Sync and add-ons, before passage wallpapers** (the owner, 27 December).
   Sync: between computers and, one day, an Android app. He uses Syncthing with

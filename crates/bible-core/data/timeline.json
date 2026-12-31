@@ -149,7 +149,8 @@
    ],
    "approx": true,
    "note": "Traditional chronology; many scholars place the patriarchs a few centuries later.",
-   "wiki": "Abraham"
+   "wiki": "Abraham",
+   "britannica": "Abraham"
   },
   {
    "lane": "bible",
@@ -160,7 +161,8 @@
     "Gen.46.1-Gen.47.12"
    ],
    "approx": true,
-   "wiki": "Joseph (Genesis)"
+   "wiki": "Joseph (Genesis)",
+   "britannica": "Joseph (Old Testament)"
   },
   {
    "lane": "bible",
@@ -173,7 +175,8 @@
    ],
    "approx": true,
    "note": "Early date from 1 Kings 6:1. Many scholars prefer a 13th-century date (c. 1260 BC).",
-   "wiki": "The Exodus"
+   "wiki": "The Exodus",
+   "britannica": "Exodus, The"
   },
   {
    "lane": "bible",
@@ -184,7 +187,8 @@
     "Josh.3.1-Josh.4.24"
    ],
    "approx": true,
-   "wiki": "Joshua"
+   "wiki": "Joshua",
+   "britannica": "Joshua, Book of"
   },
   {
    "lane": "bible",
@@ -196,7 +200,8 @@
    ],
    "approx": true,
    "end": -1050,
-   "wiki": "Hebrew Bible judges"
+   "wiki": "Hebrew Bible judges",
+   "britannica": "Judges, The Book of"
   },
   {
    "lane": "bible",
@@ -208,7 +213,8 @@
     "1Kgs.8.1-1Kgs.8.66"
    ],
    "approx": true,
-   "wiki": "Solomon's Temple"
+   "wiki": "Solomon's Temple",
+   "britannica": "Temple"
   },
   {
    "lane": "bible",
@@ -219,7 +225,8 @@
     "1Kgs.12.1-1Kgs.12.33"
    ],
    "approx": false,
-   "wiki": "Kingdom of Israel (united monarchy)"
+   "wiki": "Kingdom of Israel (united monarchy)",
+   "britannica": "Jews"
   },
   {
    "lane": "bible",
@@ -230,7 +237,8 @@
     "2Kgs.17.1-2Kgs.17.41"
    ],
    "approx": false,
-   "wiki": "Assyrian captivity"
+   "wiki": "Assyrian captivity",
+   "britannica": "Samaria"
   },
   {
    "lane": "bible",
@@ -242,7 +250,8 @@
     "Isa.36.1-Isa.37.38"
    ],
    "approx": false,
-   "wiki": "Assyrian siege of Jerusalem"
+   "wiki": "Assyrian siege of Jerusalem",
+   "britannica": "Sennacherib"
   },
   {
    "lane": "bible",
@@ -253,7 +262,8 @@
     "2Kgs.22.1-2Kgs.23.30"
    ],
    "approx": true,
-   "wiki": "Josiah"
+   "wiki": "Josiah",
+   "britannica": "Josiah"
   },
   {
    "lane": "bible",
@@ -264,7 +274,8 @@
     "Dan.1.1-Dan.1.7"
    ],
    "approx": true,
-   "wiki": "Babylonian captivity"
+   "wiki": "Babylonian captivity",
+   "britannica": "Jews"
   },
   {
    "lane": "bible",
@@ -275,7 +286,8 @@
     "2Kgs.24.10-2Kgs.24.17"
    ],
    "approx": false,
-   "wiki": "Jeconiah"
+   "wiki": "Jeconiah",
+   "britannica": "Jehoiachin"
   },
   {
    "lane": "bible",
@@ -288,7 +300,8 @@
    ],
    "approx": true,
    "note": "Some date it to 587 BC.",
-   "wiki": "Siege of Jerusalem (587 BC)"
+   "wiki": "Siege of Jerusalem (587 BC)",
+   "britannica": "Jerusalem"
   },
   {
    "lane": "bible",
@@ -299,7 +312,8 @@
     "Ezra.1.1-Ezra.2.70"
    ],
    "approx": true,
-   "wiki": "Edict of Cyrus"
+   "wiki": "Edict of Cyrus",
+   "britannica": "Cyrus"
   },
   {
    "lane": "bible",
@@ -310,7 +324,8 @@
     "Ezra.6.13-Ezra.6.22"
    ],
    "approx": true,
-   "wiki": "Second Temple"
+   "wiki": "Second Temple",
+   "britannica": "Temple"
   },
   {
    "lane": "bible",
@@ -323,7 +338,8 @@
    ],
    "approx": true,
    "end": -473,
-   "wiki": "Esther"
+   "wiki": "Esther",
+   "britannica": "Esther"
   },
   {
    "lane": "bible",
@@ -334,7 +350,8 @@
     "Ezra.7.1-Ezra.7.10"
    ],
    "approx": true,
-   "wiki": "Ezra"
+   "wiki": "Ezra",
+   "britannica": "Ezra and Nehemiah, Books of"
   },
   {
    "lane": "bible",
@@ -346,7 +363,8 @@
     "Neh.6.15-Neh.6.16"
    ],
    "approx": true,
-   "wiki": "Nehemiah"
+   "wiki": "Nehemiah",
+   "britannica": "Ezra and Nehemiah, Books of"
   },
   {
    "lane": "bible",
@@ -359,7 +377,8 @@
    ],
    "approx": true,
    "end": -164,
-   "wiki": "Maccabean Revolt"
+   "wiki": "Maccabean Revolt",
+   "britannica": "Maccabees"
   },
   {
    "lane": "bible",
@@ -370,7 +389,8 @@
     "John.2.20"
    ],
    "approx": true,
-   "wiki": "Herod's Temple"
+   "wiki": "Herod's Temple",
+   "britannica": "Temple"
   },
   {
    "lane": "bible",
@@ -383,7 +403,8 @@
    ],
    "approx": true,
    "note": "Usually dated 6–4 BC.",
-   "wiki": "Nativity of Jesus"
+   "wiki": "Nativity of Jesus",
+   "britannica": "Jesus Christ"
   },
   {
    "lane": "bible",
@@ -397,7 +418,8 @@
    "approx": true,
    "end": 30,
    "note": "Often dated AD 27–30 or 29–33.",
-   "wiki": "Ministry of Jesus"
+   "wiki": "Ministry of Jesus",
+   "britannica": "Jesus Christ"
   },
   {
    "lane": "bible",
@@ -410,7 +432,8 @@
    ],
    "approx": true,
    "note": "AD 30 or 33.",
-   "wiki": "Crucifixion of Jesus"
+   "wiki": "Crucifixion of Jesus",
+   "britannica": "Jesus Christ"
   },
   {
    "lane": "bible",
@@ -421,7 +444,8 @@
     "Acts.2.1-Acts.2.41"
    ],
    "approx": true,
-   "wiki": "Pentecost"
+   "wiki": "Pentecost",
+   "britannica": "Pentecost"
   },
   {
    "lane": "bible",
@@ -433,7 +457,8 @@
     "Gal.1.13-Gal.1.17"
    ],
    "approx": true,
-   "wiki": "Conversion of Paul the Apostle"
+   "wiki": "Conversion of Paul the Apostle",
+   "britannica": "Paul, the Apostle"
   },
   {
    "lane": "bible",
@@ -458,7 +483,8 @@
    ],
    "approx": true,
    "end": 57,
-   "wiki": "Paul the Apostle"
+   "wiki": "Paul the Apostle",
+   "britannica": "Paul, the Apostle"
   },
   {
    "lane": "bible",
@@ -470,7 +496,8 @@
    ],
    "approx": true,
    "end": 62,
-   "wiki": "Paul the Apostle"
+   "wiki": "Paul the Apostle",
+   "britannica": "Paul, the Apostle"
   },
   {
    "lane": "bible",
@@ -482,7 +509,8 @@
    ],
    "approx": true,
    "note": "Some date it to the late 60s.",
-   "wiki": "Book of Revelation"
+   "wiki": "Book of Revelation",
+   "britannica": "Revelation, Book of"
   },
   {
    "lane": "united",
@@ -494,7 +522,8 @@
    ],
    "approx": true,
    "end": -1010,
-   "wiki": "Saul"
+   "wiki": "Saul",
+   "britannica": "Saul"
   },
   {
    "lane": "united",
@@ -506,7 +535,8 @@
    ],
    "approx": true,
    "end": -970,
-   "wiki": "David"
+   "wiki": "David",
+   "britannica": "David (king of Judah)"
   },
   {
    "lane": "united",
@@ -518,7 +548,8 @@
    ],
    "approx": true,
    "end": -931,
-   "wiki": "Solomon"
+   "wiki": "Solomon",
+   "britannica": "Solomon"
   },
   {
    "lane": "israel",
@@ -530,7 +561,8 @@
    ],
    "approx": false,
    "end": -910,
-   "wiki": "Jeroboam"
+   "wiki": "Jeroboam",
+   "britannica": "Jeroboam"
   },
   {
    "lane": "israel",
@@ -590,7 +622,8 @@
    ],
    "approx": false,
    "end": -874,
-   "wiki": "Omri"
+   "wiki": "Omri",
+   "britannica": "Omri"
   },
   {
    "lane": "israel",
@@ -602,7 +635,8 @@
    ],
    "approx": false,
    "end": -853,
-   "wiki": "Ahab"
+   "wiki": "Ahab",
+   "britannica": "Ahab"
   },
   {
    "lane": "israel",
@@ -614,7 +648,8 @@
    ],
    "approx": false,
    "end": -852,
-   "wiki": "Ahaziah of Israel"
+   "wiki": "Ahaziah of Israel",
+   "britannica": "Ahaziah"
   },
   {
    "lane": "israel",
@@ -626,7 +661,8 @@
    ],
    "approx": false,
    "end": -841,
-   "wiki": "Jehoram of Israel"
+   "wiki": "Jehoram of Israel",
+   "britannica": "Jehoram"
   },
   {
    "lane": "israel",
@@ -638,7 +674,8 @@
    ],
    "approx": false,
    "end": -814,
-   "wiki": "Jehu"
+   "wiki": "Jehu",
+   "britannica": "Jehu"
   },
   {
    "lane": "israel",
@@ -662,7 +699,8 @@
    ],
    "approx": false,
    "end": -782,
-   "wiki": "Jehoash of Israel"
+   "wiki": "Jehoash of Israel",
+   "britannica": "Joash"
   },
   {
    "lane": "israel",
@@ -674,7 +712,8 @@
    ],
    "approx": false,
    "end": -753,
-   "wiki": "Jeroboam II"
+   "wiki": "Jeroboam II",
+   "britannica": "Jeroboam"
   },
   {
    "lane": "israel",
@@ -710,7 +749,8 @@
    ],
    "approx": false,
    "end": -742,
-   "wiki": "Menahem"
+   "wiki": "Menahem",
+   "britannica": "Menahem"
   },
   {
    "lane": "israel",
@@ -746,7 +786,8 @@
    ],
    "approx": false,
    "end": -722,
-   "wiki": "Hoshea"
+   "wiki": "Hoshea",
+   "britannica": "Hoshea"
   },
   {
    "lane": "judah",
@@ -758,7 +799,8 @@
    ],
    "approx": false,
    "end": -913,
-   "wiki": "Rehoboam"
+   "wiki": "Rehoboam",
+   "britannica": "Rehoboam"
   },
   {
    "lane": "judah",
@@ -770,7 +812,8 @@
    ],
    "approx": false,
    "end": -911,
-   "wiki": "Abijah of Judah"
+   "wiki": "Abijah of Judah",
+   "britannica": "Abijah"
   },
   {
    "lane": "judah",
@@ -782,7 +825,8 @@
    ],
    "approx": false,
    "end": -870,
-   "wiki": "Asa of Judah"
+   "wiki": "Asa of Judah",
+   "britannica": "Asa"
   },
   {
    "lane": "judah",
@@ -794,7 +838,8 @@
    ],
    "approx": false,
    "end": -848,
-   "wiki": "Jehoshaphat"
+   "wiki": "Jehoshaphat",
+   "britannica": "Jehoshaphat"
   },
   {
    "lane": "judah",
@@ -806,7 +851,8 @@
    ],
    "approx": false,
    "end": -841,
-   "wiki": "Jehoram of Judah"
+   "wiki": "Jehoram of Judah",
+   "britannica": "Jehoram"
   },
   {
    "lane": "judah",
@@ -818,7 +864,8 @@
    ],
    "approx": false,
    "end": -841,
-   "wiki": "Ahaziah of Judah"
+   "wiki": "Ahaziah of Judah",
+   "britannica": "Ahaziah"
   },
   {
    "lane": "judah",
@@ -830,7 +877,8 @@
    ],
    "approx": false,
    "end": -835,
-   "wiki": "Athaliah"
+   "wiki": "Athaliah",
+   "britannica": "Athaliah"
   },
   {
    "lane": "judah",
@@ -842,7 +890,8 @@
    ],
    "approx": false,
    "end": -796,
-   "wiki": "Jehoash of Judah"
+   "wiki": "Jehoash of Judah",
+   "britannica": "Joash"
   },
   {
    "lane": "judah",
@@ -866,7 +915,8 @@
    ],
    "approx": false,
    "end": -740,
-   "wiki": "Uzziah"
+   "wiki": "Uzziah",
+   "britannica": "Uzziah"
   },
   {
    "lane": "judah",
@@ -890,7 +940,8 @@
    ],
    "approx": false,
    "end": -715,
-   "wiki": "Ahaz"
+   "wiki": "Ahaz",
+   "britannica": "Ahaz"
   },
   {
    "lane": "judah",
@@ -902,7 +953,8 @@
    ],
    "approx": false,
    "end": -686,
-   "wiki": "Hezekiah"
+   "wiki": "Hezekiah",
+   "britannica": "Hezekiah"
   },
   {
    "lane": "judah",
@@ -938,7 +990,8 @@
    ],
    "approx": false,
    "end": -609,
-   "wiki": "Josiah"
+   "wiki": "Josiah",
+   "britannica": "Josiah"
   },
   {
    "lane": "judah",
@@ -962,7 +1015,8 @@
    ],
    "approx": false,
    "end": -598,
-   "wiki": "Jehoiakim"
+   "wiki": "Jehoiakim",
+   "britannica": "Jehoiakim"
   },
   {
    "lane": "judah",
@@ -974,7 +1028,8 @@
    ],
    "approx": false,
    "end": -597,
-   "wiki": "Jeconiah"
+   "wiki": "Jeconiah",
+   "britannica": "Jehoiachin"
   },
   {
    "lane": "judah",
@@ -986,7 +1041,8 @@
    ],
    "approx": false,
    "end": -586,
-   "wiki": "Zedekiah"
+   "wiki": "Zedekiah",
+   "britannica": "Zedekiah"
   },
   {
    "lane": "prophets",
@@ -998,7 +1054,8 @@
    ],
    "approx": true,
    "end": -1015,
-   "wiki": "Samuel"
+   "wiki": "Samuel",
+   "britannica": "Samuel"
   },
   {
    "lane": "prophets",
@@ -1022,7 +1079,8 @@
    ],
    "approx": true,
    "end": -848,
-   "wiki": "Elijah"
+   "wiki": "Elijah",
+   "britannica": "Elijah"
   },
   {
    "lane": "prophets",
@@ -1034,7 +1092,8 @@
    ],
    "approx": true,
    "end": -797,
-   "wiki": "Elisha"
+   "wiki": "Elisha",
+   "britannica": "Elisha"
   },
   {
    "lane": "prophets",
@@ -1046,7 +1105,8 @@
    ],
    "approx": true,
    "end": -775,
-   "wiki": "Jonah"
+   "wiki": "Jonah",
+   "britannica": "Jonah"
   },
   {
    "lane": "prophets",
@@ -1058,7 +1118,8 @@
    ],
    "approx": true,
    "end": -750,
-   "wiki": "Amos (prophet)"
+   "wiki": "Amos (prophet)",
+   "britannica": "Amos"
   },
   {
    "lane": "prophets",
@@ -1070,7 +1131,8 @@
    ],
    "approx": true,
    "end": -715,
-   "wiki": "Hosea"
+   "wiki": "Hosea",
+   "britannica": "Hosea"
   },
   {
    "lane": "prophets",
@@ -1082,7 +1144,8 @@
    ],
    "approx": true,
    "end": -681,
-   "wiki": "Isaiah"
+   "wiki": "Isaiah",
+   "britannica": "Isaiah"
   },
   {
    "lane": "prophets",
@@ -1094,7 +1157,8 @@
    ],
    "approx": true,
    "end": -700,
-   "wiki": "Micah (prophet)"
+   "wiki": "Micah (prophet)",
+   "britannica": "Micah"
   },
   {
    "lane": "prophets",
@@ -1106,7 +1170,8 @@
    ],
    "approx": true,
    "end": -630,
-   "wiki": "Nahum"
+   "wiki": "Nahum",
+   "britannica": "Nahum"
   },
   {
    "lane": "prophets",
@@ -1118,7 +1183,8 @@
    ],
    "approx": true,
    "end": -621,
-   "wiki": "Zephaniah"
+   "wiki": "Zephaniah",
+   "britannica": "Zephaniah"
   },
   {
    "lane": "prophets",
@@ -1130,7 +1196,8 @@
    ],
    "approx": true,
    "end": -586,
-   "wiki": "Jeremiah"
+   "wiki": "Jeremiah",
+   "britannica": "Jeremiah"
   },
   {
    "lane": "prophets",
@@ -1142,7 +1209,8 @@
    ],
    "approx": true,
    "end": -598,
-   "wiki": "Habakkuk"
+   "wiki": "Habakkuk",
+   "britannica": "Habakkuk"
   },
   {
    "lane": "prophets",
@@ -1154,7 +1222,8 @@
    ],
    "approx": true,
    "end": -536,
-   "wiki": "Daniel (biblical figure)"
+   "wiki": "Daniel (biblical figure)",
+   "britannica": "Daniel"
   },
   {
    "lane": "prophets",
@@ -1166,7 +1235,8 @@
    ],
    "approx": true,
    "end": -571,
-   "wiki": "Ezekiel"
+   "wiki": "Ezekiel",
+   "britannica": "Ezekiel"
   },
   {
    "lane": "prophets",
@@ -1178,7 +1248,8 @@
    ],
    "approx": true,
    "end": -520,
-   "wiki": "Haggai"
+   "wiki": "Haggai",
+   "britannica": "Haggai"
   },
   {
    "lane": "prophets",
@@ -1190,7 +1261,8 @@
    ],
    "approx": true,
    "end": -518,
-   "wiki": "Zechariah (Hebrew prophet)"
+   "wiki": "Zechariah (Hebrew prophet)",
+   "britannica": "Zechariah"
   },
   {
    "lane": "prophets",
@@ -1202,7 +1274,8 @@
    ],
    "approx": true,
    "end": -420,
-   "wiki": "Malachi"
+   "wiki": "Malachi",
+   "britannica": "Malachi"
   },
   {
    "lane": "prophets",
@@ -1214,7 +1287,8 @@
    ],
    "approx": true,
    "end": 29,
-   "wiki": "John the Baptist"
+   "wiki": "John the Baptist",
+   "britannica": "John the Baptist"
   },
   {
    "lane": "powers",
@@ -1224,7 +1298,8 @@
    "refs": [],
    "approx": true,
    "end": -1650,
-   "wiki": "Middle Kingdom of Egypt"
+   "wiki": "Middle Kingdom of Egypt",
+   "britannica": "Egypt"
   },
   {
    "lane": "powers",
@@ -1234,7 +1309,8 @@
    "refs": [],
    "approx": true,
    "end": -1595,
-   "wiki": "Old Babylonian Empire"
+   "wiki": "Old Babylonian Empire",
+   "britannica": "Babylonia and Assyria"
   },
   {
    "lane": "powers",
@@ -1246,7 +1322,8 @@
    ],
    "approx": true,
    "end": -1180,
-   "wiki": "Hittites"
+   "wiki": "Hittites",
+   "britannica": "Hittites"
   },
   {
    "lane": "powers",
@@ -1256,7 +1333,8 @@
    "refs": [],
    "approx": true,
    "end": -1070,
-   "wiki": "New Kingdom of Egypt"
+   "wiki": "New Kingdom of Egypt",
+   "britannica": "Egypt"
   },
   {
    "lane": "powers",
@@ -1268,7 +1346,8 @@
    ],
    "approx": true,
    "end": -604,
-   "wiki": "Philistines"
+   "wiki": "Philistines",
+   "britannica": "Philistines"
   },
   {
    "lane": "powers",
@@ -1280,7 +1359,8 @@
    ],
    "approx": true,
    "end": -732,
-   "wiki": "Aram-Damascus"
+   "wiki": "Aram-Damascus",
+   "britannica": "Damascus"
   },
   {
    "lane": "powers",
@@ -1292,7 +1372,8 @@
    ],
    "approx": true,
    "end": -609,
-   "wiki": "Neo-Assyrian Empire"
+   "wiki": "Neo-Assyrian Empire",
+   "britannica": "Babylonia and Assyria"
   },
   {
    "lane": "powers",
@@ -1304,7 +1385,8 @@
    ],
    "approx": true,
    "end": -539,
-   "wiki": "Neo-Babylonian Empire"
+   "wiki": "Neo-Babylonian Empire",
+   "britannica": "Babylonia and Assyria"
   },
   {
    "lane": "powers",
@@ -1316,7 +1398,8 @@
    ],
    "approx": true,
    "end": -330,
-   "wiki": "Achaemenid Empire"
+   "wiki": "Achaemenid Empire",
+   "britannica": "Persia"
   },
   {
    "lane": "powers",
@@ -1328,7 +1411,8 @@
    ],
    "approx": true,
    "end": -323,
-   "wiki": "Alexander the Great"
+   "wiki": "Alexander the Great",
+   "britannica": "Alexander III."
   },
   {
    "lane": "powers",
@@ -1338,7 +1422,8 @@
    "refs": [],
    "approx": true,
    "end": -198,
-   "wiki": "Ptolemaic Kingdom"
+   "wiki": "Ptolemaic Kingdom",
+   "britannica": "Ptolemies"
   },
   {
    "lane": "powers",
@@ -1350,7 +1435,8 @@
    ],
    "approx": true,
    "end": -140,
-   "wiki": "Seleucid Empire"
+   "wiki": "Seleucid Empire",
+   "britannica": "Seleucid Dynasty"
   },
   {
    "lane": "powers",
@@ -1360,7 +1446,8 @@
    "refs": [],
    "approx": true,
    "end": -37,
-   "wiki": "Hasmonean dynasty"
+   "wiki": "Hasmonean dynasty",
+   "britannica": "Maccabees"
   },
   {
    "lane": "powers",
@@ -1370,7 +1457,8 @@
    "refs": [],
    "approx": true,
    "end": -27,
-   "wiki": "Roman Republic"
+   "wiki": "Roman Republic",
+   "britannica": "Rome"
   },
   {
    "lane": "powers",
@@ -1382,7 +1470,8 @@
    ],
    "approx": true,
    "end": -4,
-   "wiki": "Herod the Great"
+   "wiki": "Herod the Great",
+   "britannica": "Herod"
   },
   {
    "lane": "powers",
@@ -1394,7 +1483,8 @@
    ],
    "approx": true,
    "end": 476,
-   "wiki": "Roman Empire"
+   "wiki": "Roman Empire",
+   "britannica": "Rome"
   },
   {
    "lane": "powers",
@@ -1404,7 +1494,8 @@
    "refs": [],
    "approx": true,
    "end": 1453,
-   "wiki": "Byzantine Empire"
+   "wiki": "Byzantine Empire",
+   "britannica": "Roman Empire, Later"
   },
   {
    "lane": "powers",
@@ -1414,7 +1505,8 @@
    "refs": [],
    "approx": true,
    "end": 1258,
-   "wiki": "Caliphate"
+   "wiki": "Caliphate",
+   "britannica": "Caliphate"
   },
   {
    "lane": "powers",
@@ -1424,7 +1516,8 @@
    "refs": [],
    "approx": true,
    "end": 1922,
-   "wiki": "Ottoman Empire"
+   "wiki": "Ottoman Empire",
+   "britannica": "Turkey"
   },
   {
    "lane": "rulers",
@@ -1434,7 +1527,8 @@
    "refs": [],
    "approx": true,
    "end": -1750,
-   "wiki": "Hammurabi"
+   "wiki": "Hammurabi",
+   "britannica": "Babylonian Law"
   },
   {
    "lane": "rulers",
@@ -1454,7 +1548,8 @@
    "refs": [],
    "approx": true,
    "end": -1213,
-   "wiki": "Ramesses II"
+   "wiki": "Ramesses II",
+   "britannica": "Rameses"
   },
   {
    "lane": "rulers",
@@ -1479,7 +1574,8 @@
    ],
    "approx": true,
    "end": -727,
-   "wiki": "Tiglath-Pileser III"
+   "wiki": "Tiglath-Pileser III",
+   "britannica": "Tiglath-Pileser"
   },
   {
    "lane": "rulers",
@@ -1491,7 +1587,8 @@
    ],
    "approx": true,
    "end": -705,
-   "wiki": "Sargon II"
+   "wiki": "Sargon II",
+   "britannica": "Sargon"
   },
   {
    "lane": "rulers",
@@ -1503,7 +1600,8 @@
    ],
    "approx": true,
    "end": -681,
-   "wiki": "Sennacherib"
+   "wiki": "Sennacherib",
+   "britannica": "Sennacherib"
   },
   {
    "lane": "rulers",
@@ -1516,7 +1614,8 @@
    ],
    "approx": true,
    "end": -562,
-   "wiki": "Nebuchadnezzar II"
+   "wiki": "Nebuchadnezzar II",
+   "britannica": "Nebuchadrezzar"
   },
   {
    "lane": "rulers",
@@ -1529,7 +1628,8 @@
    ],
    "approx": true,
    "end": -530,
-   "wiki": "Cyrus the Great"
+   "wiki": "Cyrus the Great",
+   "britannica": "Cyrus"
   },
   {
    "lane": "rulers",
@@ -1541,7 +1641,8 @@
    ],
    "approx": true,
    "end": -486,
-   "wiki": "Darius the Great"
+   "wiki": "Darius the Great",
+   "britannica": "Darius"
   },
   {
    "lane": "rulers",
@@ -1553,7 +1654,8 @@
    ],
    "approx": true,
    "end": -465,
-   "wiki": "Xerxes I"
+   "wiki": "Xerxes I",
+   "britannica": "Xerxes"
   },
   {
    "lane": "rulers",
@@ -1566,7 +1668,8 @@
    ],
    "approx": true,
    "end": -424,
-   "wiki": "Artaxerxes I"
+   "wiki": "Artaxerxes I",
+   "britannica": "Artaxerxes"
   },
   {
    "lane": "rulers",
@@ -1578,7 +1681,8 @@
    ],
    "approx": true,
    "end": -164,
-   "wiki": "Antiochus IV Epiphanes"
+   "wiki": "Antiochus IV Epiphanes",
+   "britannica": "Antiochus"
   },
   {
    "lane": "rulers",
@@ -1590,7 +1694,8 @@
    ],
    "approx": true,
    "end": 14,
-   "wiki": "Augustus"
+   "wiki": "Augustus",
+   "britannica": "Augustus"
   },
   {
    "lane": "rulers",
@@ -1602,7 +1707,8 @@
    ],
    "approx": true,
    "end": 37,
-   "wiki": "Tiberius"
+   "wiki": "Tiberius",
+   "britannica": "Tiberius"
   },
   {
    "lane": "rulers",
@@ -1614,7 +1720,8 @@
    ],
    "approx": true,
    "end": 36,
-   "wiki": "Pontius Pilate"
+   "wiki": "Pontius Pilate",
+   "britannica": "Pilate, Pontius"
   },
   {
    "lane": "rulers",
@@ -1626,7 +1733,8 @@
    ],
    "approx": true,
    "end": 54,
-   "wiki": "Claudius"
+   "wiki": "Claudius",
+   "britannica": "Claudius"
   },
   {
    "lane": "rulers",
@@ -1636,7 +1744,8 @@
    "refs": [],
    "approx": true,
    "end": 68,
-   "wiki": "Nero"
+   "wiki": "Nero",
+   "britannica": "Nero"
   },
   {
    "lane": "rulers",
@@ -1646,7 +1755,8 @@
    "refs": [],
    "approx": true,
    "end": 81,
-   "wiki": "Flavian dynasty"
+   "wiki": "Flavian dynasty",
+   "britannica": "Vespasian"
   },
   {
    "lane": "rulers",
@@ -1656,7 +1766,8 @@
    "refs": [],
    "approx": true,
    "end": 96,
-   "wiki": "Domitian"
+   "wiki": "Domitian",
+   "britannica": "Domitian"
   },
   {
    "lane": "rulers",
@@ -1666,7 +1777,8 @@
    "refs": [],
    "approx": true,
    "end": 117,
-   "wiki": "Trajan"
+   "wiki": "Trajan",
+   "britannica": "Trajan"
   },
   {
    "lane": "rulers",
@@ -1676,7 +1788,8 @@
    "refs": [],
    "approx": true,
    "end": 305,
-   "wiki": "Diocletian"
+   "wiki": "Diocletian",
+   "britannica": "Diocletian"
   },
   {
    "lane": "rulers",
@@ -1686,7 +1799,8 @@
    "refs": [],
    "approx": true,
    "end": 337,
-   "wiki": "Constantine the Great"
+   "wiki": "Constantine the Great",
+   "britannica": "Constantine (emperors)"
   },
   {
    "lane": "rulers",
@@ -1696,7 +1810,8 @@
    "refs": [],
    "approx": true,
    "end": 395,
-   "wiki": "Theodosius I"
+   "wiki": "Theodosius I",
+   "britannica": "Theodosius (emperors)"
   },
   {
    "lane": "rulers",
@@ -1706,7 +1821,8 @@
    "refs": [],
    "approx": true,
    "end": 565,
-   "wiki": "Justinian I"
+   "wiki": "Justinian I",
+   "britannica": "Justinian I."
   },
   {
    "lane": "rulers",
@@ -1716,7 +1832,8 @@
    "refs": [],
    "approx": true,
    "end": 814,
-   "wiki": "Charlemagne"
+   "wiki": "Charlemagne",
+   "britannica": "Charlemagne"
   },
   {
    "lane": "rulers",
@@ -1726,7 +1843,8 @@
    "refs": [],
    "approx": true,
    "end": 1547,
-   "wiki": "Henry VIII"
+   "wiki": "Henry VIII",
+   "britannica": "Henry VIII. of England"
   },
   {
    "lane": "rulers",
@@ -1736,7 +1854,8 @@
    "refs": [],
    "approx": true,
    "end": 1556,
-   "wiki": "Charles V, Holy Roman Emperor"
+   "wiki": "Charles V, Holy Roman Emperor",
+   "britannica": "Charles V. (Roman Emperor)"
   },
   {
    "lane": "world",
@@ -1745,7 +1864,8 @@
    "summary": "One of the oldest written law codes, carved on a basalt stele.",
    "refs": [],
    "approx": true,
-   "wiki": "Code of Hammurabi"
+   "wiki": "Code of Hammurabi",
+   "britannica": "Babylonian Law"
   },
   {
    "lane": "world",
@@ -1763,7 +1883,8 @@
    "summary": "Ancestor of the Hebrew, Greek and Latin alphabets.",
    "refs": [],
    "approx": true,
-   "wiki": "Phoenician alphabet"
+   "wiki": "Phoenician alphabet",
+   "britannica": "Alphabet"
   },
   {
    "lane": "world",
@@ -1772,7 +1893,8 @@
    "summary": "Held at Olympia in Greece.",
    "refs": [],
    "approx": false,
-   "wiki": "Ancient Olympic Games"
+   "wiki": "Ancient Olympic Games",
+   "britannica": "Games, Classical"
   },
   {
    "lane": "world",
@@ -1781,7 +1903,8 @@
    "summary": "The traditional date.",
    "refs": [],
    "approx": false,
-   "wiki": "Founding of Rome"
+   "wiki": "Founding of Rome",
+   "britannica": "Rome"
   },
   {
    "lane": "world",
@@ -1790,7 +1913,8 @@
    "summary": "The Iliad and the Odyssey take written form.",
    "refs": [],
    "approx": true,
-   "wiki": "Homer"
+   "wiki": "Homer",
+   "britannica": "Homer"
   },
   {
    "lane": "world",
@@ -1800,7 +1924,8 @@
    "refs": [],
    "approx": true,
    "end": -627,
-   "wiki": "Library of Ashurbanipal"
+   "wiki": "Library of Ashurbanipal",
+   "britannica": "Assur-bani-pal"
   },
   {
    "lane": "world",
@@ -1810,7 +1935,8 @@
    "refs": [],
    "approx": true,
    "end": -483,
-   "wiki": "The Buddha"
+   "wiki": "The Buddha",
+   "britannica": "Buddha"
   },
   {
    "lane": "world",
@@ -1820,7 +1946,8 @@
    "refs": [],
    "approx": true,
    "end": -479,
-   "wiki": "Confucius"
+   "wiki": "Confucius",
+   "britannica": "Confucius"
   },
   {
    "lane": "world",
@@ -1829,7 +1956,8 @@
    "summary": "Rome expels its last king.",
    "refs": [],
    "approx": true,
-   "wiki": "Roman Republic"
+   "wiki": "Roman Republic",
+   "britannica": "Rome"
   },
   {
    "lane": "world",
@@ -1839,7 +1967,8 @@
    "refs": [],
    "approx": false,
    "end": -432,
-   "wiki": "Parthenon"
+   "wiki": "Parthenon",
+   "britannica": "Parthenon"
   },
   {
    "lane": "world",
@@ -1848,7 +1977,8 @@
    "summary": "The Athenian philosopher is executed.",
    "refs": [],
    "approx": false,
-   "wiki": "Trial of Socrates"
+   "wiki": "Trial of Socrates",
+   "britannica": "Socrates"
   },
   {
    "lane": "world",
@@ -1857,7 +1987,8 @@
    "summary": "The Hebrew Scriptures translated into Greek at Alexandria.",
    "refs": [],
    "approx": true,
-   "wiki": "Septuagint"
+   "wiki": "Septuagint",
+   "britannica": "Septuagint"
   },
   {
    "lane": "world",
@@ -1866,7 +1997,8 @@
    "summary": "Qin Shi Huang becomes the first emperor of China.",
    "refs": [],
    "approx": false,
-   "wiki": "Qin's wars of unification"
+   "wiki": "Qin's wars of unification",
+   "britannica": "China"
   },
   {
    "lane": "world",
@@ -1885,7 +2017,8 @@
    "summary": "The end of the Roman Republic draws near.",
    "refs": [],
    "approx": false,
-   "wiki": "Assassination of Julius Caesar"
+   "wiki": "Assassination of Julius Caesar",
+   "britannica": "Caesar, Gaius Julius"
   },
   {
    "lane": "world",
@@ -1894,7 +2027,8 @@
    "summary": "Nero blames the Christians.",
    "refs": [],
    "approx": false,
-   "wiki": "Great Fire of Rome"
+   "wiki": "Great Fire of Rome",
+   "britannica": "Nero"
   },
   {
    "lane": "world",
@@ -1903,7 +2037,8 @@
    "summary": "Roman legions under Titus destroy Jerusalem.",
    "refs": [],
    "approx": false,
-   "wiki": "Siege of Jerusalem (70 CE)"
+   "wiki": "Siege of Jerusalem (70 CE)",
+   "britannica": "Jerusalem"
   },
   {
    "lane": "world",
@@ -1912,7 +2047,8 @@
    "summary": "Vesuvius buries Pompeii and Herculaneum.",
    "refs": [],
    "approx": false,
-   "wiki": "Eruption of Mount Vesuvius in 79 AD"
+   "wiki": "Eruption of Mount Vesuvius in 79 AD",
+   "britannica": "Pompeii"
   },
   {
    "lane": "world",
@@ -1921,7 +2057,8 @@
    "summary": "The last Western emperor is deposed.",
    "refs": [],
    "approx": false,
-   "wiki": "Fall of the Western Roman Empire"
+   "wiki": "Fall of the Western Roman Empire",
+   "britannica": "Rome"
   },
   {
    "lane": "world",
@@ -1930,7 +2067,8 @@
    "summary": "Beginning of the Islamic calendar.",
    "refs": [],
    "approx": false,
-   "wiki": "Hijrah"
+   "wiki": "Hijrah",
+   "britannica": "Mahomet"
   },
   {
    "lane": "world",
@@ -1939,7 +2077,8 @@
    "summary": "Movable-type printing transforms the spread of books.",
    "refs": [],
    "approx": true,
-   "wiki": "Gutenberg Bible"
+   "wiki": "Gutenberg Bible",
+   "britannica": "Gutenberg, Johann"
   },
   {
    "lane": "world",
@@ -1948,7 +2087,8 @@
    "summary": "The Ottomans take the Byzantine capital.",
    "refs": [],
    "approx": false,
-   "wiki": "Fall of Constantinople"
+   "wiki": "Fall of Constantinople",
+   "britannica": "Constantinople"
   },
   {
    "lane": "world",
@@ -1957,7 +2097,8 @@
    "summary": "The first of four voyages.",
    "refs": [],
    "approx": false,
-   "wiki": "Voyages of Christopher Columbus"
+   "wiki": "Voyages of Christopher Columbus",
+   "britannica": "Columbus, Christopher"
   },
   {
    "lane": "church",
@@ -1966,7 +2107,8 @@
    "summary": "One of the earliest Christian writings outside the New Testament.",
    "refs": [],
    "approx": true,
-   "wiki": "First Epistle of Clement"
+   "wiki": "First Epistle of Clement",
+   "britannica": "Clement"
   },
   {
    "lane": "church",
@@ -1975,7 +2117,8 @@
    "summary": "Writes seven letters on his way to death in Rome.",
    "refs": [],
    "approx": true,
-   "wiki": "Ignatius of Antioch"
+   "wiki": "Ignatius of Antioch",
+   "britannica": "Ignatius"
   },
   {
    "lane": "church",
@@ -1984,7 +2127,8 @@
    "summary": "Bishop of Smyrna and a disciple of John.",
    "refs": [],
    "approx": true,
-   "wiki": "Polycarp"
+   "wiki": "Polycarp",
+   "britannica": "Polycarp"
   },
   {
    "lane": "church",
@@ -1993,7 +2137,8 @@
    "summary": "Describes Christian worship and defends the faith to the emperor.",
    "refs": [],
    "approx": true,
-   "wiki": "First Apology of Justin Martyr"
+   "wiki": "First Apology of Justin Martyr",
+   "britannica": "Justin Martyr"
   },
   {
    "lane": "church",
@@ -2002,7 +2147,8 @@
    "summary": "A refutation of Gnosticism that appeals to the apostolic tradition.",
    "refs": [],
    "approx": true,
-   "wiki": "Against Heresies"
+   "wiki": "Against Heresies",
+   "britannica": "Irenaeus"
   },
   {
    "lane": "church",
@@ -2012,7 +2158,8 @@
    "refs": [],
    "approx": true,
    "end": 220,
-   "wiki": "Tertullian"
+   "wiki": "Tertullian",
+   "britannica": "Tertullian"
   },
   {
    "lane": "church",
@@ -2022,7 +2169,8 @@
    "refs": [],
    "approx": true,
    "end": 253,
-   "wiki": "Origen"
+   "wiki": "Origen",
+   "britannica": "Origen"
   },
   {
    "lane": "church",
@@ -2032,7 +2180,8 @@
    "refs": [],
    "approx": false,
    "end": 251,
-   "wiki": "Decian persecution"
+   "wiki": "Decian persecution",
+   "britannica": "Decius, Gaius Messius Quintus Trajanus"
   },
   {
    "lane": "church",
@@ -2042,7 +2191,8 @@
    "refs": [],
    "approx": false,
    "end": 311,
-   "wiki": "Diocletianic Persecution"
+   "wiki": "Diocletianic Persecution",
+   "britannica": "Diocletian"
   },
   {
    "lane": "church",
@@ -2051,7 +2201,8 @@
    "summary": "Constantine and Licinius grant religious toleration.",
    "refs": [],
    "approx": false,
-   "wiki": "Edict of Milan"
+   "wiki": "Edict of Milan",
+   "britannica": "Constantine (emperors)"
   },
   {
    "lane": "church",
@@ -2060,7 +2211,8 @@
    "summary": "Rejects Arianism; the first form of the Nicene Creed.",
    "refs": [],
    "approx": false,
-   "wiki": "First Council of Nicaea"
+   "wiki": "First Council of Nicaea",
+   "britannica": "Nicaea, Council of"
   },
   {
    "lane": "church",
@@ -2069,7 +2221,8 @@
    "summary": "His Easter letter is the earliest list matching today's New Testament.",
    "refs": [],
    "approx": false,
-   "wiki": "Easter letter"
+   "wiki": "Easter letter",
+   "britannica": "Athanasius"
   },
   {
    "lane": "church",
@@ -2078,7 +2231,8 @@
    "summary": "Affirms the deity of the Holy Spirit; the Nicene Creed takes its familiar form.",
    "refs": [],
    "approx": false,
-   "wiki": "First Council of Constantinople"
+   "wiki": "First Council of Constantinople",
+   "britannica": "Constantinople, Councils of"
   },
   {
    "lane": "church",
@@ -2088,7 +2242,8 @@
    "refs": [],
    "approx": true,
    "end": 405,
-   "wiki": "Vulgate"
+   "wiki": "Vulgate",
+   "britannica": "Vulgate"
   },
   {
    "lane": "church",
@@ -2098,7 +2253,8 @@
    "refs": [],
    "approx": false,
    "end": 430,
-   "wiki": "Augustine of Hippo"
+   "wiki": "Augustine of Hippo",
+   "britannica": "Augustine, Saint (of Hippo)"
   },
   {
    "lane": "church",
@@ -2107,7 +2263,8 @@
    "summary": "Christ confessed as one person in two natures.",
    "refs": [],
    "approx": false,
-   "wiki": "Council of Chalcedon"
+   "wiki": "Council of Chalcedon",
+   "britannica": "Chalcedon, Council of"
   },
   {
    "lane": "church",
@@ -2116,7 +2273,8 @@
    "summary": "Foundation of Western monasticism.",
    "refs": [],
    "approx": true,
-   "wiki": "Rule of Saint Benedict"
+   "wiki": "Rule of Saint Benedict",
+   "britannica": "Benedict of Nursia, Saint"
   },
   {
    "lane": "church",
@@ -2125,7 +2283,8 @@
    "summary": "Mutual excommunications divide Rome and Constantinople.",
    "refs": [],
    "approx": false,
-   "wiki": "East–West Schism"
+   "wiki": "East–West Schism",
+   "britannica": "Orthodox Eastern Church"
   },
   {
    "lane": "church",
@@ -2135,7 +2294,8 @@
    "refs": [],
    "approx": false,
    "end": 1291,
-   "wiki": "Crusades"
+   "wiki": "Crusades",
+   "britannica": "Crusades"
   },
   {
    "lane": "church",
@@ -2145,7 +2305,8 @@
    "refs": [],
    "approx": false,
    "end": 1274,
-   "wiki": "Summa Theologica"
+   "wiki": "Summa Theologica",
+   "britannica": "Aquinas, Thomas"
   },
   {
    "lane": "church",
@@ -2154,7 +2315,8 @@
    "summary": "First complete English Bible, translated from the Vulgate.",
    "refs": [],
    "approx": true,
-   "wiki": "Wycliffe's Bible"
+   "wiki": "Wycliffe's Bible",
+   "britannica": "Wycliffe, John"
   },
   {
    "lane": "church",
@@ -2163,7 +2325,8 @@
    "summary": "Czech reformer condemned at the Council of Constance.",
    "refs": [],
    "approx": false,
-   "wiki": "Jan Hus"
+   "wiki": "Jan Hus",
+   "britannica": "Huss, John"
   },
   {
    "lane": "church",
@@ -2172,7 +2335,8 @@
    "summary": "The start of the Protestant Reformation.",
    "refs": [],
    "approx": false,
-   "wiki": "Ninety-five Theses"
+   "wiki": "Ninety-five Theses",
+   "britannica": "Luther, Martin"
   },
   {
    "lane": "church",
@@ -2181,7 +2345,8 @@
    "summary": "Early Anabaptist statement of faith.",
    "refs": [],
    "approx": false,
-   "wiki": "Schleitheim Confession"
+   "wiki": "Schleitheim Confession",
+   "britannica": "Anabaptists"
   },
   {
    "lane": "church",
@@ -2190,7 +2355,8 @@
    "summary": "The chief Lutheran confession.",
    "refs": [],
    "approx": false,
-   "wiki": "Augsburg Confession"
+   "wiki": "Augsburg Confession",
+   "britannica": "Augsburg, Confession of"
   },
   {
    "lane": "church",
@@ -2199,7 +2365,8 @@
    "summary": "Henry VIII becomes head of the Church of England.",
    "refs": [],
    "approx": false,
-   "wiki": "Acts of Supremacy"
+   "wiki": "Acts of Supremacy",
+   "britannica": "Henry VIII. of England"
   },
   {
    "lane": "church",
@@ -2208,7 +2375,8 @@
    "summary": "First edition of the Reformed classic.",
    "refs": [],
    "approx": false,
-   "wiki": "Institutes of the Christian Religion"
+   "wiki": "Institutes of the Christian Religion",
+   "britannica": "Calvin, John"
   },
   {
    "lane": "church",
@@ -2218,7 +2386,8 @@
    "refs": [],
    "approx": false,
    "end": 1563,
-   "wiki": "Council of Trent"
+   "wiki": "Council of Trent",
+   "britannica": "Trent, Council of"
   },
   {
    "lane": "church",
@@ -2236,7 +2405,8 @@
    "summary": "John Smyth's English exiles in Amsterdam.",
    "refs": [],
    "approx": false,
-   "wiki": "Baptists"
+   "wiki": "Baptists",
+   "britannica": "Baptists"
   },
   {
    "lane": "church",
@@ -2245,7 +2415,8 @@
    "summary": "The Authorized Version of the English Bible.",
    "refs": [],
    "approx": false,
-   "wiki": "King James Version"
+   "wiki": "King James Version",
+   "britannica": "Bible, English"
   },
   {
    "lane": "church",
@@ -2255,7 +2426,8 @@
    "refs": [],
    "approx": false,
    "end": 1619,
-   "wiki": "Synod of Dort"
+   "wiki": "Synod of Dort",
+   "britannica": "Dort, Synod of"
   },
   {
    "lane": "church",
@@ -2264,7 +2436,8 @@
    "summary": "Confession of English and Scottish Presbyterianism.",
    "refs": [],
    "approx": false,
-   "wiki": "Westminster Confession of Faith"
+   "wiki": "Westminster Confession of Faith",
+   "britannica": "Presbyterianism"
   },
   {
    "lane": "church",
@@ -2274,7 +2447,8 @@
    "refs": [],
    "approx": true,
    "end": 1745,
-   "wiki": "First Great Awakening"
+   "wiki": "First Great Awakening",
+   "britannica": "Edwards, Jonathan"
   },
   {
    "lane": "church",
@@ -2283,7 +2457,8 @@
    "summary": "A turning point in the beginnings of Methodism.",
    "refs": [],
    "approx": false,
-   "wiki": "John Wesley"
+   "wiki": "John Wesley",
+   "britannica": "Wesley, John"
   },
   {
    "lane": "church",
@@ -2311,7 +2486,8 @@
    "summary": "Born in Mecca, by Muslim tradition.",
    "refs": [],
    "approx": true,
-   "wiki": "Muhammad"
+   "wiki": "Muhammad",
+   "britannica": "Mahomet"
   },
   {
    "lane": "islam",
@@ -2320,7 +2496,8 @@
    "summary": "Muslims hold that the Quran began to be revealed to Muhammad in the cave of Hira.",
    "refs": [],
    "approx": true,
-   "wiki": "Muhammad's first revelation"
+   "wiki": "Muhammad's first revelation",
+   "britannica": "Koran"
   },
   {
    "lane": "islam",
@@ -2329,7 +2506,8 @@
    "summary": "Muhammad and his followers move from Mecca to Medina; year 1 of the Islamic calendar.",
    "refs": [],
    "approx": false,
-   "wiki": "Hijrah"
+   "wiki": "Hijrah",
+   "britannica": "Mahomet"
   },
   {
    "lane": "islam",
@@ -2338,7 +2516,8 @@
    "summary": "First major battle between the Muslims of Medina and the Quraysh of Mecca.",
    "refs": [],
    "approx": false,
-   "wiki": "Battle of Badr"
+   "wiki": "Battle of Badr",
+   "britannica": "Mahomet"
   },
   {
    "lane": "islam",
@@ -2347,7 +2526,8 @@
    "summary": "Muhammad returns to Mecca; the Kaaba is cleared of idols.",
    "refs": [],
    "approx": false,
-   "wiki": "Conquest of Mecca"
+   "wiki": "Conquest of Mecca",
+   "britannica": "Mecca"
   },
   {
    "lane": "islam",
@@ -2356,7 +2536,8 @@
    "summary": "Dies in Medina.",
    "refs": [],
    "approx": false,
-   "wiki": "Muhammad"
+   "wiki": "Muhammad",
+   "britannica": "Mahomet"
   },
   {
    "lane": "islam",
@@ -2366,7 +2547,8 @@
    "summary": "Abu Bakr, Umar, Uthman and Ali lead the Muslim community.",
    "refs": [],
    "approx": false,
-   "wiki": "Rashidun Caliphate"
+   "wiki": "Rashidun Caliphate",
+   "britannica": "Caliphate"
   },
   {
    "lane": "islam",
@@ -2375,7 +2557,8 @@
    "summary": "The city passes from Byzantine to Muslim rule.",
    "refs": [],
    "approx": true,
-   "wiki": "First Muslim conquest of Jerusalem"
+   "wiki": "First Muslim conquest of Jerusalem",
+   "britannica": "Omar"
   },
   {
    "lane": "islam",
@@ -2384,7 +2567,8 @@
    "summary": "Caliph Uthman has a standard text of the Quran copied and sent to the main cities.",
    "refs": [],
    "approx": true,
-   "wiki": "Uthmanic codex"
+   "wiki": "Uthmanic codex",
+   "britannica": "Koran"
   },
   {
    "lane": "islam",
@@ -2394,7 +2578,8 @@
    "summary": "Ruled from Damascus; the empire reaches from Spain to Central Asia.",
    "refs": [],
    "approx": false,
-   "wiki": "Umayyad Caliphate"
+   "wiki": "Umayyad Caliphate",
+   "britannica": "Caliphate"
   },
   {
    "lane": "islam",
@@ -2403,7 +2588,8 @@
    "summary": "Husayn, grandson of Muhammad, is killed; a defining moment for Shia Islam.",
    "refs": [],
    "approx": false,
-   "wiki": "Battle of Karbala"
+   "wiki": "Battle of Karbala",
+   "britannica": "Kerbela"
   },
   {
    "lane": "islam",
@@ -2422,7 +2608,8 @@
    "summary": "Ruled from Baghdad; a golden age of learning.",
    "refs": [],
    "approx": false,
-   "wiki": "Abbasid Caliphate"
+   "wiki": "Abbasid Caliphate",
+   "britannica": "Caliphate"
   },
   {
    "lane": "islam",
@@ -2450,7 +2637,8 @@
    "summary": "Ends the crusader kingdom’s rule of the city.",
    "refs": [],
    "approx": false,
-   "wiki": "Siege of Jerusalem (1187)"
+   "wiki": "Siege of Jerusalem (1187)",
+   "britannica": "Saladin"
   },
   {
    "lane": "islam",
@@ -2459,7 +2647,8 @@
    "summary": "End of the Abbasid caliphate in Baghdad.",
    "refs": [],
    "approx": false,
-   "wiki": "Siege of Baghdad"
+   "wiki": "Siege of Baghdad",
+   "britannica": "Mongols"
   },
   {
    "lane": "islam",
@@ -2469,7 +2658,8 @@
    "summary": "From Anatolia to the Balkans, the Middle East and North Africa.",
    "refs": [],
    "approx": false,
-   "wiki": "Ottoman Empire"
+   "wiki": "Ottoman Empire",
+   "britannica": "Turkey"
   },
   {
    "lane": "islam",
@@ -2478,7 +2668,8 @@
    "summary": "Mehmed II takes the city; it becomes the Ottoman capital.",
    "refs": [],
    "approx": false,
-   "wiki": "Fall of Constantinople"
+   "wiki": "Fall of Constantinople",
+   "britannica": "Constantinople"
   },
   {
    "lane": "islam",
@@ -2487,7 +2678,8 @@
    "summary": "End of Muslim rule in Spain.",
    "refs": [],
    "approx": false,
-   "wiki": "Granada War"
+   "wiki": "Granada War",
+   "britannica": "Granada (city)"
   },
   {
    "lane": "islam",
@@ -2497,7 +2689,8 @@
    "summary": "Muslim dynasty ruling much of the Indian subcontinent.",
    "refs": [],
    "approx": false,
-   "wiki": "Mughal Empire"
+   "wiki": "Mughal Empire",
+   "britannica": "Mogul"
   }
  ],
  "books": {

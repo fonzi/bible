@@ -45,7 +45,7 @@ pub(crate) fn cache_path(m: &Module) -> PathBuf {
         .chars()
         .map(|c| if c.is_ascii_alphanumeric() || c == '.' { c } else { '_' })
         .collect();
-    cache_dir().join(format!("{}-{ver}-links-v6.tsv", m.name))
+    cache_dir().join(format!("{}-{ver}-links-v7.tsv", m.name))
 }
 
 /// Remove saved links from older formats, and this Bible's other versions.
@@ -54,7 +54,7 @@ pub(crate) fn prune_cache(keep: &std::path::Path, module: &str) {
     for e in rd.flatten() {
         let p = e.path();
         let name = e.file_name().to_string_lossy().into_owned();
-        let old_format = !name.ends_with("-links-v6.tsv");
+        let old_format = !name.ends_with("-links-v7.tsv");
         let other_version = name.starts_with(&format!("{module}-")) && p != keep;
         if old_format || other_version {
             let _ = std::fs::remove_file(&p);
@@ -62,31 +62,91 @@ pub(crate) fn prune_cache(keep: &std::path::Path, module: &str) {
     }
 }
 
-/// This Bible's links: from the cache when there is one, else worked out and
-/// saved. Blocking; run it off the main thread.
-pub(crate) fn load_or_compute(m: &Module) -> (Vec<VLink>, String) {
-    if let Ok(text) = std::fs::read_to_string(cache_path(m)) {
-        let mut lines = text.lines();
-        let source = lines.next().unwrap_or("").to_string();
-        let links = lines
-            .filter_map(|l| {
-                let mut p = l.split('\t').map(|x| x.parse::<u16>().ok());
-                Some([p.next()??, p.next()??, p.next()??, p.next()??])
-            })
-            .collect();
-        return (links, source);
-    }
-    let (links, source) = compute(m, &|_| {});
+/// The links saved for this Bible, if they are.
+pub(crate) fn saved(m: &Module) -> Option<(Vec<VLink>, String)> {
+    let text = std::fs::read_to_string(cache_path(m)).ok()?;
+    let mut lines = text.lines();
+    let source = lines.next()?.to_string();
+    let links: Vec<VLink> = lines
+        .filter_map(|l| {
+            let mut p = l.split('\t').map(|x| x.parse::<u16>().ok());
+            Some([p.next()??, p.next()??, p.next()??, p.next()??])
+        })
+        .collect();
+    // (none at all is a file that was never written to its end)
+    (!links.is_empty()).then_some((links, source))
+}
+
+/// Saves them, whole or not at all: the app may close on the way.
+pub(crate) fn save(m: &Module, links: &[VLink], source: &str) {
     let mut text = format!("{source}\n");
-    for l in &links {
+    for l in links {
         text.push_str(&format!("{}\t{}\t{}\t{}\n", l[0], l[1], l[2], l[3]));
     }
     let path = cache_path(m);
     if let Some(d) = path.parent() {
         let _ = std::fs::create_dir_all(d);
     }
-    let _ = std::fs::write(&path, text);
+    let part = path.with_extension(format!("part{:?}", std::thread::current().id()).replace(|c: char| !c.is_ascii_alphanumeric(), ""));
+    if std::fs::write(&part, text).is_ok() {
+        let _ = std::fs::rename(&part, &path);
+    }
+}
+
+/// This Bible's links: from the cache when there is one, else worked out and
+/// saved. Blocking; run it off the main thread.
+pub(crate) fn load_or_compute(m: &Module) -> (Vec<VLink>, String) {
+    if let Some(x) = saved(m) {
+        return x;
+    }
+    let (links, source) = compute(m, &|_| {});
+    save(m, &links, &source);
     (links, source)
+}
+
+/// Fewer than this is a Bible with a note here and there, not a reference
+/// Bible: those have tens of thousands.
+const FEW: usize = 10_000;
+
+/// How many a Bible has of its own, where those are few and the built-in
+/// ones are shown with them: (its name, how many).
+pub(crate) fn few_of_its_own(source: &str) -> Option<(&str, usize)> {
+    let (bible, rest) = source.split_once(" has only ")?;
+    Some((bible, rest.split(' ').next()?.parse().ok()?))
+}
+
+/// "344,799"
+pub(crate) fn grouped(n: usize) -> String {
+    let n = n.to_string();
+    let mut out = String::new();
+    for (k, ch) in n.chars().enumerate() {
+        if k > 0 && (n.len() - k).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(ch);
+    }
+    out
+}
+
+/// How many there are in all and whose they are, for the bar, as markup.
+pub(crate) fn in_all(total: usize, source: &str) -> String {
+    let t = crate::i18n::t;
+    let whose = if let Some((bible, n)) = few_of_its_own(source) {
+        format!("OpenBible.info (CC BY 4.0) · {} {bible}", t("{n} from").replace("{n}", &grouped(n)))
+    } else if let Some(own) = source.strip_prefix("Cross-references from ") {
+        own.trim_end_matches(" itself").to_string()
+    } else {
+        "OpenBible.info (CC BY 4.0)".to_string()
+    };
+    format!("<b>{}</b> {} · {}", grouped(total), t("cross-references in all"), gtk::glib::markup_escape_text(&whose))
+}
+
+/// A Bible's few links, and the built-in ones after them.
+fn filled(mut own: Vec<VLink>, rest: Vec<VLink>, abbr: &str) -> (Vec<VLink>, String) {
+    let n = own.len();
+    let mut seen: std::collections::HashSet<VLink> = own.iter().copied().collect();
+    own.extend(rest.into_iter().filter(|l| seen.insert(*l)));
+    (own, format!("{abbr} has only {n} cross-references of its own, so OpenBible.info’s (CC BY 4.0, from the Treasury of Scripture Knowledge), built into the app, are here with them"))
 }
 
 /// One verse-to-verse cross-reference: [from chapter index, from verse,
@@ -102,6 +162,7 @@ pub(crate) fn compute(m: &Module, progress: &dyn Fn(f64)) -> (Vec<VLink>, String
         .map(|(i, (b, c, _))| ((b.clone(), *c), i as u16))
         .collect();
     // the Bible's own cross-references, when it has them
+    let mut few = vec![];
     if m.conf.features().contains(&bible_sword::conf::Feature::CrossRefs) {
         let mut own = Vec::new();
         for (i, (book, c, _)) in chs.iter().enumerate() {
@@ -120,10 +181,12 @@ pub(crate) fn compute(m: &Module, progress: &dyn Fn(f64)) -> (Vec<VLink>, String
                 progress(i as f64 / chs.len().max(1) as f64);
             }
         }
-        // the Bible's own links come first, even when there are few of them
-        if !own.is_empty() {
+        // (the owner, reading the ASV: "it's fully broken". It has a few in
+        // its notes, and nearly every verse had none)
+        if own.len() >= FEW {
             return (own, format!("Cross-references from {} itself", m.abbreviation()));
         }
+        few = own;
     }
     let all = bible_core::crossrefs::all();
     let n = all.len().max(1);
@@ -144,6 +207,9 @@ pub(crate) fn compute(m: &Module, progress: &dyn Fn(f64)) -> (Vec<VLink>, String
         if k % 20_000 == 0 {
             progress(k as f64 / n as f64);
         }
+    }
+    if !few.is_empty() {
+        return filled(few, out, &m.abbreviation());
     }
     (
         out,
@@ -400,7 +466,7 @@ mod tests {
         let Some(m) = kjv() else { return };
         let p = cache_path(&m);
         let name = p.file_name().unwrap().to_string_lossy().into_owned();
-        assert!(name.starts_with(&format!("{}-", m.name)) && name.ends_with("-links-v6.tsv"), "{name}");
+        assert!(name.starts_with(&format!("{}-", m.name)) && name.ends_with("-links-v7.tsv"), "{name}");
         assert!(p.starts_with(cache_dir()));
     }
 
@@ -409,16 +475,45 @@ mod tests {
         crate::testutil::isolate();
         let dir = cache_dir();
         std::fs::create_dir_all(&dir).unwrap();
-        let keep = dir.join("Prune-2.0-links-v6.tsv");
-        let old_version = dir.join("Prune-1.0-links-v6.tsv");
-        let old_format = dir.join("Prune-2.0-links-v5.tsv");
-        let other = dir.join("Other-1.0-links-v6.tsv");
+        let keep = dir.join("Prune-2.0-links-v7.tsv");
+        let old_version = dir.join("Prune-1.0-links-v7.tsv");
+        let old_format = dir.join("Prune-2.0-links-v6.tsv");
+        let other = dir.join("Other-1.0-links-v7.tsv");
         for f in [&keep, &old_version, &old_format, &other] {
             std::fs::write(f, "x").unwrap();
         }
         prune_cache(&keep, "Prune");
         assert!(keep.exists() && other.exists());
         assert!(!old_version.exists() && !old_format.exists());
+    }
+
+    #[test]
+    fn a_bible_with_only_a_few_of_its_own_has_the_built_in_ones_too() {
+        let own = vec![[0, 1, 5, 2], [7, 3, 8, 1]];
+        let (all, source) = filled(own.clone(), vec![[0, 1, 5, 2], [0, 1, 9, 9]], "ASV");
+        assert_eq!(all, vec![own[0], own[1], [0, 1, 9, 9]], "its own first, and none twice");
+        assert_eq!(few_of_its_own(&source), Some(("ASV", 2)));
+        assert_eq!(few_of_its_own("Cross-references from ESV itself"), None);
+        assert_eq!(in_all(344_799, &source), "<b>344,799</b> cross-references in all · OpenBible.info (CC BY 4.0) · 2 from ASV");
+        assert!(in_all(12, "Cross-references from ESV itself").ends_with(" · ESV"));
+    }
+
+    #[test]
+    fn a_file_cut_off_as_it_was_written_isn_t_read_as_no_links() {
+        let Some(m) = kjv() else { return };
+        let p = cache_path(&m);
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        let was = std::fs::read(&p).ok();
+        std::fs::write(&p, "").unwrap();
+        assert!(saved(&m).is_none());
+        std::fs::write(&p, "a source\n").unwrap();
+        assert!(saved(&m).is_none());
+        save(&m, &[[1, 2, 3, 4]], "x");
+        assert_eq!(saved(&m), Some((vec![[1, 2, 3, 4]], "x".into())));
+        match was {
+            Some(b) => std::fs::write(&p, b).unwrap(),
+            None => std::fs::remove_file(&p).unwrap(),
+        }
     }
 
     #[test]

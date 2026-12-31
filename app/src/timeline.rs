@@ -775,25 +775,30 @@ impl TimelineView {
             }
             self.detail.append(&folding(&self.ctx, "time-bible", "bibleapp-book-symbolic", &t("In the Bible"), "", &list, false));
         }
-        // Wikipedia's article on it, kept once it's downloaded
-        if !e.wiki.is_empty() {
-            let clean = |x: &str| x.to_lowercase().replace(|c: char| !c.is_ascii_alphanumeric(), "-");
-            let key = format!("{}time-{}-{}", crate::wiki::PERSON, clean(&e.lane), clean(&e.title));
-            let (k, title) = (key.clone(), e.wiki.as_str());
+        // each encyclopedia's article on it, kept once it's downloaded
+        for (from, title, name, head, year) in [
+            (crate::wiki::From::Wikipedia, &e.wiki, "time-wikipedia", "Wikipedia", ""),
+            (crate::wiki::From::Britannica, &e.britannica, "time-britannica", "Encyclopædia Britannica", "1911"),
+        ] {
+            if title.is_empty() {
+                continue;
+            }
+            let key = crate::shelf::event_key(e, from);
+            let (k, art) = (key.clone(), title.as_str());
             let want = Want {
                 short: None,
                 key,
-                name: e.wiki.clone(),
-                say: format!("{} “{}”. {}", t("The article"), e.wiki, t("It downloads once, with its pictures, and then reads offline.")),
+                name: title.clone(),
+                say: format!("{} “{title}”. {}", t("The article"), t("It downloads once, with its pictures, and then reads offline.")),
                 label: t("Get the Article"),
                 none: String::new(),
-                get: std::sync::Arc::new(move || crate::wiki::fetch(&k, title).map(|_| true)),
+                get: std::sync::Arc::new(move || crate::wiki::fetch_titled(&k, from, art).map(|_| true)),
             };
             let b = gtk::Box::new(gtk::Orientation::Vertical, 8);
-            b.set_widget_name("time-wikipedia");
+            b.set_widget_name(name);
             b.set_margin_start(6);
             crate::article::kept_or_offered(&self.ctx, &Rc::new(want), &b);
-            self.detail.append(&folding(&self.ctx, "time-wikipedia", "bibleapp-book-symbolic", "Wikipedia", "", &b, false));
+            self.detail.append(&folding(&self.ctx, name, "bibleapp-book-symbolic", head, year, &b, false));
         }
         // what else was happening
         let around: Vec<&Event> = tl

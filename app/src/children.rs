@@ -13,7 +13,7 @@ use std::rc::{Rc, Weak};
 
 /// The Bible in Basic English: the whole Bible in about a thousand words.
 const EASY: &str = "BBE";
-const ICON: &str = "starred-symbolic";
+pub const ICON: &str = "bibleapp-cap-symbolic";
 
 pub struct Children {
     ctx: Rc<Ctx>,
@@ -24,6 +24,8 @@ pub struct Children {
     bible_t: gtk::ToggleButton,
     back: gtk::Button,
     listen: gtk::Button,
+    /// what's open: its name, or in their Bible the way to another chapter
+    head: gtk::Stack,
     title: adw::WindowTitle,
     list: gtk::Box,
     // one story
@@ -49,15 +51,41 @@ pub struct Children {
     coming: Cell<bool>,
     /// the first pictures were all here when the list was made
     whole: Cell<bool>,
+    /// covers that weren't here yet when the list was made, and their files
+    missing: RefCell<Vec<(gtk::Picture, gtk::Stack, std::path::PathBuf)>>,
+    /// the offer to get the rest of the pictures
+    rest: RefCell<Option<gtk::Box>>,
+    /// over the open story's picture, till it's here
+    wait: gtk::Stack,
+    watching: Cell<bool>,
     /// what the page shows: made again only when that changes
     shows: RefCell<String>,
 }
 
-fn big(icon: &str, label: &str, id: &str) -> gtk::Button {
-    let b = gtk::Button::builder().icon_name(icon).tooltip_text(t(label)).valign(gtk::Align::Center).css_classes(["circular", "kid-turn"]).build();
-    b.update_property(&[gtk::accessible::Property::Label(&t(label))]);
+fn turner(label: &str, says: &str, id: &str) -> gtk::Button {
+    let b = gtk::Button::builder().label(t(label)).tooltip_text(t(says)).css_classes(["pill"]).build();
+    b.update_property(&[gtk::accessible::Property::Label(&t(says))]);
     b.set_widget_name(id);
     b
+}
+
+/// A picture's place, and what stands in it till the picture's here.
+fn placed(pic: &gtk::Picture) -> (gtk::Overlay, gtk::Stack) {
+    let wait = gtk::Stack::builder().can_target(false).visible(false).css_classes(["kid-wait"]).build();
+    wait.set_widget_name("kid-wait");
+    let spin = gtk::Spinner::builder().spinning(true).width_request(28).height_request(28).halign(gtk::Align::Center).valign(gtk::Align::Center).tooltip_text(t("The picture is on its way")).build();
+    let still = gtk::Image::builder().icon_name("image-x-generic-symbolic").pixel_size(28).css_classes(["dim-label"]).build();
+    wait.add_named(&spin, Some("coming"));
+    wait.add_named(&still, Some("still"));
+    let o = gtk::Overlay::builder().child(pic).build();
+    o.add_overlay(&wait);
+    (o, wait)
+}
+
+/// On its way, or not here and nothing's getting it.
+fn stands_in(wait: &gtk::Stack) {
+    wait.set_visible(true);
+    wait.set_visible_child_name(if crate::jobs::stands("stories").is_some() { "coming" } else { "still" });
 }
 
 fn clear(b: &gtk::Box) {
@@ -83,7 +111,9 @@ impl Children {
         bible_t.set_widget_name("kid-bible");
         switch.append(&stories_t);
         switch.append(&bible_t);
-        header.set_title_widget(Some(&title));
+        let head = gtk::Stack::builder().hhomogeneous(false).build();
+        head.add_named(&title, Some("title"));
+        header.set_title_widget(Some(&head));
         header.pack_end(&switch);
         let listen = gtk::Button::builder().child(&adw::ButtonContent::builder().icon_name("audio-headphones-symbolic").label(t("Read it to me")).build()).visible(false).build();
         listen.set_widget_name("kid-listen");
@@ -100,21 +130,27 @@ impl Children {
         picture.set_widget_name("kid-picture");
         let words = gtk::Label::builder().wrap(true).justify(gtk::Justification::Left).xalign(0.0).selectable(false).css_classes(["kid-words", "scripture"]).build();
         words.set_widget_name("kid-words");
-        let (prev, next) = (big("go-previous-symbolic", "The page before", "kid-prev"), big("go-next-symbolic", "The next page", "kid-next"));
-        let row = gtk::Box::new(gtk::Orientation::Horizontal, 18);
-        row.append(&prev);
+        let (prev, next) = (turner("Back", "The page before", "kid-prev"), turner("Next", "The next page", "kid-next"));
+        next.add_css_class("suggested-action");
+        let row = gtk::Box::builder().spacing(18).halign(gtk::Align::Center).build();
         picture.set_overflow(gtk::Overflow::Hidden);
-        let frame = gtk::AspectFrame::builder().ratio(16.0 / 9.0).obey_child(false).hexpand(true).vexpand(true).child(&picture).build();
-        row.append(&frame);
-        row.append(&next);
+        let (held, wait) = placed(&picture);
+        // pressed, it's large, and can be saved
+        let see = gtk::Button::builder().child(&held).tooltip_text(t("See it large")).css_classes(["flat", "opens-large"]).build();
+        see.set_widget_name("kid-large");
+        see.set_cursor_from_name(Some("zoom-in"));
+        let frame = gtk::AspectFrame::builder().ratio(16.0 / 9.0).obey_child(false).hexpand(true).vexpand(true).child(&see).build();
         let count = gtk::Label::builder().css_classes(["dim-label", "numeric"]).build();
+        row.append(&prev);
+        row.append(&count);
+        row.append(&next);
         let after = gtk::Box::builder().spacing(12).halign(gtk::Align::Center).build();
         let col = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(18).margin_top(12).margin_bottom(24).margin_start(24).margin_end(24).build();
-        col.append(&row);
+        col.append(&frame);
         // the words never push the picture about: a long page scrolls
         let say = gtk::ScrolledWindow::builder().child(&adw::Clamp::builder().maximum_size(820).child(&words).build()).hscrollbar_policy(gtk::PolicyType::Never).height_request(170).build();
         col.append(&say);
-        col.append(&count);
+        col.append(&row);
         col.append(&after);
         stack.add_named(&col, Some("story"));
 
@@ -141,6 +177,7 @@ impl Children {
             bible_t,
             back,
             listen,
+            head,
             title,
             list,
             story: RefCell::new(None),
@@ -160,6 +197,10 @@ impl Children {
             asked: Cell::new(0),
             coming: Cell::new(false),
             whole: Cell::new(false),
+            missing: RefCell::default(),
+            rest: RefCell::default(),
+            wait,
+            watching: Cell::new(false),
             shows: RefCell::default(),
         });
         *v.me.borrow_mut() = Rc::downgrade(&v);
@@ -186,6 +227,8 @@ impl Children {
             v.show();
         });
         v.back.connect_clicked(move |_| f());
+        let f = on(|v| v.large());
+        see.connect_clicked(move |_| f());
         let f = on(|v| v.turn(-1));
         v.prev.connect_clicked(move |_| f());
         let f = on(|v| v.turn(1));
@@ -213,6 +256,10 @@ impl Children {
     }
 
     fn easy(&self) -> Option<std::sync::Arc<bible_sword::Module>> {
+        #[cfg(test)]
+        if let Some(m) = EASY_IN_TESTS.with(|e| self.ctx.lib().get(e.get())) {
+            return Some(m);
+        }
         self.ctx.lib().get(EASY).filter(|m| m.is_readable())
     }
 
@@ -224,7 +271,9 @@ impl Children {
     /// Some pictures haven't come: stopped, or the connection went.
     fn the_rest(self: &Rc<Self>) -> gtk::Box {
         let b = gtk::Box::builder().spacing(12).halign(gtk::Align::Center).margin_top(18).build();
-        b.append(&gtk::Label::builder().label(t("Some of the pictures aren’t here yet.")).css_classes(["dim-label"]).build());
+        let says = gtk::Label::builder().css_classes(["dim-label"]).build();
+        says.set_widget_name("kid-rest-says");
+        b.append(&says);
         let get = gtk::Button::builder().label(t("Get the Rest")).valign(gtk::Align::Center).css_classes(["pill"]).build();
         get.set_widget_name("kid-rest");
         b.append(&get);
@@ -232,6 +281,9 @@ impl Children {
         let w = self.me.borrow().clone();
         get.connect_clicked(move |_| {
             let w = w.clone();
+            if let Some(v) = w.upgrade() {
+                v.watch_pictures();
+            }
             glib::spawn_future_local(async move {
                 let r = gio::spawn_blocking(|| crate::jobs::run("stories", &t("Stories for children"), ICON, Some(stories::BYTES), stories::fetch)).await.unwrap_or_else(|_| Err("it stopped by itself".into()));
                 let Some(v) = w.upgrade() else { return };
@@ -251,6 +303,7 @@ impl Children {
         self.shows.replace(self.state());
         self.quiet();
         let bible = self.bible_t.is_active();
+        self.head.set_visible_child(&self.title);
         self.back.set_visible(false);
         self.listen.set_visible(false);
         if bible {
@@ -301,6 +354,9 @@ impl Children {
             get.set_sensitive(false);
             why.set_visible(false);
             let (w, get, why, key) = (w.clone(), get.clone(), why.clone(), key.clone());
+            if let Some(v) = w.upgrade().filter(|_| !bible) {
+                v.once_words_are_here();
+            }
             glib::spawn_future_local(async move {
                 let r = gio::spawn_blocking(move || {
                     if bible {
@@ -335,6 +391,22 @@ impl Children {
         self.stack.set_visible_child_name("get");
     }
 
+    /// The words come first, and there's reading to do while the pictures do.
+    fn once_words_are_here(self: &Rc<Self>) {
+        let (w, idle) = (Rc::downgrade(self), Cell::new(0));
+        glib::timeout_add_local(std::time::Duration::from_millis(400), move || {
+            let Some(v) = w.upgrade() else { return glib::ControlFlow::Break };
+            if stories::have() {
+                if !v.bible_t.is_active() && v.story.borrow().is_none() && v.stack.visible_child_name().as_deref() == Some("get") {
+                    v.show();
+                }
+                return glib::ControlFlow::Break;
+            }
+            idle.set(if crate::jobs::stands("stories").is_some() { 0 } else { idle.get() + 1 });
+            if idle.get() > 5 { glib::ControlFlow::Break } else { glib::ControlFlow::Continue }
+        });
+    }
+
     fn fill_list(self: &Rc<Self>) {
         // (made before the pictures had come: again, now they may have)
         if self.list.first_child().is_some() && self.whole.get() {
@@ -343,17 +415,33 @@ impl Children {
         clear(&self.list);
         let whole = stories::whole();
         self.whole.set(whole);
+        self.missing.borrow_mut().clear();
+        let looks = gtk::SearchEntry::builder().placeholder_text(t("Find a story")).width_request(320).halign(gtk::Align::Center).margin_top(18).build();
+        looks.set_widget_name("kid-find");
+        self.list.append(&looks);
         if !whole {
-            self.list.append(&self.the_rest());
+            let b = self.the_rest();
+            self.list.append(&b);
+            self.rest.replace(Some(b));
         }
         let flow = gtk::FlowBox::builder().selection_mode(gtk::SelectionMode::None).homogeneous(true).min_children_per_line(2).max_children_per_line(5).row_spacing(16).column_spacing(16).margin_top(18).margin_bottom(18).margin_start(24).margin_end(24).build();
         flow.set_widget_name("kid-list");
+        let mut says = vec![];
         for n in 1..=stories::TITLES.len() {
             let Some(s) = stories::load(n) else { continue };
+            says.push(bible_sword::fold(&format!("{n}. {} {} {}", s.title, s.from, s.pages.iter().map(|p| p.words.as_str()).collect::<Vec<_>>().join(" "))));
             let col = gtk::Box::new(gtk::Orientation::Vertical, 6);
             let pic = gtk::Picture::builder().content_fit(gtk::ContentFit::Cover).can_shrink(true).height_request(115).overflow(gtk::Overflow::Hidden).css_classes(["kid-picture"]).build();
-            pic.set_filename(s.pages.first().map(|p| stories::picture(&p.picture)).filter(|p| p.is_file()));
-            col.append(&pic);
+            let (held, wait) = placed(&pic);
+            if let Some(f) = s.pages.first().filter(|p| !p.picture.is_empty()).map(|p| stories::picture(&p.picture)) {
+                if f.is_file() {
+                    pic.set_filename(Some(f));
+                } else {
+                    stands_in(&wait);
+                    self.missing.borrow_mut().push((pic.clone(), wait, f));
+                }
+            }
+            col.append(&held);
             col.append(&gtk::Label::builder().label(format!("{n}. {}", s.title)).xalign(0.0).wrap(true).lines(2).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["heading"]).build());
             col.append(&gtk::Label::builder().label(&s.from).xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["caption", "dim-label"]).build());
             let b = gtk::Button::builder().child(&adw::Clamp::builder().maximum_size(204).tightening_threshold(204).child(&col).build()).css_classes(["card", "kid-card"]).build();
@@ -372,6 +460,24 @@ impl Children {
             }
         }
         self.list.append(&flow);
+        let none = gtk::Label::builder().label(t("No story says that")).visible(false).margin_top(24).margin_bottom(24).css_classes(["dim-label"]).build();
+        self.list.append(&none);
+        looks.connect_search_changed(move |e| {
+            let want: Vec<String> = bible_sword::fold(&e.text()).split_whitespace().map(str::to_string).collect();
+            let fits = |i: usize| says.get(i).is_some_and(|s| want.iter().all(|w| s.contains(w.as_str())));
+            let mut any = false;
+            for i in 0..says.len() {
+                if let Some(c) = flow.child_at_index(i as i32) {
+                    c.set_visible(fits(i));
+                    any |= fits(i);
+                }
+            }
+            none.set_visible(!any);
+        });
+        if !whole {
+            self.put_in();
+            self.watch_pictures();
+        }
         let by = gtk::LinkButton::with_label(stories::SITE, stories::CREDIT);
         by.set_margin_bottom(18);
         by.add_css_class("caption");
@@ -399,6 +505,80 @@ impl Children {
         }
     }
 
+    /// The page's picture over the whole window, with a way to save it.
+    fn large(&self) {
+        let story = self.story.borrow();
+        let Some((s, i)) = story.as_ref().map(|s| (s, self.page.get().min(s.pages.len() - 1))) else { return };
+        let file = stories::picture(&s.pages[i].picture);
+        if !file.is_file() {
+            return;
+        }
+        let name = crate::article::save_name(&s.title, &format!("{} {}", t("Page"), i + 1), "", &file);
+        crate::article::large(&self.ctx, &file, &glib::markup_escape_text(stories::CREDIT), &format!("{}. {}", s.number, s.title), &name);
+    }
+
+    /// Puts in the pictures as they come, while they're on their way.
+    fn watch_pictures(self: &Rc<Self>) {
+        if self.watching.replace(true) {
+            return;
+        }
+        let (w, idle) = (Rc::downgrade(self), Cell::new(0));
+        glib::timeout_add_local(std::time::Duration::from_millis(700), move || {
+            let Some(v) = w.upgrade() else { return glib::ControlFlow::Break };
+            // (just asked for, it may not have begun)
+            idle.set(if v.put_in() { 0 } else { idle.get() + 1 });
+            if idle.get() < 3 {
+                return glib::ControlFlow::Continue;
+            }
+            v.watching.set(false);
+            glib::ControlFlow::Break
+        });
+    }
+
+    /// Puts in what has come; says whether there's more to wait for.
+    fn put_in(self: &Rc<Self>) -> bool {
+        self.missing.borrow_mut().retain(|(pic, wait, file)| {
+            let here = file.is_file();
+            if here {
+                pic.set_filename(Some(file));
+                wait.set_visible(false);
+            } else {
+                stands_in(wait);
+            }
+            !here
+        });
+        if self.picture.file().is_none() {
+            if let Some(f) = self.story.borrow().as_ref().and_then(|s| s.pages.get(self.page.get())).map(|p| stories::picture(&p.picture)).filter(|f| f.is_file()) {
+                self.picture.set_filename(Some(f));
+            }
+        }
+        self.standing();
+        let coming = crate::jobs::stands("stories").is_some();
+        if let Some(l) = self.rest.borrow().as_ref().and_then(|b| b.first_child()).and_downcast::<gtk::Label>() {
+            l.set_text(&t(if coming { "The pictures are on their way." } else { "Some of the pictures aren’t here yet." }));
+        }
+        if coming {
+            return true;
+        }
+        // no longer coming: all here, and the offer to get the rest goes
+        if !self.whole.get() && stories::whole() {
+            self.whole.set(true);
+            if let Some(b) = self.rest.take().filter(|b| b.parent().is_some()) {
+                self.list.remove(&b);
+            }
+        }
+        false
+    }
+
+    /// What's in the open story's picture's place.
+    fn standing(&self) {
+        if self.picture.file().is_some() || self.story.borrow().is_none() {
+            self.wait.set_visible(false);
+        } else {
+            stands_in(&self.wait);
+        }
+    }
+
     fn fill_story(self: &Rc<Self>) {
         let story = self.story.borrow();
         let Some(s) = story.as_ref() else { return };
@@ -408,27 +588,32 @@ impl Children {
         self.title.set_subtitle(&s.from);
         self.back.set_visible(true);
         self.listen.set_visible(true);
-        self.picture.set_filename(Some(stories::picture(&p.picture)).filter(|p| p.is_file()));
+        let file = Some(stories::picture(&p.picture)).filter(|p| p.is_file());
+        if file.is_none() {
+            self.watch_pictures();
+        }
+        self.picture.set_filename(file);
+        self.standing();
         self.picture.update_property(&[gtk::accessible::Property::Label(&format!("{} {}", t("The picture for page"), i + 1))]);
         self.words.set_text(&p.words);
         self.count.set_text(&format!("{} {} {}", i + 1, t("of"), s.pages.len()));
         self.prev.set_sensitive(i > 0);
         self.next.set_sensitive(i + 1 < s.pages.len());
         clear(&self.after);
+        // where it's from, on every page: and at the end, the next one
+        if let Some(at) = s.starts() {
+            let b = gtk::Button::builder().label(format!("{} {}", t("Read it in the Bible:"), at)).css_classes(["flat", "kid-from"]).build();
+            b.set_widget_name("kid-from");
+            let w = self.me.borrow().clone();
+            b.connect_clicked(move |_| {
+                if let Some(v) = w.upgrade() {
+                    v.go_to(&at.book, at.chapter.max(1));
+                    v.bible_t.set_active(true);
+                }
+            });
+            self.after.append(&b);
+        }
         if i + 1 == s.pages.len() {
-            // the end: where it's from, and the next one
-            if let Some(at) = s.starts() {
-                let b = gtk::Button::builder().label(format!("{} {}", t("Read it in the Bible:"), at)).css_classes(["pill"]).build();
-                b.set_widget_name("kid-from");
-                let w = self.me.borrow().clone();
-                b.connect_clicked(move |_| {
-                    if let Some(v) = w.upgrade() {
-                        v.go_to(&at.book, at.chapter.max(1));
-                        v.bible_t.set_active(true);
-                    }
-                });
-                self.after.append(&b);
-            }
             if s.number < stories::TITLES.len() {
                 let n = s.number + 1;
                 let b = gtk::Button::builder().label(format!("{} {}", t("Next story:"), stories::TITLES[n - 1])).css_classes(["pill", "suggested-action"]).build();
@@ -477,8 +662,15 @@ impl Children {
             self.verses.append(&row);
         }
         self.scroll.vadjustment().set_value(0.0);
+        // at the top, as in the other Bible: it was only under the last verse
+        if let Some(was) = self.head.child_by_name("pick") {
+            self.head.set_visible_child(&self.title);
+            self.head.remove(&was);
+        }
+        let pick = self.pick_a_book(&name(&book, ch));
+        self.head.add_named(&pick, Some("pick"));
+        self.head.set_visible_child(&pick);
         clear(&self.under);
-        self.under.append(&self.pick_a_book());
         let books = bible_core::plans::books();
         let i = books.iter().position(|b| *b == book).unwrap_or(0);
         let last = self.easy().and_then(|m| m.versification().book(&book).map(|b| b.chapters())).unwrap_or(1);
@@ -498,7 +690,7 @@ impl Children {
     }
 
     /// A book, then its chapter.
-    fn pick_a_book(&self) -> gtk::MenuButton {
+    fn pick_a_book(&self, at: &str) -> gtk::MenuButton {
         let pop = gtk::Popover::new();
         let stack = gtk::Stack::builder().vhomogeneous(false).hhomogeneous(false).build();
         let flow = |per: u32| gtk::FlowBox::builder().selection_mode(gtk::SelectionMode::None).min_children_per_line(per).max_children_per_line(per).homogeneous(true).build();
@@ -543,7 +735,8 @@ impl Children {
         pop.set_child(Some(&sc));
         let st = stack.clone();
         pop.connect_closed(move |_| st.set_visible_child_name("books"));
-        let b = gtk::MenuButton::builder().label(t("Pick a book")).popover(&pop).css_classes(["pill"]).direction(gtk::ArrowType::Up).build();
+        let b = gtk::MenuButton::builder().label(at).popover(&pop).css_classes(["flat", "kid-pick"]).always_show_arrow(true).valign(gtk::Align::Center).tooltip_text(format!("{}: {}", t("The Bible in Basic English"), t("Pick a book"))).build();
+        b.update_property(&[gtk::accessible::Property::Label(&format!("{at}. {}", t("Pick a book")))]);
         b.set_widget_name("kid-pick");
         b
     }
@@ -731,9 +924,19 @@ impl Section for Children {
         self.ctx.config.borrow().children
     }
     fn shown(&self) {
-        if let Some(v) = self.me.borrow().upgrade() {
-            v.show();
-        }
+        let Some(v) = self.me.borrow().upgrade() else { return };
+        // a verse asked for, as by their little friend
+        let Some(at) = self.ctx.kids_verse.take() else { return v.show() };
+        v.go_to(&at.book, at.chapter);
+        v.bible_t.set_active(true);
+        v.show();
+        // (once the page has its shape)
+        let (w, asked) = (Rc::downgrade(&v), v.asked.get());
+        glib::timeout_add_local_once(std::time::Duration::from_millis(250), move || {
+            if let Some(v) = w.upgrade().filter(|v| v.asked.get() == asked) {
+                v.mark(at.verse);
+            }
+        });
     }
     fn refresh(&self) {
         // stories got or removed on Downloads
@@ -747,6 +950,12 @@ impl Section for Children {
             self.shown();
         }
     }
+}
+
+#[cfg(test)]
+thread_local! {
+    /// the Bible that stands in for the easy one, which no test has
+    pub static EASY_IN_TESTS: Cell<&'static str> = const { Cell::new("") };
 }
 
 #[cfg(test)]
@@ -765,7 +974,10 @@ mod tests {
             let _ = stories::remove();
             let c = ctx();
             let v = Children::new(&c);
-            let _w = in_window(&v.widget());
+            let win = adw::ApplicationWindow::builder().default_width(1000).default_height(700).content(&v.widget()).build();
+            let _ = c.window.set(win.clone());
+            win.present();
+            pump();
             assert!(!v.in_sidebar(), "not there till it's switched on");
             v.shown();
             assert!(has_text(v.root.upcast_ref(), "Stories from the Bible") && find_named(v.root.upcast_ref(), "kid-get").is_some());
@@ -776,8 +988,50 @@ mod tests {
             press(&v, "kid-story-3");
             assert_eq!(v.title.title(), "3. The Flood");
             assert!(find_named(v.list.upcast_ref(), "kid-rest").is_some(), "no pictures yet: the rest can be got");
+            // one comes while the list is there: it's put in
+            let cover = find_named(v.list.upcast_ref(), "kid-story-7").unwrap();
+            let pic = || crate::testutil::descendants(&cover).into_iter().find_map(|w| w.downcast::<gtk::Picture>().ok()).unwrap();
+            assert!(pic().file().is_none());
+            // the owner: "we should show if it's getting them not just blank"
+            let stands = |w: &gtk::Widget| find_named(w, "kid-wait").and_downcast::<gtk::Stack>().filter(|s| s.is_visible()).and_then(|s| s.visible_child_name()).map(|s| s.to_string());
+            assert_eq!(stands(&cover).as_deref(), Some("still"), "nothing's getting it");
+            let (go, wait) = std::sync::mpsc::channel::<()>();
+            let job = std::thread::spawn(move || crate::jobs::run("stories", "x", ICON, None, || wait.recv().map_err(|e| e.to_string())));
+            while crate::jobs::stands("stories").is_none() {
+                std::thread::yield_now();
+            }
+            assert!(v.put_in());
+            assert_eq!(stands(&cover).as_deref(), Some("coming"));
+            assert_eq!(stands(v.stack.child_by_name("story").unwrap().upcast_ref()).as_deref(), Some("coming"), "and in the story that's open");
+            assert!(has_text(v.list.upcast_ref(), "The pictures are on their way."));
+            go.send(()).unwrap();
+            job.join().unwrap().unwrap();
+            let png = |n: usize| gdk::MemoryTexture::new(2, 2, gdk::MemoryFormat::R8g8b8a8, &glib::Bytes::from(&[90u8; 16][..]), 8).save_to_png(stories::picture(&format!("obs-en-{n:02}-01.jpg"))).unwrap();
+            png(7);
+            png(3);
+            v.put_in();
+            assert!(pic().file().is_some() && v.picture.file().is_some(), "and in the story that's open");
+            assert!(stands(&cover).is_none() && !v.wait.is_visible(), "nothing stands in its place now");
+            // pressed, it's large, and can be saved
+            press(&v, "kid-large");
+            let d = c.window.get().and_then(|w| w.visible_dialog()).expect("large");
+            assert!(find_named(d.upcast_ref(), "large-save").is_some() && d.title() == "3. The Flood");
+            d.force_close();
+            // found by its name, its words or its number
+            let looks = find_named(v.list.upcast_ref(), "kid-find").and_downcast::<gtk::SearchEntry>().unwrap();
+            let shown = || (1..=50).filter(|n| find_named(v.list.upcast_ref(), &format!("kid-story-{n}")).and_then(|b| b.parent()).is_some_and(|p| p.is_visible())).collect::<Vec<usize>>();
+            for (q, want) in [("lazarus", vec![37]), ("story 12", vec![12]), ("zebra", vec![])] {
+                looks.set_text(q);
+                looks.emit_by_name::<()>("search-changed", &[]);
+                assert_eq!(shown(), want, "{q}");
+            }
+            assert!(has_text(v.list.upcast_ref(), "No story says that"));
+            looks.set_text("");
+            looks.emit_by_name::<()>("search-changed", &[]);
+            assert_eq!(shown().len(), 50);
             assert_eq!(v.words.text(), "The first page of story 3.");
-            assert!(!v.prev.is_sensitive() && v.next.is_sensitive() && v.after.first_child().is_none());
+            assert!(!v.prev.is_sensitive() && v.next.is_sensitive());
+            assert!(find_named(v.after.upcast_ref(), "kid-from").is_some() && find_named(v.after.upcast_ref(), "kid-next-story").is_none(), "where it's from, on every page");
             press(&v, "kid-next");
             assert_eq!(v.count.text(), "2 of 2");
             assert!(!v.next.is_sensitive());

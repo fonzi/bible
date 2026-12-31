@@ -1,6 +1,8 @@
 //! The Library: modules you have, and modules you can download from SWORD sources.
 
 use crate::ctx::{sidebar_button, Ctx, Section};
+mod more;
+
 use adw::prelude::*;
 use bible_sword::install::{self, RemoteModule};
 use bible_sword::{Kind, Module};
@@ -42,6 +44,9 @@ pub struct LibraryView {
     legal: gtk::Revealer,
     legal_seen: std::cell::Cell<bool>,
     errors: RefCell<Vec<String>>,
+    /// the lists open in Browse, so they stay so as it's drawn again: how
+    /// much of each shows, and what's looked for in it
+    opened: RefCell<BTreeMap<String, (usize, String)>>,
     me: RefCell<std::rc::Weak<LibraryView>>,
 }
 
@@ -232,56 +237,9 @@ impl LibraryView {
         self.marks.borrow_mut().insert(g.title().to_string(), (icon, here));
     }
 
-    /// The church fathers, one volume at a time from CCEL.
-    fn render_fathers(&self) {
-        let g = adw::PreferencesGroup::builder()
-            .title(crate::i18n::t("Church fathers").as_str())
-            .description("The Ante-Nicene and Nicene and Post-Nicene Fathers (Roberts, Donaldson and Schaff, public domain), from the Christian Classics Ethereal Library. Each volume is about 3–10 MB and reads offline in the Reading room.")
-            .build();
-        g.set_widget_name("libgroup");
-        let mut series: Vec<(&str, adw::ExpanderRow)> = Vec::new();
-        for (id, ser, title) in crate::fathers_data::VOLUMES {
-            let exp = match series.iter().find(|s| s.0 == ser) {
-                Some(s) => s.1.clone(),
-                None => {
-                    let e = adw::ExpanderRow::builder().title(ser).build();
-                    g.add(&e);
-                    series.push((ser, e.clone()));
-                    e
-                }
-            };
-            let row = self.volume_row(id, title);
-            exp.add_row(&row);
-        }
-        for (ser, e) in &series {
-            let n = crate::fathers_data::VOLUMES
-                .iter()
-                .filter(|v| v.1 == *ser && crate::fathers_data::is_installed(v.0))
-                .count();
-            let total = crate::fathers_data::VOLUMES.iter().filter(|v| v.1 == *ser).count();
-            e.set_subtitle(&format!("{n} of {total} volumes downloaded"));
-        }
-        let left: Vec<_> = crate::fathers_data::VOLUMES.iter().filter(|v| !crate::fathers_data::is_installed(v.0)).collect();
-        self.mark(&g, "bibleapp-books-symbolic", Some(crate::fathers_data::VOLUMES.len() - left.len()));
-        let items = left
-            .into_iter()
-            .map(|v| crate::jobs::Item {
-                key: format!("volume:{}", v.0),
-                name: v.2.to_string(),
-                bytes: None,
-                ask: Some(crate::fathers_data::url(v.0)),
-                wait: 2,
-                get: Arc::new(|| crate::fathers_data::download(v.0, &mut |_, _| {}).map_err(|e| e.to_string())),
-            })
-            .collect();
-        crate::jobs::offer(&self.ctx, &g, &crate::i18n::t("Church fathers"), "bibleapp-books-symbolic", items);
-        self.installed.add(&g);
-    }
-
     /// The legal notice shows until it has been read once ("Understood").
     fn legal_due(&self) -> bool {
-        let c = self.ctx.config.borrow();
-        c.legal_notice && !self.legal_seen.get() && !c.dismissed_tips.iter().any(|t| t == "legal")
+        !self.legal_seen.get() && self.ctx.config.borrow().warns()
     }
 
     pub fn new(ctx: &Rc<Ctx>) -> Rc<LibraryView> {
@@ -366,7 +324,6 @@ impl LibraryView {
         spinner_page.append(&line);
         let browse_stack = gtk::Stack::new();
         browse_stack.set_transition_type(gtk::StackTransitionType::Crossfade);
-        browse_stack.add_named(&browse_status, Some("status"));
         browse_stack.add_named(&spinner_page, Some("loading"));
         let list_scroll = gtk::ScrolledWindow::builder()
             .hscrollbar_policy(gtk::PolicyType::Never)
@@ -396,6 +353,7 @@ impl LibraryView {
         list_scroll.set_hexpand(true);
         list_page.append(&list_scroll);
         browse_stack.add_named(&list_page, Some("list"));
+        browse_stack.set_visible_child_name("list");
         let browse_box = gtk::Box::new(gtk::Orientation::Vertical, 0);
         let bar_clamp = adw::Clamp::builder().maximum_size(860).child(&bar).build();
         bar_clamp.set_margin_top(12);
@@ -476,6 +434,7 @@ impl LibraryView {
             legal,
             legal_seen: std::cell::Cell::new(false),
             errors: RefCell::new(vec![]),
+            opened: RefCell::default(),
             me: RefCell::new(std::rc::Weak::new()),
         });
         *v.me.borrow_mut() = Rc::downgrade(&v);
@@ -549,9 +508,7 @@ impl LibraryView {
                 v.legal.set_reveal_child(false);
                 v.legal_seen.set(true);
                 let mut c = v.ctx.config.borrow_mut();
-                if !c.dismissed_tips.iter().any(|t| t == "legal") {
-                    c.dismissed_tips.push("legal".into());
-                }
+                c.warned();
                 c.save();
             }
         });
@@ -662,226 +619,12 @@ impl LibraryView {
             }
             self.installed.add(&g);
         }
-        // what you have comes first; study packs, church fathers and audio follow
-        // interlinear data packs
-        let g = adw::PreferencesGroup::builder()
-            .title(crate::i18n::t("Interlinear · STEP Bible").as_str())
-            .description(crate::i18n::t("Greek and Hebrew word by word, with glosses, grammar and a brief lexicon. Data from STEP Bible (Tyndale House, Cambridge), CC BY 4.0.").as_str())
-            .build();
-        g.set_widget_name("libgroup");
-        for pack in bible_step::Pack::all() {
-            let installed = bible_step::is_installed(pack);
-            let row = adw::ActionRow::builder()
-                .title(pack.title())
-                .subtitle(if installed { crate::i18n::ts("Installed · works offline") } else {
-                    pack.description()
-                })
-                .build();
-            row.set_subtitle_lines(3);
-            let btn = gtk::Button::with_label(if installed { crate::i18n::ts("Remove") } else { crate::i18n::ts("Download") });
-            btn.set_valign(gtk::Align::Center);
-            row.add_suffix(&crate::jobs::strip(&format!("pack:{}", pack.id()), Some(&btn)));
-            if installed {
-                btn.add_css_class("flat");
-            }
-            let ctx = self.ctx.clone();
-            btn.connect_clicked(move |b| {
-                if bible_step::is_installed(pack) {
-                    if b.label().as_deref() == Some("Remove") {
-                        b.set_label(crate::i18n::t("Confirm remove").as_str());
-                        b.add_css_class("destructive-action");
-                        b.remove_css_class("flat");
-                        return;
-                    }
-                    let _ = bible_step::remove(pack);
-                    ctx.toast(&format!("Removed: {}", pack.title()));
-                    ctx.refresh_all();
-                    return;
-                }
-                b.set_sensitive(false);
-                b.set_label(crate::i18n::t("Downloading").as_str());
-                let ctx = ctx.clone();
-                let b = b.clone();
-                glib::spawn_future_local(async move {
-                    let res = gio::spawn_blocking(move || {
-                        crate::jobs::run(&format!("pack:{}", pack.id()), pack.title(), "bibleapp-words-symbolic", Some(pack.bytes()), || bible_step::download(pack, &mut |_, _| {}))
-                    })
-                    .await;
-                    match res {
-                        Ok(Ok(())) => {
-                            ctx.toast(&format!("Downloaded: {}", pack.title()));
-                            ctx.refresh_all();
-                        }
-                        Ok(Err(e)) => {
-                            b.set_sensitive(true);
-                            b.set_label(crate::i18n::t("Try again").as_str());
-                            ctx.toast_download_failed(&e.to_string());
-                        }
-                        Err(_) => {
-                            b.set_sensitive(true);
-                            b.set_label(crate::i18n::t("Try again").as_str());
-                        }
-                    }
-                });
-            });
-            row.add_suffix(&btn);
-            g.add(&row);
-        }
-        let left: Vec<_> = bible_step::Pack::all().into_iter().filter(|p| !bible_step::is_installed(*p)).collect();
-        self.mark(&g, "bibleapp-words-symbolic", Some(bible_step::Pack::all().len() - left.len()));
-        let items = left
-            .into_iter()
-            .map(|p| crate::jobs::Item {
-                key: format!("pack:{}", p.id()),
-                name: p.title().to_string(),
-                bytes: Some(p.bytes()),
-                ask: None,
-                wait: 0,
-                get: Arc::new(move || bible_step::download(p, &mut |_, _| {}).map_err(|e| e.to_string())),
-            })
-            .collect();
-        crate::jobs::offer(&self.ctx, &g, &crate::i18n::t("Interlinear · STEP Bible"), "bibleapp-words-symbolic", items);
-        self.installed.add(&g);
-        self.render_fathers();
-        self.render_articles();
-        self.render_stories();
-        self.render_audio();
+        self.have_words();
+        self.have_fathers();
+        self.have_articles();
+        self.have_stories();
+        self.have_audio();
         self.fill_installed_cats();
-    }
-
-    /// The encyclopedia articles you've downloaded, wherever in the app that
-    /// was, and the way to get those on the books.
-    fn render_articles(&self) {
-        use crate::i18n::t;
-        use crate::wiki::From;
-        *self.articles.borrow_mut() = crate::wiki::keys();
-        let all = crate::wiki::all();
-        for (from, title) in [From::Wikipedia, From::Britannica].map(|f| (f, crate::article::articles_of(f))) {
-            let g = adw::PreferencesGroup::builder().title(&title).build();
-            g.set_widget_name("libgroup");
-            let mine: Vec<&crate::wiki::Saved> = all.iter().filter(|a| a.from == from).collect();
-            self.mark(&g, "accessories-dictionary-symbolic", Some(mine.len()));
-            let took: u64 = mine.iter().map(|a| a.bytes).sum();
-            let about = t("On the books, people, writers and events of the Bible. Press one to read it.");
-            g.set_description(Some(&if mine.is_empty() { about } else { format!("{about} {} · {}", mine.len(), bible_core::audio::size(took)) }));
-            for a in &mine {
-                let row = adw::ActionRow::builder()
-                    .title(glib::markup_escape_text(&a.title).as_str())
-                    .subtitle(glib::markup_escape_text(&format!("{} · {} · {}{}", article_on(&a.key), bible_core::audio::size(a.bytes), a.fetched, if a.checked.is_empty() { String::new() } else { format!(" · {} {}", t("still the newest on"), a.checked) })).as_str())
-                    .activatable(true)
-                    .build();
-                let (c, k) = (self.ctx.clone(), a.key.clone());
-                row.connect_activated(move |_| crate::article::open(&c, &k));
-                let rm = gtk::Button::builder().icon_name("user-trash-symbolic").valign(gtk::Align::Center).css_classes(["flat"]).tooltip_text(t("Remove this article")).build();
-                let (c, k) = (self.ctx.clone(), a.key.clone());
-                rm.connect_clicked(move |_| {
-                    crate::wiki::remove(&k);
-                    c.refresh_all();
-                });
-                let up = gtk::Button::builder().icon_name("view-refresh-symbolic").valign(gtk::Align::Center).css_classes(["flat"]).tooltip_text(t("Get it again, if there’s a newer one")).build();
-                up.set_widget_name("article-newer");
-                let (c, k, ti) = (self.ctx.clone(), a.key.clone(), a.title.clone());
-                up.connect_clicked(move |_| {
-                    if c.config.borrow().offline {
-                        return c.toast(&t("Work offline is on. Turn it off in Preferences to download."));
-                    }
-                    let (c, k, ti) = (c.clone(), k.clone(), ti.clone());
-                    glib::spawn_future_local(async move {
-                        match crate::article::get_newer(k, ti.clone()).await {
-                            Ok(new) => c.toast(&format!("{ti}: {}", if new { t("updated") } else { t("already the newest") })),
-                            Err(e) if crate::jobs::is_stopped(&e) || e == t("Stopped") => {}
-                            Err(e) => c.toast(&format!("{ti}: {e}")),
-                        }
-                        c.refresh_one("library");
-                    });
-                });
-                row.add_suffix(&crate::jobs::strip(&format!("article:{}", a.key), Some(&up)));
-                row.add_suffix(&up);
-                row.add_suffix(&rm);
-                g.add(&row);
-            }
-            let typical = (!mine.is_empty()).then(|| took / mine.len() as u64);
-            let items = bible_core::intros::books()
-                .filter_map(|b| {
-                    let i = bible_core::intros::intro(b)?;
-                    let art = if from == From::Wikipedia { i.article.clone() } else { i.britannica.clone() };
-                    (!art.is_empty() && crate::wiki::load(&crate::wiki::book_key(b, from)).is_none()).then(|| crate::article::book_article(b, from, &art, typical))
-                })
-                .collect();
-            let head = crate::jobs::offer(&self.ctx, &g, &title, crate::article::ICON, items);
-            if !mine.is_empty() {
-                let what = format!("{title}, {}", t("updates"));
-                let up = gtk::Button::with_label(&t("Check for Updates"));
-                up.set_widget_name("articles-newer");
-                let items: Vec<crate::jobs::Item> = mine
-                    .iter()
-                    .map(|a| {
-                        let k = a.key.clone();
-                        crate::jobs::Item {
-                            key: format!("article:{k}"),
-                            name: a.title.clone(),
-                            // (most haven't changed: how much it takes isn't known)
-                            bytes: None,
-                            ask: None,
-                            wait: 1,
-                            get: Arc::new(move || crate::wiki::update(&k).map(|_| ()).map_err(|e| e.to_string())),
-                        }
-                    })
-                    .collect();
-                head.prepend(&up);
-                head.prepend(&crate::jobs::strip(&format!("all:{what}"), Some(&up)));
-                let c = self.ctx.clone();
-                up.connect_clicked(move |_| crate::jobs::begin(&c, &what, crate::article::ICON, &t("all up to date"), items.clone()));
-            }
-            self.installed.add(&g);
-        }
-    }
-
-    /// The children's stories, and their recordings.
-    fn render_stories(&self) {
-        use crate::i18n::t;
-        use crate::stories;
-        let (have, on) = (stories::have(), self.ctx.config.borrow().children);
-        if !have && !on {
-            return;
-        }
-        const ICON: &str = "starred-symbolic";
-        let title = t("Stories for children");
-        let g = adw::PreferencesGroup::builder().title(&title).description(stories::CREDIT).build();
-        g.set_widget_name("libgroup");
-        self.mark(&g, ICON, Some(if have { stories::TITLES.len() } else { 0 }));
-        let mut items = vec![];
-        if !stories::whole() {
-            items.push(crate::jobs::Item { key: "stories".into(), name: title.clone(), bytes: Some(stories::BYTES), ask: None, wait: 0, get: Arc::new(stories::fetch) });
-        }
-        items.extend((1..=stories::TITLES.len()).filter(|n| !stories::heard(*n).exists()).map(|n| crate::jobs::Item {
-            key: format!("story:{n}"),
-            name: format!("{} {n}, {}", t("Story"), t("read aloud")),
-            bytes: Some(1_900_000),
-            ask: None,
-            wait: 0,
-            get: Arc::new(move || stories::fetch_heard(n).map(|_| ())),
-        }));
-        crate::jobs::offer(&self.ctx, &g, &title, ICON, items);
-        if have {
-            let heard = (1..=stories::TITLES.len()).filter(|n| stories::heard(*n).exists()).count();
-            let row = adw::ActionRow::builder()
-                .title("Open Bible Stories")
-                .subtitle(format!("{} · {} · {heard} {}", bible_core::audio::size(stories::on_disk()), t("fifty stories with pictures"), t("read aloud")))
-                .build();
-            row.set_widget_name("stories-row");
-            let rm = gtk::Button::builder().icon_name("user-trash-symbolic").valign(gtk::Align::Center).css_classes(["flat"]).tooltip_text(t("Remove the stories")).build();
-            let c = self.ctx.clone();
-            rm.connect_clicked(move |_| {
-                if let Err(e) = stories::remove() {
-                    c.toast(&e.to_string());
-                }
-                c.refresh_all();
-            });
-            row.add_suffix(&rm);
-            g.add(&row);
-        }
-        self.installed.add(&g);
     }
 
     /// The Installed tab's category list: "All", then each group with how
@@ -953,124 +696,6 @@ impl LibraryView {
         self.inst_cats.select_row(Some(&sel));
     }
 
-    /// Downloaded chapter audio, by book, each chapter playable and removable.
-    fn render_audio(&self) {
-        use bible_core::audio;
-        for src in audio::SOURCES {
-            let g = adw::PreferencesGroup::new();
-            g.set_widget_name("libgroup");
-            g.set_title(&format!("Audio · {}", src.title));
-            let items = audio::downloaded(src);
-            self.mark(&g, "audio-headphones-symbolic", items.is_empty().then_some(0));
-            let total: u64 = items.iter().map(|d| d.bytes).sum();
-            g.set_description(Some(&if items.is_empty() {
-                format!("Read by {}. {}", src.narrator, src.licence)
-            } else {
-                format!(
-                    "Read by {} · {} chapter{} · {} · {}",
-                    src.narrator,
-                    items.len(),
-                    if items.len() == 1 { "" } else { "s" },
-                    audio::size(total),
-                    src.licence
-                )
-            }));
-            let typical = (!items.is_empty()).then(|| total / items.len() as u64);
-            let left = bible_core::v11n::kjv()
-                .books
-                .iter()
-                .flat_map(|b| (1..=b.chapters()).map(|c| (b.osis.clone(), c)))
-                .filter(|(b, c)| !audio::is_downloaded(src, b, *c))
-                .filter_map(|(b, c)| {
-                    let url = src.url(&b, c)?;
-                    Some(crate::jobs::Item {
-                        key: format!("audio:{}:{b}:{c}", src.id),
-                        name: format!("{} {c}", bible_core::Ref::new(&b, c, 0).book_name()),
-                        bytes: typical,
-                        ask: Some(url.clone()),
-                        wait: 0,
-                        get: Arc::new(move || bible_sword::install::download_file(&url, &audio::path(src, &b, c), &mut |_, _| {}).map(|_| ()).map_err(|e| e.to_string())),
-                    })
-                })
-                .collect();
-            crate::jobs::offer(&self.ctx, &g, &g.title(), "audio-headphones-symbolic", left);
-            if items.is_empty() {
-                let row = adw::ActionRow::builder()
-                    .title(crate::i18n::t("No audio downloaded yet").as_str())
-                    .subtitle(crate::i18n::t("Press the headphones button while reading to download a chapter or a whole book.").as_str())
-                    .build();
-                row.add_prefix(&gtk::Image::from_icon_name("audio-headphones-symbolic"));
-                g.add(&row);
-                self.installed.add(&g);
-                continue;
-            }
-            let mut books: Vec<(String, Vec<audio::Downloaded>)> = vec![];
-            for d in items {
-                match books.last_mut() {
-                    Some((b, v)) if *b == d.book => v.push(d),
-                    _ => books.push((d.book.clone(), vec![d])),
-                }
-            }
-            for (book, chapters) in books {
-                let name = bible_core::Ref::new(&book, 1, 0).book_name();
-                let bytes: u64 = chapters.iter().map(|d| d.bytes).sum();
-                let exp = adw::ExpanderRow::builder()
-                    .title(glib::markup_escape_text(&name).as_str())
-                    .subtitle(format!(
-                        "{} chapter{} · {}",
-                        chapters.len(),
-                        if chapters.len() == 1 { "" } else { "s" },
-                        audio::size(bytes)
-                    ))
-                    .build();
-                let rm_book = gtk::Button::with_label(crate::i18n::t("Remove").as_str());
-                rm_book.add_css_class("flat");
-                rm_book.set_valign(gtk::Align::Center);
-                let ctx = self.ctx.clone();
-                let b2 = book.clone();
-                rm_book.connect_clicked(move |b| {
-                    if b.label().as_deref() == Some("Remove") {
-                        b.set_label(crate::i18n::t("Remove all").as_str());
-                        b.add_css_class("destructive-action");
-                        return;
-                    }
-                    let _ = audio::remove(src, &b2, None);
-                    ctx.refresh_all();
-                });
-                exp.add_suffix(&rm_book);
-                for d in chapters {
-                    let row = adw::ActionRow::builder()
-                        .title(format!("{name} {}", d.chapter))
-                        .subtitle(audio::size(d.bytes))
-                        .build();
-                    let play = gtk::Button::from_icon_name("media-playback-start-symbolic");
-                    play.add_css_class("flat");
-                    play.add_css_class("circular");
-                    play.set_valign(gtk::Align::Center);
-                    play.set_tooltip_text(Some(crate::i18n::t("Play in the reader").as_str()));
-                    let ctx = self.ctx.clone();
-                    let (b, c) = (d.book.clone(), d.chapter);
-                    play.connect_clicked(move |_| ctx.play_audio(&b, c));
-                    row.add_prefix(&play);
-                    let rm = gtk::Button::from_icon_name("user-trash-symbolic");
-                    rm.add_css_class("flat");
-                    rm.set_valign(gtk::Align::Center);
-                    rm.set_tooltip_text(Some(crate::i18n::t("Remove this chapter's audio").as_str()));
-                    let ctx = self.ctx.clone();
-                    let (b, c) = (d.book.clone(), d.chapter);
-                    rm.connect_clicked(move |_| {
-                        let _ = audio::remove(src, &b, Some(c));
-                        ctx.refresh_all();
-                    });
-                    row.add_suffix(&rm);
-                    exp.add_row(&row);
-                }
-                g.add(&exp);
-            }
-            self.installed.add(&g);
-        }
-    }
-
     fn tracked_groups(&self) -> Vec<adw::PreferencesGroup> {
         let mut out = Vec::new();
         fn walk(w: &gtk::Widget, out: &mut Vec<adw::PreferencesGroup>) {
@@ -1125,7 +750,8 @@ impl LibraryView {
             let why: Vec<String> = errs.iter().map(|e| crate::ctx::download_error(e)).collect();
             let why = why.first().cloned().unwrap_or_else(|| crate::i18n::t("None of your sources has a catalogue. Look at them in Preferences."));
             self.browse_status.set_description(Some(&why));
-            self.browse_stack.set_visible_child_name("status");
+            self.render_browse();
+            self.browse_stack.set_visible_child_name("list");
             return;
         }
         let mut count: BTreeMap<String, usize> = BTreeMap::new();
@@ -1474,7 +1100,7 @@ impl LibraryView {
         g
     }
 
-    fn render_browse(self: &Rc<Self>) {
+    pub(super) fn render_browse(self: &Rc<Self>) {
         while let Some(c) = self.browse_list.first_child() {
             self.browse_list.remove(&c);
         }
@@ -1510,7 +1136,7 @@ impl LibraryView {
         }
         // the category list, with counts for this language
         if let Some(c) = self.category.get() {
-            if !groups.contains_key(&c) {
+            if !groups.contains_key(&c) && !more::KINDS.contains(&c) {
                 self.category.set(None);
             }
         }
@@ -1545,6 +1171,12 @@ impl LibraryView {
                 selected = r;
             }
         }
+        for k in more::KINDS {
+            let r = cat_row(&format!("k{k}"), &more::name(k), more::icon(k), Some(more::count(k)));
+            if self.category.get() == Some(k) {
+                selected = r;
+            }
+        }
         self.cat_list.select_row(Some(&selected));
         let category = self.category.get();
 
@@ -1561,6 +1193,17 @@ impl LibraryView {
             self.browse_list.append(&l);
         }
         let mut shown = 0;
+        if let Some(k) = category.filter(|k| q.is_empty() && more::KINDS.contains(k)) {
+            for g in self.to_get(k) {
+                self.browse_list.append(&g);
+            }
+            return;
+        }
+        // the works come from your sources' catalogue, once it's fetched
+        if cat.is_empty() && q.is_empty() {
+            self.browse_list.append(&self.browse_status);
+            return;
+        }
         if q.is_empty() && category.is_none() {
             // in "All languages", suggest an English Bible
             let want = lang.clone().unwrap_or_else(|| "en".to_string());
@@ -1598,27 +1241,6 @@ impl LibraryView {
                 }
                 self.browse_list.append(&g);
             }
-            if lang.as_deref().is_none_or(|l| l == "en") {
-                let g = adw::PreferencesGroup::new();
-                g.set_title(crate::i18n::t("Audio Bibles").as_str());
-                g.set_description(Some(crate::i18n::t("Download audio a chapter or a whole book at a time with the headphones button while reading. Downloaded chapters are listed under Installed.").as_str()));
-                for src in bible_core::audio::SOURCES {
-                    let row = adw::ActionRow::builder()
-                        .title(
-                            glib::markup_escape_text(&format!(
-                                "{}, read by {}",
-                                src.title, src.narrator
-                            ))
-                            .as_str(),
-                        )
-                        .subtitle(glib::markup_escape_text(src.credit).as_str())
-                        .subtitle_lines(2)
-                        .build();
-                    row.add_prefix(&gtk::Image::from_icon_name("audio-headphones-symbolic"));
-                    g.add(&row);
-                }
-                self.browse_list.append(&g);
-            }
         }
         for (k, mods) in groups {
             // a search looks through every kind; otherwise only the chosen one
@@ -1635,6 +1257,12 @@ impl LibraryView {
                 g.add(&self.module_row(m));
             }
             self.browse_list.append(&g);
+        }
+        if !q.is_empty() {
+            for g in self.found(&q) {
+                shown += 1;
+                self.browse_list.append(&g);
+            }
         }
         if q.is_empty() && category.is_none() {
             self.browse_list.append(&self.personal_copies());
@@ -1668,6 +1296,11 @@ impl Section for LibraryView {
         self.root.clone().upcast()
     }
     fn shown(&self) {
+        if self.cat_list.first_child().is_none() {
+            if let Some(v) = self.me.borrow().upgrade() {
+                v.render_browse();
+            }
+        }
         // the bar at the bottom was pressed: what's coming
         if crate::jobs::wanted() {
             self.tabs.set_visible_child_name("installed");
@@ -1682,9 +1315,11 @@ impl Section for LibraryView {
         self.legal.set_reveal_child(self.legal_due());
         // asked for the church fathers' volumes: that group, with what you have
         if self.ctx.volumes_wanted.take() {
-            self.tabs.set_visible_child_name("installed");
-            *self.inst_cat.borrow_mut() = Some(crate::i18n::t("Church fathers"));
-            self.fill_installed_cats();
+            self.tabs.set_visible_child_name("browse");
+            self.category.set(Some(more::FATHERS));
+            if let Some(v) = self.me.borrow().upgrade() {
+                v.render_browse();
+            }
             return;
         }
         // asked for a kind of work ("Get commentaries"): straight to it
@@ -1708,7 +1343,7 @@ impl Section for LibraryView {
     fn refresh(&self) {
         self.render_installed();
         // (after one download its row says so, and the list keeps its place)
-        if crate::jobs::ended() && !self.catalogue.borrow().is_empty() {
+        if crate::jobs::ended() && self.cat_list.first_child().is_some() {
             if let Some(v) = self.me.borrow().upgrade() {
                 v.render_browse();
             }
@@ -1736,7 +1371,7 @@ mod approach_tests {
 #[cfg(test)]
 mod page_tests {
     use super::*;
-    use crate::testutil::{gtk_test, has_text, label_texts};
+    use crate::testutil::{descendants, gtk_test, has_text, label_texts};
     use bible_sword::conf::Conf;
 
     fn remote(conf: &str) -> RemoteModule {
@@ -1917,7 +1552,7 @@ mod page_tests {
         gtk_test(|| {
             let v = LibraryView::new(&crate::testutil::ctx());
             v.show_catalogue(vec![], vec!["CrossWire: timed out".into()]);
-            assert_eq!(v.browse_stack.visible_child_name().as_deref(), Some("status"));
+            assert_eq!(v.browse_stack.visible_child_name().as_deref(), Some("list"));
             let d = v.browse_status.description().unwrap_or_default();
             assert!(d.contains("not connected") && !d.contains("CrossWire: "), "in plain words: {d}");
         });
@@ -1959,18 +1594,75 @@ mod page_tests {
         None
     }
 
+    /// The owner: "browse has less categories than installed that cannot be
+    /// true", and "50 of 1" beside the children's stories.
     #[test]
-    fn the_church_fathers_count_is_the_number_of_volumes() {
-        crate::testutil::gtk_test(|| {
-            let v = LibraryView::new(&crate::testutil::ctx_with_books());
+    fn browse_has_all_there_is_and_installed_only_what_s_here() {
+        gtk_test(|| {
+            let ctx = crate::testutil::ctx_with_books();
+            let _ = crate::stories::remove();
+            let v = LibraryView::new(&ctx);
+            v.render_browse();
+            let texts = |w: &gtk::ListBox| crate::testutil::label_texts(w.upcast_ref());
+            for k in more::KINDS {
+                let at = texts(&v.cat_list);
+                let i = at.iter().position(|t| *t == more::name(k)).unwrap_or_else(|| panic!("{} is in Browse", more::name(k)));
+                assert_eq!(at[i + 1], more::count(k).to_string());
+                v.category.set(Some(k));
+                v.render_browse();
+                assert_eq!(v.category.get(), Some(k), "without a catalogue too");
+                let gs: Vec<_> = descendants(v.browse_list.upcast_ref()).into_iter().filter(|w| w.is::<adw::PreferencesGroup>()).collect();
+                assert!(!gs.is_empty() && descendants(&gs[0]).iter().any(|w| w.is::<adw::ActionRow>()), "{}", more::name(k));
+                // (another test may be keeping an article just now)
+                if [more::FATHERS, more::STORIES, more::AUDIO].contains(&k) {
+                    assert!(texts(&v.inst_cats).iter().all(|t| *t != more::name(k)), "none of it is here: Installed doesn't say so");
+                }
+            }
+            assert_eq!(more::count(more::FATHERS), 37, "9 + 14 + 14, as the README says");
+            // each story's recording is there to choose
+            v.category.set(Some(more::STORIES));
+            v.render_browse();
+            let rows = || descendants(v.browse_list.upcast_ref()).into_iter().filter(|w| w.is::<adw::ActionRow>()).count();
+            assert_eq!(rows(), 51);
+            assert!(has_text(v.browse_list.upcast_ref(), "3. The Flood"));
+            // one of them comes: it's in Installed, with a count of its own
+            crate::stories::put_samples();
+            std::fs::create_dir_all(crate::stories::heard(3).parent().unwrap()).unwrap();
+            std::fs::write(crate::stories::heard(3), b"x").unwrap();
             v.refresh();
-            let t = crate::i18n::t("Church fathers").to_string();
-            assert_eq!(crate::fathers_data::VOLUMES.len(), 37, "9 + 14 + 14, as the README says");
-            assert_eq!(inst_count(&v, &t), Some(0), "none is here yet, and 37 would say they are");
-            let mark = v.marks.borrow()[&t].0;
-            v.marks.borrow_mut().insert(t.clone(), (mark, Some(2)));
-            v.fill_installed_cats();
-            assert!(crate::testutil::has_text(v.inst_cats.upcast_ref(), "2 of 37"), "volumes, not volumes plus the series headers");
+            assert_eq!(inst_count(&v, "Stories for children"), Some(2), "{:?}", texts(&v.inst_cats));
+            assert!(!texts(&v.inst_cats).iter().any(|t| t.contains(" of ")), "{:?}", texts(&v.inst_cats));
+            let _ = crate::stories::remove();
+        });
+    }
+
+    #[test]
+    fn articles_are_listed_by_what_they_re_about_and_found() {
+        gtk_test(|| {
+            let v = LibraryView::new(&crate::testutil::ctx_with_books());
+            v.category.set(Some(more::BRITANNICA));
+            v.render_browse();
+            let _w = crate::testutil::in_window(&v.widget());
+            let list = || v.browse_list.clone().upcast::<gtk::Widget>();
+            for k in crate::shelf::KINDS {
+                assert!(has_text(&list(), &k.name()), "{}", k.name());
+            }
+            let people = || crate::testutil::find_named(&list(), "Britannica-People").and_downcast::<adw::ExpanderRow>().unwrap();
+            let rows = || descendants(people().upcast_ref()).into_iter().filter(|w| w.is::<adw::ActionRow>()).count() - 1;
+            assert_eq!(rows(), 0, "made when it's opened");
+            people().set_expanded(true);
+            assert_eq!(rows(), 20);
+            let look = crate::testutil::find_named(people().upcast_ref(), "find-one").and_downcast::<gtk::SearchEntry>().unwrap();
+            look.set_text("jesus");
+            look.emit_by_name::<()>("search-changed", &[]);
+            assert!((1..20).contains(&rows()) && has_text(people().upcast_ref(), "Jesus"), "{}", rows());
+            // drawn again, as after a download: it's as it was
+            v.render_browse();
+            assert!(people().is_expanded() && (1..20).contains(&rows()));
+            // and Browse's own search goes through them too
+            v.search.set_text("augustine");
+            v.render_browse();
+            assert!(has_text(&list(), "Articles · Wikipedia") && has_text(&list(), "Augustine"));
         });
     }
 
@@ -2030,7 +1722,7 @@ mod page_tests {
             v.refresh();
             let title = crate::i18n::t("Articles · Britannica 1911");
             let before = inst_count(&v, &title);
-            assert_eq!(before, Some(0), "{:?}", crate::testutil::label_texts(v.inst_cats.upcast_ref()));
+            assert_eq!(before, None, "{:?}", crate::testutil::label_texts(v.inst_cats.upcast_ref()));
             let key = crate::wiki::book_key("Obad", crate::wiki::From::Britannica);
             let dir = crate::wiki::dir().join(&key);
             std::fs::create_dir_all(&dir).unwrap();
@@ -2051,7 +1743,7 @@ mod page_tests {
             assert!(crate::testutil::has_text(win.visible_dialog().expect("the article").upcast_ref(), "A prophet."));
             crate::wiki::remove(&key);
             v.shown();
-            assert_eq!(inst_count(&v, &title), Some(0));
+            assert_eq!(inst_count(&v, &title), None);
             // an icon beside every kind, and one the desktop has
             let theme = gtk::IconTheme::for_display(&gtk::gdk::Display::default().unwrap());
             let mut row = v.inst_cats.first_child();

@@ -368,18 +368,35 @@ fn parse(html: &str) -> (Vec<Block>, Vec<(usize, Found)>) {
     let mut blocks: Vec<Block> = vec![];
     let mut pics: Vec<(usize, Found)> = vec![];
     let mut skipping = false;
-    let mut seen = std::collections::HashSet::new();
-    let mut add_pic = |blocks: &mut Vec<Block>, pics: &mut Vec<(usize, Found)>, el: ElementRef| {
+    let seen = std::cell::RefCell::new(std::collections::HashSet::new());
+    let add_large = |blocks: &Vec<Block>, pics: &mut Vec<(usize, Found)>, files: Vec<String>, caption: String| {
+        for file in files {
+            if seen.borrow_mut().insert(file.clone()) {
+                pics.push((blocks.len(), Found { file, caption: caption.clone() }));
+            }
+        }
+    };
+    let add_pic = |blocks: &mut Vec<Block>, pics: &mut Vec<(usize, Found)>, el: ElementRef| {
         if let Some(a) = el.select(&img_link).next() {
             let file = a.value().attr("href").unwrap_or("").trim_start_matches("/wiki/").to_string();
             let file = urlencoding::decode(&file).map(|s| s.into_owned()).unwrap_or(file);
-            if seen.insert(file.clone()) {
+            if seen.borrow_mut().insert(file.clone()) {
                 let caption = el.select(&caption_sel).next().map(markup_of).unwrap_or_default();
                 pics.push((blocks.len(), Found { file, caption }));
             }
         }
     };
-    for el in opened(root, root.value().classes().any(|c| c == "prp-pages-output")) {
+    let old = root.value().classes().any(|c| c == "prp-pages-output");
+    // the old Britannica sets its pictures in plain tables, or in a paragraph,
+    // with what they show beside them. (A letter drawn as a picture is small)
+    let large = |el: ElementRef| -> Vec<String> {
+        el.select(&img_link)
+            .filter(|a| a.children().filter_map(ElementRef::wrap).any(|i| i.value().name() == "img" && i.value().attr("width").and_then(|w| w.parse::<u32>().ok()).is_some_and(|w| w >= 120)))
+            .filter_map(|a| a.value().attr("href").map(|h| h.trim_start_matches("/wiki/").to_string()))
+            .map(|f| urlencoding::decode(&f).map(|s| s.into_owned()).unwrap_or(f))
+            .collect()
+    };
+    for el in opened(root, old) {
         let name = el.value().name();
         let classes: Vec<&str> = el.value().classes().collect();
         // headings: <h2> or <div class="mw-heading"><h2>
@@ -408,8 +425,12 @@ fn parse(html: &str) -> (Vec<Block>, Vec<(usize, Found)>) {
         match name {
             "p" => {
                 let m = markup_of(el);
-                if !m.is_empty() {
+                // (a paragraph that's only a picture has no words)
+                if !m.is_empty() && !plain(el).is_empty() {
                     blocks.push(Block::Para { markup: m });
+                }
+                if old {
+                    add_large(&blocks, &mut pics, large(el), String::new());
                 }
             }
             "ul" | "ol" => {
@@ -439,6 +460,12 @@ fn parse(html: &str) -> (Vec<Block>, Vec<(usize, Found)>) {
             }
             "div" if classes.iter().any(|c| matches!(*c, "thumb" | "tmulti" | "tright" | "tleft")) => {
                 add_pic(&mut blocks, &mut pics, el)
+            }
+            _ if old => {
+                let files = large(el);
+                let says = plain(el);
+                let caption = if files.len() == 1 && says.chars().count() <= 240 { esc(&says) } else { String::new() };
+                add_large(&blocks, &mut pics, files, caption);
             }
             _ => {}
         }
@@ -964,6 +991,18 @@ fn about_with(net: &Net, key: &str, from: From, who: &Who) -> io::Result<bool> {
 mod tests {
     use super::*;
 
+    /// The owner: "does the encyclopedia britannica not have images?" It has:
+    /// they were passed over.
+    #[test]
+    fn the_old_britannica_s_pictures_are_found_where_it_sets_them() {
+        let html = r#"<div class="mw-parser-output"><div class="prp-pages-output"><p><b>PARTHENON</b>, the temple <a href="/wiki/File:Letter.png"><img width="18"></a>.</p>
+<table style="margin:auto"><tbody><tr><td><span typeof="mw:File"><a href="/wiki/File:EB1911_Parthenon.jpg"><img width="400"></a></span></td></tr><tr><td>After Dörpfeld, 1881.</td></tr></tbody></table>
+<p>The most convenient position.</p><p><a href="/wiki/File:EB1911_Plan.jpg"><img width="300"></a></p><table><tbody><tr><td>12</td></tr></tbody></table></div></div>"#;
+        let (blocks, pics) = parse(html);
+        assert_eq!(blocks.len(), 2);
+        assert_eq!(pics.iter().map(|(at, f)| (*at, f.file.as_str(), f.caption.as_str())).collect::<Vec<_>>(), [(1, "File:EB1911_Parthenon.jpg", "After Dörpfeld, 1881."), (2, "File:EB1911_Plan.jpg", "")]);
+    }
+
     #[test]
     fn an_article_is_saved_with_only_its_freely_licensed_pictures() {
         crate::testutil::isolate();
@@ -1174,7 +1213,7 @@ mod verse_link_tests {
 }
 
 #[cfg(test)]
-mod finding_tests {
+pub mod finding_tests {
     use super::*;
     use serde_json::json;
 
@@ -1327,11 +1366,20 @@ mod finding_tests {
             .filter_map(|b| bible_core::intros::intro(b)).filter(|i| !i.britannica.is_empty()).map(|i| format!("{EB}{}", i.britannica)).collect();
         let all: Vec<String> = all.into_iter().collect();
         assert!(all.len() > 50);
-        for some in all.chunks(50) {
-            let j = get_json(&format!("{}?action=query&format=json&formatversion=2&redirects=1&titles={}", From::Britannica.api(), urlencoding::encode(&some.join("|")))).unwrap();
-            let bad: Vec<String> = j["query"]["pages"].as_array().unwrap().iter().filter(|p| p["missing"].as_bool() == Some(true)).map(|p| p["title"].to_string()).collect();
-            assert!(bad.is_empty(), "no such article: {bad:?}");
+        let bad = missing(From::Britannica, &all.iter().map(|t| t.trim_start_matches(EB)).collect::<Vec<_>>());
+        assert!(bad.is_empty(), "no such article: {bad:?}");
+    }
+
+    /// Which of these titles no article there has. (Asks the site.)
+    pub fn missing(from: From, titles: &[&str]) -> Vec<String> {
+        let before = if from == From::Britannica { EB } else { "" };
+        let mut bad = vec![];
+        for some in titles.chunks(50) {
+            let names: Vec<String> = some.iter().map(|t| format!("{before}{t}")).collect();
+            let j = get_json(&format!("{}?action=query&format=json&formatversion=2&redirects=1&titles={}", from.api(), urlencoding::encode(&names.join("|")))).unwrap();
+            bad.extend(j["query"]["pages"].as_array().unwrap().iter().filter(|p| p["missing"].as_bool() == Some(true)).map(|p| p["title"].to_string()));
         }
+        bad
     }
 
     #[test]

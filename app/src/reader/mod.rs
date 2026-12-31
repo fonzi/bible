@@ -2192,8 +2192,7 @@ impl Reader {
                     .map(|x| format!(" · {}", x.name)))
                 .unwrap_or_default()
         )));
-        title.add_css_class("caption-heading");
-        title.add_css_class("dim-label");
+        title.add_css_class("heading");
         title.set_xalign(0.0);
         let colours = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         let palette = self.ctx.config.borrow().menu_palette();
@@ -2240,15 +2239,30 @@ impl Reader {
         if current.is_some() {
             colours.append(&clear); // nothing to take off a verse without one
         }
-        let actions = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-        let note_b = gtk::Button::with_label(&self.note_words(&book, chapter, v));
-        let com_b = gtk::Button::with_label(crate::i18n::t("Commentary").as_str());
-        let copy_b = gtk::Button::with_label(crate::i18n::t("Copy").as_str());
-        let links_b = gtk::Button::with_label(crate::i18n::t("Cross-references").as_str());
-        actions.append(&self.bookmark_button(&pop, &book, chapter, v));
-        for b in [&note_b, &com_b, &links_b, &copy_b] {
-            actions.append(b);
-        }
+        // the verse: what to keep of it beside its name, then what opens in
+        // the panel, one width each
+        let actions = gtk::Box::builder().spacing(6).homogeneous(true).build();
+        let wide = |icon: &str, label: &str| {
+            let col = gtk::Box::new(gtk::Orientation::Vertical, 4);
+            col.append(&gtk::Image::from_icon_name(icon));
+            col.append(&gtk::Label::builder().label(label).css_classes(["caption"]).build());
+            let b = gtk::Button::builder().child(&col).css_classes(["verse-way"]).build();
+            b.update_property(&[gtk::accessible::Property::Label(label)]);
+            actions.append(&b);
+            b
+        };
+        let note_b = wide("document-edit-symbolic", &self.note_words(&book, chapter, v));
+        let com_b = wide("bibleapp-book-symbolic", &crate::i18n::t("Commentary"));
+        let links_b = wide("emblem-shared-symbolic", &crate::i18n::t("Cross-references"));
+        let copy_b = gtk::Button::builder().icon_name("edit-copy-symbolic").tooltip_text(crate::i18n::t("Copy with reference")).css_classes(["flat"]).build();
+        copy_b.update_property(&[gtk::accessible::Property::Label(&crate::i18n::t("Copy with reference"))]);
+        let star = self.bookmark_button(&pop, &book, chapter, v);
+        star.add_css_class("flat");
+        title.set_hexpand(true);
+        let top = gtk::Box::new(gtk::Orientation::Horizontal, 2);
+        top.append(&title);
+        top.append(&star);
+        top.append(&copy_b);
         let me = self.clone();
         let p = pop.clone();
         links_b.connect_clicked(move |_| {
@@ -2284,7 +2298,7 @@ impl Reader {
                 me.ctx.toast(crate::i18n::t("Verse copied").as_str());
             }
         });
-        body.append(&title);
+        body.append(&top);
         body.append(&colours);
         body.append(&own);
         body.append(&actions);
@@ -2292,14 +2306,18 @@ impl Reader {
         // "a ruler of the Jews" names the people, not Judah
         let says = self.primary().and_then(|m| m.verse_plain(&book, chapter, v)).unwrap_or_default();
         named.retain(|(_, n)| n != "Judah" || says.contains("Juda"));
+        // (the one pressed has the card above)
+        let pressed = word.as_ref().map(|(w, _)| w.trim_end_matches("’s").trim_end_matches("'s").to_string());
+        named.retain(|(i, _)| pressed.as_ref().is_none_or(|w| { let p = &bible_core::people::people().list[*i]; p.name != *w && !p.also.contains(w) }));
         if !named.is_empty() {
             let who = gtk::Box::new(gtk::Orientation::Vertical, 0);
             who.set_widget_name("verse-named");
+            who.append(&gtk::Label::builder().label(crate::i18n::t(if pressed.is_some() { "Also named here" } else { "Named here" })).xalign(0.0).margin_bottom(2).css_classes(["caption", "dim-label"]).build());
             for three in named.chunks(3) {
                 let line = gtk::Box::new(gtk::Orientation::Horizontal, 2);
                 for (i, name) in three {
                     let (i, c, p) = (*i, self.ctx.clone(), pop.clone());
-                    let b = gtk::Button::builder().child(&adw::ButtonContent::builder().icon_name("avatar-default-symbolic").label(name).build()).css_classes(["flat"]).build();
+                    let b = gtk::Button::builder().child(&adw::ButtonContent::builder().icon_name("avatar-default-symbolic").label(name).build()).css_classes(["flat", "who-chip"]).build();
                     b.set_tooltip_text(Some(&format!("{} {name}", crate::i18n::t("Who is"))));
                     b.connect_clicked(move |_| {
                         p.popdown();
