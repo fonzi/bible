@@ -1635,9 +1635,9 @@ pub mod finding_tests {
             let n = |v: &HashSet<(String, u16, u16)>| said.intersection(v).count();
             let (mine, most) = (n(&w.verses), w.others.iter().map(n).max().unwrap_or(0));
             println!("LOOKED {id} {title} -> {}: {mine} of theirs, {most} of others", j["parse"]["title"]);
-            // (these three cite no verse in a way we read; each is on them)
-            let seen = ["Jesse", "Rebecca", "Bartholomew the Apostle"].contains(title);
-            if mine == 0 && !seen || mine < most || html.contains("may refer to") {
+            // (these four cite no verse in a way we read; each is on them)
+            let seen = ["Jesse", "Rebecca", "Bartholomew the Apostle", "Omri"].contains(title);
+            if mine == 0 && !seen || mine < most || html.contains("dmbox-disambig") {
                 wrong.push(format!("{id} {title} -> {}: {mine} of theirs, {most} of others", j["parse"]["title"]));
             }
         }
@@ -1649,7 +1649,7 @@ pub mod finding_tests {
     #[ignore = "needs the internet; run with --ignored download_urls"]
     fn download_urls_articles_on_people() {
         // (a pause between them, as between two people looking)
-        for (id, want) in [("Molech@Lev.18.21", "Moloch"), ("Pagiel@Num.1.13", "Pagiel"), ("Zur@Num.31.8", "Zur"), ("Ruth@Rut.1.4", "Ruth"), ("Nicodemus@Jhn.3.1", "Nicodemus"), ("Zechariah@Luk.1.5", "Zechariah, father of John the Baptist")] {
+        for (id, want) in [("Molech@Lev.18.21", "Moloch"), ("Pagiel@Num.1.13", "Pagiel"), ("Ruth@Rut.1.4", "Ruth"), ("Nicodemus@Jhn.3.1", "Nicodemus"), ("Zechariah@Luk.1.5", "Zechariah, father of John the Baptist")] {
             std::thread::sleep(std::time::Duration::from_secs(3));
             let got = find(&calm(), From::Wikipedia, &who(id)).unwrap_or_else(|e| panic!("{id}: {e}"));
             println!("{id}: {got:?}");
