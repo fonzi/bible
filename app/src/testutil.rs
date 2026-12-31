@@ -120,6 +120,15 @@ pub fn has_display() -> bool {
     std::env::var_os("DISPLAY").is_some() || std::env::var_os("WAYLAND_DISPLAY").is_some()
 }
 
+/// An application as the real one is when it opens its window: started, and on
+/// its own.
+pub fn app(id: &str) -> adw::Application {
+    use gtk::prelude::*;
+    let app = adw::Application::builder().application_id(id).flags(gtk::gio::ApplicationFlags::NON_UNIQUE).build();
+    app.register(None::<&gtk::gio::Cancellable>).expect("the test's application starts");
+    app
+}
+
 /// Run `f` on GTK's one test thread, with libadwaita ready. Skipped, with a
 /// note, when there is no display.
 pub fn gtk_test<F: FnOnce() + Send + std::panic::UnwindSafe + 'static>(f: F) {

@@ -155,9 +155,11 @@ impl NotesStore {
 /// other; a highlight in both stays as it's here.
 pub fn both(here: &ChapterNotes, there: &ChapterNotes) -> ChapterNotes {
     let mut n = here.clone();
+    // the same if it's the same, or if the other has every paragraph of it
+    let has = |a: &str, b: &str| b.split("\n\n").all(|p| a.split("\n\n").any(|q| q.trim() == p.trim()));
     let join = |a: &str, b: &str| match (a.trim(), b.trim()) {
-        (a, b) if a.contains(b) => a.to_string(),
-        (a, b) if b.contains(a) => b.to_string(),
+        (a, b) if b.is_empty() || has(a, b) => a.to_string(),
+        (a, b) if a.is_empty() || has(b, a) => b.to_string(),
         (a, b) => format!("{a}\n\n{b}"),
     };
     for (v, t) in &there.notes {
@@ -173,12 +175,56 @@ pub fn both(here: &ChapterNotes, there: &ChapterNotes) -> ChapterNotes {
         }
     }
     n.preamble = join(&here.preamble, &there.preamble);
-    for l in &there.front {
-        if !n.front.contains(l) {
-            n.front.push(l.clone());
+    n.front = both_fronts(&here.front, &there.front);
+    n
+}
+
+/// Two files' front matter as one: a list ("tags:") has what's in either,
+/// anything else in both stays as it's here.
+fn both_fronts(here: &[String], there: &[String]) -> Vec<String> {
+    // each field with the lines that belong to it
+    fn fields(l: &[String]) -> Vec<Vec<String>> {
+        let mut out: Vec<Vec<String>> = vec![];
+        for x in l {
+            let new = !x.starts_with([' ', '\t', '-']) && x.contains(':');
+            match out.last_mut().filter(|_| !new) {
+                Some(f) => f.push(x.clone()),
+                None => out.push(vec![x.clone()]),
+            }
+        }
+        out
+    }
+    fn key(f: &[String]) -> &str {
+        f[0].split(':').next().unwrap_or("").trim()
+    }
+    // what's in a list, written on one line or one under another
+    fn items(f: &[String]) -> Option<Vec<String>> {
+        let first = f[0].split_once(':')?.1.trim();
+        if let Some(l) = first.strip_prefix('[').and_then(|l| l.strip_suffix(']')) {
+            return Some(l.split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect());
+        }
+        let rest: Vec<String> = f[1..].iter().filter_map(|l| l.trim().strip_prefix('-').map(|x| x.trim().to_string())).collect();
+        (first.is_empty() && !rest.is_empty()).then_some(rest)
+    }
+    let mut out = fields(here);
+    for f in fields(there) {
+        let Some(mine) = out.iter_mut().find(|m| key(m) == key(&f)) else {
+            out.push(f);
+            continue;
+        };
+        if let (Some(a), Some(b)) = (items(mine), items(&f)) {
+            let more: Vec<String> = b.into_iter().filter(|x| !a.contains(x)).collect();
+            if more.is_empty() {
+                continue;
+            }
+            if mine.len() == 1 {
+                mine[0] = format!("{}: [{}]", key(mine), a.into_iter().chain(more).collect::<Vec<_>>().join(", "));
+            } else {
+                mine.extend(more.into_iter().map(|x| format!("  - {x}")));
+            }
         }
     }
-    n
+    out.concat()
 }
 
 /// The file a copy is of, if a syncing program made it when both had changed:
@@ -518,7 +564,7 @@ mod tests {
     fn two_copies_of_a_chapter_make_one_with_all_of_both() {
         let mut a = ChapterNotes::default();
         a.notes.insert(16, "from the desk".into());
-        a.notes.insert(17, "the same, and more".into());
+        a.notes.insert(17, "the same\n\nand more".into());
         a.highlights.insert(16, "promises".into());
         let mut b = ChapterNotes::default();
         b.notes.insert(16, "from the laptop".into());
@@ -528,15 +574,27 @@ mod tests {
         b.highlights.insert(3, "christ".into());
         let n = both(&a, &b);
         assert_eq!(n.notes[&16], "from the desk\n\nfrom the laptop");
-        assert_eq!(n.notes[&17], "the same, and more");
+        assert_eq!(n.notes[&17], "the same\n\nand more");
         assert_eq!(n.notes[&3], "only there");
         assert_eq!((n.highlights[&16].as_str(), n.highlights[&3].as_str()), ("promises", "christ"));
         assert_eq!(both(&a, &a), a, "the same twice is once");
     }
 
+    /// QA, 0.26: two "tags:", a tag under "aliases:", and "He is" lost to "He
+    /// isn't here".
+    #[test]
+    fn two_copies_keep_their_tags_and_their_short_notes() {
+        let n = |front: &[&str], note: &str| ChapterNotes { front: front.iter().map(|s| s.to_string()).collect(), notes: [(16, note.to_string())].into(), ..Default::default() };
+        let one = both(&n(&["tags: [prayer]", "mood: glad"], "He is"), &n(&["tags: [hope, prayer]", "mood: sad"], "He isn't here"));
+        assert_eq!(one.front, ["tags: [prayer, hope]", "mood: glad"]);
+        assert_eq!(one.notes[&16], "He is\n\nHe isn't here");
+        let one = both(&n(&["tags:", "  - prayer", "aliases:", "  - J3"], ""), &n(&["tags:", "  - hope"], "x"));
+        assert_eq!(one.front, ["tags:", "  - prayer", "  - hope", "aliases:", "  - J3"]);
+    }
+
     #[test]
     fn a_copy_is_known_by_what_the_syncing_programs_call_it() {
-        let of = |n: &str| copy_of(Path::new(n)).map(|p| p.display().to_string());
+        let of = |n: &str| copy_of(Path::new(n)).map(|p| p.display().to_string().replace("\\", "/"));
         assert_eq!(of("x/John 03.sync-conflict-20261231-101500-ABCDEF7.md").as_deref(), Some("x/John 03.md"));
         assert_eq!(of("x/John 03 (conflicted copy 2026-12-31 101500).md").as_deref(), Some("x/John 03.md"));
         assert_eq!(of("x/John 03 (Alfonso's conflicted copy 2026-12-31).md").as_deref(), Some("x/John 03.md"));

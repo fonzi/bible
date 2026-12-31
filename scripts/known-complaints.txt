@@ -1,0 +1,14 @@
+exceeds AdwApplicationWindow
+exceeds AdwDialog
+Unable to acquire session bus
+Unable to acquire the address of the accessibility bus
+gdk_monitor_get_geometry
+Child name 'prefs' not found in GtkStack
+gtk_root_get_focus: assertion
+gtk_window_set_child: assertion
+gtk_list_box_row_grab_focus: assertion
+is already in navigation stack
+with width -16 and height 19
+g_application_get_dbus_connection
+bible-test
+log-init-

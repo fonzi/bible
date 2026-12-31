@@ -683,7 +683,7 @@ mod tests {
     #[test]
     fn arrows_in_the_sidebar_leave_the_open_page_selected() {
         crate::testutil::gtk_test(|| {
-            let app = adw::Application::builder().application_id("org.test.arrows").build();
+            let app = crate::testutil::app("org.test.arrows");
             let ctx = build(&app, false);
             ctx.go("bible");
             let list = ctx.sidebar.get().unwrap().clone();
@@ -707,7 +707,7 @@ mod tests {
         assert_eq!(digit(gdk::Key::_0), None);
         assert_eq!(digit(gdk::Key::a), None);
         crate::testutil::gtk_test(|| {
-            let app = adw::Application::builder().application_id("org.test.keys").build();
+            let app = crate::testutil::app("org.test.keys");
             let ctx = build(&app, false);
             let ids = sidebar_ids(&ctx);
             assert_eq!(&ids[..2], ["today", "bible"], "Alt+1 Today, Alt+2 the Bible");
@@ -833,7 +833,7 @@ mod tests {
             if let Ok(l) = std::env::var("BIBLE_TEST_LANG") {
                 crate::i18n::init(&l);
             }
-            let app = adw::Application::builder().application_id("org.test.wide").build();
+            let app = crate::testutil::app("org.test.wide");
             let ctx = build(&app, false);
             crate::plans::start(&ctx, bible_core::plans::PLANS[0].id);
             let win = ctx.window.get().unwrap().clone();
@@ -872,7 +872,7 @@ mod tests {
     #[test]
     fn the_real_window_at_640_tucks_the_sidebar_away_and_narrows_the_pages() {
         crate::testutil::gtk_test(|| {
-            let app = adw::Application::builder().application_id("org.test.bp").build();
+            let app = crate::testutil::app("org.test.bp");
             let ctx = build(&app, false);
             let win = ctx.window.get().unwrap().clone();
             win.set_default_size(640, 820);
@@ -916,7 +916,7 @@ mod tests {
     #[test]
     fn the_real_window_at_1280_fits_the_reader_with_the_original_and_the_panel_open() {
         crate::testutil::gtk_test(|| {
-            let app = adw::Application::builder().application_id("org.test.wide").build();
+            let app = crate::testutil::app("org.test.wide");
             let ctx = build(&app, false);
             let win = ctx.window.get().unwrap().clone();
             win.set_default_size(1280, 820);
@@ -950,7 +950,7 @@ mod tests {
     #[test]
     fn the_real_window_at_1280_fits_a_book_introduction() {
         crate::testutil::gtk_test(|| {
-            let app = adw::Application::builder().application_id("org.test.intro").build();
+            let app = crate::testutil::app("org.test.intro");
             let ctx = build(&app, false);
             let win = ctx.window.get().unwrap().clone();
             win.set_default_size(1280, 820);

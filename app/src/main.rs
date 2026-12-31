@@ -217,7 +217,7 @@ fn main() -> gtk::glib::ExitCode {
         return gtk::glib::ExitCode::SUCCESS;
     }
     // how the app stands, to a file or from one
-    let after = |flag: &str| std::env::args().skip_while(|a| a != flag).nth(1).map(std::path::PathBuf::from);
+    let after = |flag: &str| state::file_after(flag, std::env::args_os());
     if let Some(file) = after("--save-state") {
         let s = serde_json::to_string_pretty(&state::State::of(&config::Config::load())).unwrap_or_default();
         if let Err(e) = std::fs::write(&file, s + "\n") {

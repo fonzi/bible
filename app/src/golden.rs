@@ -287,8 +287,7 @@ fn golden() {
         c.save();
         crate::clock::pretend(p.state.day());
         crate::stories::put_samples();
-        let app = adw::Application::builder().application_id("org.test.golden").flags(gtk::gio::ApplicationFlags::NON_UNIQUE).build();
-        app.register(None::<&gtk::gio::Cancellable>).unwrap();
+        let app = crate::testutil::app("org.test.golden");
         let ctx = crate::window::build(&app, false);
         let win = ctx.window.get().unwrap().clone();
         let size = p.size.unwrap_or((1280, 800));

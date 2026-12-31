@@ -187,6 +187,9 @@ pub struct Config {
     pub sync: bool,
     /// what this computer's file is called there
     pub computer: String,
+    /// which computer that was, and how many times its file's been written
+    pub machine: String,
+    pub sync_writes: u64,
     /// bookmarked verses, "John.3.16", with their tags
     pub bookmarks: Vec<Bookmark>,
 }
@@ -289,6 +292,8 @@ impl Default for Config {
             bookmarks: vec![],
             sync: true,
             computer: String::new(),
+            machine: String::new(),
+            sync_writes: 0,
             devotional: String::new(),
             devotional_wanted: String::new(),
         }

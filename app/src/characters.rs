@@ -416,7 +416,7 @@ fn known_by(i: usize, same: &[usize]) -> Who {
     let mine = verses(i);
     Who {
         names: std::iter::once(p.name.clone()).chain(p.also.iter().cloned()).collect(),
-        book: p.books().first().map(|b| b.0.clone()).unwrap_or_default(),
+        book: p.first().map(|r| r.english_name()).unwrap_or_default(),
         whose: {
             let to = |ties: &[Tie], what: &str| ties.iter().find(|t| !t.ancestor && !people().list[t.who].unnamed()).map(|t| format!("{what} of {}", people().list[t.who].name));
             to(&p.parents, if p.woman { "daughter" } else { "son" }).or_else(|| to(&p.mates, if p.woman { "wife" } else { "husband" })).or_else(|| to(&p.children, if p.woman { "mother" } else { "father" })).unwrap_or_default()

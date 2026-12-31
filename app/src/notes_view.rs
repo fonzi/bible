@@ -385,7 +385,10 @@ impl NotesView {
                 let (a, b) = (notes::read_chapter(&of, r.chapter).unwrap_or_default(), notes::read_chapter(&copy, r.chapter).unwrap_or_default());
                 let verses: std::collections::BTreeSet<u16> = a.notes.keys().chain(b.notes.keys()).copied().collect();
                 let of = |n: &notes::ChapterNotes, v: &u16| n.notes.get(v).map(|x| x.trim().to_string()).unwrap_or_default();
-                verses.iter().map(|v| (bible_core::Ref::new(&r.book, r.chapter, *v).to_string(), of(&a, v), of(&b, v))).filter(|(_, a, b)| a != b).collect()
+                // (what's written above the verses, and the file's own fields)
+                let over = [(t("Above the verses"), a.preamble.trim().to_string(), b.preamble.trim().to_string()), (t("The file’s own fields"), a.front.join("\n"), b.front.join("\n"))];
+                let over = over.into_iter().filter(|(_, a, b)| a != b);
+                over.chain(verses.iter().map(|v| (bible_core::Ref::new(&r.book, r.chapter, *v).to_string(), of(&a, v), of(&b, v))).filter(|(_, a, b)| a != b)).collect()
             }
             None => vec![(name.clone(), notes::read_text(&of).ok().flatten().unwrap_or_default(), notes::read_text(&copy).ok().flatten().unwrap_or_default())],
         };
@@ -783,7 +786,7 @@ mod tests {
                 let copy = dir.join("Bible/43 John/John 03.sync-conflict-20261231-101500-ABCDEF7.md");
                 std::fs::create_dir_all(of.parent().unwrap()).unwrap();
                 std::fs::write(&of, "---\nbook: John\nchapter: 3\n---\n\n## 3:16\nfrom the desk\n").unwrap();
-                std::fs::write(&copy, "---\nbook: John\nchapter: 3\n---\n\n## 3:16\nfrom the laptop\n").unwrap();
+                std::fs::write(&copy, "---\nbook: John\nchapter: 3\n---\n\nmy thoughts there\n\n## 3:16\nfrom the laptop\n").unwrap();
                 let n = NotesView::new(&ctx);
                 let win = crate::testutil::in_window(&n.root);
                 n.refresh();
@@ -793,7 +796,7 @@ mod tests {
                 crate::testutil::pump();
                 let d = gtk::Window::list_toplevels().iter().flat_map(crate::testutil::descendants).find_map(|w| w.downcast::<adw::AlertDialog>().ok()).expect("both, side by side");
                 let said = crate::testutil::label_texts(d.upcast_ref());
-                assert!(said.iter().any(|l| l == "from the desk") && said.iter().any(|l| l == "from the laptop"), "{said:?}");
+                assert!(said.iter().any(|l| l == "from the desk") && said.iter().any(|l| l == "from the laptop") && said.iter().any(|l| l == "my thoughts there"), "{said:?}");
                 d.emit_by_name::<()>("response", &[&pick]);
                 crate::testutil::pump();
                 let now = std::fs::read_to_string(&of).unwrap();

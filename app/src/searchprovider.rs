@@ -206,7 +206,7 @@ mod tests {
         crate::testutil::gtk_test(|| {
             crate::testutil::ctx_with_books();
             let Some((_bus, ours, shell)) = crate::testutil::private_bus() else { return };
-            let app = adw::Application::builder().application_id("org.test.provider").build();
+            let app = crate::testutil::app("org.test.provider");
             register_on(&ours, &app);
             let name = ours.unique_name().unwrap();
             let call = |method: &str, args: Variant| {

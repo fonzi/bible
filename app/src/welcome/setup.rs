@@ -481,8 +481,10 @@ pub fn bible_page(f: &Rc<Flow>, links: bool) -> adw::NavigationPage {
 /// Files were picked on the first page: their Bible is the one that opens, and
 /// it's on to the look, since a devotional would have to be downloaded.
 fn from_file(f: &Rc<Flow>, came: crate::carry::Came) {
+    let mut not = vec![];
     let bible = match came {
-        Ok(names) => {
+        Ok(crate::carry::Added { names, not: n }) => {
+            not = n;
             let lib = f.ctx.lib();
             let bible = lib.modules.iter().find(|m| m.kind == Kind::Bible && names.iter().any(|n| m.name.eq_ignore_ascii_case(n)));
             Ok(bible.map(|m| (m.name.clone(), m.description())))
@@ -500,6 +502,7 @@ fn from_file(f: &Rc<Flow>, came: crate::carry::Came) {
         Ok(None) => t("It’s added, but there’s no Bible in it."),
         Err(e) => format!("{} {e}", t("Couldn’t add it:")),
     };
+    let words = if not.is_empty() { words } else { format!("{words} {} {}", t("Couldn’t add it:"), not.join("; ")) };
     f.getting.say(&words, None);
     f.ctx.say(&words);
 }
@@ -855,11 +858,11 @@ mod tests {
             from_file(&f, Err("This zip has no SWORD module in it".into()));
             assert_eq!(on(&f).0, "setup-bible", "still where you choose");
             assert!(f.getting.label.label().contains("no SWORD module"));
-            from_file(&f, Ok(vec!["testdict".into()]));
+            from_file(&f, Ok(crate::carry::Added { names: vec!["testdict".into()], not: vec![] }));
             assert_eq!(on(&f).0, "setup-bible", "a dictionary isn't a Bible");
             // (the file's name is in small letters, the Bible's isn't)
             let web = ctx.lib().get("engWEB2015eb").map(|m| m.name.clone()).expect("the tests' WEB");
-            from_file(&f, Ok(vec![web.to_lowercase()]));
+            from_file(&f, Ok(crate::carry::Added { names: vec![web.to_lowercase()], not: vec![] }));
             assert_eq!(on(&f).0, "setup-look");
             assert_eq!(ctx.config.borrow().bible, web);
             win.destroy();

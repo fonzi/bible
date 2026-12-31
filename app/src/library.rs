@@ -1128,13 +1128,16 @@ impl LibraryView {
             let win = b.root().and_downcast::<gtk::Window>();
             let c = ctx.clone();
             crate::carry::ask(&ctx, win.as_ref(), move |came| match came {
-                Ok(names) => {
+                Ok(added) => {
                     let lib = c.lib();
-                    let names: Vec<String> = names.iter().map(|n| lib.modules.iter().find(|m| m.name.eq_ignore_ascii_case(n)).map_or(n.clone(), |m| m.description())).collect();
+                    let names: Vec<String> = added.names.iter().map(|n| lib.modules.iter().find(|m| m.name.eq_ignore_ascii_case(n)).map_or(n.clone(), |m| m.description())).collect();
                     drop(lib);
-                    c.toast(&format!("Added {}", names.join(", ")));
+                    c.toast(&format!("{} {}", crate::i18n::t("Added:"), names.join(", ")));
+                    if !added.not.is_empty() {
+                        c.toast(&format!("{} {}", crate::i18n::t("Couldn’t add it:"), added.not.join("; ")));
+                    }
                 }
-                Err(e) => c.toast(&format!("Couldn’t add it: {e}")),
+                Err(e) => c.toast(&format!("{} {e}", crate::i18n::t("Couldn’t add it:"))),
             });
         });
         g.add(&row);

@@ -4879,3 +4879,12 @@ msgstr "No hay referencias cruzadas para"
 
 msgid "Show fewer"
 msgstr "Mostrar menos"
+
+msgid "Added:"
+msgstr "Añadido:"
+
+msgid "Above the verses"
+msgstr "Encima de los versículos"
+
+msgid "The file’s own fields"
+msgstr "Los campos propios del archivo"

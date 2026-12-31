@@ -339,7 +339,7 @@ mod tests {
     #[test]
     fn the_tour_points_at_each_thing_and_skip_ends_it() {
         gtk_test(|| {
-            let app = adw::Application::builder().application_id("org.test.tour").build();
+            let app = crate::testutil::app("org.test.tour");
             let ctx = crate::window::build(&app, true);
             for _ in 0..20 {
                 pump();
@@ -385,7 +385,7 @@ mod tests {
     fn the_verse_it_points_at_can_go() {
         crate::testutil::gtk_test(|| {
             crate::testutil::ctx_with_books();
-            let app = adw::Application::builder().application_id("org.test.tourgoes").build();
+            let app = crate::testutil::app("org.test.tourgoes");
             let ctx = crate::window::build(&app, true);
             let wait = |ms: u64| {
                 let t = std::time::Instant::now();

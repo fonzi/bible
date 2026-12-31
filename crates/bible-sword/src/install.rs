@@ -620,7 +620,10 @@ pub fn export_zip(m: &Module, to: &Path) -> io::Result<()> {
     };
     let mut files: Vec<PathBuf> = module_files(&m.conf).into_iter().map(PathBuf::from).filter(|f| m.root.join(f).is_file()).collect();
     // its pictures, and whatever else came with it, in a folder of its own
-    let mut look = vec![PathBuf::from(&dir)];
+    // (dictionaries and books name their files there, not a folder)
+    let named = matches!(m.conf.get_or("ModDrv", "").to_ascii_lowercase().as_str(), "zld" | "rawld" | "rawld4" | "rawgenbook");
+    let own = Path::new(&dir);
+    let mut look = vec![if named { own.parent().unwrap_or(own) } else { own }.to_path_buf()];
     while let Some(d) = look.pop() {
         for e in fs::read_dir(m.root.join(&d)).into_iter().flatten().flatten() {
             let (rel, kind) = (d.join(e.file_name()), e.file_type()?);
@@ -784,6 +787,15 @@ mod import_tests {
         for f in ["modules/texts/ztext/gift/nt.bzz", "modules/texts/ztext/gift/img/a.png", "mods.d/gift.conf"] {
             assert_eq!(fs::read(one.join(f)).unwrap(), fs::read(two.join(f)).unwrap(), "{f}");
         }
+        // a dictionary's files have its name, and its pictures are beside them
+        let conf = "[Words]\nDataPath=./modules/lexdict/zld/words/dict\nModDrv=zLD\nDescription=Words\n";
+        let z = make_zip(&[("mods.d/words.conf", conf), ("modules/lexdict/zld/words/dict.idx", "i"), ("modules/lexdict/zld/words/images/a.png", "picture")]);
+        import_zip(&z.0, &one).unwrap();
+        let lib = crate::Library::scan_roots(&[(one.clone(), true)]);
+        let to = tempfile_path::P::new("zip");
+        export_zip(lib.modules.iter().find(|m| m.name == "Words").unwrap(), &to.0).unwrap();
+        import_zip(&to.0, &two).unwrap();
+        assert!(two.join("modules/lexdict/zld/words/images/a.png").exists() && two.join("modules/lexdict/zld/words/dict.idx").exists());
         // a stick that isn't there: said, and nothing half written
         assert!(export_zip(m, &dir("gone").join("no/x.zip")).is_err());
         for d in [one, two] {

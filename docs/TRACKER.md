@@ -421,6 +421,22 @@ once its test is in the app's own suite.
 | 382 | Stories for children: 51 in the list, 52 on the page | golden pictures | low |
 | 383 | In Spanish, Remove in Downloads didn't ask first | reading the code | high |
 | 384 | In Spanish, Today was wider than its window | golden pictures | high |
+| 385 | On a busy computer a chapter could be left at its top, not at its verse | the suite, now and then | medium |
+| 386 | A second computer's first sync wiped the first one's tags | QA, 0.26 | critical |
+| 387 | A computer that joined with an older plan took away the days read | QA, 0.26 | critical |
+| 388 | Settings copied to a second computer: bookmarks never travelled | QA, 0.26 | high |
+| 389 | With the other clock ahead, a tag typed here went at once | QA, 0.26 | high |
+| 390 | Settings from a backup took newer bookmarks away everywhere | QA, 0.26 | high |
+| 391 | "Keep Both" doubled tags and could drop a short note | QA, 0.26 | high |
+| 392 | `--state=FILE` opened your own profile | QA, 0.26 | high |
+| 393 | "Only highlights differ" when the text above the verses did | QA, 0.26 | medium |
+| 394 | A saved state could write in your notes folder | QA, 0.26 | medium |
+| 395 | With no room to write, an older tag won over a newer | QA, 0.26 | medium |
+| 396 | A dictionary saved to a file left out its pictures | QA, 0.26 | medium |
+| 397 | Of several files, the one that failed wasn't mentioned | QA, 0.26 | medium |
+| 398 | A licence that names only CrossWire passed as free to pass on | QA, 0.26 | medium |
+| 399 | In Spanish, Wikipedia was asked with the Spanish book name | QA, 0.26 | low |
+| 400 | A place months old was offered as newer | QA, 0.26 | low |
 
 ## Open
 

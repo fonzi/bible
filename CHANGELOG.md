@@ -55,6 +55,7 @@
   removed at once instead of asking.
 - When your desktop goes dark with a chapter open, the words of Christ take their
   lighter red at once. They kept the day's, hard to read on the dark.
+- On a busy computer a chapter could open at its top, not at your verse.
 - In the circle and the matrix of cross-references the books' names aren't cut
   off at the sides, and the search box isn't over the drawing.
 - Where the desktop asks for no animation, the splash previews in Preferences

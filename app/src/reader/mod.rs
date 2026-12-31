@@ -1660,8 +1660,10 @@ impl Reader {
             if to.is_some() {
                 ours.set(adj.value());
             }
-            tries.set(tries.get() + 1);
-            if still.get() >= 3 || tries.get() >= 40 { glib::ControlFlow::Break } else { glib::ControlFlow::Continue }
+            // (a busy computer can take seconds to lay a chapter out: those
+            // don't count, or it's left at its top)
+            tries.set(tries.get() + if to.is_some() { 10 } else { 1 });
+            if still.get() >= 3 || tries.get() >= 400 { glib::ControlFlow::Break } else { glib::ControlFlow::Continue }
         };
         glib::idle_add_local_once(move || {
             if go().is_continue() {
@@ -2086,8 +2088,10 @@ impl Reader {
             let Some(r) = w.upgrade().filter(|r| r.place_turn.get() == turn && !r.user_scrolled.get()) else { return glib::ControlFlow::Break };
             let adj = r.scroller.vadjustment();
             adj.set_value(at);
-            tries.set(tries.get() + 1);
-            if (adj.value() - at).abs() < 0.5 && tries.get() > 8 || tries.get() > 60 {
+            // (until it's laid out, it can be too short for the place)
+            let long_enough = adj.upper() - adj.page_size() >= at;
+            tries.set(tries.get() + if long_enough { 20 } else { 1 });
+            if (adj.value() - at).abs() < 0.5 && tries.get() > 160 || tries.get() > 1200 {
                 glib::ControlFlow::Break
             } else {
                 glib::ControlFlow::Continue

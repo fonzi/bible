@@ -47,7 +47,7 @@ impl Walk {
         cfg.notes_dir = std::env::temp_dir().join(format!("bible-walk-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&cfg.notes_dir);
         cfg.save();
-        let app = adw::Application::builder().application_id(format!("org.test.walk.{name}")).build();
+        let app = crate::testutil::app(&format!("org.test.walk.{name}"));
         let ctx = crate::window::build(&app, false);
         let win = ctx.window.get().unwrap().clone();
         win.set_default_size(width, 800);

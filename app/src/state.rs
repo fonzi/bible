@@ -52,7 +52,9 @@ impl State {
             _ => Map::new(),
         };
         let (plain, mut mine) = (map(&crate::config::Config::default()), map(c));
-        mine.retain(|k, v| plain.get(k) != Some(v));
+        // what's this computer's own, and not how the app stands
+        let own = ["notes_dir", "computer", "machine", "sync_writes"];
+        mine.retain(|k, v| plain.get(k) != Some(v) && !own.contains(&k.as_str()));
         let passage = bible_core::Ref::new(&c.book, c.chapter.max(1), 0).to_string();
         State { page: "bible".into(), passage, day: None, settings: mine }
     }
@@ -74,18 +76,49 @@ impl State {
         std::fs::create_dir_all(dir.join("bible-app"))?;
         // (its own folder first: nothing may be written to yours)
         std::env::set_var("XDG_CONFIG_HOME", &dir);
-        if !self.settings.contains_key("notes_dir") {
-            c.notes_dir = dir.join("Bible Notes");
-        }
+        // (and never to your notes, even if it was saved from your settings)
+        c.notes_dir = dir.join("Bible Notes");
+        c.sync = false;
         c.save();
         crate::clock::pretend(self.day());
         Ok(())
     }
 }
 
+/// The file given with an option, as "--state x.json" or "--state=x.json".
+pub fn file_after(flag: &str, args: impl Iterator<Item = std::ffi::OsString>) -> Option<std::path::PathBuf> {
+    let mut args = args.skip(1);
+    while let Some(a) = args.next() {
+        if a == flag {
+            return args.next().map(Into::into);
+        }
+        if let Some(f) = a.to_str().and_then(|a| a.strip_prefix(flag)?.strip_prefix('=')) {
+            return Some(f.into());
+        }
+    }
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// QA, 0.26: "--state=x.json" opened, and wrote to, your own profile.
+    #[test]
+    fn the_file_is_read_whichever_way_it_s_given() {
+        let of = |a: &[&str]| file_after("--state", a.iter().map(|a| a.into())).map(|p| p.display().to_string());
+        assert_eq!(of(&["bible-app", "--state", "x.json"]).as_deref(), Some("x.json"));
+        assert_eq!(of(&["bible-app", "--state=x.json"]).as_deref(), Some("x.json"));
+        assert_eq!(of(&["bible-app", "--stated=x.json"]), None);
+        assert_eq!(of(&["bible-app", "bible://John.3.16"]), None);
+    }
+
+    #[test]
+    fn a_state_saved_from_your_settings_has_nothing_of_this_computer_s() {
+        let c = crate::config::Config { notes_dir: "/home/me/Notes".into(), computer: "desk-1".into(), machine: "m".into(), sync_writes: 4, chapter: 9, ..Default::default() };
+        let s = State::of(&c);
+        assert!(["notes_dir", "computer", "machine", "sync_writes"].iter().all(|k| !s.settings.contains_key(*k)), "{:?}", s.settings);
+    }
 
     #[test]
     fn a_state_is_only_what_differs_and_reads_back_the_same() {

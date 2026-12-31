@@ -504,10 +504,11 @@ fn list_found(f: &Rc<Flow>, list: &gtk::ListBox, none: &adw::StatusPage, next: &
     for g in gs {
         let row = adw::ActionRow::builder()
             .title(g.program.name())
-            .use_markup(false) // folders have "&" in their names
-            .subtitle(format!("{} · {}", g.place, summary(&g.files)))
+            .use_markup(false)
             .activatable(true)
             .build();
+        // once it's plain text: folders have "&" in their names
+        row.set_subtitle(&format!("{} · {}", g.place, summary(&g.files)));
         row.set_subtitle_lines(3);
         let tick = gtk::CheckButton::new();
         tick.set_active(g.files.iter().any(|x| x.kind.is_own_work() && !x.locked));
