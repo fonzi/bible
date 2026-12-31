@@ -744,6 +744,7 @@ impl LibraryView {
         self.installed.add(&g);
         self.render_fathers();
         self.render_articles();
+        self.render_stories();
         self.render_audio();
         self.fill_installed_cats();
     }
@@ -834,6 +835,53 @@ impl LibraryView {
             }
             self.installed.add(&g);
         }
+    }
+
+    /// The children's stories, and their recordings.
+    fn render_stories(&self) {
+        use crate::i18n::t;
+        use crate::stories;
+        let (have, on) = (stories::have(), self.ctx.config.borrow().children);
+        if !have && !on {
+            return;
+        }
+        const ICON: &str = "starred-symbolic";
+        let title = t("Stories for children");
+        let g = adw::PreferencesGroup::builder().title(&title).description(stories::CREDIT).build();
+        g.set_widget_name("libgroup");
+        self.mark(&g, ICON, Some(if have { stories::TITLES.len() } else { 0 }));
+        let mut items = vec![];
+        if !stories::whole() {
+            items.push(crate::jobs::Item { key: "stories".into(), name: title.clone(), bytes: Some(stories::BYTES), ask: None, wait: 0, get: Arc::new(stories::fetch) });
+        }
+        items.extend((1..=stories::TITLES.len()).filter(|n| !stories::heard(*n).exists()).map(|n| crate::jobs::Item {
+            key: format!("story:{n}"),
+            name: format!("{} {n}, {}", t("Story"), t("read aloud")),
+            bytes: Some(1_900_000),
+            ask: None,
+            wait: 0,
+            get: Arc::new(move || stories::fetch_heard(n).map(|_| ())),
+        }));
+        crate::jobs::offer(&self.ctx, &g, &title, ICON, items);
+        if have {
+            let heard = (1..=stories::TITLES.len()).filter(|n| stories::heard(*n).exists()).count();
+            let row = adw::ActionRow::builder()
+                .title("Open Bible Stories")
+                .subtitle(format!("{} · {} · {heard} {}", bible_core::audio::size(stories::on_disk()), t("fifty stories with pictures"), t("read aloud")))
+                .build();
+            row.set_widget_name("stories-row");
+            let rm = gtk::Button::builder().icon_name("user-trash-symbolic").valign(gtk::Align::Center).css_classes(["flat"]).tooltip_text(t("Remove the stories")).build();
+            let c = self.ctx.clone();
+            rm.connect_clicked(move |_| {
+                if let Err(e) = stories::remove() {
+                    c.toast(&e.to_string());
+                }
+                c.refresh_all();
+            });
+            row.add_suffix(&rm);
+            g.add(&row);
+        }
+        self.installed.add(&g);
     }
 
     /// The Installed tab's category list: "All", then each group with how
@@ -2013,6 +2061,23 @@ mod page_tests {
                 assert!(name.starts_with("bibleapp-") || theme.has_icon(&name), "{name}");
                 row = r.next_sibling();
             }
+        });
+    }
+
+    #[test]
+    fn the_children_s_stories_are_listed_and_can_be_removed() {
+        gtk_test(|| {
+            let ctx = crate::testutil::ctx();
+            let _ = crate::stories::remove();
+            let v = LibraryView::new(&ctx);
+            v.refresh();
+            assert!(!has_text(v.installed.upcast_ref(), "Stories for children"), "not without the page they're for");
+            crate::stories::put_samples();
+            v.refresh();
+            let row = crate::testutil::find_named(v.installed.upcast_ref(), "stories-row").expect("listed");
+            assert!(has_text(v.installed.upcast_ref(), "Stories for children"));
+            crate::testutil::buttons(&row)[0].emit_clicked();
+            assert!(!crate::stories::have(), "removed");
         });
     }
 

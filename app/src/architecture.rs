@@ -13,7 +13,7 @@ const SHELL: &[&str] = &["main", "window", "ctx"];
 
 /// The pages in the sidebar, one module each.
 const VIEWS: &[&str] = &[
-    "today", "reader", "books", "plans", "timeline", "search", "notes_view", "bookmarks",
+    "today", "reader", "books", "plans", "children", "timeline", "search", "notes_view", "bookmarks",
     "library", "prefs", "about", "wordstudy", "journey", "fasting", "crossrefs", "fathers", "versemap", "welcome", "studies_view", "tour",
 ];
 
@@ -21,7 +21,7 @@ const VIEWS: &[&str] = &[
 const HELPERS: &[&str] = &[
     "render", "i18n", "loader", "config", "log", "theme", "wiki", "history", "audio",
     "mpris", "sounds", "splash", "searchprovider", "export", "present", "initial", "update",
-    "map", "xrefflow", "crossrefs_data", "fathers_data", "article", "jobs", "statusbar", "authors", "characters", "familytree", "accent", "gallery", "hexbox", "lang", "versemap_data", "trail", "suggest", "sections", "colours", "note_format", "fresh", "speech", "tabs", "studies", "translations", "report", "architecture", "testutil", "walks",
+    "map", "xrefflow", "crossrefs_data", "fathers_data", "article", "jobs", "statusbar", "pets", "stories", "authors", "characters", "familytree", "accent", "gallery", "hexbox", "lang", "versemap_data", "trail", "suggest", "sections", "colours", "note_format", "fresh", "speech", "tabs", "studies", "translations", "report", "architecture", "testutil", "walks",
 ];
 
 fn layer(m: &str) -> Option<&'static str> {

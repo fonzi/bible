@@ -62,6 +62,15 @@ pub struct Config {
     pub style: String,
     pub text_size: f64,
     pub red_letters: bool,
+    /// a little friend over the app: there or not, which, and where (parts of
+    /// the window, 0 to 1)
+    pub friend: bool,
+    pub friend_is: String,
+    pub friend_at: (f64, f64),
+    /// the children's page, in the sidebar
+    pub children: bool,
+    /// where their Bible is: book and chapter
+    pub children_at: (String, u16),
     /// what the bar at the bottom doesn't tell (`statusbar::PARTS`)
     pub bar_off: Vec<String>,
     pub verse_numbers: bool,
@@ -198,6 +207,11 @@ impl Default for Config {
             text_size: 15.0,
             red_letters: true,
             bar_off: vec![],
+            friend: false,
+            friend_is: "raven".into(),
+            friend_at: (0.985, 0.94),
+            children: false,
+            children_at: ("Gen".into(), 1),
             verse_numbers: true,
             show_apocrypha: false,
             feature_tips: true,

@@ -365,6 +365,7 @@ once its test is in the app's own suite.
 | 326 | Installed counted 37 church fathers' volumes with none downloaded, and listed no articles or icons | owner | medium |
 | 327 | A slow download could seem stuck: only the logo turned | owner | medium |
 | 328 | After Download All, Browse still offered what was just downloaded | own check, before release | medium |
+| 329 | On a busy computer, a tab or verse could open at the top of its chapter. Seen once in 20 runs, not made to happen since; the likely cause is fixed | the suite, once | medium |
 
 ## Open
 

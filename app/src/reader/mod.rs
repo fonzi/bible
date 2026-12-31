@@ -1636,7 +1636,10 @@ impl Reader {
             // moved by something else since: that wins (a page that got
             // shorter pulls it to its bottom, which isn't that)
             let bottom = (adj.value() - (adj.upper() - adj.page_size())).abs() < 1.0;
-            if (adj.value() - ours.get()).abs() > 1.0 && !bottom {
+            // (nor one drawn again meanwhile, which starts at its top: left at
+            // the chapter's head, now and then, on a busy computer)
+            let again = adj.value() < 1.0 && w.upgrade().is_some_and(|r| r.state.borrow().sel == v);
+            if (adj.value() - ours.get()).abs() > 1.0 && !bottom && !again {
                 return glib::ControlFlow::Break;
             }
             let to = y.map(|y| (adj.value() + y).clamp(0.0, (adj.upper() - adj.page_size()).max(0.0)));
@@ -1648,7 +1651,11 @@ impl Reader {
                 Some(_) => still.set(still.get() + 1),
                 None => {}
             }
-            ours.set(adj.value());
+            // (until it's laid out, where the last page was says nothing: that
+            // moving isn't you)
+            if to.is_some() {
+                ours.set(adj.value());
+            }
             tries.set(tries.get() + 1);
             if still.get() >= 3 || tries.get() >= 40 { glib::ControlFlow::Break } else { glib::ControlFlow::Continue }
         };

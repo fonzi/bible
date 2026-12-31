@@ -39,6 +39,7 @@ flowchart TB
       reader["reader (Bible; interlinear, intro)"]
       books["books (Reading room)"]
       plans["plans (Reading plans)"]
+      children["children (For children)"]
     end
     subgraph Explore
       timeline["timeline (Timeline)"]
@@ -69,7 +70,7 @@ flowchart TB
   subgraph Helpers
     direction LR
     render; i18n; loader; config; log; theme; trail
-    wiki; article; jobs; statusbar; authors; characters; familytree; accent; gallery; hexbox; lang; history; fathers_data; crossrefs_data; versemap_data
+    wiki; article; jobs; statusbar; pets; stories; authors; characters; familytree; accent; gallery; hexbox; lang; history; fathers_data; crossrefs_data; versemap_data
     audio; mpris; sounds; map; xrefflow
     splash; searchprovider; export; present; initial; update; suggest; sections; colours; note_format; fresh; speech; tabs; studies; translations; report
   end

@@ -45,7 +45,8 @@ fn whole_words(text: &str, word: &str) -> Vec<(u32, u32)> {
 /// Words that English needs and Greek and Hebrew often leave inside another.
 const LITTLE: &[&str] = &[
     "a", "am", "an", "and", "are", "as", "at", "be", "been", "but", "by", "did", "do", "does", "for", "from", "had", "has", "hast", "hath", "have", "he", "her", "him", "his", "i", "in", "into", "is", "it", "its", "may", "me", "might", "my", "not", "of", "on", "or", "our", "shall", "shalt",
-    "she", "should", "so", "that", "the", "thee", "their", "them", "they", "thou", "thy", "to", "unto", "upon", "us", "was", "we", "were", "will", "with", "would", "ye", "you", "your",
+    "she", "should", "so", "that", "the", "thee", "their", "them", "they", "thou", "thy", "to", "unto", "upon", "us", "was", "we", "were", "will", "with", "would", "ye", "you", "your", "after", "against", "also", "any", "because", "before", "both", "down", "even", "how", "if", "let", "more", "no", "nor", "now", "one", "out", "over", "own", "some", "such", "than", "then", "there",
+    "these", "this", "those", "through", "under", "up", "what", "when", "where", "which", "while", "who", "whom", "whose",
 ];
 
 /// The original word behind one of a verse's English words. By the Bible's
@@ -316,7 +317,9 @@ mod tests {
     #[test]
     fn a_little_word_inside_another_isnt_given_its_meaning() {
         // John 3:5, "he can not": pointing at "he" said "be able"
-        let words = [word("G1410", "he is able"), word("G3588", "the"), word("G2532", "and")];
+        let words = [word("G1410", "he is able"), word("G3588", "the"), word("G2532", "and"), word("G1080", "that which has been born")];
+        assert!(behind(&words, &[], "which", 0).is_none(), "John 3:6");
+        assert_eq!(behind(&words, &[], "born", 0).unwrap().strong, "G1080");
         assert!(behind(&words, &[], "he", 0).is_none());
         assert_eq!(behind(&words, &[], "able", 0).unwrap().strong, "G1410");
         assert_eq!(behind(&words, &[], "and", 0).unwrap().strong, "G2532", "one that has its own word");

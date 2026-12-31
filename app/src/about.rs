@@ -23,7 +23,8 @@ const WHY: [&str; 3] = [
 ];
 
 /// Where each text and dataset comes from, with its licence: (title, note).
-const CREDITS: [(&str, &str); 14] = [
+const CREDITS: [(&str, &str); 15] = [
+    ("Stories for children", "Open Bible Stories, version 9, by unfoldingWord, www.openbiblestories.org. Pictures © Sweet Publishing. Read aloud by Steve Lossing. CC BY-SA 4.0."),
     ("CrossWire Bible Society · SWORD modules", "Bibles, commentaries and books. Each module keeps its own licence, shown in Downloads."),
     ("STEP Bible · Tyndale House, Cambridge", "Interlinear Greek and Hebrew, glosses, grammar and brief lexicons (TAGNT, TAHOT, TBESG, TBESH). CC BY 4.0 · www.STEPBible.org"),
     ("Who a character was · Easton, 1897", "From the Illustrated Bible Dictionary of M. G. Easton, third edition, in its own words (public domain). Each entry is matched to a person by the verses it cites."),

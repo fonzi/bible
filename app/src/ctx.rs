@@ -43,6 +43,8 @@ pub struct Ctx {
     pub library: RefCell<Arc<Library>>,
     pub window: OnceCell<adw::ApplicationWindow>,
     bar: OnceCell<Rc<crate::statusbar::Bar>>,
+    /// the little friend, told when Preferences changes it
+    pub friend: RefCell<Option<Box<dyn Fn()>>>,
     /// finds a word on the page you're on, if it can: false, and Search opens
     pub find_here: RefCell<Option<Box<dyn Fn() -> bool>>>,
     pub stack: OnceCell<gtk::Stack>,
@@ -126,6 +128,7 @@ impl Ctx {
             library: RefCell::new(Arc::new(Library::scan())),
             window: OnceCell::new(),
             bar: OnceCell::new(),
+            friend: RefCell::new(None),
             find_here: RefCell::new(None),
             stack: OnceCell::new(),
             split: OnceCell::new(),
@@ -280,6 +283,25 @@ impl Ctx {
         all.iter().for_each(|s| s.keep());
     }
 
+    /// The children's page is switched on or off: its place in the sidebar.
+    pub fn children_changed(&self) {
+        let (on, sections) = (self.config.borrow().children, self.sections.borrow());
+        let at = sections.iter().filter(|s| s.in_sidebar() || s.id() == "children").position(|s| s.id() == "children");
+        if let Some(row) = self.sidebar.get().zip(at).and_then(|(l, i)| l.row_at_index(i as i32)) {
+            row.set_visible(on);
+        }
+        drop(sections);
+        if !on && self.stack.get().and_then(|s| s.visible_child_name()).as_deref() == Some("children") {
+            self.go("today");
+        }
+    }
+
+    pub fn friend_changed(&self) {
+        if let Some(f) = self.friend.borrow().as_ref() {
+            f();
+        }
+    }
+
     /// The bar along the bottom of the window.
     pub fn bar(&self) -> &Rc<crate::statusbar::Bar> {
         self.bar.get_or_init(crate::statusbar::Bar::new)
@@ -316,7 +338,8 @@ impl Ctx {
         }
         if let Some(lb) = self.sidebar.get() {
             let sections = self.sections.borrow();
-            let listed: Vec<_> = sections.iter().filter(|s| s.in_sidebar()).collect();
+            // (hidden or not, the children's has its row)
+            let listed: Vec<_> = sections.iter().filter(|s| s.in_sidebar() || s.id() == "children").collect();
             // the verse map page belongs to the cross-references entry
             let entry = if id == "versemap" { "crossrefs" } else { id };
             match listed.iter().position(|s| s.id() == entry) {

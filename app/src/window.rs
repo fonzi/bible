@@ -2,7 +2,7 @@
 
 use crate::ctx::{Ctx, Section};
 use crate::{
-    about, bookmarks, books, crossrefs, fathers, fasting, library, notes_view, plans, prefs, reader, search, studies_view,
+    about, bookmarks, books, children, crossrefs, fathers, fasting, library, notes_view, plans, prefs, reader, search, studies_view,
     timeline, today, versemap, wordstudy, journey,
 };
 use adw::prelude::*;
@@ -352,6 +352,7 @@ pub fn build(app: &adw::Application, present: bool) -> Rc<Ctx> {
         reader::Reader::new(&ctx),
         books::Books::new(&ctx),
         plans::PlansView::new(&ctx),
+        children::Children::new(&ctx),
         timeline::TimelineView::new(&ctx),
         crossrefs::CrossRefs::new(&ctx),
         search::Search::new(&ctx),
@@ -379,11 +380,14 @@ pub fn build(app: &adw::Application, present: bool) -> Rc<Ctx> {
     crate::ctx::arrows_only_move(&list);
     let listed: Vec<Rc<dyn Section>> = sections
         .iter()
-        .filter(|s| s.in_sidebar())
+        // (the children's is there, hidden, until it's switched on)
+        .filter(|s| s.in_sidebar() || s.id() == "children")
         .cloned()
         .collect();
     for s in &listed {
-        list.append(&sidebar_row(s.as_ref()));
+        let row = sidebar_row(s.as_ref());
+        row.set_visible(s.in_sidebar());
+        list.append(&row);
     }
     let _ = ctx.sidebar.set(list.clone());
     let c = ctx.clone();
@@ -469,7 +473,10 @@ pub fn build(app: &adw::Application, present: bool) -> Rc<Ctx> {
     ctx.bar().add(&crate::jobs::bar(&ctx));
     ctx.bar().watch(&ctx);
     whole.append(&ctx.bar().root);
-    window.set_content(Some(&whole));
+    let friend = crate::pets::Friend::over(&ctx, &whole);
+    window.set_content(Some(&friend.over));
+    // kept by the window it's over
+    unsafe { window.set_data("friend", friend) };
     // look for an update a few seconds after start, at most once a day
     {
         let (c, b) = (ctx.clone(), update_banner.clone());

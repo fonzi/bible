@@ -18,23 +18,10 @@ the sidebar. Mocked on the canvas ("Characters and family trees").
   AI"). TIPNR's @Briefest, @Brief, @Short and @Article lines were adapted from
   an AI's output, its own header says. Use its data only: names, family, time,
   tribe, verses. Places no longer carry them.
-- [ ] **For children** (the owner, 30 December), a release of its own, off until
-  turned on in Preferences, General:
-  - a tab in the sidebar: Open Bible Stories (unfoldingWord, words and pictures
-    CC BY-SA 4.0), a picture and a few words at a time, read aloud, each with a
-    link to its passage; and a Bible of their own, in easy words and large type
-    (the Bible in Basic English, from CrossWire). Read aloud: the stories'
-    own recordings; LibriVox's Old Testament (Mark Penfold, several chapters to
-    a file: find where each starts); no free New Testament found, so the voice
-  - a little friend: an animal from the Bible of our own drawing (lamb, dove,
-    raven, donkey, lion, great fish), chibi, dragged anywhere. Each moves its
-    own way when carried, as fast as it's dragged: the lamb walks, the dove and
-    the raven fly, the lion runs, the donkey drags its feet, the fish swims. Its
-    own answer to a click, who it is and its verse at a double click; it lies
-    down to sleep after a minute, a snack first (the raven's bread and the
-    dove's leaf fall, and are picked up on waking); still when the desktop has animations off
-  - the raven goes on the website too, when these are announced
-  - a 7-year-old tries it (docs/USERS.md)
+- [ ] **For children, still to do**: LibriVox's reading of their Bible's Old
+  Testament (Mark Penfold, public domain; several chapters to a file, so where
+  each starts has to be found); the stories in Spanish and other languages
+  (unfoldingWord has them); the raven on the website
 - [ ] **First of all in the next version** (the owner, 30 December: "no AI",
   "everything must be real"): the parts with no source (SOURCES.md): the timeline's dates and
   summaries, Today in church history, the introductions' author and date, and

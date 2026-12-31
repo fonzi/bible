@@ -901,6 +901,36 @@ fn tabs_pressed_quickly_keep_their_verses() {
     });
 }
 
+/// On a busy computer the page could be drawn again, and so start at its top,
+/// between two looks at whether it had settled: it was left there.
+#[test]
+fn a_page_put_back_to_its_top_as_it_settles_still_finds_its_verse() {
+    gtk_test(|| {
+        let (c, r) = fresh();
+        let win = crate::testutil::in_window(&r.root);
+        r.open(&Ref::new("Exod", 33, 20));
+        wait(900);
+        let adj = r.scroller.vadjustment();
+        assert!(adj.value() > 1.0, "well into the chapter before");
+        r.open(&Ref::new("1Kgs", 19, 12));
+        // looked at once before it's laid out, then the short page of that
+        // moment pulls the scroll up
+        let ctx = glib::MainContext::default();
+        let t = std::time::Instant::now();
+        while t.elapsed() < Duration::from_millis(6) {
+            ctx.iteration(false);
+        }
+        adj.set_value(0.0);
+        let in_sight = || r.row_for(12).unwrap().compute_point(&r.scroller, &gtk::graphene::Point::new(0.0, 0.0)).is_some_and(|p| p.y() > 0.0 && p.y() < r.scroller.height() as f32 - 20.0);
+        while !in_sight() && t.elapsed() < Duration::from_secs(20) {
+            wait(40);
+        }
+        assert!(in_sight());
+        win.close();
+        clean(&c);
+    });
+}
+
 /// "Who is he?" and "what does it mean?" are asked of the word itself.
 #[test]
 fn a_word_double_clicked_offers_who_it_is_and_what_it_means() {

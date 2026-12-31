@@ -18,6 +18,16 @@
 - **Reading aloud works in the Flatpak**, with your desktop's own voices.
 - In the verse menu, the verse you're at couldn't be seen by day. The chapter
   menu marks the one you're in, too.
+- **For children**, a page of their own, off until you switch it on in
+  Preferences: Open Bible Stories, fifty stories with a picture and a few words
+  at a time, read aloud by a real reader; and a Bible in about a thousand easy
+  words and large letters.
+- **A little friend**, if you like: a lamb, a dove, a raven, a donkey, a lion or
+  a great fish that lives on top of the app. Drag it anywhere and it goes the
+  way it would, as fast as you drag it: the lamb walks, the raven flies, the
+  donkey digs its feet in. Double-click it to read of it in the Bible. Left
+  alone it has a snack, lies down and sleeps. It keeps still if your desktop has
+  animations off.
 - **A thin bar along the bottom of the window** shows what's downloading, on
   every page: how far, how much of how much, and a way to stop it. Nothing
   covers the page. Leave an article while it downloads and the bar goes on.

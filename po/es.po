@@ -2134,3 +2134,135 @@ msgstr "Ayuda"
 
 msgid "Find in the chapter, or Search from another page"
 msgstr "Buscar en el capítulo, o en la Biblia desde otra página"
+
+msgid "Lamb"
+msgstr "Cordero"
+
+msgid "Dove"
+msgstr "Paloma"
+
+msgid "Raven"
+msgstr "Cuervo"
+
+msgid "Donkey"
+msgstr "Asna"
+
+msgid "Lion"
+msgstr "León"
+
+msgid "Great fish"
+msgstr "Gran pez"
+
+msgid "David rescued one from a lion"
+msgstr "David libró a uno de un león"
+
+msgid "She brought Noah an olive leaf"
+msgstr "Le llevó a Noé una hoja de olivo"
+
+msgid "Ravens brought Elijah his bread"
+msgstr "Los cuervos le llevaban pan a Elías"
+
+msgid "She spoke to Balaam"
+msgstr "Le habló a Balaam"
+
+msgid "The lions did Daniel no harm"
+msgstr "Los leones no le hicieron daño a Daniel"
+
+msgid "Jonah spent three days inside"
+msgstr "Jonás pasó tres días dentro"
+
+msgid "A little friend. Drag it, or move it with the arrow keys. Enter says who it is"
+msgstr "Un pequeño amigo. Arrástralo, o muévelo con las flechas. Intro dice quién es"
+
+msgid "For children"
+msgstr "Para niños"
+
+msgid "Stories and an easy Bible"
+msgstr "Historias y una Biblia fácil"
+
+msgid "Adds a page for children to the sidebar"
+msgstr "Añade una página para niños a la barra lateral"
+
+msgid "A little friend"
+msgstr "Un pequeño amigo"
+
+msgid "An animal from the Bible. Drag it anywhere, and double-click it to meet it"
+msgstr "Un animal de la Biblia. Arrástralo adonde quieras, y haz doble clic para conocerlo"
+
+msgid "Which one"
+msgstr "Cuál"
+
+msgid "Back to the stories"
+msgstr "Volver a las historias"
+
+msgid "Stories"
+msgstr "Historias"
+
+msgid "Read it to me"
+msgstr "Léemelo"
+
+msgid "Stop reading"
+msgstr "Dejar de leer"
+
+msgid "The page before"
+msgstr "La página anterior"
+
+msgid "The next page"
+msgstr "La página siguiente"
+
+msgid "Fifty stories from the Bible, with pictures"
+msgstr "Cincuenta historias de la Biblia, con dibujos"
+
+msgid "An easy Bible"
+msgstr "Una Biblia fácil"
+
+msgid "The Bible in Basic English: the whole Bible in about a thousand easy words, in large letters. Public domain in the United States"
+msgstr "La Biblia en inglés básico: toda la Biblia en unas mil palabras fáciles, en letra grande y en inglés. De dominio público en Estados Unidos"
+
+msgid "Stories from the Bible"
+msgstr "Historias de la Biblia"
+
+msgid "Fifty stories with pictures, from the Creation to Jesus’ return, by unfoldingWord. Each can be read to you, in English"
+msgstr "Cincuenta historias con dibujos, de la Creación al regreso de Jesús, de unfoldingWord. Están en inglés, y cada una se puede escuchar"
+
+msgid "Stories for children"
+msgstr "Historias para niños"
+
+msgid "The picture for page"
+msgstr "El dibujo de la página"
+
+msgid "Read it in the Bible:"
+msgstr "Léelo en la Biblia:"
+
+msgid "Next story:"
+msgstr "Historia siguiente:"
+
+msgid "The Bible in Basic English"
+msgstr "La Biblia en inglés básico"
+
+msgid "Next:"
+msgstr "Siguiente:"
+
+msgid "Pick a book"
+msgstr "Elige un libro"
+
+msgid "Read by"
+msgstr "Leído por"
+
+msgid "Story"
+msgstr "Historia"
+
+msgid "Couldn’t play this audio file"
+msgstr "No se pudo reproducir este audio"
+
+msgid "Reading aloud needs your desktop’s voice, which isn’t running here"
+msgstr "Leer en voz alta necesita la voz de tu escritorio, que aquí no está en marcha"
+
+msgid "Read by your computer’s voice"
+msgstr "Leído por la voz de tu ordenador"
+
+msgid "fifty stories with pictures"
+msgstr "cincuenta historias con dibujos"
+
+msgid "Remove the stories"
+msgstr "Quitar las historias"

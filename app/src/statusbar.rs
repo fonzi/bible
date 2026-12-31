@@ -101,6 +101,13 @@ impl Bar {
         self.left.append(w);
     }
 
+    /// Whatever is being read aloud stops: something else is about to be.
+    pub fn hush(&self) {
+        if let Some(a) = self.aloud.borrow().as_ref().filter(|a| (a.now)().is_some_and(|n| n.playing)) {
+            (a.stop)();
+        }
+    }
+
     pub fn set_aloud(&self, a: Aloud) {
         *self.aloud.borrow_mut() = Some(a);
     }

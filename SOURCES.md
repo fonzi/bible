@@ -16,6 +16,7 @@ page lists each one, and says plainly where the app doesn't do that yet.
 | Cross-references | [OpenBible.info](https://www.openbible.info), largely from the Treasury of Scripture Knowledge | CC BY 4.0 |
 | Book introductions: the text | [Wikipedia](https://en.wikipedia.org), credited on each page | CC BY-SA 4.0 |
 | Coastlines, lakes and rivers | [Natural Earth](https://www.naturalearthdata.com) | public domain |
+| The little friends: the six animals and how they move | drawn for this app (`scripts/pets`); what each says of itself is in the verse beside it | GPL-3.0-or-later |
 | Names of languages | Debian's iso-codes | LGPL-2.1+ |
 | The sung Kyrie at the start | Kyrie XI (Orbis Factor), sung by Paterm, [Wikimedia Commons](https://commons.wikimedia.org) | CC BY-SA 3.0 |
 | The other startup sounds | made for this app from public-domain hymn tunes | GPL-3.0-or-later |
@@ -34,6 +35,8 @@ them: only names, family, tribe, time and verses.
 | Berean Standard Bible audio, read by Bob Souer | [OpenBible.com](https://openbible.com) | public domain |
 | Articles on a character, for those who choose it | [Encyclopædia Britannica, 11th edition](https://en.wikisource.org/wiki/1911_Encyclop%C3%A6dia_Britannica), 1911, from Wikisource | Public domain |
 | Articles and pictures: books, characters, the timeline, church history | [Wikipedia](https://en.wikipedia.org) and [Wikimedia Commons](https://commons.wikimedia.org) | CC BY-SA 4.0; each picture its own |
+| Stories for children: words, pictures and recordings (read by Steve Lossing) | [Open Bible Stories](https://www.openbiblestories.org), version 9, by unfoldingWord; pictures © [Sweet Publishing](https://www.sweetpublishing.com). Written for evangelism and discipleship; the app shows it as it is | CC BY-SA 4.0 |
+| The children’s Bible | The Bible in Basic English, 1949/1964, from [CrossWire](https://crosswire.org) | Public domain in the United States, as CrossWire states |
 | The Quran: text and transliteration | [Tanzil](https://tanzil.net) | Tanzil's terms |
 
 ## Written for this app, with no source given yet

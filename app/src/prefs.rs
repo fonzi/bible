@@ -82,6 +82,7 @@ impl Prefs {
         // it's easy to find
         let gg = general_group(ctx, &cfg);
         page.add(&gg);
+        page.add(&children_group(ctx, &cfg));
         page.add(&import_group(ctx));
         page.add(&updates_group(ctx, &cfg));
 
@@ -578,6 +579,59 @@ fn general_group(ctx: &Rc<Ctx>, cfg: &crate::config::Config) -> adw::Preferences
         c.save_config();
     });
     g.add(&lang);
+    g
+}
+
+/// For children: their page, and a little friend.
+fn children_group(ctx: &Rc<Ctx>, cfg: &crate::config::Config) -> adw::PreferencesGroup {
+    let t = crate::i18n::t;
+    let g = adw::PreferencesGroup::builder().title(t("For children")).build();
+    let page = switch(
+        ctx,
+        &t("Stories and an easy Bible"),
+        &t("Adds a page for children to the sidebar"),
+        cfg.children,
+        Box::new(|c, v| {
+            c.config.borrow_mut().children = v;
+            c.children_changed();
+        }),
+    );
+    page.set_widget_name("children-on");
+    g.add(&page);
+    let friend = switch(
+        ctx,
+        &t("A little friend"),
+        &t("An animal from the Bible. Drag it anywhere, and double-click it to meet it"),
+        cfg.friend,
+        Box::new(|c, v| {
+            c.config.borrow_mut().friend = v;
+            c.friend_changed();
+        }),
+    );
+    friend.set_widget_name("friend-on");
+    g.add(&friend);
+    let which = adw::ActionRow::builder().title(t("Which one")).build();
+    let row = gtk::Box::builder().spacing(4).valign(gtk::Align::Center).margin_top(6).margin_bottom(6).build();
+    let mut first: Option<gtk::ToggleButton> = None;
+    for (id, name, ..) in crate::pets::PETS {
+        let b = gtk::ToggleButton::builder().child(&crate::pets::still(id, 40)).tooltip_text(t(name)).active(cfg.friend_is == *id).css_classes(["flat", "friend-pick"]).build();
+        b.update_property(&[gtk::accessible::Property::Label(&t(name))]);
+        b.set_widget_name(&format!("friend-{id}"));
+        b.set_group(first.as_ref());
+        first.get_or_insert_with(|| b.clone());
+        let c = ctx.clone();
+        b.connect_toggled(move |b| {
+            if b.is_active() {
+                c.config.borrow_mut().friend_is = id.to_string();
+                c.save_config();
+                c.friend_changed();
+            }
+        });
+        row.append(&b);
+    }
+    which.add_suffix(&row);
+    friend.bind_property("active", &which, "sensitive").sync_create().build();
+    g.add(&which);
     g
 }
 
@@ -1090,7 +1144,7 @@ mod tests {
             };
             let titles = |gs: &[adw::PreferencesGroup]| gs.iter().map(|g| g.title().to_string()).collect::<Vec<_>>();
             let general = page("general");
-            assert_eq!(titles(&general), ["", "", "Updates"]);
+            assert_eq!(titles(&general), ["", "For children", "", "Updates"]);
             let look = page("look");
             assert_eq!(titles(&look), ["Colour", "When it opens", "While it works"]);
             let reading = page("reading");
@@ -1225,6 +1279,29 @@ mod tests {
                 assert_eq!(p.dialog.visible_page_name().as_deref(), Some(n));
                 assert!(p.dialog.visible_page().is_some_and(|pg| !pg.title().is_empty()), "{n} has a title");
             }
+        });
+    }
+
+    #[test]
+    fn a_friend_is_switched_on_and_chosen() {
+        gtk_test(|| {
+            let ctx = crate::testutil::ctx();
+            let g = children_group(&ctx, &ctx.config.borrow().clone());
+            let told = Rc::new(std::cell::Cell::new(0));
+            let n = told.clone();
+            *ctx.friend.borrow_mut() = Some(Box::new(move || n.set(n.get() + 1)));
+            let on = crate::ctx::find_named(g.upcast_ref(), "friend-on").and_downcast::<adw::SwitchRow>().unwrap();
+            assert!(!on.is_active() && !ctx.config.borrow().children, "both off to start with");
+            let lion = crate::ctx::find_named(g.upcast_ref(), "friend-lion").and_downcast::<gtk::ToggleButton>().unwrap();
+            on.set_active(true);
+            lion.set_active(true);
+            let c = crate::config::Config::load();
+            assert!(c.friend && c.friend_is == "lion" && told.get() >= 2, "saved, and shown at once");
+            on.set_active(false);
+            let mut c = ctx.config.borrow_mut();
+            c.friend_is = "raven".into();
+            drop(c);
+            ctx.save_config();
         });
     }
 

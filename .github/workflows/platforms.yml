@@ -39,7 +39,8 @@ jobs:
           bundle: bible-app.flatpak
           manifest-path: packaging/flatpak/io.github.fonzi.Bible.json
           cache-key: flatpak-${{ hashFiles('Cargo.lock', 'packaging/flatpak/*.json') }}
-          upload-artifact: false
+          # (kept a few weeks, for trying a build before its release)
+          upload-artifact: true
       - name: The bundle installs and the app starts
         run: |
           flatpak remote-add --if-not-exists --user flathub https://dl.flathub.org/repo/flathub.flatpakrepo

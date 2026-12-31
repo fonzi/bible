@@ -22,7 +22,7 @@ pub struct Playback {
 }
 
 impl Playback {
-    fn open(path: &std::path::Path, on_tick: impl Fn() + 'static, on_ended: impl Fn() + 'static, on_error: impl Fn(String) + 'static) -> Option<Rc<Playback>> {
+    pub fn open(path: &std::path::Path, on_tick: impl Fn() + 'static, on_ended: impl Fn() + 'static, on_error: impl Fn(String) + 'static) -> Option<Rc<Playback>> {
         if let Err(e) = gst::init() {
             crate::log::error(&format!("audio: GStreamer unavailable: {e}"));
             return None;
