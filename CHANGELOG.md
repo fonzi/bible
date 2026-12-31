@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.25.0
 
 - **Press a line on the family tree to read how two people are joined**: what
   one is to the other, and every verse that names them both.

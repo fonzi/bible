@@ -39,6 +39,41 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.25.0" date="2026-12-30">
+      <description>
+        <ul>
+          <li>Press a line on the family tree to read how two people are joined: what one is to the other, and every verse that names them both.</li>
+          <li>God is joined to everyone he's named with, Adam, Abraham and Moses among them: his verses are counted from STEPBible's tagged Hebrew and Greek, about 7,000 of them. A line leads from God to Jesus, whom the text calls his Son. Satan's line to Eve is dotted: Genesis says only "the serpent", and it's Revelation that calls the serpent Satan.</li>
+          <li>People who share a name say who they are, not only where: "Mary (mother of Jesus)", "James (son of Zebedee)".</li>
+          <li>God has his Wikipedia and Britannica articles too.</li>
+          <li>A book's introduction is in parts that fold: what's in the app, Wikipedia, the Encyclopædia Britannica of 1911 (every one of the 66 books has its article) and your commentaries.</li>
+          <li>Reading aloud works in the Flatpak, with your desktop's own voices.</li>
+          <li>In the verse menu, the verse you're at couldn't be seen by day. The chapter menu marks the one you're in, too.</li>
+          <li>For children, a page of their own, off until you switch it on in Preferences: Open Bible Stories, fifty stories with a picture and a few words at a time, read aloud by a real reader; and a Bible in about a thousand easy words and large letters.</li>
+          <li>A little friend, if you like: a lamb, a dove, a raven, a donkey, a lion or a great fish that lives on top of the app. Drag it anywhere and it goes the way it would, as fast as you drag it: the lamb walks, the raven flies, the donkey digs its feet in. Double-click it to read of it in the Bible. Left alone it has a snack, lies down and sleeps. It keeps still if your desktop has animations off.</li>
+          <li>A thin bar along the bottom of the window shows what's downloading, on every page: how far, how much of how much, and a way to stop it. Nothing covers the page. Leave an article while it downloads and the bar goes on.</li>
+          <li>Find in the chapter: Ctrl+F while you read opens a small box in that bar. It marks the word in the text, Enter goes from verse to verse, and one click widens it to the whole Bible. On other pages Ctrl+F still opens Search.</li>
+          <li>Point at a word and the bar tells you what it is: the Greek or Hebrew behind it and what that means, who someone is or where a place is, or a footnote's words. Select some text and it says how much. Each can be switched off in Preferences, Reading. Where it could be one of two words, it says nothing rather than guess.</li>
+          <li>Click a word and the menu starts with it: who it is, its word study, and a search for it.</li>
+          <li>Reading aloud goes with you: on other pages the bar shows what's being read, with pause and stop.</li>
+          <li>Preferences in seven short pages instead of one long one. The sources downloads come from open from a button on Downloads.</li>
+          <li>Download All at the head of every list in Downloads, with about how much there is and how much room your computer has beside it. A second list waits its turn, and what doesn't come is kept with why, to try again.</li>
+          <li>Any download can be stopped, by itself or all at once.</li>
+          <li>Get a saved article again if it's changed, one at a time or all. The one you have stays until the new one is whole.</li>
+          <li>Downloads lists the articles you have, from Wikipedia and the Britannica, with their sizes: press one to read it. Every kind has its icon in Installed as in Browse.</li>
+          <li>Browse in Downloads has everything there is: the interlinear, the church fathers, every Wikipedia and Britannica article by what it's about (books, people, angels and others, writers, events), each children's story's recording, and the audio Bible by chapter. Installed is only what you have.</li>
+          <li>The Encyclopædia Britannica of 1911 on the timeline and the church fathers, beside Wikipedia. Jesus, Paul, Peter and others are found under the names it gives them, and its pictures, passed over until now, come too.</li>
+          <li>The bottom bar stays on the verse map and the cross-references: what you're at, how many there are in all, and whose they are.</li>
+          <li>A Bible with only a few cross-references of its own (the ASV has 11) shows the built-in ones too, and says so. A verse with none no longer leaves the page blank.</li>
+          <li>Recording or computer's voice is one switch at the top of the player. It goes on from about the same place.</li>
+          <li>Before the first Bible downloads, the welcome says that in some countries having one is restricted. It shows every opening screen and animation.</li>
+          <li>The menu on a verse is laid out anew: the word you pressed, then colours, then note, commentary and cross-references.</li>
+          <li>In the children's stories, covers come first and show that they're on their way; press a picture to see it large and save it; find a story by its words. The easy Bible has its book and chapter at the top, and the little friend opens there. Double-click the friend to give it a snack.</li>
+          <li>A line that fills beside every download, so a slow one never looks stuck.</li>
+          <li>A saved picture is named for what it is, "Moses - …", where every one from Wikipedia was "Picture".</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.24.0" date="2026-12-29">
       <description>
         <ul>
@@ -421,13 +456,6 @@
         <ul>
           <li>Fixed: Hebrew word details read the last letter of a noun's code twice, so a construct noun showed as "masculine plural common, construct"; it now reads "masculine plural, construct".</li>
           <li>Under the hood: a code cleanup with no visible change. Pages no longer call each other directly, the largest functions were split into smaller parts, unused code was removed, and the README has a diagram of how the app fits together, which the tests now check against the code. About 35 new tests.</li>
-        </ul>
-      </description>
-    </release>
-    <release version="0.11.1" date="2026-11-27">
-      <description>
-        <ul>
-          <li>Fixed: choosing another Bible in the cross-reference views' version menu froze the app. A new automatic test switches Bibles there on every build.</li>
         </ul>
       </description>
     </release>
