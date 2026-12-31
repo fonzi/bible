@@ -95,6 +95,8 @@ pub struct Config {
     pub read_aloud: bool,
     /// a speech-dispatcher voice by name; empty: the text's language picks
     pub voice: String,
+    /// the language that voice speaks: other languages keep their own
+    pub voice_lang: String,
     /// -100 (slowest) to 100 (fastest)
     pub speech_rate: i32,
     /// a recording plays instead of the voice where there is one
@@ -234,6 +236,7 @@ impl Default for Config {
             feast_seen: String::new(),
             read_aloud: true,
             voice: String::new(),
+            voice_lang: String::new(),
             speech_rate: 0,
             use_recordings: true,
             narrated: false,

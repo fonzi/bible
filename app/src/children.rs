@@ -235,6 +235,24 @@ impl Children {
         v.next.connect_clicked(move |_| f());
         let f = on(|v| if v.is_reading() { v.quiet() } else { v.read_to_me() });
         v.listen.connect_clicked(move |_| f());
+        // the media keys, while it's what's being heard
+        let (a, b, c) = (Rc::downgrade(&v), Rc::downgrade(&v), Rc::downgrade(&v));
+        v.ctx.bar().set_aloud("children", crate::statusbar::Aloud {
+            now: Box::new(move || {
+                let v = a.upgrade().filter(|v| v.is_reading())?;
+                Some(crate::statusbar::Now { title: v.title.title().to_string(), who: t("read aloud"), playing: true, far: None })
+            }),
+            toggle: Box::new(move || {
+                if let Some(v) = b.upgrade() {
+                    if v.is_reading() { v.quiet() } else { v.read_to_me() }
+                }
+            }),
+            stop: Box::new(move || {
+                if let Some(v) = c.upgrade() {
+                    v.quiet();
+                }
+            }),
+        });
         // elsewhere, it's quiet
         let f = on(|v| v.quiet());
         v.root.connect_unmap(move |_| f());
@@ -633,7 +651,10 @@ impl Children {
             }
         }
         self.stack.set_visible_child_name("story");
-        self.words.announce(&p.words, gtk::AccessibleAnnouncementPriority::Low);
+        // (being read to you, it's heard once)
+        if !self.is_reading() {
+            self.words.announce(&p.words, gtk::AccessibleAnnouncementPriority::Low);
+        }
     }
 
     fn go_to(&self, book: &str, chapter: u16) {
@@ -789,7 +810,7 @@ impl Children {
     /// A story in its own reader's voice, got the first time; their Bible,
     /// and a story whose recording can't be had, in the computer's.
     fn read_to_me(self: &Rc<Self>) {
-        self.ctx.bar().hush();
+        self.ctx.bar().begin("children");
         self.follows.set(true);
         self.asked.set(self.asked.get() + 1);
         let asked = self.asked.get();
@@ -882,10 +903,7 @@ impl Children {
             self.quiet();
             return self.ctx.toast(&t("Reading aloud needs your desktop’s voice, which isn’t running here"));
         }
-        let way = {
-            let c = self.ctx.config.borrow();
-            crate::speech::Way { rate: c.speech_rate, voice: c.voice.clone(), language: "en".into() }
-        };
+        let way = crate::speech::Way::of(&self.ctx.config.borrow(), "en");
         let w = self.me.borrow().clone();
         self.speaker.speak(what, way, move |n| {
             let Some(v) = w.upgrade() else { return };

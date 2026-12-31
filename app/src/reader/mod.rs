@@ -803,6 +803,11 @@ impl Reader {
         // on an arrow, you're turning chapters; in a box or another
         // window's page, you're doing something else
         let busy = gtk::prelude::GtkWindowExt::focus(&win).is_some_and(|f| f.is_mapped() && (self.arrows.iter().any(|a| f == *a) || f.is::<gtk::Text>() || f.is::<gtk::TextView>() || f.ancestor(adw::Dialog::static_type()).is_some()));
+        // read on into the next chapter, it's heard already: said as well, and
+        // with the keyboard put on verse 1, two voices spoke at once
+        if self.player.is_reading() {
+            return;
+        }
         if self.state.borrow().chapter > 0 {
             self.ctx.say(&self.passage_names.borrow().0.clone());
         }

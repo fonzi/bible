@@ -181,6 +181,8 @@ pub struct Player {
     on_verse: RefCell<Option<Box<dyn Fn(u16)>>>,
     /// the module being read
     module: RefCell<String>,
+    /// and the language it's in
+    lang: RefCell<String>,
 }
 
 /// Whether the desktop's voice reads `module`: reading aloud is on and
@@ -355,6 +357,7 @@ impl Player {
             c.config.borrow_mut().speech_rate = s.value().round() as i32;
             c.save_config();
         });
+        speed.set_widget_name("player-speed-scale");
         speed_row.append(&gtk::Label::new(Some("Slower")));
         speed_row.append(&speed);
         speed_row.append(&gtk::Label::new(Some("Faster")));
@@ -457,6 +460,7 @@ impl Player {
             from: Cell::new(None),
             this_one: Cell::new(false),
             resume: Cell::new(None),
+            lang: RefCell::default(),
             speaker: crate::speech::Speaker::new(),
             verses: RefCell::new(None),
             on_verse: RefCell::new(None),
@@ -515,6 +519,18 @@ impl Player {
             }
         });
         let w = Rc::downgrade(&p);
+        // (once the hand has stopped: each change begins the verse again)
+        let turn = Rc::new(Cell::new(0u32));
+        speed.connect_value_changed(move |_| {
+            turn.set(turn.get().wrapping_add(1));
+            let (w, turn, mine) = (w.clone(), turn.clone(), turn.get());
+            glib::timeout_add_local_once(std::time::Duration::from_millis(350), move || {
+                if let Some(p) = w.upgrade().filter(|_| turn.get() == mine) {
+                    p.speaker.change(p.way());
+                }
+            });
+        });
+        let w = Rc::downgrade(&p);
         close.connect_clicked(move |_| {
             if let Some(p) = w.upgrade() {
                 p.hide();
@@ -567,9 +583,9 @@ impl Player {
         if verses.is_empty() {
             return;
         }
-        let cfg = self.ctx.config.borrow();
-        let way = crate::speech::Way { rate: cfg.speech_rate, voice: cfg.voice.clone(), language: lang };
-        drop(cfg);
+        self.ctx.bar().begin("reader");
+        *self.lang.borrow_mut() = lang;
+        let way = self.way();
         let w = self.me.borrow().clone();
         // a voice that "reads" every verse in a blink said nothing at all
         let (began, least) = (std::time::Instant::now(), std::time::Duration::from_millis(80 * verses.len() as u64));
@@ -577,8 +593,11 @@ impl Player {
             let Some(p) = w.upgrade() else { return };
             let failed = v == crate::speech::FAILED;
             let v = if failed { 0 } else { v };
+            // where it goes on from, if it's paused; at the end, nowhere
+            p.at.set(v);
+            // (Preferences may have changed how it reads)
             if v > 0 {
-                p.at.set(v);
+                p.speaker.change(p.way());
             }
             if failed {
                 let c = p.ctx.clone();
@@ -609,6 +628,16 @@ impl Player {
             }
         });
         self.set_playing_icon(true);
+    }
+
+    fn way(&self) -> crate::speech::Way {
+        crate::speech::Way::of(&self.ctx.config.borrow(), &self.lang.borrow())
+    }
+
+    /// Whether it's reading, or about to go on into the next chapter: what's
+    /// on the page is heard already, and needn't be told as well.
+    pub fn is_reading(&self) -> bool {
+        self.autoplay.get() || self.speaker.is_speaking() || self.media.borrow().as_ref().is_some_and(|m| m.is_playing())
     }
 
     /// Into the next chapter (or the one before) and on reading there. At
@@ -683,11 +712,23 @@ impl Player {
     fn stop_voice(&self) {
         if self.speaker.is_speaking() {
             self.speaker.stop();
+            // paused: it goes on from this verse, unless you pick another
+            if self.at.get() > 0 {
+                let on = self.verses.borrow().as_ref().map_or(0, |f| f().1);
+                self.from.set(Some((self.at.get(), on)));
+            }
             if let Some(f) = self.on_verse.borrow().as_ref() {
                 f(0);
             }
         }
         self.set_playing_icon(false);
+        // the recording came while the voice stood in for it: it's ready now
+        if self.stands_in.get() && !self.voice.get() && !self.autoplay.get() {
+            let (_, book, chapter, _) = self.current.borrow().clone();
+            if audio::path(self.source(), &book, chapter).is_file() {
+                self.load(true);
+            }
+        }
     }
 
     /// Hook up GNOME's media controls (MPRIS) once the app is on the bus.
@@ -709,6 +750,14 @@ impl Player {
     /// A media key, or a button in GNOME's panel.
     fn asked(&self, cmd: crate::mpris::Command) {
         use crate::mpris::Command as C;
+        // a children's story is being heard: the keys are for it
+        if cmd != C::Raise && self.ctx.bar().other_than("reader", &cmd) {
+            return;
+        }
+        // (closed, it doesn't read with nothing to show for it)
+        if matches!(cmd, C::PlayPause | C::Play) {
+            self.show();
+        }
         match cmd {
             C::PlayPause => self.toggle(),
             C::Play => self.start(),
@@ -760,6 +809,10 @@ impl Player {
         if self.speaker.is_speaking() {
             return Some(crate::statusbar::Now { title, who: crate::i18n::t("read aloud"), playing: true, far: None });
         }
+        if self.by_voice() && self.from.get().is_some() && self.is_shown() {
+            // paused: the way to go on stays where it was
+            return Some(crate::statusbar::Now { title, who: crate::i18n::t("read aloud"), playing: false, far: None });
+        }
         let m = self.media.borrow().clone()?;
         let (at, of) = (m.timestamp(), m.duration());
         // (one that was only opened isn't being heard)
@@ -774,11 +827,24 @@ impl Player {
     /// Reading aloud ends, from wherever you are.
     pub fn quiet(&self) {
         self.stop_voice();
+        self.from.set(None);
+        self.at.set(0);
         if let Some(m) = self.media.borrow().as_ref() {
             m.pause();
             m.seek(0);
         }
         self.set_playing_icon(false);
+    }
+
+    #[cfg(test)]
+    pub fn set_by_voice(&self) {
+        self.voice.set(true);
+    }
+
+    /// The verse the voice is at.
+    #[cfg(test)]
+    pub fn verse(&self) -> u16 {
+        self.at.get()
     }
 
     pub fn is_shown(&self) -> bool {
@@ -1043,6 +1109,7 @@ impl Player {
             return;
         }
         if let Some(m) = self.media() {
+            self.ctx.bar().begin("reader");
             if m.is_ended() {
                 m.seek(0);
             }
@@ -1073,8 +1140,10 @@ impl Player {
         } else {
             "media-playback-start-symbolic"
         });
-        self.play
-            .set_tooltip_text(Some(if playing { "Pause" } else { "Play" }));
+        let does = crate::i18n::t(if playing { "Pause" } else { "Play" });
+        self.play.set_tooltip_text(Some(&does));
+        // (its name, too: a screen reader said "Play" of it all along)
+        self.play.update_property(&[gtk::accessible::Property::Label(&does)]);
     }
 
     pub fn toggle(&self) {
@@ -1198,7 +1267,7 @@ impl Player {
             let quiet = !p.voice.get() && !p.speaker.is_speaking() && !p.media.borrow().as_ref().is_some_and(|m| m.is_playing());
             let load = |play: bool| {
                 if quiet {
-                    p.autoplay.set(play && (&now.0, &now.1, now.2) == (&sid, &book, chapter));
+                    p.autoplay.set(play && p.is_shown() && !p.ctx.bar().is_other("reader") && (&now.0, &now.1, now.2) == (&sid, &book, chapter));
                     p.load(p.source().url(&now.1, now.2).is_some());
                 }
             };
@@ -1225,7 +1294,7 @@ impl Player {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use gtk::prelude::*;
 
     #[test]
@@ -1358,7 +1427,7 @@ mod tests {
 
     /// spd-say's stand-in: reads its input, then runs `body`.
     #[cfg(unix)]
-    fn voice(name: &str, body: &str) {
+    pub(crate) fn voice(name: &str, body: &str) {
         use std::os::unix::fs::PermissionsExt;
         let d = std::env::temp_dir().join(format!("bible-voice-{}-{name}", std::process::id()));
         std::fs::create_dir_all(&d).unwrap();
@@ -1508,6 +1577,43 @@ mod tests {
             bible_sword::install::set_offline(false);
             assert!(speaking && sens && !dl, "Play {sens}, Download shown {dl}");
             assert_eq!(icon.as_deref(), Some("media-playback-pause-symbolic"));
+        });
+    }
+
+    /// QA, 31 December: Pause in the bottom bar took its own Play away; the
+    /// media keys read with no player to be seen; a recording that came while
+    /// the voice stood in was passed over; and the button's name stayed "Play".
+    #[cfg(unix)]
+    #[test]
+    fn paused_it_waits_where_it_was_and_the_media_keys_show_the_player() {
+        use crate::mpris::Command as C;
+        with_voice(|p| {
+            voice("pause", "sleep 0.1");
+            p.set_verses(|| ((1..=40).map(|v| (v, format!("verse {v}"))).collect(), 0, "en".into()));
+            p.asked(C::Play);
+            assert!(p.is_shown() && p.speaker.is_speaking());
+            for _ in 0..100 {
+                wait(20);
+                if p.at.get() >= 4 {
+                    break;
+                }
+            }
+            p.asked(C::Pause);
+            let at = p.from.get().expect("where it goes on from").0;
+            assert!(at >= 4 && p.now().is_some_and(|n| !n.playing), "still there, to go on");
+            p.toggle();
+            wait(150);
+            assert!(p.now().is_some_and(|n| n.playing) && p.at.get() >= at, "on from {at}, at {}", p.at.get());
+            // stopped, it's over
+            p.quiet();
+            assert!(p.now().is_none() && p.from.get().is_none());
+            // one thing at a time: a story begins, and the Bible stops
+            let (a, b, c) = (p.clone(), p.clone(), p.clone());
+            p.ctx.bar().set_aloud("reader", crate::statusbar::Aloud { now: Box::new(move || a.now()), toggle: Box::new(move || b.toggle()), stop: Box::new(move || c.quiet()) });
+            p.toggle();
+            wait(50);
+            p.ctx.bar().begin("children");
+            assert!(!p.speaker.is_speaking());
         });
     }
 }

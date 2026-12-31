@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- **A note you write while the chapter is read aloud stays on its verse.** It
+  could be saved on the verse being read instead.
+- **Reading aloud and the Orca screen reader get along.** What Orca says no
+  longer loses the rest of a verse, Stop stops only the Bible, and what's being
+  read isn't said a second time.
+- **One thing is heard at a time**, and the media keys are for it. Paused, it
+  waits in the bar at the bottom where it was. A new speed is heard at once,
+  and closing the app ends the voice.
+- Each of your computer's voices is listed once, your languages first, and a
+  voice you've picked reads its own language.
+- **A right click on the little friend** gives you another, or none. The donkey
+  has a mind of its own and sometimes runs from the pointer.
+- The easy Bible is under Stories for children in Downloads, too.
+- "Follow my reading" is gone: the side panel stays on the verse you click, and
+  says so when you've read on.
 - **Someone's own Wikipedia article**: the best known have theirs written in, so
   Joseph the husband of Mary gets "Saint Joseph". For others the app looks in
   more places, and when it can't be sure which article is theirs it shows you

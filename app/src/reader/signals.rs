@@ -38,7 +38,7 @@ pub(super) fn connect(r: Rc<Reader>, ctx: &Rc<Ctx>, c: Controls) -> Rc<Reader> {
     // the bar at the bottom has the player wherever else you go
     let now = |r: &Rc<Reader>| Rc::downgrade(&r.player);
     let (a, b, c2) = (now(&r), now(&r), now(&r));
-    ctx.bar().set_aloud(crate::statusbar::Aloud {
+    ctx.bar().set_aloud("reader", crate::statusbar::Aloud {
         now: Box::new(move || a.upgrade().and_then(|p| p.now())),
         toggle: Box::new(move || {
             if let Some(p) = b.upgrade() {
@@ -441,12 +441,11 @@ fn menus(r: &Rc<Reader>, ctx: &Rc<Ctx>, c: &Controls) {
         });
         let w = Rc::downgrade(r);
         r.player.set_on_verse(move |v| {
+            // (it's marked, and the verse you're on stays yours: a note being
+            // written went to the verse being read. The player knows where it
+            // was, to go on from there)
             if let Some(r) = w.upgrade() {
                 r.mark_reading(v);
-                // stopped and started again, it goes on from here
-                if v > 0 {
-                    r.state.borrow_mut().sel = v;
-                }
             }
         });
         let w = Rc::downgrade(r);

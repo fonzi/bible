@@ -534,8 +534,11 @@ pub fn build(app: &adw::Application, present: bool) -> Rc<Ctx> {
     // a note typed just now is saved however the app closes: its window
     // closed, Ctrl+Q, or the restart after an update
     let secs = sections.clone();
+    let c = ctx.clone();
     window.connect_close_request(move |_| {
         secs.iter().for_each(|s| s.keep());
+        // (the voice went on to the end of its verse with the app gone)
+        c.bar().silence();
         gtk::glib::Propagation::Proceed
     });
     let secs = sections.clone();

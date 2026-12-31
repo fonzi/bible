@@ -951,6 +951,46 @@ fn back_finds_what_you_had_read_to() {
     });
 }
 
+/// QA, 31 December: a note typed while the chapter was read aloud was saved on
+/// the verse being read ("3:5 FIRSTVERSE note ADDED"), not on its own.
+#[cfg(unix)]
+#[test]
+fn a_note_stays_on_its_verse_while_the_chapter_is_read_aloud() {
+    gtk_test(|| {
+        let _one = crate::speech::tests::ONE.lock().unwrap_or_else(|e| e.into_inner());
+        let (c, r) = fresh();
+        let win = crate::testutil::in_window(&r.root);
+        c.config.borrow_mut().read_aloud = true;
+        r.open(&Ref::new("John", 3, 2));
+        wait(300);
+        r.panel_stack.set_visible_child_name("notes");
+        wait(100);
+        crate::audio::tests::voice("note", "sleep 0.15");
+        r.player.set_by_voice();
+        r.player.play_now();
+        let heard = std::rc::Rc::new(std::cell::Cell::new(0));
+        for _ in 0..200 {
+            wait(20);
+            heard.set(r.player.verse());
+            if heard.get() >= 5 {
+                break;
+            }
+        }
+        let (sel, title) = (r.state.borrow().sel, r.panel_ref.text().to_string());
+        r.note_view.buffer().set_text("on verse two");
+        wait(1200);
+        r.player.quiet();
+        let n = c.notes().load("John", 3);
+        *crate::speech::tests::STAND_IN.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        win.close();
+        clean(&c);
+        assert!(heard.get() >= 5, "the voice went on to {}", heard.get());
+        assert_eq!((sel, title.as_str()), (2, "John 3:2"), "the panel stays on your verse");
+        assert_eq!(n.notes.get(&2).map(|t| t.trim()), Some("on verse two"));
+        assert_eq!(n.notes.len(), 1, "and on no other: {:?}", n.notes);
+    });
+}
+
 /// QA: left open on your notes, with no commentary installed, the side panel
 /// came back closed.
 #[test]

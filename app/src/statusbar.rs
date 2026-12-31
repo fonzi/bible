@@ -41,7 +41,10 @@ pub struct Bar {
     /// what the page itself says, on the left
     says: gtk::Label,
     pages: RefCell<std::collections::HashMap<&'static str, (String, String)>>,
-    aloud: RefCell<Option<Aloud>>,
+    /// everything that can read aloud, and the one that did last. Only one is
+    /// ever heard: when one begins, the others stop
+    aloud: RefCell<Vec<(&'static str, Rc<Aloud>)>>,
+    heard: Cell<&'static str>,
     aloud_box: gtk::Box,
     play: gtk::Button,
     name: gtk::Label,
@@ -83,11 +86,11 @@ impl Bar {
         left.append(&says);
         let root = gtk::Revealer::builder().transition_type(gtk::RevealerTransitionType::SlideUp).child(&b).build();
         root.set_widget_name("status-bar");
-        let bar = Rc::new(Bar { root, left, right, says, pages: RefCell::default(), aloud: RefCell::default(), aloud_box, play, name, line, turn: Cell::new(0) });
+        let bar = Rc::new(Bar { root, left, right, says, pages: RefCell::default(), aloud: RefCell::default(), heard: Cell::new("reader"), aloud_box, play, name, line, turn: Cell::new(0) });
         let w = Rc::downgrade(&bar);
         bar.play.connect_clicked(move |_| {
             if let Some(b) = w.upgrade() {
-                if let Some(a) = b.aloud.borrow().as_ref() {
+                if let Some(a) = b.now_heard() {
                     (a.toggle)();
                 }
             }
@@ -95,7 +98,7 @@ impl Bar {
         let w = Rc::downgrade(&bar);
         stop.connect_clicked(move |_| {
             if let Some(b) = w.upgrade() {
-                if let Some(a) = b.aloud.borrow().as_ref() {
+                if let Some(a) = b.now_heard() {
                     (a.stop)();
                 }
             }
@@ -120,16 +123,50 @@ impl Bar {
         self.pages.borrow().get(id).cloned().unwrap_or_default()
     }
 
-    /// Whatever is being read aloud stops: something else is about to be.
-    pub fn hush(&self) {
-        // (paused too: its Play button would start it over the other)
-        if let Some(a) = self.aloud.borrow().as_ref().filter(|a| (a.now)().is_some()) {
+    pub fn set_aloud(&self, who: &'static str, a: Aloud) {
+        let mut all = self.aloud.borrow_mut();
+        all.retain(|x| x.0 != who);
+        all.push((who, Rc::new(a)));
+    }
+
+    fn now_heard(&self) -> Option<Rc<Aloud>> {
+        self.aloud.borrow().iter().find(|a| a.0 == self.heard.get()).map(|a| a.1.clone())
+    }
+
+    /// This one is about to be heard: whatever else is, or is paused, stops.
+    pub fn begin(&self, who: &'static str) {
+        self.heard.set(who);
+        self.hush(who);
+    }
+
+    fn hush(&self, but: &str) {
+        let others: Vec<_> = self.aloud.borrow().iter().filter(|a| a.0 != but).map(|a| a.1.clone()).collect();
+        for a in others.iter().filter(|a| (a.now)().is_some()) {
             (a.stop)();
         }
     }
 
-    pub fn set_aloud(&self, a: Aloud) {
-        *self.aloud.borrow_mut() = Some(a);
+    /// The app is closing: nothing goes on speaking after it.
+    pub fn silence(&self) {
+        self.hush("");
+    }
+
+    /// Something other than this is being heard.
+    pub fn is_other(&self, than: &str) -> bool {
+        self.heard.get() != than && self.now_heard().is_some_and(|a| (a.now)().is_some())
+    }
+
+    /// A media key is for whatever is being heard. True if that isn't `than`,
+    /// and it's been done.
+    pub fn other_than(&self, than: &str, cmd: &crate::mpris::Command) -> bool {
+        if !self.is_other(than) {
+            return false;
+        }
+        use crate::mpris::Command as C;
+        if let Some(a) = self.now_heard().filter(|_| matches!(cmd, C::PlayPause | C::Pause)) {
+            (a.toggle)();
+        }
+        true
     }
 
     /// A new thing pointed at: what's told of it later carries this number.
@@ -167,7 +204,8 @@ impl Bar {
         let at = ctx.stack.get().and_then(|s| s.visible_child_name()).unwrap_or_default();
         let reading = at == "bible";
         // (the reader has the player itself)
-        let now = if reading { None } else { self.aloud.borrow().as_ref().and_then(|a| (a.now)()) };
+        // (and the children's page its button)
+        let now = if reading || at == "children" { None } else { self.now_heard().and_then(|a| (a.now)()) };
         self.aloud_box.set_visible(now.is_some());
         if let Some(n) = now {
             self.name.set_markup(&format!("<b>{}</b>  {}", glib::markup_escape_text(&n.title), glib::markup_escape_text(&n.who)));
@@ -243,7 +281,7 @@ mod tests {
             let bar = Bar::new();
             let on = Rc::new(Cell::new(0));
             let (o, o2, o3) = (on.clone(), on.clone(), on.clone());
-            bar.set_aloud(Aloud {
+            bar.set_aloud("reader", Aloud {
                 now: Box::new(move || (o.get() < 2).then(|| Now { title: "John 3".into(), who: "a voice".into(), playing: o.get() == 0, far: Some(0.4) })),
                 toggle: Box::new(move || o2.set(1)),
                 stop: Box::new(move || o3.set(2)),

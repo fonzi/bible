@@ -828,7 +828,11 @@ fn read_aloud_group(ctx: &Rc<Ctx>, cfg: &crate::config::Config) -> adw::Preferen
     let c = ctx.clone();
     voice.connect_selected_notify(move |r| {
         let i = r.selected() as usize;
-        c.config.borrow_mut().voice = if i == 0 { String::new() } else { voices.get(i - 1).map(|v| v.name.clone()).unwrap_or_default() };
+        let picked = i.checked_sub(1).and_then(|i| voices.get(i)).map(|v| (v.name.clone(), v.language.clone())).unwrap_or_default();
+        {
+            let mut c = c.config.borrow_mut();
+            (c.voice, c.voice_lang) = picked;
+        }
         c.save_config();
     });
     g.add(&voice);

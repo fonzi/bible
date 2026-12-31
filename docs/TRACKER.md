@@ -404,6 +404,18 @@ once its test is in the app's own suite.
 | 365 | Joseph, Mary's husband, was said to have no Wikipedia article | owner | medium |
 | 366 | Jesus had no lines back to Moses, Abraham and David on the tree | owner | medium |
 | 367 | The Journey page was too tall for a small window with larger letters | CI | medium |
+| 368 | A note written while the chapter was read aloud was saved on the verse being read | QA, 0.25 | high |
+| 369 | What Orca said lost the rest of a verse, and Stop silenced Orca | QA, 0.25 | high |
+| 370 | A story page, and the next chapter, were said by Orca while the voice read them | QA, 0.25 | high |
+| 371 | The media keys started the Bible over a children's story, or with no player to be seen | QA, 0.25 | high |
+| 372 | Pause in the bottom bar took its own Play away | QA, 0.25 | medium |
+| 373 | The speed did nothing until stopped and started | QA, 0.25 | medium |
+| 374 | A reading begun right after a stop lost its first verse | QA, 0.25 | medium |
+| 375 | A recording that came while the voice stood in was passed over | QA, 0.25 | medium |
+| 376 | Words the text has in brackets weren't read | QA, 0.25 | medium |
+| 377 | The player's button was called Play while it read | QA, 0.25 | medium |
+| 378 | The voice went on after the window closed; a picked voice read every language | QA, 0.25 | low |
+| 379 | The computer's voices were listed a hundred times over | owner, 0.25 | medium |
 
 ## Open
 
