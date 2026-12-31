@@ -453,7 +453,7 @@ fn menus(r: &Rc<Reader>, ctx: &Rc<Ctx>, c: &Controls) {
         ctx.set_play_audio(move |book, chapter| {
             if let Some(r) = w.upgrade() {
                 r.open(&Ref::new(book, chapter, 0));
-                r.player.play_now();
+                r.player.play_recording();
             }
         });
     }

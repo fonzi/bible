@@ -24,9 +24,13 @@ pub struct LibraryView {
     /// the Installed tab's categories, as in Browse, and the one picked
     inst_cats: gtk::ListBox,
     inst_cat: RefCell<Option<String>>,
+    /// a category with nothing here: said, with the way to Browse
+    inst_none: adw::PreferencesGroup,
+    /// something came or went since Browse was drawn
+    stale: std::cell::Cell<bool>,
     /// the downloads as last listed
     turn: std::cell::Cell<u64>,
-    marks: RefCell<BTreeMap<String, (&'static str, Option<usize>)>>,
+    marks: RefCell<BTreeMap<String, (String, Option<usize>)>>,
     /// the saved articles, as last listed
     articles: RefCell<Vec<String>>,
     browse_box: gtk::Box,
@@ -177,14 +181,60 @@ fn is_topical(conf: &bible_sword::conf::Conf) -> bool {
     Kind::from_conf(conf) == Kind::Lexicon && (name.contains("nave") || name.contains("torrey") || desc.contains("topical"))
 }
 
-fn browse_label(key: u8, conf: &bible_sword::conf::Conf) -> &'static str {
+/// The kinds of work a catalogue has, in the order both lists have them.
+/// (Works of no known kind come after, when there are any.)
+const WORKS: [u8; 8] = [0, 1, 2, 3, 4, TOPICAL_KEY, 6, 7];
+const UNKNOWN: u8 = 5;
+
+fn browse_label(key: u8) -> &'static str {
     match key {
+        0 => Kind::Bible.label(),
+        1 => Kind::Commentary.label(),
+        2 => Kind::Book.label(),
+        3 => Kind::Devotional.label(),
+        4 => Kind::Lexicon.label(),
         TOPICAL_KEY => "Topical indexes",
         6 => "Maps and pictures",
         7 => "Other traditions",
-        _ => Kind::from_conf(conf).label(),
+        _ => Kind::Other.label(),
     }
 }
+
+/// A category's name and icon: the same in Installed and in Browse.
+fn named(key: u8) -> (String, &'static str) {
+    if more::KINDS.contains(&key) {
+        (more::name(key), more::icon(key))
+    } else {
+        (crate::i18n::t(browse_label(key)), browse_icon(key))
+    }
+}
+
+/// A row of either tab's category list.
+fn cat_row(list: &gtk::ListBox, id: &str, title: &str, icon: &str, n: Option<usize>) -> gtk::ListBoxRow {
+    let b = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+    b.append(&gtk::Image::from_icon_name(icon));
+    let l = gtk::Label::new(Some(title));
+    l.set_xalign(0.0);
+    l.set_hexpand(true);
+    l.set_ellipsize(gtk::pango::EllipsizeMode::End);
+    b.append(&l);
+    if let Some(n) = n {
+        let c = gtk::Label::new(Some(&n.to_string()));
+        c.add_css_class("dim-label");
+        c.add_css_class("numeric");
+        b.append(&c);
+    }
+    let row = gtk::ListBoxRow::new();
+    row.set_widget_name(id);
+    row.set_child(Some(&b));
+    list.append(&row);
+    row
+}
+
+/// How wide the list of categories is: the longest name and its count.
+const CATS: i32 = 290;
+/// What's coming down now, above Installed's categories.
+const NOW: &str = "now";
 
 fn kind_order(k: Kind) -> u8 {
     match k {
@@ -233,8 +283,8 @@ fn article_on(key: &str) -> String {
 impl LibraryView {
     /// A group of the Installed tab's icon, and how many of it are here,
     /// where it lists what isn't here too.
-    fn mark(&self, g: &adw::PreferencesGroup, icon: &'static str, here: Option<usize>) {
-        self.marks.borrow_mut().insert(g.title().to_string(), (icon, here));
+    fn mark(&self, g: &adw::PreferencesGroup, id: String, here: Option<usize>) {
+        self.marks.borrow_mut().insert(g.title().to_string(), (id, here));
     }
 
     /// The legal notice shows until it has been read once ("Understood").
@@ -252,7 +302,7 @@ impl LibraryView {
         let inst_cat_scroll = gtk::ScrolledWindow::builder()
             .child(&inst_cats)
             .hscrollbar_policy(gtk::PolicyType::Never)
-            .width_request(250)
+            .width_request(CATS)
             .build();
         let inst_page = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         inst_page.append(&inst_cat_scroll);
@@ -345,23 +395,26 @@ impl LibraryView {
         let cat_scroll = gtk::ScrolledWindow::builder()
             .child(&cat_list)
             .hscrollbar_policy(gtk::PolicyType::Never)
-            .width_request(250)
+            .width_request(CATS)
             .build();
         let list_page = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         list_page.append(&cat_scroll);
         list_page.append(&gtk::Separator::new(gtk::Orientation::Vertical));
-        list_scroll.set_hexpand(true);
-        list_page.append(&list_scroll);
-        browse_stack.add_named(&list_page, Some("list"));
+        // the search is over the list, not over the categories: they stay
+        // where they are from one tab to the other, and while it's loading
+        browse_stack.add_named(&list_scroll, Some("list"));
         browse_stack.set_visible_child_name("list");
-        let browse_box = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        browse_stack.set_vexpand(true);
         let bar_clamp = adw::Clamp::builder().maximum_size(860).child(&bar).build();
         bar_clamp.set_margin_top(12);
         bar_clamp.set_margin_start(12);
         bar_clamp.set_margin_end(12);
-        bar_clamp.set_margin_bottom(12);
-        browse_box.append(&bar_clamp);
-        browse_box.append(&browse_stack);
+        let right = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        right.set_hexpand(true);
+        right.append(&bar_clamp);
+        right.append(&browse_stack);
+        list_page.append(&right);
+        let browse_box = list_page;
         stack.add_titled_with_icon(
             &browse_box,
             Some("browse"),
@@ -411,12 +464,23 @@ impl LibraryView {
         root.add_top_bar(&header);
         root.set_content(Some(&content));
 
+        let inst_none = adw::PreferencesGroup::new();
+        inst_none.set_visible(false);
+        let none = adw::ActionRow::builder().title(crate::i18n::t("None of these are here yet")).build();
+        let browse = gtk::Button::builder().label(crate::i18n::t("Browse")).valign(gtk::Align::Center).build();
+        browse.set_widget_name("browse-these");
+        none.add_suffix(&browse);
+        inst_none.add(&none);
+        installed.add(&inst_none);
+
         let v = Rc::new(LibraryView {
             ctx: ctx.clone(),
             root,
             installed,
             inst_cats: inst_cats.clone(),
             inst_cat: RefCell::new(None),
+            inst_none: inst_none.clone(),
+            stale: std::cell::Cell::new(false),
             turn: std::cell::Cell::new(0),
             marks: RefCell::default(),
             articles: RefCell::default(),
@@ -438,6 +502,19 @@ impl LibraryView {
             me: RefCell::new(std::rc::Weak::new()),
         });
         *v.me.borrow_mut() = Rc::downgrade(&v);
+        let w = Rc::downgrade(&v);
+        v.tabs.connect_visible_child_name_notify(move |_| {
+            if let Some(v) = w.upgrade() {
+                v.catch_up();
+            }
+        });
+        let w = Rc::downgrade(&v);
+        browse.connect_clicked(move |_| {
+            let Some(v) = w.upgrade() else { return };
+            v.category.set(v.inst_cat.borrow().as_ref().and_then(|c| c.strip_prefix('k')?.parse().ok()));
+            v.render_browse();
+            v.tabs.set_visible_child_name("browse");
+        });
         let w = Rc::downgrade(&v);
         fetch.connect_clicked(move |_| {
             if let Some(v) = w.upgrade() {
@@ -541,12 +618,14 @@ impl LibraryView {
         self.turn.set(crate::jobs::turn());
         if let Some((g, n)) = crate::jobs::list(&self.ctx) {
             g.set_widget_name("libgroup");
-            self.mark(&g, "folder-download-symbolic", Some(n));
+            self.mark(&g, NOW.into(), Some(n));
             self.installed.add(&g);
         }
         if lib.modules.is_empty() {
             let g = adw::PreferencesGroup::new();
             g.set_widget_name("libgroup");
+            g.set_title(&crate::i18n::t(browse_label(0)));
+            self.mark(&g, "k0".into(), Some(0));
             let row = adw::ActionRow::builder()
                 .title(crate::i18n::t("Nothing installed yet").as_str())
                 .subtitle(crate::i18n::t("Open Browse to download Bibles, commentaries and books.").as_str())
@@ -560,8 +639,8 @@ impl LibraryView {
             let g = adw::PreferencesGroup::new();
             g.set_widget_name("libgroup");
             let key = browse_key(&mods[0].conf);
-            g.set_title(&crate::i18n::t(browse_label(key, &mods[0].conf)));
-            self.mark(&g, browse_icon(key), None);
+            g.set_title(&crate::i18n::t(browse_label(key)));
+            self.mark(&g, format!("k{key}"), None);
             for m in mods {
                 let mut sub = vec![m.abbreviation(), crate::lang::lang_name(&m.lang()), m.license()];
                 if !m.user_installed {
@@ -627,8 +706,8 @@ impl LibraryView {
         self.fill_installed_cats();
     }
 
-    /// The Installed tab's category list: "All", then each group with how
-    /// many it holds. Picking one shows only that group.
+    /// The Installed tab's category list: "All", then every category Browse
+    /// has, with how much of it is here. Picking one shows only that.
     fn fill_installed_cats(&self) {
         // the rows a list shows: each expander row (a Church fathers series)
         // holds one ActionRow of its own for its header, which isn't an item
@@ -650,50 +729,40 @@ impl LibraryView {
         while let Some(c) = self.inst_cats.first_child() {
             self.inst_cats.remove(&c);
         }
-        let groups = self.tracked_groups();
-        let titles: Vec<String> = groups.iter().map(|g| g.title().to_string()).filter(|t| !t.is_empty()).collect();
-        if self.inst_cat.borrow().as_ref().is_some_and(|c| !titles.contains(c)) {
+        let marks = self.marks.borrow();
+        let groups: Vec<_> = self.tracked_groups().into_iter().filter_map(|g| marks.get(g.title().as_str()).map(|(id, here)| (g.clone(), id.clone(), here.unwrap_or_else(|| rows(g.upcast_ref()))))).collect();
+        let held = |id: &str| groups.iter().filter(|g| g.1 == id).map(|g| g.2).sum::<usize>();
+        let coming = groups.iter().any(|g| g.1 == NOW);
+        if self.inst_cat.borrow().as_deref() == Some(NOW) && !coming {
             *self.inst_cat.borrow_mut() = None;
         }
         let picked = self.inst_cat.borrow().clone();
-        let add = |id: &str, title: &str, icon: &str, n: Option<String>| {
-            let b = gtk::Box::new(gtk::Orientation::Horizontal, 10);
-            b.append(&gtk::Image::from_icon_name(icon));
-            let l = gtk::Label::new(Some(title));
-            l.set_xalign(0.0);
-            l.set_hexpand(true);
-            l.set_ellipsize(gtk::pango::EllipsizeMode::End);
-            b.append(&l);
-            if let Some(n) = n {
-                let c = gtk::Label::new(Some(&n));
-                c.add_css_class("dim-label");
-                c.add_css_class("numeric");
-                b.append(&c);
-            }
-            let row = gtk::ListBoxRow::new();
-            row.set_widget_name(id);
-            row.set_child(Some(&b));
-            self.inst_cats.append(&row);
-            row
-        };
-        let all = add("", &crate::i18n::t("All"), "view-grid-symbolic", None);
-        let mut sel = all;
-        for g in &groups {
-            let t = g.title().to_string();
-            if t.is_empty() {
-                continue;
-            }
-            let (icon, here) = self.marks.borrow().get(&t).copied().unwrap_or(("view-more-horizontal-symbolic", None));
-            // what's here, not what could be: "2 of 37"
-            let n = rows(g.upcast_ref());
-            let n = here.filter(|h| *h != n).map_or(n.to_string(), |h| if h == 0 || n == 0 { h.to_string() } else { format!("{h} {} {n}", crate::i18n::t("of")) });
-            let r = add(&t, &t, icon, Some(n));
-            if picked.as_deref() == Some(t.as_str()) {
+        let mut sel = cat_row(&self.inst_cats, "", &crate::i18n::t("All"), "view-grid-symbolic", None);
+        if coming {
+            let r = cat_row(&self.inst_cats, NOW, &crate::i18n::t("Downloading now"), "folder-download-symbolic", Some(held(NOW)));
+            if picked.as_deref() == Some(NOW) {
                 sel = r;
             }
-            g.set_visible(picked.as_ref().is_none_or(|p| *p == t));
         }
+        for k in self.kinds() {
+            let id = format!("k{k}");
+            let (title, icon) = named(k);
+            let r = cat_row(&self.inst_cats, &id, &title, icon, Some(held(&id)));
+            if picked.as_ref() == Some(&id) {
+                sel = r;
+            }
+        }
+        for (g, id, _) in &groups {
+            g.set_visible(picked.as_ref().is_none_or(|p| p == id));
+        }
+        self.inst_none.set_visible(picked.as_ref().is_some_and(|p| !groups.iter().any(|g| g.1 == *p)));
         self.inst_cats.select_row(Some(&sel));
+    }
+
+    /// Every category, in the order both tabs have them.
+    fn kinds(&self) -> Vec<u8> {
+        let unknown = self.ctx.lib().modules.iter().any(|m| browse_key(&m.conf) == UNKNOWN) || self.catalogue.borrow().iter().any(|m| browse_key(&m.conf) == UNKNOWN);
+        WORKS.into_iter().chain(unknown.then_some(UNKNOWN)).chain(more::KINDS).collect()
     }
 
     fn tracked_groups(&self) -> Vec<adw::PreferencesGroup> {
@@ -715,6 +784,15 @@ impl LibraryView {
         out
     }
 
+    /// Browse as things are now, if it's from before.
+    fn catch_up(&self) {
+        if self.tabs.visible_child_name().as_deref() == Some("browse") && self.cat_list.first_child().is_some() && self.stale.take() {
+            if let Some(v) = self.me.borrow().upgrade() {
+                v.render_browse();
+            }
+        }
+    }
+
     fn load_catalogue(self: &Rc<Self>) {
         self.browse_stack.set_visible_child_name("loading");
         let sources = self.ctx.config.borrow().sources();
@@ -728,7 +806,11 @@ impl LibraryView {
                 for s in sources {
                     match install::fetch_catalogue(&s) {
                         Ok(mut v) => all.append(&mut v),
-                        Err(e) => errs.push(format!("{}: {e}", s.name)),
+                        Err(e) => {
+                            errs.push(format!("{}: {e}", s.name));
+                            // the one from last time will do
+                            all.append(&mut install::kept_catalogue(&s).unwrap_or_default());
+                        }
                     }
                     SOURCES_DONE.fetch_add(1, Relaxed);
                 }
@@ -738,6 +820,20 @@ impl LibraryView {
             let Some(v) = w.upgrade() else { return };
             let (all, errs) = res.unwrap_or_default();
             v.show_catalogue(all, errs);
+        });
+    }
+
+    /// The catalogue as it was last fetched, so that Browse has its works
+    /// as soon as it's opened. Nothing is asked of the internet.
+    fn recall(self: &Rc<Self>) {
+        let sources = self.ctx.config.borrow().sources();
+        let w = Rc::downgrade(self);
+        glib::spawn_future_local(async move {
+            let all = gio::spawn_blocking(move || sources.iter().filter_map(install::kept_catalogue).flatten().collect::<Vec<_>>()).await.unwrap_or_default();
+            let Some(v) = w.upgrade() else { return };
+            if !all.is_empty() && v.catalogue.borrow().is_empty() {
+                v.show_catalogue(all, vec![]);
+            }
         });
     }
 
@@ -945,6 +1041,9 @@ impl LibraryView {
                     b.remove_css_class("flat");
                     sub.set_subtitle(crate::i18n::t("Not downloaded").as_str());
                     ctx.refresh_one("books");
+                    // (not from inside the row: in Installed it goes)
+                    let ctx = ctx.clone();
+                    glib::idle_add_local_once(move || ctx.refresh_one("library"));
                     return;
                 }
                 if crate::fathers_data::is_downloading(id) {
@@ -1134,45 +1233,16 @@ impl LibraryView {
                 .or_default()
                 .push(m);
         }
-        // the category list, with counts for this language
-        if let Some(c) = self.category.get() {
-            if !groups.contains_key(&c) && !more::KINDS.contains(&c) {
-                self.category.set(None);
-            }
-        }
+        // every category, with counts for this language; until the catalogue
+        // is here, how many works there are isn't known
         while let Some(c) = self.cat_list.first_child() {
             self.cat_list.remove(&c);
         }
-        let cat_row = |id: &str, title: &str, icon: &str, n: Option<usize>| {
-            let b = gtk::Box::new(gtk::Orientation::Horizontal, 10);
-            b.append(&gtk::Image::from_icon_name(icon));
-            let l = gtk::Label::new(Some(title));
-            l.set_xalign(0.0);
-            l.set_hexpand(true);
-            l.set_ellipsize(gtk::pango::EllipsizeMode::End);
-            b.append(&l);
-            if let Some(n) = n {
-                let c = gtk::Label::new(Some(&n.to_string()));
-                c.add_css_class("dim-label");
-                c.add_css_class("numeric");
-                b.append(&c);
-            }
-            let row = gtk::ListBoxRow::new();
-            row.set_widget_name(id);
-            row.set_child(Some(&b));
-            self.cat_list.append(&row);
-            row
-        };
-        let start = cat_row("start", "Start here", "starred-symbolic", None);
-        let mut selected = start;
-        for (k, mods) in &groups {
-            let r = cat_row(&format!("k{k}"), browse_label(*k, &mods[0].conf), browse_icon(*k), Some(mods.len()));
-            if self.category.get() == Some(*k) {
-                selected = r;
-            }
-        }
-        for k in more::KINDS {
-            let r = cat_row(&format!("k{k}"), &more::name(k), more::icon(k), Some(more::count(k)));
+        let mut selected = cat_row(&self.cat_list, "start", &crate::i18n::t("Start here"), "starred-symbolic", None);
+        for k in self.kinds() {
+            let n = if more::KINDS.contains(&k) { Some(more::count(k)) } else { (!cat.is_empty()).then(|| groups.get(&k).map_or(0, Vec::len)) };
+            let (title, icon) = named(k);
+            let r = cat_row(&self.cat_list, &format!("k{k}"), &title, icon, n);
             if self.category.get() == Some(k) {
                 selected = r;
             }
@@ -1242,15 +1312,16 @@ impl LibraryView {
                 self.browse_list.append(&g);
             }
         }
-        for (k, mods) in groups {
+        for k in WORKS.into_iter().chain([UNKNOWN]) {
+            let Some(mods) = groups.remove(&k) else { continue };
             // a search looks through every kind; otherwise only the chosen one
             if q.is_empty() && category != Some(k) {
                 continue;
             }
             let g = adw::PreferencesGroup::new();
-            g.set_title(browse_label(k, &mods[0].conf));
+            g.set_title(&crate::i18n::t(browse_label(k)));
             if q.is_empty() {
-                self.offer_all(&g, browse_label(k, &mods[0].conf), browse_icon(k), &mods);
+                self.offer_all(&g, browse_label(k), browse_icon(k), &mods);
             }
             for m in mods.into_iter().take(400) {
                 shown += 1;
@@ -1275,7 +1346,7 @@ impl LibraryView {
             self.browse_list.append(&self.quran_group());
         }
         if shown == 0 {
-            let l = gtk::Label::new(Some(if q.is_empty() { crate::i18n::ts("Nothing picked out in this language yet. Choose a category on the left.") } else { crate::i18n::ts("Nothing matches your search.") }));
+            let l = gtk::Label::new(Some(if q.is_empty() { crate::i18n::ts("There’s none in this language. Choose another language above, or a category on the left.") } else { crate::i18n::ts("Nothing matches your search.") }));
             l.set_wrap(true);
             l.add_css_class("dim-label");
             l.set_margin_top(24);
@@ -1299,12 +1370,14 @@ impl Section for LibraryView {
         if self.cat_list.first_child().is_none() {
             if let Some(v) = self.me.borrow().upgrade() {
                 v.render_browse();
+                v.recall();
             }
         }
+        self.catch_up();
         // the bar at the bottom was pressed: what's coming
         if crate::jobs::wanted() {
             self.tabs.set_visible_child_name("installed");
-            *self.inst_cat.borrow_mut() = Some(crate::i18n::t("Downloading now"));
+            *self.inst_cat.borrow_mut() = Some(NOW.into());
             self.render_installed();
             return;
         }
@@ -1342,6 +1415,8 @@ impl Section for LibraryView {
     }
     fn refresh(&self) {
         self.render_installed();
+        // Browse says what's here too: drawn again when you come to it
+        self.stale.set(true);
         // (after one download its row says so, and the list keeps its place)
         if crate::jobs::ended() && self.cat_list.first_child().is_some() {
             if let Some(v) = self.me.borrow().upgrade() {
@@ -1407,9 +1482,9 @@ mod page_tests {
         assert_eq!(keys[0], keys[1], "two Bibles, one category");
         assert_eq!(browse_key(&catalogue()[6].conf), 6, "maps");
         assert_eq!(browse_key(&catalogue()[7].conf), 7, "other traditions");
-        assert_eq!(browse_label(6, &catalogue()[6].conf), "Maps and pictures");
-        assert_eq!(browse_label(7, &catalogue()[7].conf), "Other traditions");
-        assert_eq!(browse_label(0, &catalogue()[0].conf), Kind::Bible.label());
+        assert_eq!(browse_label(6), "Maps and pictures");
+        assert_eq!(browse_label(7), "Other traditions");
+        assert_eq!(browse_label(0), Kind::Bible.label());
     }
 
     #[test]
@@ -1449,13 +1524,14 @@ mod page_tests {
     }
 
     #[test]
-    fn a_category_that_empties_falls_back_to_start_here() {
+    fn a_category_that_empties_says_so() {
         gtk_test(|| {
             let v = page();
             v.category.set(Some(5));
             v.catalogue.borrow_mut().retain(|m| m.name() == "KJV");
             v.render_browse();
-            assert_eq!(v.category.get(), None);
+            assert_eq!(v.category.get(), Some(5), "it's still the one you picked");
+            assert!(has_text(v.browse_list.upcast_ref(), "There’s none in this language"));
         });
     }
 
@@ -1578,20 +1654,88 @@ mod page_tests {
         assert_eq!(browse_key(&nave.conf), TOPICAL_KEY);
         assert_eq!(browse_key(&torrey.conf), TOPICAL_KEY);
         assert_ne!(browse_key(&easton.conf), TOPICAL_KEY, "a dictionary stays a dictionary");
-        assert_eq!(browse_label(TOPICAL_KEY, &nave.conf), "Topical indexes");
+        assert_eq!(browse_label(TOPICAL_KEY), "Topical indexes");
     }
 
-    /// The count beside each category in the Installed list.
-    fn inst_count(v: &LibraryView, title: &str) -> Option<usize> {
-        let mut row = v.inst_cats.first_child();
-        while let Some(r) = row {
-            if r.widget_name() == title {
-                let texts = crate::testutil::label_texts(&r);
-                return texts.get(1).and_then(|t| t.parse().ok());
+    /// Each category's id, name, icon and count, but for the first.
+    fn cats(l: &gtk::ListBox) -> Vec<(String, String, String, Option<usize>)> {
+        std::iter::successors(l.first_child(), |r| r.next_sibling())
+            .skip(1)
+            .map(|r| {
+                let said = crate::testutil::label_texts(&r);
+                let icon = descendants(&r).into_iter().find_map(|w| w.downcast::<gtk::Image>().ok()).unwrap().icon_name().unwrap();
+                (r.widget_name().into(), said[0].clone(), icon.into(), said.get(1).and_then(|n| n.parse().ok()))
+            })
+            .collect()
+    }
+
+    /// The owner, of Installed and Browse: "it should be the EXACT SAME
+    /// CATEGORIES". With a catalogue and without, with books and with none.
+    #[test]
+    fn installed_and_browse_have_the_very_same_categories() {
+        gtk_test(|| {
+            for ctx in [crate::testutil::ctx(), crate::testutil::ctx_with_books()] {
+                let v = LibraryView::new(&ctx);
+                let same = |when: &str| {
+                    v.render_installed();
+                    v.render_browse();
+                    let names = |l: &gtk::ListBox| cats(l).into_iter().map(|c| (c.0, c.1, c.2)).collect::<Vec<_>>();
+                    assert_eq!(names(&v.inst_cats), names(&v.cat_list), "{when}");
+                    assert!(names(&v.cat_list).len() >= 14, "all of them, always");
+                };
+                same("no catalogue");
+                assert_eq!(cats(&v.cat_list)[0].3, None, "how many Bibles there are isn't known yet");
+                assert!(cats(&v.inst_cats).iter().all(|c| c.3.is_some()));
+                v.show_catalogue(catalogue(), vec![]);
+                same("a catalogue");
+                assert_eq!(cats(&v.cat_list)[0].3, Some(2), "two in English");
+                v.catalogue.borrow_mut().push(remote("[Odd]\nDescription=Odd\nModDrv=Strange\nLang=en\n"));
+                same("a work of no known kind");
             }
-            row = r.next_sibling();
-        }
-        None
+        });
+    }
+
+    #[test]
+    fn a_category_with_nothing_here_says_so_and_leads_to_browse() {
+        gtk_test(|| {
+            let v = LibraryView::new(&crate::testutil::ctx_with_books());
+            let _w = crate::testutil::in_window(&v.widget());
+            v.tabs.set_visible_child_name("installed");
+            *v.inst_cat.borrow_mut() = Some("k101".into());
+            v.fill_installed_cats();
+            assert!(v.inst_none.is_visible() && v.tracked_groups().iter().all(|g| !g.is_visible()));
+            button(v.inst_none.upcast_ref(), "Browse").unwrap().emit_clicked();
+            assert_eq!(v.tabs.visible_child_name().as_deref(), Some("browse"));
+            assert_eq!(v.category.get(), Some(more::FATHERS));
+            assert!(has_text(v.browse_list.upcast_ref(), "Church fathers"));
+        });
+    }
+
+    /// QA: Browse said "Downloaded" of what had just been removed.
+    #[test]
+    fn browse_knows_what_was_removed_when_you_come_back() {
+        gtk_test(|| {
+            crate::stories::put_samples();
+            std::fs::create_dir_all(crate::stories::heard(3).parent().unwrap()).unwrap();
+            std::fs::write(crate::stories::heard(3), b"x").unwrap();
+            let v = LibraryView::new(&crate::testutil::ctx());
+            v.category.set(Some(more::STORIES));
+            v.tabs.set_visible_child_name("browse");
+            v.render_browse();
+            let here = || crate::testutil::label_texts(v.browse_list.upcast_ref()).iter().filter(|t| *t == "Downloaded").count();
+            assert_eq!(here(), 1);
+            v.tabs.set_visible_child_name("installed");
+            crate::stories::remove().unwrap();
+            v.refresh();
+            v.tabs.set_visible_child_name("browse");
+            assert_eq!(here(), 0);
+        });
+    }
+
+    /// The count beside each category in the Installed list; None when
+    /// there's nothing.
+    fn inst_count(v: &LibraryView, title: &str) -> Option<usize> {
+        cats(&v.inst_cats).into_iter().find(|c| c.1 == title).and_then(|c| c.3).filter(|n| *n > 0)
     }
 
     /// The owner: "browse has less categories than installed that cannot be
@@ -1615,7 +1759,7 @@ mod page_tests {
                 assert!(!gs.is_empty() && descendants(&gs[0]).iter().any(|w| w.is::<adw::ActionRow>()), "{}", more::name(k));
                 // (another test may be keeping an article just now)
                 if [more::FATHERS, more::STORIES, more::AUDIO].contains(&k) {
-                    assert!(texts(&v.inst_cats).iter().all(|t| *t != more::name(k)), "none of it is here: Installed doesn't say so");
+                    assert_eq!(inst_count(&v, &more::name(k)), None, "none of it is here");
                 }
             }
             assert_eq!(more::count(more::FATHERS), 37, "9 + 14 + 14, as the README says");
@@ -1701,7 +1845,7 @@ mod page_tests {
             assert_eq!(cats.first().map(String::as_str), Some("All"));
             assert!(cats.iter().any(|c| c == "Topical indexes"), "the test index has its category: {cats:?}");
             // pick one: only that group shows
-            *v.inst_cat.borrow_mut() = Some("Topical indexes".into());
+            *v.inst_cat.borrow_mut() = Some(format!("k{TOPICAL_KEY}"));
             v.fill_installed_cats();
             let shown: Vec<String> = v.tracked_groups().iter().filter(|g| g.is_visible()).map(|g| g.title().to_string()).collect();
             assert_eq!(shown, ["Topical indexes"]);

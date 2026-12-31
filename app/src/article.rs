@@ -107,7 +107,12 @@ pub struct Want {
     pub none: String,
     /// Gets and keeps it, off the main thread. False: there's no such article.
     pub get: Arc<dyn Fn() -> std::io::Result<bool> + Send + Sync>,
+    /// on someone who can be taken for another: where to look for what else
+    /// it could be, and who they are
+    pub others: Option<Others>,
 }
+
+pub type Others = (crate::wiki::From, Arc<dyn Fn() -> crate::wiki::Who + Send + Sync>);
 
 /// The height of a card with an article in it.
 pub const TALL: i32 = 640;
@@ -129,6 +134,10 @@ pub fn kept_or_offered(ctx: &Rc<Ctx>, want: &Rc<Want>, into: &gtk::Box) {
     if crate::wiki::going(&want.key).is_some() {
         return coming(ctx, want, into);
     }
+    let found = crate::wiki::choices(&want.key);
+    if want.others.is_some() && !found.is_empty() {
+        return choose(ctx, want, into, found);
+    }
     if let Some((art, dir)) = crate::wiki::load(&want.key) {
         let i = into.clone();
         show(ctx, &art, &dir, &move |w| i.append(w));
@@ -138,6 +147,9 @@ pub fn kept_or_offered(ctx: &Rc<Ctx>, want: &Rc<Want>, into: &gtk::Box) {
                 kept_or_offered(&c, &w2, &i);
             }
         }));
+        if want.others.is_some() {
+            into.append(&another(ctx, want, into));
+        }
         make_room(into);
         return;
     }
@@ -180,6 +192,9 @@ pub fn kept_or_offered(ctx: &Rc<Ctx>, want: &Rc<Want>, into: &gtk::Box) {
             // the way to try again, and why
             let none = why == w2.none;
             kept_or_offered(&c2, &w2, &i);
+            if none && !crate::wiki::choices(&w2.key).is_empty() {
+                return; // it's for you to say
+            }
             if let Some(b) = std::iter::successors(i.first_child(), |w| w.next_sibling()).find(|w| w.widget_name() == "author-get").and_downcast::<gtk::Button>() {
                 b.set_label(&t("Try again"));
                 b.set_visible(!none);
@@ -193,6 +208,100 @@ pub fn kept_or_offered(ctx: &Rc<Ctx>, want: &Rc<Want>, into: &gtk::Box) {
     });
     into.append(&get);
     into.append(&why);
+}
+
+/// It isn't sure which article is theirs: what was found, to pick from.
+fn choose(ctx: &Rc<Ctx>, want: &Rc<Want>, into: &gtk::Box, found: Vec<crate::wiki::Choice>) {
+    let Some((from, _)) = want.others.clone() else { return };
+    if found.iter().all(|c| c.within) {
+        into.append(&label(&format!("{} {}, {}", t("There’s no article on"), want.name, t("but these speak of them")), &["heading"]));
+    } else {
+        into.append(&label(&format!("{} {}?", t("Which one is on this"), want.name), &["heading"]));
+    }
+    into.append(&label(&t("Pick one, and it’s kept."), &["dim-label"]));
+    let why = label("", &["dim-label"]);
+    why.set_widget_name("author-why");
+    why.set_visible(false);
+    let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).build();
+    list.set_widget_name("which-article");
+    for c in found {
+        let title = c.place.title.rsplit_once("Britannica/").map_or(c.place.title.as_str(), |x| x.1).to_string();
+        let verses = match c.names {
+            0 => t("names none of these verses"),
+            1 => t("names one of these verses"),
+            n => format!("{} {n} {}", t("names"), t("of these verses")),
+        };
+        let says = [c.says.as_str(), &verses].iter().filter(|x| !x.is_empty()).copied().collect::<Vec<_>>().join("\n");
+        let row = adw::ActionRow::builder().title(glib::markup_escape_text(&title)).subtitle(glib::markup_escape_text(&says)).title_lines(2).subtitle_lines(4).activatable(true).build();
+        row.add_suffix(&gtk::Image::from_icon_name("folder-download-symbolic"));
+        let (cx, w, i, y) = (ctx.clone(), want.clone(), into.downgrade(), why.clone());
+        row.connect_activated(move |_| {
+            let (key, place) = (w.key.clone(), c.place.clone());
+            run(&cx, &w, &i, &y, Arc::new(move || crate::wiki::take(&key, from, &place).map(|_| true)));
+        });
+        list.append(&row);
+    }
+    into.append(&list);
+    let kept = crate::wiki::have(&want.key);
+    let none = gtk::Button::builder().label(t(if kept { "Keep the One I Have" } else { "None of These" })).css_classes(["flat"]).halign(gtk::Align::Start).build();
+    none.set_widget_name("none-of-these");
+    let (c, w, i) = (ctx.clone(), want.clone(), into.downgrade());
+    none.connect_clicked(move |_| {
+        crate::wiki::set_choices(&w.key, vec![]);
+        if let Some(i) = i.upgrade() {
+            kept_or_offered(&c, &w, &i);
+        }
+    });
+    into.append(&none);
+    into.append(&why);
+    make_room(into);
+}
+
+/// "Not the right article?", under one you have.
+fn another(ctx: &Rc<Ctx>, want: &Rc<Want>, into: &gtk::Box) -> gtk::Box {
+    let b = gtk::Box::new(gtk::Orientation::Vertical, 4);
+    let ask = gtk::Button::builder().label(t("Not the Right One? Choose Another")).css_classes(["flat"]).halign(gtk::Align::Start).build();
+    ask.set_widget_name("article-another");
+    let why = label("", &["dim-label", "caption"]);
+    why.set_visible(false);
+    b.append(&ask);
+    b.append(&why);
+    let (c, w, i) = (ctx.clone(), want.clone(), into.downgrade());
+    ask.connect_clicked(move |_| {
+        let Some((from, who)) = w.others.clone() else { return };
+        let key = w.key.clone();
+        run(&c, &w, &i, &why, Arc::new(move || crate::wiki::look_for_others(&key, from, &who())));
+    });
+    b
+}
+
+/// Something asked of the encyclopedia, with how far it is in the card's
+/// place, and then what came of it. What went wrong is said where it was.
+fn run(ctx: &Rc<Ctx>, want: &Rc<Want>, into: &glib::WeakRef<gtk::Box>, why: &gtk::Label, get: Arc<dyn Fn() -> std::io::Result<bool> + Send + Sync>) {
+    if ctx.config.borrow().offline {
+        return say(why, &t("Work offline is on. Turn it off in Preferences to download."));
+    }
+    let Some(b) = into.upgrade() else { return };
+    let (c, w, i) = (ctx.clone(), want.clone(), into.clone());
+    let (key, name) = (format!("article:{}", want.key), want.name.clone());
+    glib::spawn_future_local(async move {
+        let done = gtk::gio::spawn_blocking(move || crate::jobs::run(&key, &name, ICON, None, || get().map_err(|e| crate::wiki::reason(&e)))).await;
+        let Some(i) = i.upgrade() else { return };
+        let said = match done {
+            Ok(Ok(true)) | Err(_) => String::new(),
+            Ok(Ok(false)) => t("Nothing else was found."),
+            Ok(Err(e)) => format!("{}{}.", e[..1].to_uppercase(), &e[1..]),
+        };
+        kept_or_offered(&c, &w, &i);
+        if !said.is_empty() {
+            let l = label("", &["dim-label"]);
+            l.set_widget_name("author-why");
+            i.append(&l);
+            say(&l, &said);
+        }
+    });
+    empty(&b);
+    coming(ctx, want, &b);
 }
 
 /// What the list of an encyclopedia's saved articles is called.
@@ -497,6 +606,36 @@ mod tests {
         assert_eq!(save_name("Moloch", "", "https://commons.wikimedia.org/wiki/File:Offering_to_Moloch%2C_1897.jpg", f), "Offering to Moloch 1897.jpg");
         assert_eq!(save_name("Asmodeus", "", "https://commons.wikimedia.org/wiki/File:Dictionnaire_infernal.jpg", f), "Asmodeus - Dictionnaire infernal.jpg");
         assert_eq!(save_name("Moloch", "", "", f), "Moloch.jpg");
+    }
+
+    /// The owner: "search multiple possibilities, add an algorithm that if
+    /// unsure the user picks".
+    #[test]
+    fn when_it_isn_t_sure_whose_an_article_is_you_pick() {
+        gtk_test(|| {
+            let ctx = crate::testutil::ctx();
+            let key = "person-t-which";
+            let place = |t: &str| crate::wiki::Place { title: t.into(), section: None };
+            crate::wiki::set_choices(key, vec![
+                crate::wiki::Choice { place: place("Saint Joseph"), says: "Husband of Mary".into(), names: 7, within: false },
+                crate::wiki::Choice { place: place("Joseph (Genesis)"), says: String::new(), names: 0, within: false },
+            ]);
+            let want = Rc::new(Want { key: key.into(), name: "Joseph".into(), short: None, say: "say".into(), label: "Get the Article".into(), none: "none".into(), get: Arc::new(|| Ok(false)), others: Some((crate::wiki::From::Wikipedia, Arc::new(crate::wiki::Who::default))) });
+            let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
+            kept_or_offered(&ctx, &want, &b);
+            let on: &gtk::Widget = b.upcast_ref();
+            let rows = || descendants(on).into_iter().filter_map(|w| w.downcast::<adw::ActionRow>().ok()).collect::<Vec<_>>();
+            assert_eq!(rows().iter().map(|r| (r.title().to_string(), r.subtitle().unwrap().to_string())).collect::<Vec<_>>(), [("Saint Joseph".to_string(), "Husband of Mary\nnames 7 of these verses".to_string()), ("Joseph (Genesis)".into(), "names none of these verses".into())]);
+            // offline: said there, and they're still there to pick
+            ctx.config.borrow_mut().offline = true;
+            rows()[0].emit_by_name::<()>("activated", &[]);
+            assert!(crate::testutil::has_text(on, "Work offline is on") && rows().len() == 2);
+            ctx.config.borrow_mut().offline = false;
+            // none of them: back to the way to get one
+            find_named(on, "none-of-these").and_downcast::<gtk::Button>().unwrap().emit_clicked();
+            assert!(rows().is_empty() && find_named(on, "author-get").is_some());
+            assert!(crate::wiki::choices(key).is_empty());
+        });
     }
 
     /// The owner: "if i can click these and they go large … or save".

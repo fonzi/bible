@@ -190,6 +190,7 @@ impl Reader {
             label: t("Get this article"),
             none: t("There’s no article on this book."),
             get: Arc::new(move || crate::wiki::fetch_book(&b, from, &a).map(|_| true)),
+            others: None,
         };
         let here = gtk::Box::new(gtk::Orientation::Vertical, 6);
         crate::article::kept_or_offered(&self.ctx, &Rc::new(want), &here);

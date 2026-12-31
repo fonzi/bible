@@ -169,7 +169,10 @@ pub struct Player {
     at: Cell<u16>,
     /// after a change of reader: the voice's verse to go on from, and how
     /// far into its file the recording does
-    from: Cell<Option<u16>>,
+    /// (with the verse you were on then: pick another, and that one counts)
+    from: Cell<Option<(u16, u16)>>,
+    /// this chapter's recording was asked for, whoever reads the others
+    this_one: Cell<bool>,
     resume: Cell<Option<f64>>,
     speaker: crate::speech::Speaker,
     /// the chapter's verses, the one to begin at and their language
@@ -452,6 +455,7 @@ impl Player {
             differs,
             at: Cell::new(0),
             from: Cell::new(None),
+            this_one: Cell::new(false),
             resume: Cell::new(None),
             speaker: crate::speech::Speaker::new(),
             verses: RefCell::new(None),
@@ -558,7 +562,7 @@ impl Player {
     /// Reads the chapter aloud, from the verse you're on.
     fn speak(&self) {
         let Some((mut verses, from, lang)) = self.verses.borrow().as_ref().map(|f| f()) else { return };
-        let from = self.from.take().unwrap_or(from);
+        let from = self.from.take().filter(|f| f.1 == from).map_or(from, |f| f.0);
         verses.retain(|(v, _)| *v >= from);
         if verses.is_empty() {
             return;
@@ -647,6 +651,7 @@ impl Player {
             _ => parts.iter().find(|p| p.0 == self.at.get()).map_or(0.0, |p| p.1),
         };
         self.stop_voice();
+        self.this_one.set(false);
         {
             let mut c = self.ctx.config.borrow_mut();
             (c.narrated, c.voiced) = (!voice, voice);
@@ -656,7 +661,8 @@ impl Player {
         let module = self.module.borrow().clone();
         self.set_chapter(&module, &book, chapter, chapters, false);
         if voice {
-            self.from.set(parts.iter().rev().find(|p| p.1 <= far + 0.001).map(|p| p.0).filter(|_| far > 0.0));
+            let on = self.verses.borrow().as_ref().map_or(0, |f| f().1);
+            self.from.set(parts.iter().rev().find(|p| p.1 <= far + 0.001).map(|p| (p.0, on)).filter(|_| far > 0.0));
         } else {
             self.resume.set((far > 0.0).then_some(far));
             if self.stands_in.get() {
@@ -826,7 +832,10 @@ impl Player {
         let available = src.url(book, chapter).is_some();
         let moved = *self.module.borrow() != module || !same;
         *self.module.borrow_mut() = module.to_string();
-        let voice = {
+        if moved {
+            self.this_one.set(false);
+        }
+        let voice = !self.this_one.get() && {
             let c = self.ctx.config.borrow();
             reads_with_voice(c.read_aloud, crate::speech::available(), c.use_recordings, (src.reads(module) || c.narrated) && available && !c.voiced)
         };
@@ -1094,6 +1103,19 @@ impl Player {
         self.start();
     }
 
+    /// Start this chapter's recording, asked for by name: the computer's
+    /// voice goes on reading the others, if that's what you've picked.
+    pub fn play_recording(&self) {
+        if self.voice.get() {
+            let (_, book, chapter, chapters) = self.current.borrow().clone();
+            let module = self.module.borrow().clone();
+            self.stop_voice();
+            self.this_one.set(true);
+            self.set_chapter(&module, &book, chapter, chapters, false);
+        }
+        self.play_now();
+    }
+
     fn skip(&self, secs: i64) {
         let m = self.media.borrow().clone();
         if let Some(m) = m {
@@ -1116,6 +1138,9 @@ impl Player {
         };
         if list.is_empty() {
             return;
+        }
+        if self.busy.get() || matches!(crate::jobs::stands(&format!("audio:{}:{book}", src.id)), Some(crate::jobs::Stands::Coming(_) | crate::jobs::Stands::Later)) {
+            return self.ctx.toast(&crate::i18n::t("It’s downloading already"));
         }
         self.busy.set(true);
         self.dl.set_visible(false);
@@ -1270,6 +1295,33 @@ mod tests {
             // the version the recording reads can have the voice too
             p.set_chapter(src.versions[0], "Lev", 27, 27, false);
             assert!(p.voice.get() && p.who.get_visible());
+            // QA: a chapter's recording asked for by name is what plays, and
+            // the voice still reads the others
+            p.play_recording();
+            assert!(!p.voice.get() && p.by[0].is_active() && p.ctx.config.borrow().voiced);
+            p.set_chapter(src.versions[0], "Lev", 27, 27, false);
+            assert!(!p.voice.get(), "the page drawn again");
+            p.stop_voice();
+            p.set_chapter(src.versions[0], "Lev", 26, 27, false);
+            assert!(p.voice.get(), "the next is as you've picked");
+            // QA: back to the voice from verse 6, and then another verse picked:
+            // it reads from that one
+            let on = std::rc::Rc::new(std::cell::Cell::new(1));
+            let o = on.clone();
+            p.set_verses(move || ((1..=9).map(|v| (v, "words words".to_string())).collect(), o.get(), "en".into()));
+            p.from.set(Some((6, 1)));
+            on.set(3);
+            p.speak();
+            assert_eq!(p.from.get(), None);
+            wait(300);
+            assert_eq!(p.at.get(), 3);
+            p.stop_voice();
+            // QA: it's being got already: the progress stays
+            p.busy.set(true);
+            p.progress.set_visible(true);
+            p.by[0].set_active(true);
+            assert!(p.busy.get() && p.progress.get_visible());
+            p.busy.set(false);
             // with recordings off there's nothing to choose
             p.ctx.config.borrow_mut().use_recordings = false;
             p.set_chapter("AKJV", "Lev", 27, 27, false);

@@ -778,7 +778,7 @@ impl TimelineView {
         // each encyclopedia's article on it, kept once it's downloaded
         for (from, title, name, head, year) in [
             (crate::wiki::From::Wikipedia, &e.wiki, "time-wikipedia", "Wikipedia", ""),
-            (crate::wiki::From::Britannica, &e.britannica, "time-britannica", "Encyclopædia Britannica", "1911"),
+            (crate::wiki::From::Britannica, &e.britannica, "time-britannica", "Britannica 1911", ""),
         ] {
             if title.is_empty() {
                 continue;
@@ -793,6 +793,7 @@ impl TimelineView {
                 label: t("Get the Article"),
                 none: String::new(),
                 get: std::sync::Arc::new(move || crate::wiki::fetch_titled(&k, from, art).map(|_| true)),
+                others: None,
             };
             let b = gtk::Box::new(gtk::Orientation::Vertical, 8);
             b.set_widget_name(name);

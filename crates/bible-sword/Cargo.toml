@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+dirs = "5"
 bible-core = { path = "../bible-core" }
 flate2 = "1"
 tar = "0.4"

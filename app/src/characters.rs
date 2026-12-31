@@ -409,6 +409,10 @@ fn known_by(i: usize, same: &[usize]) -> Who {
     Who {
         names: std::iter::once(p.name.clone()).chain(p.also.iter().cloned()).collect(),
         book: p.books().first().map(|b| b.0.clone()).unwrap_or_default(),
+        whose: {
+            let to = |ties: &[Tie], what: &str| ties.iter().find(|t| !t.ancestor && !people().list[t.who].unnamed()).map(|t| format!("{what} of {}", people().list[t.who].name));
+            to(&p.parents, if p.woman { "daughter" } else { "son" }).or_else(|| to(&p.mates, if p.woman { "wife" } else { "husband" })).or_else(|| to(&p.children, if p.woman { "mother" } else { "father" })).unwrap_or_default()
+        },
         others: same.iter().map(|o| verses(*o).difference(&mine).cloned().collect()).collect(),
         verses: mine,
     }
@@ -464,13 +468,175 @@ const BRITANNICA: &[(&str, &str)] = &[
     ("Satan@Deu.13.13", "Devil"),
 ];
 
+/// Wikipedia's articles on the best known, whom others share a name with or
+/// whom it calls something else. (Each is looked up again by the test
+/// `download_urls_the_article_on_everyone_well_known`.)
+pub const WIKIPEDIA: &[(&str, &str)] = &[
+    ("Israel@Gen.25.26", "Jacob"),
+    ("Jesus@Isa.7.14", "Jesus"),
+    ("Judah@Gen.29.35", "Judah (son of Jacob)"),
+    ("David@Rut.4.17", "David"),
+    ("Moses@Exo.2.10", "Moses"),
+    ("Aaron@Exo.4.14", "Aaron"),
+    ("Levi@Gen.29.34", "Levi"),
+    ("Saul@1Sa.9.2", "Saul"),
+    ("Abraham@Gen.11.26", "Abraham"),
+    ("Solomon@2Sa.5.14", "Solomon"),
+    ("Joseph@Gen.30.24", "Joseph (Genesis)"),
+    ("Joseph@Mat.1.16", "Saint Joseph"),
+    ("Joshua@Exo.17.9", "Joshua"),
+    ("Paul@Act.7.58", "Paul the Apostle"),
+    ("Peter@Mat.4.18", "Saint Peter"),
+    ("Benjamin@Gen.35.18", "Benjamin"),
+    ("Ephraim@Gen.41.52", "Ephraim"),
+    ("Jeremiah@2Ch.35.25", "Jeremiah"),
+    ("Isaac@Gen.17.19", "Isaac"),
+    ("Samuel@1Sa.1.20", "Samuel"),
+    ("Joab@1Sa.26.6", "Joab"),
+    ("Hezekiah@2Ki.16.20", "Hezekiah"),
+    ("Manasseh@Gen.41.51", "Manasseh (tribal patriarch)"),
+    ("Manasseh@2Ki.20.21", "Manasseh of Judah"),
+    ("Absalom@2Sa.3.3", "Absalom"),
+    ("Elijah@1Ki.17.1", "Elijah"),
+    ("John@Mat.3.1", "John the Baptist"),
+    ("John@Mat.4.21", "John the Apostle"),
+    ("Nebuchadnezzar@2Ki.24.1", "Nebuchadnezzar II"),
+    ("Satan@Deu.13.13", "Satan"),
+    ("Reuben@Gen.29.32", "Reuben (son of Jacob)"),
+    ("Esau@Gen.25.25", "Esau"),
+    ("Jonathan@1Sa.13.2", "Jonathan (son of Saul)"),
+    ("Jeroboam@1Ki.11.26", "Jeroboam"),
+    ("Jeroboam@2Ki.13.13", "Jeroboam II"),
+    ("Ahab@1Ki.16.28", "Ahab"),
+    ("Daniel@Ezk.14.14", "Daniel (biblical figure)"),
+    ("Baal@Num.25.3", "Baal"),
+    ("Jehoshaphat@1Ki.15.24", "Jehoshaphat"),
+    ("Eleazar@Exo.6.23", "Eleazar"),
+    ("Balaam@Num.22.5", "Balaam"),
+    ("Gad@Gen.30.11", "Gad (son of Jacob)"),
+    ("Isaiah@2Ki.19.2", "Isaiah"),
+    ("Zedekiah@2Ki.24.17", "Zedekiah"),
+    ("Abner@1Sa.14.50", "Abner"),
+    ("Asa@1Ki.15.8", "Asa of Judah"),
+    ("Elisha@1Ki.19.16", "Elisha"),
+    ("Job@Job.1.1", "Job (biblical figure)"),
+    ("Pilate@Mat.27.2", "Pontius Pilate"),
+    ("Gideon@Jdg.6.11", "Gideon"),
+    ("Mordecai@Est.2.5", "Mordecai"),
+    ("Naphtali@Gen.30.8", "Naphtali"),
+    ("Josiah@1Ki.13.2", "Josiah"),
+    ("Sarah@Gen.11.29", "Sarah"),
+    ("Zebulun@Gen.30.20", "Zebulun"),
+    ("Noah@Gen.5.29", "Noah"),
+    ("Asher@Gen.30.13", "Asher"),
+    ("Jehu@1Ki.19.16", "Jehu"),
+    ("Laban@Gen.24.29", "Laban (Bible)"),
+    ("Esther@Est.2.7", "Esther"),
+    ("Haman@Est.3.1", "Haman"),
+    ("Rachel@Gen.29.6", "Rachel"),
+    ("Jesse@Rut.4.17", "Jesse"),
+    ("Simeon@Gen.29.33", "Simeon (son of Jacob)"),
+    ("Rehoboam@1Ki.11.43", "Rehoboam"),
+    ("Balak@Num.22.2", "Balak"),
+    ("Asherah@Exo.34.13", "Asherah"),
+    ("Issachar@Gen.30.18", "Issachar"),
+    ("Zadok@2Sa.8.17", "Zadok"),
+    ("Korah@Exo.6.21", "Korah"),
+    ("Samson@Jdg.13.24", "Samson"),
+    ("Abimelech@Jdg.8.31", "Abimelech (Judges)"),
+    ("Ahaz@2Ki.15.38", "Ahaz"),
+    ("Jehoiakim@2Ki.23.34", "Jehoiakim"),
+    ("Amaziah@2Ki.12.21", "Amaziah of Judah"),
+    ("Lot@Gen.11.27", "Lot (biblical person)"),
+    ("Uzziah@2Ki.14.21", "Uzziah"),
+    ("Leah@Gen.29.16", "Leah"),
+    ("Ahasuerus@Ezr.4.6", "Ahasuerus"),
+    ("Eli@1Sa.1.3", "Eli (biblical figure)"),
+    ("Nathan@2Sa.7.2", "Nathan (prophet)"),
+    ("Rebekah@Gen.22.23", "Rebecca"),
+    ("Abiathar@1Sa.22.20", "Abiathar"),
+    ("Caleb@Num.13.6", "Caleb"),
+    ("Barnabas@Act.4.36", "Barnabas"),
+    ("Adam@Gen.2.19", "Adam"),
+    ("Ishmael@Gen.16.11", "Ishmael"),
+    ("Zerubbabel@1Ch.3.19", "Zerubbabel"),
+    ("Ahaziah@2Ki.8.24", "Ahaziah of Judah"),
+    ("Baasha@1Ki.15.16", "Baasha of Israel"),
+    ("Jephthah@Jdg.11.1", "Jephthah"),
+    ("Joash@2Ki.11.2", "Jehoash of Judah"),
+    ("Joash@2Ki.13.9", "Jehoash of Israel"),
+    ("Adonijah@2Sa.3.4", "Adonijah"),
+    ("Herod@Mat.14.1", "Herod Antipas"),
+    ("Jonah@2Ki.14.25", "Jonah"),
+    ("Timothy@Act.16.1", "Saint Timothy"),
+    ("Benaiah@2Sa.8.18", "Benaiah"),
+    ("Hiram@2Sa.5.11", "Hiram I"),
+    ("Judas@Mat.10.4", "Judas Iscariot"),
+    ("Boaz@Rut.2.1", "Boaz"),
+    ("Ezra@Ezr.7.1", "Ezra"),
+    ("Jehoiachin@2Ki.24.6", "Jeconiah"),
+    ("Og@Num.21.33", "Og"),
+    ("Uriah@2Sa.11.3", "Uriah the Hittite"),
+    ("Amnon@2Sa.3.2", "Amnon"),
+    ("Baruch@Jer.32.12", "Baruch ben Neriah"),
+    ("Hazael@1Ki.19.15", "Hazael"),
+    ("Jehoram@1Ki.22.50", "Jehoram of Judah"),
+    ("Joram@2Ki.1.17", "Jehoram of Israel"),
+    ("Joshua@Ezr.2.2", "Joshua the High Priest"),
+    ("Abijah@1Ki.14.31", "Abijah of Judah"),
+    ("Jezebel@1Ki.16.31", "Jezebel"),
+    ("Jotham@2Ki.15.5", "Jotham of Judah"),
+    ("Mary@Mat.1.16", "Mary, mother of Jesus"),
+    ("Naomi@Rut.1.2", "Naomi (biblical figure)"),
+    ("Cyrus@2Ch.36.22", "Cyrus the Great"),
+    ("James@Mat.4.21", "James the Great"),
+    ("Nabal@1Sa.25.3", "Nabal"),
+    ("Naboth@1Ki.21.1", "Naboth"),
+    ("Ahithophel@2Sa.15.12", "Ahithophel"),
+    ("Shem@Gen.5.32", "Shem"),
+    ("Silas@Act.15.22", "Silas"),
+    ("Sisera@Jdg.4.2", "Sisera"),
+    ("Cain@Gen.4.1", "Cain"),
+    ("Michal@1Sa.14.49", "Michal"),
+    ("Philip@Act.6.5", "Philip the Evangelist"),
+    ("Philip@Mat.10.3", "Philip the Apostle"),
+    ("Phinehas@Exo.6.25", "Phinehas"),
+    ("Amon@2Ki.21.18", "Amon of Judah"),
+    ("Athaliah@2Ki.8.26", "Athaliah"),
+    ("Abigail@1Sa.25.3", "Abigail"),
+    ("Barak@Jdg.4.6", "Barak"),
+    ("Jehoahaz@2Ki.10.35", "Jehoahaz of Israel"),
+    ("Mary_Magdalene@Mat.27.56", "Mary Magdalene"),
+    ("Mephibosheth@2Sa.4.4", "Mephibosheth"),
+    ("Sennacherib@2Ki.18.13", "Sennacherib"),
+    ("Festus@Act.24.27", "Porcius Festus"),
+    ("Omri@1Ki.16.16", "Omri"),
+    ("Ruth@Rut.1.4", "Ruth (biblical figure)"),
+    ("Tamar@2Sa.13.1", "Tamar (daughter of David)"),
+    ("Agrippa@Act.25.13", "Herod Agrippa II"),
+    ("Andrew@Mat.4.18", "Andrew the Apostle"),
+    ("Bathsheba@2Sa.11.3", "Bathsheba"),
+    ("Gehazi@2Ki.4.12", "Gehazi"),
+    ("Hagar@Gen.16.1", "Hagar"),
+    ("Ish-bosheth@2Sa.2.8", "Ish-bosheth"),
+    ("Martha@Luk.10.38", "Martha"),
+    ("Miriam@Exo.15.20", "Miriam"),
+    ("Thomas@Mat.10.3", "Thomas the Apostle"),
+    ("Titus@2Co.2.13", "Saint Titus"),
+    ("Bartholomew@Mat.10.3", "Bartholomew the Apostle"),
+    ("Matthew@Mat.9.9", "Matthew the Apostle"),
+    ("Mark@Act.12.12", "Mark the Evangelist"),
+    ("Luke@2Co.13.13", "Luke the Evangelist"),
+    ("Stephen@Act.6.5", "Saint Stephen"),
+];
+
 /// The title of the article on someone, where that's known beforehand.
 pub fn titled(p: &Person, from: From) -> Option<&'static str> {
     // (his names are in no article's list of verses: these are the ones)
     if p.kind == Kind::God {
         return Some(if from == From::Wikipedia { "God in Abrahamic religions" } else { "God" });
     }
-    BRITANNICA.iter().find(|b| from == From::Britannica && b.0 == p.id).map(|b| b.1)
+    if from == From::Britannica { BRITANNICA } else { WIKIPEDIA }.iter().find(|b| b.0 == p.id).map(|b| b.1)
 }
 
 /// Where the article on someone is kept, and the way to get it: false when no
@@ -483,19 +649,23 @@ pub fn article_on(i: usize, from: From) -> (String, std::sync::Arc<dyn Fn() -> s
     let k = key.clone();
     let get = std::sync::Arc::new(move || match title {
         Some(title) => crate::wiki::fetch_titled(&k, from, title).map(|_| true),
-        None => {
-            // others of the name: which one is this?
-            let list = &people().list;
-            let p = &list[i];
-            let same: Vec<usize> = (0..list.len()).filter(|o| {
-                // (Mary Magdalene is another Mary)
-                let n = &list[*o];
-                *o != i && (n.name == p.name || (!n.unnamed() && p.kind == n.kind && n.name.strip_prefix(p.name.as_str()).is_some_and(|r| r.starts_with(' '))))
-            }).collect();
-            crate::wiki::fetch_about(&k, from, &known_by(i, &same))
-        }
+        None => crate::wiki::fetch_about(&k, from, &told_by(i)),
     });
     (key, get)
+}
+
+/// How they're known from the others of the name.
+fn told_by(i: usize) -> Who {
+    let list = &people().list;
+    let p = &list[i];
+    let same: Vec<usize> = (0..list.len())
+        .filter(|o| {
+            // (Mary Magdalene is another Mary)
+            let n = &list[*o];
+            *o != i && (n.name == p.name || (!n.unnamed() && p.kind == n.kind && n.name.strip_prefix(p.name.as_str()).is_some_and(|r| r.starts_with(' '))))
+        })
+        .collect();
+    known_by(i, &same)
 }
 
 /// Two encyclopedias, for the reader to choose: Wikipedia, and the 1911
@@ -511,8 +681,9 @@ fn articles(ctx: &Rc<Ctx>, i: usize) -> Vec<gtk::Box> {
                 name: p.name.clone(),
                 say: t(if from == From::Wikipedia { "The article on them, with its pictures. It downloads once and then reads offline." } else { "What the encyclopedia of 1911 says of them. It downloads once and then reads offline." }),
                 label: t("Get the Article"),
-                none: format!("{title} {} {}: {}", t("has nothing that’s surely about this"), p.name, t("no article there names one of their verses.")),
+                none: format!("{title} {} {}: {}", t("has no article on this"), p.name, t("nothing found there names one of their verses.")),
                 get,
+                others: Some((from, std::sync::Arc::new(move || told_by(i)))),
             };
             let b = body();
             b.set_widget_name(&format!("character-{name}"));
@@ -1146,10 +1317,13 @@ mod tests {
     #[test]
     fn every_title_known_beforehand_is_someone_s() {
         let list = &super::people().list;
+        for (id, title) in super::WIKIPEDIA {
+            let p = &people().list[people().find(id).unwrap_or_else(|| panic!("{id}"))];
+            assert_eq!(super::titled(p, crate::wiki::From::Wikipedia), Some(*title));
+        }
         for (id, title) in super::BRITANNICA {
             let p = list.iter().find(|p| p.id == *id).unwrap_or_else(|| panic!("nobody is {id}"));
             assert_eq!(super::titled(p, crate::wiki::From::Britannica), Some(*title));
-            assert!(super::titled(p, crate::wiki::From::Wikipedia).is_none());
         }
     }
 

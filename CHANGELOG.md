@@ -1,5 +1,28 @@
 # Changelog
 
+## Unreleased
+
+- **Someone's own Wikipedia article**: the best known have theirs written in, so
+  Joseph the husband of Mary gets "Saint Joseph". For others the app looks in
+  more places, and when it can't be sure which article is theirs it shows you
+  what it found, with how many of their verses each one names, and you pick.
+  Under an article there's "Not the Right One? Choose Another". Where there's
+  none on someone, as on Azazel in the Britannica, it offers those that speak
+  of them.
+- Picked on the family tree, someone has fainter lines to people of another
+  time whom a verse names with them: Jesus to Moses, Abraham and David.
+- **Installed and Browse, under Downloads, have the very same categories** in
+  the same order. One with nothing in it says so, with a way to Browse. The list
+  of what your sources offer is kept, so it's there the next time you open
+  Browse, without the internet.
+- Browse no longer says "Downloaded" of something you've just removed, a volume
+  you remove leaves Installed, and an article you've got stays marked when you
+  search its list.
+- Play beside a downloaded chapter plays the recording, whichever reader you've
+  picked for the rest. Changing readers and then picking a verse starts there.
+- The count of cross-references no longer follows you into the Bible.
+- The children's stories keep what you searched for when you go back.
+
 ## 0.25.0
 
 - **Press a line on the family tree to read how two people are joined**: what

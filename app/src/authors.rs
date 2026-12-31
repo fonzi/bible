@@ -292,6 +292,7 @@ fn page(ctx: &Rc<Ctx>, x: &'static Author, id: &str, work: Option<&str>, title: 
             label: t("Get the Article"),
             none: String::new(),
             get: Arc::new(move || crate::wiki::fetch_titled(&k, from, title).map(|_| true)),
+            others: None,
         };
         crate::article::kept_or_offered(ctx, &Rc::new(want), &old);
     }
@@ -309,6 +310,7 @@ fn article(ctx: &Rc<Ctx>, x: &'static Author, into: &gtk::Box) {
         label: t("Get the Article"),
         none: String::new(),
         get: Arc::new(move || crate::wiki::fetch(&key(x), x.article).map(|_| true)),
+        others: None,
     };
     crate::article::kept_or_offered(ctx, &Rc::new(want), into);
 }

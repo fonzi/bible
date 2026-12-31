@@ -311,7 +311,26 @@ pub fn fetch_catalogue(src: &Source) -> io::Result<Vec<RemoteModule>> {
     let url = format!("{}/mods.d.tar.gz", src.url.trim_end_matches('/'));
     let bytes = get(&url)?
         .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, format!("No catalogue at {url}")))?;
-    parse_catalogue(src, &bytes)
+    let all = parse_catalogue(src, &bytes)?;
+    // kept for the next time (not being able to is no reason to fail)
+    let at = catalogue_at(src);
+    let _ = at.parent().map(std::fs::create_dir_all);
+    let new = at.with_extension(format!("{}.new", std::process::id()));
+    if std::fs::write(&new, &bytes).and_then(|_| std::fs::rename(&new, &at)).is_err() {
+        let _ = std::fs::remove_file(&new);
+    }
+    Ok(all)
+}
+
+/// Where a source's catalogue is kept once fetched.
+fn catalogue_at(src: &Source) -> PathBuf {
+    let name: String = src.url.trim_end_matches('/').chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
+    dirs::cache_dir().unwrap_or_else(std::env::temp_dir).join("bible-app/catalogue").join(name + ".tgz")
+}
+
+/// A source's catalogue as it was last fetched, without the internet.
+pub fn kept_catalogue(src: &Source) -> Option<Vec<RemoteModule>> {
+    parse_catalogue(src, &std::fs::read(catalogue_at(src)).ok()?).ok()
 }
 
 /// The most a catalogue unpacks to, and one module's description in it. The
@@ -961,6 +980,12 @@ mod local_repo {
     #[test]
     fn a_missing_catalogue_is_reported() {
         let repo = serve();
+        // and it's there the next time, without asking for it
+        let _ = fetch_catalogue(&source(&repo.url)).unwrap();
+        let kept = kept_catalogue(&source(&repo.url)).unwrap();
+        assert_eq!(kept.iter().map(|m| m.name()).collect::<Vec<_>>(), fetch_catalogue(&source(&repo.url)).unwrap().iter().map(|m| m.name()).collect::<Vec<_>>());
+        assert!(kept_catalogue(&source(&format!("{}/nowhere", repo.url))).is_none());
+        let _ = std::fs::remove_file(catalogue_at(&source(&repo.url)));
         let err = fetch_catalogue(&source(&format!("{}/nowhere", repo.url))).unwrap_err();
         assert_eq!(err.kind(), io::ErrorKind::NotFound);
     }

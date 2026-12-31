@@ -805,8 +805,8 @@ msgstr "Nuevo Testamento"
 msgid "Nothing matches your search."
 msgstr "Nada coincide con tu búsqueda."
 
-msgid "Nothing picked out in this language yet. Choose a category on the left."
-msgstr "Aún no hay nada destacado en este idioma. Elige una categoría a la izquierda."
+msgid "There’s none in this language. Choose another language above, or a category on the left."
+msgstr "No hay ninguno en este idioma. Elige otro idioma arriba, o una categoría a la izquierda."
 
 msgid "Old Testament"
 msgstr "Antiguo Testamento"
@@ -1783,11 +1783,11 @@ msgstr "primero en"
 msgid "has nothing on"
 msgstr "no tiene nada sobre"
 
-msgid "has nothing that’s surely about this"
-msgstr "no tiene nada que trate con seguridad de este"
+msgid "has no article on this"
+msgstr "no tiene artículo sobre este"
 
-msgid "no article there names one of their verses."
-msgstr "ningún artículo suyo cita uno de sus versículos."
+msgid "nothing found there names one of their verses."
+msgstr "nada de lo encontrado nombra uno de sus versículos."
 
 msgid "tabs"
 msgstr "pestañas"
@@ -1801,8 +1801,8 @@ msgstr "Cambiar de estudio"
 msgid "Commentary, notes, cross-references and maps open in the side panel. This button opens and closes it."
 msgstr "El comentario, las notas, las referencias cruzadas y los mapas se abren en el panel lateral. Este botón lo abre y lo cierra."
 
-msgid "Each stands under the time they lived in or, with no date, where the text first names them. The thick line runs from Adam to Jesus, or to whoever you pick, and thin gold lines go from them to those named in the same verses: press a line to read how two are joined. A gold bracket joins husband and wife. Dotted isn’t certain, or isn’t by birth."
-msgstr "Cada uno está bajo el tiempo en que vivió o, si no hay fecha, donde el texto lo nombra por primera vez. La línea gruesa va de Adán a Jesús, o a quien elijas, y unas líneas doradas finas van de esa persona a los nombrados en los mismos versículos: pulsa una línea para leer qué une a dos personas. Un corchete dorado une a marido y mujer. Lo punteado no es seguro, o no es de nacimiento."
+msgid "Each stands under the time they lived in or, with no date, where the text first names them. The thick line runs from Adam to Jesus, or to whoever you pick, and thin gold lines go from them to those named in the same verses, fainter to someone of another time: press a line to read how two are joined. A gold bracket joins husband and wife. Dotted isn’t certain, or isn’t by birth."
+msgstr "Cada uno está bajo el tiempo en que vivió o, si no hay fecha, donde el texto lo nombra por primera vez. La línea gruesa va de Adán a Jesús, o a quien elijas, y unas líneas doradas finas van de esa persona a los nombrados en los mismos versículos, más tenues si son de otro tiempo: pulsa una línea para leer qué une a dos personas. Un corchete dorado une a marido y mujer. Lo punteado no es seguro, o no es de nacimiento."
 
 msgid "Encyclopædia Britannica articles (1911)"
 msgstr "Artículos de la Encyclopædia Britannica (1911)"
@@ -2407,3 +2407,72 @@ msgstr "Pulsa uno para leerlo."
 
 msgid "chapter"
 msgstr "capítulo"
+
+msgid "None of these are here yet"
+msgstr "Aún no hay nada de esto aquí"
+
+msgid "Bibles"
+msgstr "Biblias"
+
+msgid "Commentaries"
+msgstr "Comentarios"
+
+msgid "Books"
+msgstr "Libros"
+
+msgid "Devotionals"
+msgstr "Devocionales"
+
+msgid "Dictionaries and lexicons"
+msgstr "Diccionarios y léxicos"
+
+msgid "Topical indexes"
+msgstr "Índices temáticos"
+
+msgid "Maps and pictures"
+msgstr "Mapas e imágenes"
+
+msgid "Other"
+msgstr "Otros"
+
+msgid "Start here"
+msgstr "Empieza aquí"
+
+msgid "Which one is on this"
+msgstr "¿Cuál trata de este"
+
+msgid "Pick one, and it’s kept."
+msgstr "Elige uno y se guarda."
+
+msgid "names none of these verses"
+msgstr "no nombra ninguno de estos versículos"
+
+msgid "names one of these verses"
+msgstr "nombra uno de estos versículos"
+
+msgid "names"
+msgstr "nombra"
+
+msgid "of these verses"
+msgstr "de estos versículos"
+
+msgid "None of These"
+msgstr "Ninguno de estos"
+
+msgid "Keep the One I Have"
+msgstr "Quedarme con el que tengo"
+
+msgid "Not the Right One? Choose Another"
+msgstr "¿No es este? Elige otro"
+
+msgid "Nothing else was found."
+msgstr "No se encontró nada más."
+
+msgid "It isn’t sure which article is theirs. Pick it on their page in Characters"
+msgstr "No está claro cuál es su artículo. Elígelo en su página en Personajes"
+
+msgid "There’s no article on"
+msgstr "No hay artículo sobre"
+
+msgid "but these speak of them"
+msgstr "pero estos hablan de ello"

@@ -393,6 +393,17 @@ once its test is in the app's own suite.
 | 354 | Nothing warned, before the first Bible, that some countries forbid one | owner, 0.25 | medium |
 | 355 | A story's page wasn't as drawn: no Back and Next under it, and its passage only on the last page | owner, 0.25 | low |
 | 356 | Changing between a recording and the computer's voice took finding, and lost your place | owner, 0.25 | medium |
+| 357 | Browse left out Bibles, commentaries and the rest until the catalogue was loaded; names differed between the tabs | owner | medium |
+| 358 | Browse still said “Downloaded” of what had just been removed | QA | medium |
+| 359 | Installed kept a removed church-fathers volume | QA | medium |
+| 360 | The cross-references count followed you into the Bible's bottom bar | QA | medium |
+| 361 | Picking Recording while it was downloading hid the progress | QA | medium |
+| 362 | Back to the computer's voice, it read from the old place and not the verse you'd picked | QA | medium |
+| 363 | A downloaded chapter's Play used the computer's voice | QA | medium |
+| 364 | A downloaded article said “Download” again after a search in its list; peoples were offered as people; the story search was lost on Back | QA | medium |
+| 365 | Joseph, Mary's husband, was said to have no Wikipedia article | owner | medium |
+| 366 | Jesus had no lines back to Moses, Abraham and David on the tree | owner | medium |
+| 367 | The Journey page was too tall for a small window with larger letters | CI | medium |
 
 ## Open
 

@@ -180,6 +180,10 @@ impl Bar {
         if !reading && self.right.label() != right {
             self.right.set_markup(&right);
         }
+        // back in the Bible: what a page said of itself stays with the page
+        if reading && self.pages.borrow().values().any(|p| !p.1.is_empty() && self.right.label() == p.1) {
+            self.right.set_markup("");
+        }
         if self.says.label() != left {
             self.says.set_markup(&left);
             self.says.set_tooltip_text(Some(self.says.text().as_str()).filter(|t| !t.is_empty()));
@@ -205,12 +209,22 @@ mod tests {
             for id in ["versemap", "today"] {
                 stack.add_named(&gtk::Box::new(gtk::Orientation::Vertical, 0), Some(id));
             }
+            stack.add_named(&gtk::Box::new(gtk::Orientation::Vertical, 0), Some("bible"));
             let _ = c.stack.set(stack.clone());
             let bar = Bar::new();
             bar.page("versemap", "Genesis: <b>12</b> links".into(), "344,799 cross-references".into());
             bar.draw(&c);
             assert!(bar.root.reveals_child() && bar.says.is_visible());
             assert_eq!((bar.says.text().as_str(), bar.told().as_str()), ("Genesis: 12 links", "344,799 cross-references"));
+            // QA: the count went along into the Bible
+            stack.set_visible_child_name("bible");
+            bar.draw(&c);
+            assert_eq!(bar.told(), "");
+            bar.tell(bar.turn(), "Kidron");
+            bar.draw(&c);
+            assert_eq!(bar.told(), "Kidron", "what's pointed at stays told");
+            stack.set_visible_child_name("versemap");
+            bar.draw(&c);
             stack.set_visible_child_name("today");
             bar.draw(&c);
             assert!(!bar.root.reveals_child() && !bar.says.is_visible() && bar.told().is_empty());

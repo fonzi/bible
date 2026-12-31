@@ -293,7 +293,7 @@ impl LibraryView {
     fn articles(&self, from: From) -> adw::PreferencesGroup {
         let title = crate::article::articles_of(from);
         let g = group(&title, &t("On the books, people, writers and events of the Bible. Each downloads once, with its pictures, and reads offline where the app speaks of it."));
-        let here: Rc<HashSet<String>> = Rc::new(crate::wiki::keys().into_iter().collect());
+        let here: HashSet<String> = crate::wiki::keys().into_iter().collect();
         for a in shelf::KINDS {
             let all = shelf::of(from, a);
             if all.is_empty() {
@@ -304,8 +304,8 @@ impl LibraryView {
             if matches!(a, About::People | About::Others) {
                 says.push_str(&format!("\n{}", t("Each is looked for as you ask: the lesser known may have no article")));
             }
-            let (names, rows, h) = (all.clone(), all.clone(), here.clone());
-            let exp = self.long(&format!("{from:?}-{a:?}"), &a.name(), &says, all.len(), Rc::new(move |i| names[i].title.clone()), Rc::new(move |v, i| v.article_row(&rows[i], h.contains(&rows[i].key)).upcast()));
+            let (names, rows) = (all.clone(), all.clone());
+            let exp = self.long(&format!("{from:?}-{a:?}"), &a.name(), &says, all.len(), Rc::new(move |i| names[i].title.clone()), Rc::new(move |v, i| v.article_row(&rows[i], crate::wiki::have(&rows[i].key)).upcast()));
             if !matches!(a, About::People | About::Others) {
                 let items = all.iter().filter(|o| o.sure && !here.contains(&o.key)).map(|o| o.item(None)).collect();
                 self.all_of(&exp, &format!("{title}, {}", a.name()), crate::article::ICON, "Download All", items);
@@ -461,7 +461,7 @@ impl LibraryView {
     fn here(&self, k: u8, title: &str, says: &str) -> adw::PreferencesGroup {
         let g = group(title, says);
         g.set_widget_name("libgroup");
-        self.mark(&g, icon(k), None);
+        self.mark(&g, format!("k{k}"), None);
         g
     }
 

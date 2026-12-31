@@ -412,6 +412,8 @@ impl Children {
         if self.list.first_child().is_some() && self.whole.get() {
             return;
         }
+        // (what you were looking for is still there on the way back)
+        let sought = crate::ctx::find_named(self.list.upcast_ref(), "kid-find").and_downcast::<gtk::SearchEntry>().map(|e| e.text()).unwrap_or_default();
         clear(&self.list);
         let whole = stories::whole();
         self.whole.set(whole);
@@ -462,8 +464,8 @@ impl Children {
         self.list.append(&flow);
         let none = gtk::Label::builder().label(t("No story says that")).visible(false).margin_top(24).margin_bottom(24).css_classes(["dim-label"]).build();
         self.list.append(&none);
-        looks.connect_search_changed(move |e| {
-            let want: Vec<String> = bible_sword::fold(&e.text()).split_whitespace().map(str::to_string).collect();
+        let look = move |said: &str| {
+            let want: Vec<String> = bible_sword::fold(said).split_whitespace().map(str::to_string).collect();
             let fits = |i: usize| says.get(i).is_some_and(|s| want.iter().all(|w| s.contains(w.as_str())));
             let mut any = false;
             for i in 0..says.len() {
@@ -473,7 +475,10 @@ impl Children {
                 }
             }
             none.set_visible(!any);
-        });
+        };
+        look(&sought);
+        looks.set_text(&sought);
+        looks.connect_search_changed(move |e| look(&e.text()));
         if !whole {
             self.put_in();
             self.watch_pictures();
@@ -1026,6 +1031,13 @@ mod tests {
                 assert_eq!(shown(), want, "{q}");
             }
             assert!(has_text(v.list.upcast_ref(), "No story says that"));
+            // QA: the list made again keeps what's looked for
+            looks.set_text("lazarus");
+            v.whole.set(false);
+            v.fill_list();
+            assert_eq!(shown(), [37]);
+            let looks = find_named(v.list.upcast_ref(), "kid-find").and_downcast::<gtk::SearchEntry>().unwrap();
+            assert_eq!(looks.text(), "lazarus");
             looks.set_text("");
             looks.emit_by_name::<()>("search-changed", &[]);
             assert_eq!(shown().len(), 50);

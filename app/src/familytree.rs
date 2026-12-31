@@ -52,7 +52,7 @@ struct View {
 
 pub struct FamilyTree {
     ctx: Rc<Ctx>,
-    together: RefCell<(Option<usize>, HashMap<usize, usize>)>,
+    together: RefCell<(Option<usize>, HashMap<usize, usize>, HashMap<usize, usize>)>,
     pub root: gtk::Box,
     area: gtk::DrawingArea,
     search: gtk::SearchEntry,
@@ -116,6 +116,9 @@ fn far_from(line: &[(f64, f64)], x: f64, y: f64) -> f64 {
 /// The most lines drawn from someone to those named with them: God is named
 /// with nearly everyone, and a line to each was a wall.
 const LINES: usize = 80;
+/// and to those of another time, whom a verse names with them ("the law was
+/// given by Moses, but grace and truth came by Jesus", John 1:17)
+const FAR: usize = 30;
 
 impl FamilyTree {
     pub fn new(ctx: &Rc<Ctx>) -> Rc<FamilyTree> {
@@ -179,7 +182,7 @@ impl FamilyTree {
         let over = gtk::Overlay::builder().child(&area).build();
         over.add_overlay(&side);
         let note = gtk::Label::builder()
-            .label(format!("{} {}", t("Each stands under the time they lived in or, with no date, where the text first names them. The thick line runs from Adam to Jesus, or to whoever you pick, and thin gold lines go from them to those named in the same verses: press a line to read how two are joined. A gold bracket joins husband and wife. Dotted isn’t certain, or isn’t by birth."), bible_core::people::CREDIT))
+            .label(format!("{} {}", t("Each stands under the time they lived in or, with no date, where the text first names them. The thick line runs from Adam to Jesus, or to whoever you pick, and thin gold lines go from them to those named in the same verses, fainter to someone of another time: press a line to read how two are joined. A gold bracket joins husband and wife. Dotted isn’t certain, or isn’t by birth."), bible_core::people::CREDIT))
             .css_classes(["caption", "dim-label"])
             .wrap(true)
             .xalign(0.0)
@@ -676,13 +679,29 @@ impl FamilyTree {
 
     /// Who on the tree is named in the same verses as someone, and in how
     /// many. Kept for the one picked: it's asked at every frame.
+    /// Those of another time are apart: `far`.
     fn with(&self, i: usize) -> HashMap<usize, usize> {
+        self.look_up(i);
+        self.most(&self.together.borrow().1, LINES)
+    }
+
+    fn far(&self, i: usize) -> HashMap<usize, usize> {
+        self.look_up(i);
+        self.most(&self.together.borrow().2, FAR)
+    }
+
+    fn look_up(&self, i: usize) {
         if self.together.borrow().0 != Some(i) {
-            *self.together.borrow_mut() = (Some(i), people().together(i).0.into_iter().map(|(o, v)| (o, v.len())).collect());
+            let count = |v: Vec<(usize, Vec<String>)>| v.into_iter().map(|(o, v)| (o, v.len())).collect();
+            let (with, far) = people().together(i);
+            *self.together.borrow_mut() = (Some(i), count(with), count(far));
         }
-        let mut all: Vec<(usize, usize)> = self.together.borrow().1.iter().filter(|(o, _)| self.shows(&people().list[**o])).map(|(o, n)| (*o, *n)).collect();
+    }
+
+    fn most(&self, of: &HashMap<usize, usize>, lines: usize) -> HashMap<usize, usize> {
+        let mut all: Vec<(usize, usize)> = of.iter().filter(|(o, _)| self.shows(&people().list[**o])).map(|(o, n)| (*o, *n)).collect();
         all.sort_by_key(|(o, n)| (std::cmp::Reverse(*n), *o));
-        all.truncate(LINES);
+        all.truncate(lines);
         all.into_iter().collect()
     }
 
@@ -809,6 +828,8 @@ impl FamilyTree {
         // who's named in the same verses as the one picked: a thin gold curve
         // to each, stronger the more verses they share
         let with = sel.map(|i| self.with(i)).unwrap_or_default();
+        // (fainter, to those of another time)
+        let far = sel.map(|i| self.far(i)).unwrap_or_default();
         // Jesus and God: over the top of the tree, from one end to the other
         // ("the Son of God", Mark 1:1), whoever is picked
         let god = list.iter().position(|p| p.kind == Kind::God);
@@ -829,14 +850,14 @@ impl FamilyTree {
         }
         if let Some(i) = sel {
             let (ax, ay) = self.at(&list[i]);
-            for (o, n) in &with {
+            for (o, n, far) in far.iter().map(|(o, n)| (o, n, true)).chain(with.iter().map(|(o, n)| (o, n, false))) {
                 if (Some(i), Some(*o)) == (god, jesus) || (Some(i), Some(*o)) == (jesus, god) {
                     continue;
                 }
                 let (bx, by) = self.at(&list[*o]);
                 let mine = joined(i, *o);
-                set(if mine { accent } else { gold }, if mine { 1.0 } else { (0.28 + *n as f64 * 0.06).min(0.85) });
-                cr.set_line_width(if mine { 3.5 } else if *n > 4 { 1.8 } else { 1.0 });
+                set(if mine { accent } else { gold }, if mine { 1.0 } else if far { (0.16 + *n as f64 * 0.04).min(0.4) } else { (0.28 + *n as f64 * 0.06).min(0.85) });
+                cr.set_line_width(if mine { 3.5 } else if *n > 4 && !far { 1.8 } else { 1.0 });
                 // the text joins them by another name: not certain
                 cr.set_dash(if people().by_another_name(i, *o) { &[3.0, 4.0] } else { &[] }, 0.0);
                 // out to the side, so those in one column don't lie on each other
@@ -1113,7 +1134,14 @@ mod tests {
             tree.show(jesus);
             let with = tree.with(jesus);
             assert!(with.contains_key(&at("Nicodemus@Jhn.3.1")), "his own time");
-            assert!(!with.contains_key(&at("Moses@Exo.2.10")), "another time: no line");
+            assert!(!with.contains_key(&at("Moses@Exo.2.10")), "another time");
+            // the owner: "Jesus should point backwards". To whom a verse names
+            // with him, and to nobody else
+            let far = tree.far(jesus);
+            for id in ["Moses@Exo.2.10", "Abraham@Gen.11.26", "David@Rut.4.17"] {
+                assert!(far.contains_key(&at(id)), "{id}");
+            }
+            assert!(!far.contains_key(&at("Asaph@1Ch.6.39")) && far.keys().all(|o| !p.both(jesus, *o).is_empty()));
             // and in words beside the tree, each a press away
             let list = find_named(tree.root.upcast_ref(), "character-together").expect("who he's named with");
             assert!(crate::testutil::has_text(&list, "Peter") && crate::testutil::has_text(&list, "In the same verses, but of another time:"));

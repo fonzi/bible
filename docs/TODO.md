@@ -9,6 +9,34 @@ anything shown as fact comes from a named source.
 Last release: 0.25.0. What's done is in CHANGELOG.md (by release, and under
 "Unreleased" for what's waiting); this file lists only what's left.
 
+## Next: 0.25.1
+
+- **An audit of what we're built on.** The Flatpak is on GNOME 48, unsupported
+  since March 2026: to 51. The image it's built in is from an archived project.
+  Then the crates, the GitHub actions, Rust, and the data we carry.
+- **Nothing downloaded twice on GitHub.** Kept between runs: the Flatpak's
+  runtime, Arch's and Homebrew's packages, the crates.
+- **GTK's own warnings in the test log**: `gtk_list_box_row_grab_focus`,
+  `gtk_root_get_focus` and `gtk_widget_measure` are ours to find; then any new
+  one fails the tests. Tests that fail something on purpose say so in the log.
+
+## Then: 0.26
+
+- **One file that says how the app stands.** The owner: "settings kept as json
+  so we can launch apps quickly in that setting, compare screenshots, and
+  syncing". The settings are JSON already (~/.config/bible-app/config.json);
+  what isn't in it is where you are: the page, the passage, what's open beside
+  it, the tabs. With those in one file too, `bible-app --state x.json` opens
+  the app just so, a golden screenshot is a state and its picture, and syncing
+  is that file with your notes, studies and bookmarks.
+- **Golden screenshots.** The owner, 30 December 2026: "take golden screenshots
+  in a golden state, and no deviation, too much changes". Every page, by day and
+  by night, with everything that opens on it: right click, double click, menus,
+  popovers, dialogs, the welcome; and the six animals in each thing they do.
+  The state is always the same (books, clock, random numbers, fonts, no
+  animation). A picture that differs fails the build and leaves the two and the
+  difference to look at; a wanted change is one command.
+
 ## Characters and family trees
 
 The owner, 27 December 2026. In the Reading room beside the books, not in

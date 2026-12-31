@@ -62,7 +62,8 @@ impl One {
                 }
                 match get() {
                     Ok(true) => Ok(()),
-                    Ok(false) => Err(format!("{}: {title}", t("There’s no article that’s surely about this"))),
+                    Ok(false) if crate::wiki::choices(&key).is_empty() => Err(format!("{}: {title}", t("There’s no article that’s surely about this"))),
+                    Ok(false) => Err(format!("{}: {title}", t("It isn’t sure which article is theirs. Pick it on their page in Characters"))),
                     Err(e) => Err(e.to_string()),
                 }
             }),
@@ -127,7 +128,7 @@ pub fn all(from: From, kind: Kind) -> Vec<One> {
             .collect(),
         Kind::People | Kind::Others => {
             let list = &people().list;
-            let mut who: Vec<usize> = (0..list.len()).filter(|i| !list[*i].unnamed() && matches!(list[*i].kind, Who::Person | Who::God) == (kind == Kind::People)).collect();
+            let mut who: Vec<usize> = (0..list.len()).filter(|i| !list[*i].unnamed() && !list[*i].people && matches!(list[*i].kind, Who::Person | Who::God) == (kind == Kind::People)).collect();
             // (those with an article that's known of come first)
             who.sort_by_key(|i| (crate::characters::titled(&list[*i], from).is_none(), std::cmp::Reverse(list[*i].refs.len())));
             who.into_iter()
@@ -185,6 +186,8 @@ mod tests {
 
     #[test]
     fn every_article_is_listed_once_by_its_kind() {
+        // QA: the Amorites are no person, and their page offers no article
+        assert!(all(From::Wikipedia, Kind::People).iter().chain(&all(From::Wikipedia, Kind::Others)).all(|o| o.title != "Amorites" && o.title != "Amorite"));
         let n = |from, k| all(from, k).len();
         assert!(n(From::Wikipedia, Kind::Books) >= 66 && n(From::Britannica, Kind::Books) >= 66, "and the deuterocanon's");
         assert!(n(From::Wikipedia, Kind::People) > 2_000 && n(From::Wikipedia, Kind::Others) > 20);

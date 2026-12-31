@@ -185,6 +185,10 @@ pub struct Saved {
 
 /// The folders of the saved articles, in order: what changes when one comes
 /// or goes.
+pub fn have(key: &str) -> bool {
+    dir().join(key).join("article.json").exists()
+}
+
 pub fn keys() -> Vec<String> {
     let mut v: Vec<String> = std::fs::read_dir(dir())
         .map(|r| r.flatten().filter(|e| e.path().join("article.json").exists()).map(|e| e.file_name().to_string_lossy().into_owned()).filter(|n| !n.starts_with('.')).collect())
@@ -627,26 +631,32 @@ fn update_with(net: &Net, key: &str) -> io::Result<bool> {
                 Some((n.ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "that part of the page isn’t there any more"))?, h))
             }
         };
-        // beside the old one, and in its place only once it's whole
-        let (new, was) = (super_dir(key, "new"), super_dir(key, "old"));
-        let _ = std::fs::remove_dir_all(&was);
         let pictures = |a: &Article| a.blocks.iter().filter(|b| matches!(b, Block::Image { .. })).count();
-        let got = fetch_into(net, key, &new, old.from, &Place { title, section }).and_then(|a| {
+        in_its_place(key, |new| {
+            let a = fetch_into(net, key, new, old.from, &Place { title, section })?;
             // the words alone, for one with its pictures, isn't an update
-            if a.short && pictures(&a) < pictures(&old) { Err(io::Error::other("status code 429")) } else { Ok(a) }
-        });
-        if let Err(e) = got {
-            let _ = std::fs::remove_dir_all(&new);
-            return Err(e);
-        }
-        std::fs::rename(&dir, &was)?;
-        if let Err(e) = std::fs::rename(&new, &dir) {
-            let _ = std::fs::rename(&was, &dir);
-            return Err(e);
-        }
-        let _ = std::fs::remove_dir_all(&was);
+            if a.short && pictures(&a) < pictures(&old) { Err(io::Error::other("status code 429")) } else { Ok(()) }
+        })?;
         Ok(true)
     })
+}
+
+/// Gets a saved article anew beside the old one, and in its place only once
+/// it's whole.
+fn in_its_place(key: &str, get: impl FnOnce(&std::path::Path) -> io::Result<()>) -> io::Result<()> {
+    let (dir, new, was) = (book_dir(key), super_dir(key, "new"), super_dir(key, "old"));
+    let _ = std::fs::remove_dir_all(&was);
+    if let Err(e) = get(&new) {
+        let _ = std::fs::remove_dir_all(&new);
+        return Err(e);
+    }
+    std::fs::rename(&dir, &was)?;
+    if let Err(e) = std::fs::rename(&new, &dir) {
+        let _ = std::fs::rename(&was, &dir);
+        return Err(e);
+    }
+    let _ = std::fs::remove_dir_all(&was);
+    Ok(())
 }
 
 /// A folder beside the saved articles that isn't one of them.
@@ -807,6 +817,8 @@ pub struct Who {
     pub names: Vec<String>,
     /// the first book that names them: "Numbers"
     pub book: String,
+    /// whose they are, in a few words: "husband of Mary"
+    pub whose: String,
     pub verses: HashSet<(String, u16, u16)>,
     /// the verses of the others with the same name
     pub others: Vec<HashSet<(String, u16, u16)>>,
@@ -870,32 +882,80 @@ fn cited(text: &str) -> HashSet<(String, u16, u16)> {
 fn called(title: &str, names: &[String]) -> bool {
     let t = title.trim_start_matches(EB);
     let base = t.split([',', '(']).next().unwrap_or(t).trim();
-    let base = [" of Judah", " of Israel"].iter().fold(base, |b, e| b.strip_suffix(e).unwrap_or(b));
+    let base = ["Saint ", "St. "].iter().fold(base, |b, s| b.strip_prefix(s).unwrap_or(b));
+    let base = [" of Judah", " of Israel", " the Apostle", " the Evangelist", " the Great", " the Prophet", " the Hittite"].iter().fold(base, |b, e| b.strip_suffix(e).unwrap_or(b));
     names.iter().any(|n| n.eq_ignore_ascii_case(base))
 }
 
 const LISTS: [&str; 3] = ["List of minor Hebrew Bible figures, A–K", "List of minor Hebrew Bible figures, L–Z", "List of minor New Testament figures"];
 
-/// The article about this very person, or None when there isn't one that's
-/// surely theirs. It has to be a real article (never a page of search results
-/// or a list of meanings), called by their name, and citing a verse that
-/// names them, more of theirs than of anyone else with the name.
-fn find(net: &Net, from: From, who: &Who) -> io::Result<Option<Place>> {
+/// An article someone could be looking for, to choose from.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Choice {
+    pub place: Place,
+    /// what it's on: Wikipedia's few words on it, or how it begins
+    pub says: String,
+    /// how many of their verses it names
+    pub names: usize,
+    /// it's on something else, and speaks of them
+    pub within: bool,
+}
+
+/// What looking for someone's article came to.
+#[derive(Debug, Default)]
+struct Looked {
+    /// the one that's surely theirs
+    sure: Option<Place>,
+    /// what else was found, the likeliest first
+    others: Vec<Choice>,
+}
+
+/// Looked for and not sure: what there is to choose from, by where the
+/// article would be kept.
+static CHOICES: std::sync::Mutex<std::collections::BTreeMap<String, Vec<Choice>>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
+
+pub fn choices(key: &str) -> Vec<Choice> {
+    CHOICES.lock().unwrap_or_else(|e| e.into_inner()).get(key).cloned().unwrap_or_default()
+}
+
+pub fn set_choices(key: &str, v: Vec<Choice>) {
+    let mut all = CHOICES.lock().unwrap_or_else(|e| e.into_inner());
+    if v.is_empty() {
+        all.remove(key);
+    } else {
+        all.insert(key.into(), v);
+    }
+}
+
+/// A page of what a word can mean, or on a name: never an article on someone.
+fn is_meanings(says: &str) -> bool {
+    ["Topics referred to by the same term", "given name", "surname", "Name list", "may refer to", "may also refer to", "can refer to"].iter().any(|d| says.contains(d))
+}
+
+/// Looks for the article about this very person. The one that's surely
+/// theirs is a real article (never a page of search results or a list of
+/// meanings), called by their name, and names more of their verses than of
+/// anyone else's with the name; and no other does so nearly as well. When
+/// there's no such one, or `all` is wanted, what was found is to choose from.
+fn look(net: &Net, from: From, who: &Who, all: bool) -> io::Result<Looked> {
     let api = from.api();
     let before = if from == From::Britannica { EB } else { "" };
     let names: Vec<&String> = who.names.iter().take(3).collect();
     let more: &[&str] = match from {
-        From::Wikipedia => &["", " (biblical figure)", " (prophet)", " (king)", " (biblical person)", " (Bible)", " (apostle)", " (angel)", " of Judah", " of Israel", " (New Testament figure)", " (Genesis)"],
-        From::Britannica => &["", " (Bible)", " (New Testament)", " (Old Testament)", " (prophet)", " (king of Judah)", " (king of Israel)"],
+        From::Wikipedia => &["", " (biblical figure)", " (prophet)", " (king)", " (biblical person)", " (Bible)", " (apostle)", " (angel)", " of Judah", " of Israel", " (New Testament figure)", " (Genesis)", " the Apostle", " the Evangelist"],
+        From::Britannica => &["", " (Bible)", " (New Testament)", " (Old Testament)", " (prophet)", " (king of Judah)", " (king of Israel)", ", St", ", Saint"],
     };
-    let ask: Vec<String> = names.iter().flat_map(|n| more.iter().map(move |m| format!("{before}{n}{m}"))).collect();
-    let mut places: Vec<Place> = vec![];
+    let mut ask: Vec<String> = names.iter().flat_map(|n| more.iter().map(move |m| format!("{before}{n}{m}"))).collect();
+    if from == From::Wikipedia {
+        ask.extend(names.iter().map(|n| format!("Saint {n}")));
+    }
+    let mut places: Vec<(Place, String)> = vec![];
     let mut lists: Vec<String> = vec![];
-    let mut put = |t: &str| {
+    let mut put = |t: &str, says: &str| {
         if LISTS.contains(&t) {
             lists.push(t.into());
-        } else if !places.iter().any(|p| p.title == t) {
-            places.push(Place { title: t.into(), section: None });
+        } else if !places.iter().any(|p| p.0.title == t) {
+            places.push((Place { title: t.into(), section: None }, says.into()));
         }
     };
     let q = urlencoding::encode(&ask.join("|")).into_owned();
@@ -903,53 +963,107 @@ fn find(net: &Net, from: From, who: &Who) -> io::Result<Option<Place>> {
     let missing = |p: &serde_json::Value| p["missing"].as_bool() == Some(true) || p["title"].as_str().is_none();
     for p in j["query"]["pages"].as_array().into_iter().flatten().filter(|p| !missing(p)) {
         let about = p["description"].as_str().unwrap_or("");
-        if !["Topics referred to by the same term", "given name", "surname", "Name list"].iter().any(|d| about.contains(d)) {
-            put(p["title"].as_str().unwrap_or_default());
+        if !is_meanings(about) {
+            put(p["title"].as_str().unwrap_or_default(), about);
         }
     }
-    // and what its search finds, if it's called by the name
-    let words = match from {
+    // and what its search finds, if it's called by the name: by the book
+    // they're in, and by whose they are ("Joseph husband of Mary")
+    let mut words = vec![match from {
         From::Wikipedia => format!("{} Bible {}", who.names[0], who.book),
         From::Britannica => format!("intitle:\"1911 Encyclopædia Britannica\" intitle:\"{}\"", who.names[0]),
-    };
-    // (its search can be too busy to answer: what's found by name still counts)
-    let found = (net.json)(&format!("{api}?action=query&format=json&formatversion=2&list=search&srlimit=10&srprop=&srsearch={}", urlencoding::encode(&words)));
-    let (j, unsure) = match found {
-        Ok(j) => (j, None),
-        Err(e) => (serde_json::Value::Null, Some(e)),
-    };
-    for t in j["query"]["search"].as_array().into_iter().flatten().filter_map(|h| h["title"].as_str()) {
-        if t.starts_with(before) && (called(t, &who.names) || LISTS.contains(&t)) {
-            put(t);
+    }];
+    if from == From::Wikipedia && !who.whose.is_empty() {
+        words.push(format!("{} {} biblical", who.names[0], who.whose));
+    }
+    if from == From::Britannica {
+        // on something else, but it speaks of them: Azazel, under "Atonement"
+        words.push(format!("intitle:\"1911 Encyclopædia Britannica\" \"{}\"", who.names[0]));
+    }
+    let mut unsure = None;
+    let mut speak: Vec<String> = vec![];
+    for w in words {
+        // (its search can be too busy to answer: what's found by name still counts)
+        match (net.json)(&format!("{api}?action=query&format=json&formatversion=2&list=search&srlimit=10&srprop=&srsearch={}", urlencoding::encode(&w))) {
+            Ok(j) => {
+                for t in j["query"]["search"].as_array().into_iter().flatten().filter_map(|h| h["title"].as_str()) {
+                    if t.starts_with(before) && (called(t, &who.names) || LISTS.contains(&t)) {
+                        put(t, "");
+                    } else if t.starts_with(before) && !speak.iter().any(|s| s == t) {
+                        speak.push(t.into());
+                    }
+                }
+            }
+            Err(e) => unsure = Some(e),
         }
     }
-    places.truncate(8);
-    let theirs = |place: &Place| -> io::Result<usize> {
+    places.truncate(10);
+    // how many of their verses it names, whether more than of the others',
+    // and how it begins
+    let theirs = |place: &Place| -> io::Result<(usize, bool, String)> {
         let part = place.section.as_ref().map(|(n, _)| format!("&section={n}")).unwrap_or_default();
         let j = (net.json)(&format!("{api}?action=parse&format=json&formatversion=2&redirects=1&prop=text&disableeditsection=1&page={}{part}", urlencoding::encode(&place.title)))?;
-        let said = cited(&strip_tags(j["parse"]["text"].as_str().unwrap_or("")));
+        let html = j["parse"]["text"].as_str().unwrap_or("");
+        let said = cited(&strip_tags(html));
         let n = |v: &HashSet<(String, u16, u16)>| said.intersection(v).count();
         let (mine, most) = (n(&who.verses), who.others.iter().map(n).max().unwrap_or(0));
+        let begins = parse(html).0.into_iter().find_map(|b| match b {
+            Block::Para { markup } => Some(strip_tags(&markup)).filter(|t| t.trim().chars().count() > 20),
+            _ => None,
+        });
         // a list's lines on a name can be on all who have it, one by one
-        Ok(if place.section.is_some() || mine > most { mine } else { 0 })
+        Ok((mine, mine > 0 && (place.section.is_some() || mine > most), begins.unwrap_or_default()))
     };
-    let mut best: Option<(usize, Place)> = None;
-    for p in places {
-        let n = theirs(&p)?;
-        if n > best.as_ref().map_or(0, |b| b.0) {
-            best = Some((n, p));
+    // (surely theirs, how many verses, where)
+    let mut found: Vec<(bool, Choice)> = vec![];
+    for (place, about) in places {
+        let (names, sure, begins) = theirs(&place)?;
+        if is_meanings(&begins) {
+            continue;
         }
-        if best.as_ref().is_some_and(|b| b.0 >= 12) {
+        let says = if about.is_empty() { short(&begins) } else { about };
+        found.push((sure, Choice { place, says, names, within: false }));
+        if !all && sure && names >= 12 {
             break;
         }
     }
-    if let Some((_, p)) = best {
-        return Ok(Some(p));
+    found.sort_by_key(|f| (!f.0, std::cmp::Reverse(f.1.names)));
+    let mut others: Vec<Choice> = found.iter().map(|f| f.1.clone()).collect();
+    // those that only speak of them, when they're asked for or there's no other
+    let within = || -> Vec<Choice> {
+        let mut v: Vec<Choice> = speak
+            .iter()
+            .take(6)
+            .filter_map(|t| {
+                let place = Place { title: t.clone(), section: None };
+                // (one that can't be read just now is no loss)
+                let (names, _, begins) = theirs(&place).ok()?;
+                (names > 0 && !is_meanings(&begins)).then(|| Choice { place, says: short(&begins), names, within: true })
+            })
+            .collect();
+        v.sort_by_key(|c| std::cmp::Reverse(c.names));
+        v
+    };
+    if all {
+        others.extend(within());
+        return Ok(Looked { sure: None, others });
+    }
+    let mut good = found.iter().filter(|f| f.0).map(|f| &f.1);
+    if let Some(best) = good.next() {
+        // another that's nearly as good: which one, only you can say
+        let clear = best.names >= 12 || good.next().is_none_or(|o| o.names * 2 <= best.names);
+        return Ok(Looked { sure: clear.then(|| best.place.clone()), others });
     }
     // "there's none" only once everything has been asked
-    let none = || unsure.map_or(Ok(None), Err);
+    let none = |mut others: Vec<Choice>| {
+        others.extend(within());
+        match unsure {
+        Some(e) if others.is_empty() => Err(e),
+        _ => Ok(Looked { sure: None, others }),
+        }
+    };
     if from == From::Britannica {
-        return none();
+        return none(others);
     }
     // no article of their own: their lines in the lists of the lesser known
     let new = {
@@ -967,23 +1081,67 @@ fn find(net: &Net, from: From, who: &Who) -> io::Result<Option<Place>> {
                 continue;
             }
             let p = Place { title: title.clone(), section: Some((n.into(), line)) };
-            if theirs(&p)? > 0 {
-                return Ok(Some(p));
+            if theirs(&p)?.0 > 0 {
+                return Ok(Looked { sure: Some(p), others });
             }
         }
     }
-    none()
+    none(others)
 }
 
-/// Finds the article on someone and keeps it. False: there isn't one.
+/// How an article begins, in a line or two.
+fn short(text: &str) -> String {
+    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if text.chars().count() <= 140 {
+        return text;
+    }
+    let cut: String = text.chars().take(140).collect();
+    format!("{}…", cut.rsplit_once(' ').map_or(cut.as_str(), |c| c.0).trim_end_matches([',', ';', ':']))
+}
+
+/// Finds the article on someone and keeps it. False: none is surely theirs,
+/// and `choices` has what was found, if anything was.
 pub fn fetch_about(key: &str, from: From, who: &Who) -> io::Result<bool> {
     about_with(&net(), key, from, who)
 }
 
 fn about_with(net: &Net, key: &str, from: From, who: &Who) -> io::Result<bool> {
     held(key, || {
-        let Some(at) = find(net, from, who)? else { return Ok(false) };
-        fetch_place(net, key, from, &at).map(|_| true)
+        let l = look(net, from, who, false)?;
+        match l.sure {
+            Some(at) => fetch_place(net, key, from, &at).map(|_| true),
+            None => {
+                set_choices(key, l.others);
+                Ok(false)
+            }
+        }
+    })
+}
+
+/// All that could be the article on someone, for `choices`. False: nothing.
+pub fn look_for_others(key: &str, from: From, who: &Who) -> io::Result<bool> {
+    held(key, || {
+        let l = look(&net(), from, who, true)?;
+        let any = !l.others.is_empty();
+        set_choices(key, l.others);
+        Ok(any)
+    })
+}
+
+/// Keeps the article you chose, in the place of another if one was kept.
+pub fn take(key: &str, from: From, at: &Place) -> io::Result<()> {
+    take_with(&net(), key, from, at)
+}
+
+fn take_with(net: &Net, key: &str, from: From, at: &Place) -> io::Result<()> {
+    held(key, || {
+        if load(key).is_some() {
+            in_its_place(key, |new| fetch_into(net, key, new, from, at).map(|_| ()))?;
+        } else {
+            fetch_place(net, key, from, at)?;
+        }
+        set_choices(key, vec![]);
+        Ok(())
     })
 }
 
@@ -1229,7 +1387,9 @@ pub mod finding_tests {
         let text = |x: &str| Ok(json!({"parse": {"title": "", "text": format!("<div class=\"mw-parser-output\"><p>{x}</p></div>")}}));
         let list = "List of minor Hebrew Bible figures, L–Z";
         if url.contains("list=search") {
-            let hits: &[&str] = if url.contains("Zechariah") {
+            let hits: &[&str] = if url.contains("\"Azazel\"") {
+                &["1911 Encyclopædia Britannica/Atonement and Day of Atonement", "1911 Encyclopædia Britannica/Enoch, Book of"]
+            } else if url.contains("Zechariah") {
                 &["Book of Zechariah", "Zechariah (New Testament figure)"]
             } else if url.contains("Elkanah") {
                 &["Elkanah", "List of minor Hebrew Bible figures, A–K"]
@@ -1266,6 +1426,12 @@ pub mod finding_tests {
         if url.contains("section=90") {
             return text("Two men: a king of Midian in Numbers 31:8, and a son of Jeiel in 1 Chronicles 8:30.");
         }
+        if page("1911 Encyclopædia Britannica/Atonement and Day of Atonement") {
+            return text("On that day one goat was for the Lord and one for Azazel (Lev. xvi. 8).");
+        }
+        if page("1911 Encyclopædia Britannica/Enoch, Book of") {
+            return text("A book of visions that has him among the watchers.");
+        }
         if page("Elkanah") {
             return text("The husband of Hannah and father of Samuel: 1 Samuel 1:1, 1:4, 1:8, 1:19, 2:11, 2:20 and 1 Chronicles 6:27, 6:34.");
         }
@@ -1282,6 +1448,10 @@ pub mod finding_tests {
             return text("The priest of Luke 1:5, 1:12, 1:13, 1:18 and 1:67, father of John.");
         }
         Err(io::Error::other(format!("asked for {url}")))
+    }
+
+    fn find(net: &Net, from: From, who: &Who) -> io::Result<Option<Place>> {
+        super::look(net, from, who, false).map(|l| l.sure)
     }
 
     fn look(from: From, id: &str) -> Option<Place> {
@@ -1312,6 +1482,11 @@ pub mod finding_tests {
         // the old Britannica writes its verses in Roman numbers
         assert_eq!(look(From::Britannica, "Molech@Lev.18.21").unwrap().title, "1911 Encyclopædia Britannica/Moloch");
         assert_eq!(look(From::Britannica, "Pagiel@Num.1.13"), None);
+        // the owner: "Azazel has no Britannica?" None of his own; one on
+        // something else speaks of him, by his verse
+        let bytes = |_: &str| -> io::Result<Vec<u8>> { Err(io::Error::other("no pictures")) };
+        let l = super::look(&Net { json: &pages, bytes: &bytes, pause: std::time::Duration::ZERO }, From::Britannica, &who("Azazel@Lev.16.8"), false).unwrap();
+        assert_eq!((l.sure, l.others.iter().map(|c| (c.place.title.as_str(), c.within)).collect::<Vec<_>>()), (None, vec![("1911 Encyclopædia Britannica/Atonement and Day of Atonement", true)]));
     }
 
     /// Wikipedia, 29 December 2026: "Search is currently too busy".
@@ -1340,6 +1515,21 @@ pub mod finding_tests {
         // nothing: nothing's kept, and it can be asked again
         assert!(!about_with(&net, "person-t-zech", From::Wikipedia, &who("Zechariah@1Ch.5.7")).unwrap());
         assert!(load("person-t-zech").is_none() && going("person-t-zech").is_none());
+        // the owner: "if unsure the user picks". What was found is there to
+        // choose from, and the one that's picked is kept
+        let c = choices("person-t-zech");
+        assert!(c.iter().any(|c| c.place.title == "Zechariah (Hebrew prophet)" && c.says == "Biblical prophet"), "{c:?}");
+        take_with(&net, "person-t-zech", From::Wikipedia, &c[0].place).unwrap();
+        assert!(load("person-t-zech").is_some() && choices("person-t-zech").is_empty());
+        // another in its place; and one that can't be got leaves it be
+        let other = c.iter().find(|x| x.place != c[0].place).unwrap();
+        take_with(&net, "person-t-zech", From::Wikipedia, &other.place).unwrap();
+        let words = || match &load("person-t-zech").unwrap().0.blocks[0] { Block::Para { markup } => strip_tags(markup), b => panic!("{b:?}") };
+        let now = words();
+        assert!(now.starts_with(if other.place.title.contains("prophet") { "The prophet" } else { "The priest" }), "{now}");
+        assert!(take_with(&net, "person-t-zech", From::Wikipedia, &Place { title: "Nowhere".into(), section: None }).is_err());
+        assert_eq!(words(), now);
+        remove("person-t-zech");
         for k in ["person-t-pagiel", "person-t-moloch"] {
             remove(k);
         }
@@ -1406,6 +1596,34 @@ pub mod finding_tests {
             }
         }
         assert!(bad.is_empty(), "no such article: {bad:?}");
+    }
+
+    /// The owner: "always look up these people". Each title that's written in
+    /// is there, and is on them: it names verses of theirs.
+    #[test]
+    #[ignore = "needs the internet; run with --ignored download_urls"]
+    fn download_urls_the_article_on_everyone_well_known() {
+        let mut wrong = vec![];
+        for (id, title) in crate::characters::WIKIPEDIA {
+            std::thread::sleep(std::time::Duration::from_millis(700));
+            let w = who(id);
+            let j = match (net().json)(&format!("{}?action=parse&format=json&formatversion=2&redirects=1&prop=text&page={}", From::Wikipedia.api(), urlencoding::encode(title))) {
+                Ok(j) => j,
+                Err(e) => {
+                    wrong.push(format!("{id} {title}: {e}"));
+                    continue;
+                }
+            };
+            let html = j["parse"]["text"].as_str().unwrap_or("");
+            let said = cited(&strip_tags(html));
+            let n = |v: &HashSet<(String, u16, u16)>| said.intersection(v).count();
+            let (mine, most) = (n(&w.verses), w.others.iter().map(n).max().unwrap_or(0));
+            println!("LOOKED {id} {title} -> {}: {mine} of theirs, {most} of others", j["parse"]["title"]);
+            if mine == 0 || mine < most || html.contains("may refer to") {
+                wrong.push(format!("{id} {title} -> {}: {mine} of theirs, {most} of others", j["parse"]["title"]));
+            }
+        }
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     }
 
     /// The real ones, for people the owner looked up.
