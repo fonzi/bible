@@ -415,7 +415,7 @@ fn menus(r: &Rc<Reader>, ctx: &Rc<Ctx>, c: &Controls) {
         r.listen_toggle.connect_toggled(move |t| {
             if t.is_active() {
                 pl.show();
-                if t.has_focus() {
+                if t.is_focus() {
                     let pl = pl.clone();
                     glib::timeout_add_local_once(std::time::Duration::from_millis(150), move || pl.focus_play());
                 }
