@@ -828,10 +828,10 @@ impl TimelineView {
             for o in around {
                 let lane = tl
                     .lane(&o.lane)
-                    .map(|l| l.title.clone())
+                    .map(|l| crate::i18n::t(&l.title))
                     .unwrap_or_default();
                 let row = adw::ActionRow::builder()
-                    .title(glib::markup_escape_text(&o.title).as_str())
+                    .title(glib::markup_escape_text(&crate::i18n::t(&o.title)).as_str())
                     .subtitle(
                         glib::markup_escape_text(&format!(
                             "{lane} · {}",

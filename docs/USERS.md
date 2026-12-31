@@ -63,6 +63,17 @@ three keys that worked and said nothing: a key is checked by what's heard after
 it. Bugs 401 to 411. Put off: plainer words for "splash", "hex code" and
 "liturgical colour".
 
+**The map and side by side** (31 December; five, each new, on the test build):
+a *pastor* in Acts 7, a *teacher who's never read the Bible* 7, a *student* who
+compares versions 6, a *Spanish history teacher* 6, *can't see* 5½. Two who knew
+the ground found what no test had: Asia, the Philistines and Moses' camps drawn
+where they never were. The source fills what it doesn't know with a neighbour's
+spot, so a map of someone's way is looked at by someone who knows the way. Can't
+see met a page that changed without a word: what a button does elsewhere on the
+page is said. Bugs 413 to 426. Not done, and on the list: a few well-known
+journeys by name, printing the map, two plain sentences on who someone was,
+modern countries, Tab past the verses.
+
 **How the next ones are asked** (the owner, 29 December): "they're supposed to
 just explore and give feedback". No errands: who they are, and nothing about
 what to do. Not the same model that wrote the app. A critique is then sorted:

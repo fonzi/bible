@@ -449,6 +449,20 @@ once its test is in the app's own suite.
 | 410 | Today quoted the chapter's first note, not the one where you left | pastor, 0.26 | low |
 | 411 | Psalms and Proverbs in a month said five psalms every day; some days have four | first-timer, 0.26 | low |
 | 412 | 35 places of unknown location were drawn in the Congo | following Paul on the new map | high |
+| 413 | Asia, Philistia, Cappadocia, Greece, Persia, Idumea and Punon were drawn in another land | pastor and history teacher, on the new map | high |
+| 414 | 20 or so desert camps no one can find were drawn on a neighbour's spot, so Moses walked through Canaan | history teacher, newcomer | high |
+| 415 | “64 stops joined, of 69 places” counted two different things | pastor, history teacher | low |
+| 416 | The map changed without a word for a screen reader: the next event, Play, a stop | can't see | high |
+| 417 | A stop's row and its tick couldn't be reached with Tab | can't see | high |
+| 418 | Going to another tab and back lost how far you'd read | student | high |
+| 419 | Versions stacked for a narrow window stayed so in a wide one, and the verse was lost | student | medium |
+| 420 | A definition beginning in Hebrew was set from the right | student | medium |
+| 421 | Versions ticked in the menu came only seconds after it closed | student, pastor | medium |
+| 422 | Side by side didn't say which version was which to a screen reader | can't see | medium |
+| 423 | “Meanwhile” on the timeline, tribes, camps and Today's places in English, in Spanish | history teacher | medium |
+| 424 | Today quoted verse 1 beside the verse you left at | pastor | low |
+| 425 | Alt+Left did nothing on word study | student | low |
+| 426 | Moses was “also called Manasseh” | newcomer | low |
 
 ## Open
 

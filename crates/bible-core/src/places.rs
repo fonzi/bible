@@ -27,11 +27,48 @@ pub struct Place {
     pub refs: Vec<String>,
 }
 
+/// Places of unknown site that the source draws where another is.
+const LOST: &[(&str, f64, f64)] = &[
+    ("Alush", 28.77, 33.4005), ("Kibroth-hattaavah", 28.9167, 34.5), ("Rithmah", 31.8099, 34.9365), ("Rimmon-perez", 31.8099, 34.9365), ("Libnah", 31.8099, 34.9365),
+    ("Rissah", 30.3174, 35.4072), ("Kehelathah", 30.3174, 35.4072), ("Shepher Mount", 30.3174, 35.4072), ("Haradah", 30.3174, 35.4072), ("Makheloth", 30.3174, 35.4072),
+    ("Tahath", 30.3174, 35.4072), ("Terah", 30.3174, 35.4072), ("Mithkah", 30.3174, 35.4072), ("Hashmonah", 30.3174, 35.4072), ("Moseroth", 30.3174, 35.4072),
+    ("Moserah", 30.3174, 35.4072), ("Bene-jaakan", 30.3174, 35.4072), ("Abronah", 29.758, 35.0306), ("Zalmonah", 31.4968, 35.7828), ("Oboth", 31.4968, 35.7828),
+    ("Iye-abarim", 31.4968, 35.7828), ("Diblathaim", 31.4968, 35.7828),
+];
+/// Lands, and one town, that the source draws in another land: the name,
+/// where it has it, and where it was (the middle, roughly).
+const MOVED: &[(&str, f64, f64, f64, f64)] = &[
+    // with Phoenicia; the coast from Gaza to Ekron
+    ("Philistia", 33.5632, 35.3663, 31.6, 34.55),
+    // the middle of modern Turkey; the Roman province, round Ephesus
+    ("Asia", 39.23, 32.73, 38.3, 28.1),
+    // the Taurus; the high plain round Caesarea of Cappadocia
+    ("Cappadocia", 36.7319, 35.4863, 38.7, 34.9),
+    // by Ephesus
+    ("Greece", 37.9533, 27.3678, 38.3, 22.9),
+    // with Media's Ecbatana; Persepolis
+    ("Persia", 34.7983, 48.515, 29.935, 52.89),
+    // with Edom; by then the south of Judea
+    ("Idumea", 30.7347, 35.6063, 31.35, 34.95),
+    // with Dibon; Feinan
+    ("Punon", 31.4968, 35.7828, 30.627, 35.494),
+];
+
+fn near(a: f64, b: f64) -> bool {
+    (a - b).abs() < 0.01
+}
+
 impl Place {
     /// Its name as the app speaks: "Jerusalén".
     pub fn said(&self) -> &str {
-        if !crate::refs::in_spanish() {
-            return &self.name;
+        let spanish = crate::refs::in_spanish();
+        // two of one name, and names an older one hides
+        match (self.name.as_str(), spanish) {
+            ("Antioch", _) if self.lon < 33.0 => return if spanish { "Antioquía de Pisidia" } else { "Antioch of Pisidia" },
+            ("Caphtor", _) => return if spanish { "Creta (Caftor)" } else { "Crete (Caphtor)" },
+            ("Acco", _) => return if spanish { "Aco (Tolemaida)" } else { "Acco (Ptolemais)" },
+            (_, false) => return &self.name,
+            _ => {}
         }
         crate::names_es::of(crate::names_es::PLACES, &self.name).unwrap_or(&self.name)
     }
@@ -61,6 +98,12 @@ impl Places {
             let (Ok(lat), Ok(lon)) = (c[1].parse(), c[2].parse()) else {
                 continue;
             };
+            // a camp no one can find borrows a neighbour's spot: Moses came
+            // out of the desert into Canaan by it
+            if LOST.iter().any(|(n, la, lo)| c[0] == *n && near(lat, *la) && near(lon, *lo)) {
+                continue;
+            }
+            let (lat, lon) = MOVED.iter().find(|m| c[0] == m.0 && near(lat, m.1) && near(lon, m.2)).map_or((lat, lon), |m| (m.3, m.4));
             // where the source doesn't know, it says 0, 14: that's a spot in
             // the Congo, and Gerasa was drawn there
             if (lat, lon) == (0.0, 14.0) {
@@ -180,6 +223,24 @@ pub fn geography() -> &'static [Shape] {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A simulated pastor and a history teacher: Asia was east of Phrygia,
+    /// the Philistines in Lebanon, and Moses's camps in Canaan.
+    #[test]
+    fn the_lands_are_where_they_were() {
+        let at = |n: &str| places().list.iter().filter(|p| p.name == n).map(|p| (p.lat, p.lon)).collect::<Vec<_>>();
+        let one = |n: &str| at(n)[0];
+        assert!((one("Asia").1 - one("Ephesus").1).abs() < 1.5 && one("Asia").1 < one("Phrygia").1);
+        assert!(one("Philistia").0 < one("Jerusalem").0 && one("Philistia").1 < one("Jerusalem").1);
+        assert!(one("Greece").1 < 25.0 && one("Persia").1 > one("Media").1);
+        assert_eq!(at("Libnah").len(), 1, "the city; the camp of Numbers 33 isn't there");
+        for n in ["Rissah", "Terah", "Moseroth", "Zalmonah"] {
+            assert!(at(n).is_empty(), "{n}");
+        }
+        let said: Vec<&str> = places().find("Antioch").iter().map(|p| p.said()).collect();
+        assert_eq!(said.len(), 2);
+        assert!(said.contains(&"Antioch of Pisidia") && said.contains(&"Antioch"));
+    }
 
     /// Following Paul on the map showed Trogyllium in the middle of Africa.
     #[test]

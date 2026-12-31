@@ -243,7 +243,12 @@ impl Today {
             if !heads.is_empty() {
                 b.append(&label(&heads.join(" · "), &[]));
                 lines += 1;
-            } else if let Some(first) = m.verse_plain(book, chapter, 1) {
+            } else if let Some(first) = {
+                // (the verse beside "Pick up where you left off": the pastor
+                // left at the Macedonian's call and was shown verse 1)
+                let v = self.ctx.config.borrow().verse.max(1);
+                m.verse_plain(book, chapter, v).filter(|t| !t.trim().is_empty()).or_else(|| m.verse_plain(book, chapter, 1))
+            } {
                 let t: String = first.trim().chars().take(140).collect();
                 b.append(&label(
                     &format!(
@@ -290,7 +295,7 @@ impl Today {
         let places: Vec<String> = bible_core::places::places()
             .in_chapter(book, chapter)
             .iter()
-            .map(|(p, _)| p.name.clone())
+            .map(|(p, _)| p.said().to_string())
             .take(5)
             .collect();
         if !places.is_empty() {

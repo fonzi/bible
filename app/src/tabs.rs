@@ -18,6 +18,10 @@ pub struct Tab {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub more: Vec<String>,
     pub commentary: String,
+    /// where the page was: the verse at its top, and how far into it (in
+    /// thousandths)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub seen: Option<(u16, u16)>,
     /// the passages this tab has opened, oldest first ("John.3.16")
     pub trail: Vec<String>,
     /// opened beside a study, and not part of it: links move this tab
@@ -181,7 +185,7 @@ mod tests {
 
     #[test]
     fn tabs_keep_across_a_restart() {
-        let tab = Tab { book: "John".into(), chapter: 3, verse: 16, bible: "KJV".into(), parallel: "WEB".into(), side_by_side: true, more: vec!["ASV".into()], commentary: "MHC".into(), trail: vec!["Num.21".into(), "John.3".into()], beside: false };
+        let tab = Tab { book: "John".into(), chapter: 3, verse: 16, bible: "KJV".into(), parallel: "WEB".into(), side_by_side: true, seen: Some((4, 250)), more: vec!["ASV".into()], commentary: "MHC".into(), trail: vec!["Num.21".into(), "John.3".into()], beside: false };
         let back: Tab = serde_json::from_str(&serde_json::to_string(&tab).unwrap()).unwrap();
         assert_eq!(back, tab);
         let old: Tab = serde_json::from_str(r#"{"book":"Gen","chapter":1}"#).unwrap();

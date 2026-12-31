@@ -26,6 +26,7 @@ impl Reader {
             side_by_side: self.par_toggle.is_active(),
             more: c.beside_more.clone(),
             commentary: c.commentary.clone(),
+            seen: None,
             trail: self.ctx.trail.borrow().items().iter().map(osis).collect(),
             beside: self.tabs.try_borrow().ok().and_then(|t| t.items.get(t.active).map(|t| t.beside)).unwrap_or(false),
         }
@@ -189,14 +190,23 @@ impl Reader {
     /// Brings tab `i` to the front.
     pub fn select_tab(&self, i: usize) {
         self.sync_tab();
+        let seen = self.place_now().map(|(v, into)| (v, (into * 1000.0) as u16));
         let tab = {
             let mut t = self.tabs.borrow_mut();
+            let on = t.active;
+            if let Some(was) = t.items.get_mut(on) {
+                was.seen = seen;
+            }
             if i == t.active || !t.select(i) {
                 return;
             }
             t.items[i].clone()
         };
         self.apply(&tab);
+        // as far down as you'd read, not at the verse you'd picked
+        if let Some((v, into)) = tab.seen {
+            self.back_to_place((v, into as f64 / 1000.0));
+        }
         self.save_tabs();
         self.fill_tabs();
     }

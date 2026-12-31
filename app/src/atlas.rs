@@ -21,6 +21,28 @@ use std::rc::{Rc, Weak};
 /// The years shown: Abraham to the last of the New Testament.
 const FROM: i32 = -2200;
 const TO: i32 = 110;
+/// From here on the years are drawn wider: ten of the events are in the last
+/// century of twenty-three, and lay on one another.
+const TURN: f64 = -10.0;
+const LATE: f64 = 0.24;
+
+/// Where a year is on the line, 0 to 1, and back.
+fn along(y: f64) -> f64 {
+    if y < TURN {
+        (y - FROM as f64) / (TURN - FROM as f64) * (1.0 - LATE)
+    } else {
+        1.0 - LATE + (y - TURN) / (TO as f64 - TURN) * LATE
+    }
+}
+
+fn year_at(f: f64) -> f64 {
+    if f < 1.0 - LATE {
+        FROM as f64 + f / (1.0 - LATE) * (TURN - FROM as f64)
+    } else {
+        TURN + (f - 1.0 + LATE) / LATE * (TO as f64 - TURN)
+    }
+}
+
 /// How long each event stays when it plays.
 const HOLD: std::time::Duration = std::time::Duration::from_millis(3800);
 /// More rows than this and the list is slow, and no one reads it.
@@ -38,15 +60,15 @@ const WAYS: &[Way] = &[
         ("Gen.28.10", "Beersheba"), ("Gen.28.19", "Bethel"), ("Gen.29.4", "Haran"), ("Gen.31.25", "Gilead"), ("Gen.32.2", "Mahanaim"), ("Gen.32.22", "Jabbok"), ("Gen.32.30", "Peniel"),
         ("Gen.33.17", "Succoth"), ("Gen.33.18", "Shechem"), ("Gen.35.6", "Bethel"), ("Gen.35.21", "Tower of Eder"), ("Gen.35.27", "Hebron"), ("Gen.46.1", "Beersheba"), ("Gen.46.28", "Goshen"),
     ]),
-    // the camps of Numbers 33, "under the hand of Moses and Aaron"
+    // the camps of Numbers 33, "under the hand of Moses and Aaron", that
+    // someone can place (the Red Sea's dot is the middle of the sea)
     ("Moses@Exo.2.10", &[
         ("Exod.2.15", "Midian"), ("Exod.3.1", "Sinai"), ("Exod.4.20", "Egypt"), ("Num.33.3", "Rameses"), ("Num.33.5", "Succoth"), ("Num.33.6", "Etham"), ("Num.33.7", "Migdol"),
-        ("Num.33.8", "Marah"), ("Num.33.9", "Elim"), ("Num.33.10", "Red Sea"), ("Num.33.11", "Sin"), ("Num.33.12", "Dophkah"), ("Num.33.13", "Alush"), ("Num.33.14", "Rephidim"),
-        ("Num.33.16", "Kibroth-hattaavah"), ("Num.33.17", "Hazeroth"), ("Num.33.18", "Rithmah"), ("Num.33.19", "Rimmon-perez"), ("Num.33.20", "Libnah"),
-        ("Num.33.21", "Rissah"), ("Num.33.22", "Kehelathah"), ("Num.33.23", "Shepher Mount"), ("Num.33.24", "Haradah"), ("Num.33.25", "Makheloth"), ("Num.33.26", "Tahath"), ("Num.33.27", "Terah"),
-        ("Num.33.28", "Mithkah"), ("Num.33.29", "Hashmonah"), ("Num.33.30", "Moseroth"), ("Num.33.31", "Bene-jaakan"), ("Num.33.32", "Hor-haggidgad"), ("Num.33.33", "Jotbathah"),
-        ("Num.33.34", "Abronah"), ("Num.33.35", "Ezion-geber"), ("Num.33.36", "Kadesh"), ("Num.33.37", "Hor Mount"), ("Num.33.41", "Zalmonah"), ("Num.33.42", "Punon"), ("Num.33.43", "Oboth"),
-        ("Num.33.44", "Iye-abarim"), ("Num.33.45", "Dibon"), ("Num.33.46", "Diblathaim"), ("Num.33.47", "Nebo Mount"),
+        ("Num.33.8", "Marah"), ("Num.33.9", "Elim"), ("Num.33.11", "Sin"), ("Num.33.12", "Dophkah"), ("Num.33.14", "Rephidim"),
+        ("Num.33.17", "Hazeroth"),
+        ("Num.33.32", "Hor-haggidgad"),
+        ("Num.33.35", "Ezion-geber"), ("Num.33.36", "Kadesh"), ("Num.33.37", "Hor Mount"), ("Num.33.42", "Punon"),
+        ("Num.33.45", "Dibon"), ("Num.33.47", "Nebo Mount"),
     ]),
     ("Elijah@1Ki.17.1", &[
         ("1Kgs.17.5", "Cherith"), ("1Kgs.17.10", "Zarephath"), ("1Kgs.18.42", "Carmel Mount"), ("1Kgs.18.46", "Jezreel"), ("1Kgs.19.3", "Beersheba"), ("1Kgs.19.8", "Sinai"),
@@ -57,14 +79,14 @@ const WAYS: &[Way] = &[
         ("Acts.13.1", "Antioch"), ("Acts.13.4", "Seleucia"), ("Acts.13.5", "Salamis"), ("Acts.13.6", "Paphos"), ("Acts.13.13", "Perga"), ("Acts.13.14", "Antioch"), ("Acts.13.51", "Iconium"),
         ("Acts.14.8", "Lystra"), ("Acts.14.20", "Derbe"), ("Acts.14.21", "Lystra"), ("Acts.14.21", "Iconium"), ("Acts.14.21", "Antioch"), ("Acts.14.25", "Perga"), ("Acts.14.25", "Attalia"),
         ("Acts.14.26", "Antioch"), ("Acts.15.4", "Jerusalem"), ("Acts.15.35", "Antioch"),
-        ("Acts.16.1", "Derbe"), ("Acts.16.1", "Lystra"), ("Acts.16.8", "Troas"), ("Acts.16.11", "Samothrace"), ("Acts.16.11", "Neapolis"), ("Acts.16.12", "Philippi"), ("Acts.17.1", "Amphipolis"),
-        ("Acts.17.1", "Apollonia"), ("Acts.17.1", "Thessalonica"), ("Acts.17.10", "Berea"), ("Acts.17.15", "Athens"), ("Acts.18.1", "Corinth"), ("Acts.18.18", "Cenchreae"), ("Acts.18.19", "Ephesus"),
+        ("Acts.16.1", "Derbe"), ("Acts.16.1", "Lystra"), ("Acts.16.6", "Phrygia"), ("Acts.16.6", "Galatia"), ("Acts.16.8", "Troas"), ("Acts.16.11", "Samothrace"), ("Acts.16.11", "Neapolis"), ("Acts.16.12", "Philippi"), ("Acts.17.1", "Amphipolis"),
+        ("Acts.17.1", "Apollonia"), ("Acts.17.1", "Thessalonica"), ("Acts.17.10", "Berea"), ("Acts.17.15", "Athens"), ("Acts.17.22", "Areopagus"), ("Acts.18.1", "Corinth"), ("Acts.18.18", "Cenchreae"), ("Acts.18.19", "Ephesus"),
         ("Acts.18.22", "Caesarea"), ("Acts.18.22", "Antioch"),
         ("Acts.19.1", "Ephesus"), ("Acts.20.2", "Greece"), ("Acts.20.6", "Philippi"), ("Acts.20.6", "Troas"), ("Acts.20.14", "Assos"), ("Acts.20.14", "Mitylene"), ("Acts.20.15", "Samos"),
         ("Acts.20.15", "Miletus"), ("Acts.21.1", "Cos"), ("Acts.21.1", "Rhodes"), ("Acts.21.1", "Patara"), ("Acts.21.3", "Tyre"), ("Acts.21.7", "Acco"), ("Acts.21.8", "Caesarea"),
         ("Acts.21.17", "Jerusalem"), ("Acts.23.31", "Antipatris"), ("Acts.23.33", "Caesarea"),
         ("Acts.27.3", "Sidon"), ("Acts.27.5", "Myra"), ("Acts.27.8", "Fair Havens"), ("Acts.28.1", "Malta"), ("Acts.28.12", "Syracuse"), ("Acts.28.13", "Rhegium"), ("Acts.28.13", "Puteoli"),
-        ("Acts.28.16", "Rome"),
+        ("Acts.28.15", "Forum of Appius"), ("Acts.28.15", "Three Taverns"), ("Acts.28.16", "Rome"),
     ]),
 ];
 /// Offered before you type, with those above.
@@ -208,6 +230,8 @@ pub struct Atlas {
     list: gtk::ListBox,
     count: gtk::Label,
     filled: Cell<bool>,
+    /// what was said last
+    said: RefCell<String>,
     filling: Cell<bool>,
     me: RefCell<Weak<Atlas>>,
 }
@@ -286,7 +310,7 @@ impl Atlas {
         let card = gtk::Box::new(gtk::Orientation::Vertical, 4);
         margins(&card, 10);
         card.append(&top);
-        card.append(&gtk::ScrolledWindow::builder().child(&words).hscrollbar_policy(gtk::PolicyType::Never).height_request(66).build());
+        card.append(&gtk::ScrolledWindow::builder().focusable(false).child(&words).hscrollbar_policy(gtk::PolicyType::Never).height_request(66).build());
         let under = gtk::Stack::new();
         under.add_named(&bar, Some("years"));
         under.add_named(&card, Some("stop"));
@@ -310,7 +334,7 @@ impl Atlas {
             let left = gtk::Box::new(gtk::Orientation::Vertical, 0);
             left.append(&frame);
             left.append(&under);
-            left.append(&gtk::Label::builder().label(bible_core::places::CREDIT).wrap(true).xalign(0.0).margin_start(12).margin_end(12).margin_bottom(6).css_classes(["dim-label", "caption"]).build());
+            left.append(&gtk::Label::builder().label(t(bible_core::places::CREDIT)).wrap(true).xalign(0.0).margin_start(12).margin_end(12).margin_bottom(6).css_classes(["dim-label", "caption"]).build());
             split.append(&left);
             split.append(&gtk::Separator::new(gtk::Orientation::Vertical));
             split.append(&side);
@@ -344,6 +368,7 @@ impl Atlas {
                 list,
                 count: gtk::Label::builder().xalign(0.0).wrap(true).css_classes(["heading"]).build(),
                 filled: Cell::new(false),
+                said: RefCell::default(),
                 filling: Cell::new(false),
                 me: RefCell::new(me.clone()),
             }
@@ -365,7 +390,7 @@ impl Atlas {
         let w = Rc::downgrade(self);
         click.connect_released(move |_, _, x, _| {
             let Some(a) = w.upgrade() else { return };
-            let y = FROM as f64 + (x - 8.0) / (a.line.width() as f64 - 16.0).max(1.0) * (TO - FROM) as f64;
+            let y = year_at(((x - 8.0) / (a.line.width() as f64 - 16.0).max(1.0)).clamp(0.0, 1.0));
             let ev = events();
             let near = (0..ev.len()).min_by(|i, j| (ev[*i].start as f64 - y).abs().total_cmp(&(ev[*j].start as f64 - y).abs()));
             if let Some(i) = near {
@@ -438,14 +463,15 @@ impl Atlas {
         col.set_size_request(300, -1);
         let entry = gtk::SearchEntry::builder().placeholder_text(t("Any name: a person or a place")).build();
         entry.set_widget_name("atlas-entry");
+        entry.update_property(&[gtk::accessible::Property::Label(&t("Any name: a person or a place"))]);
         let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["navigation-sidebar"]).build();
         list.set_widget_name("atlas-found");
         col.append(&entry);
-        col.append(&gtk::ScrolledWindow::builder().child(&list).hscrollbar_policy(gtk::PolicyType::Never).propagate_natural_height(true).max_content_height(380).build());
+        col.append(&gtk::ScrolledWindow::builder().focusable(false).child(&list).hscrollbar_policy(gtk::PolicyType::Never).propagate_natural_height(true).max_content_height(380).build());
         let pop = gtk::Popover::builder().child(&col).build();
         let found: Rc<RefCell<Vec<Look>>> = Rc::default();
         let fill = {
-            let (list, found) = (list.clone(), found.clone());
+            let (list, found, entry2) = (list.clone(), found.clone(), entry.clone());
             move |typed: &str| {
                 while let Some(c) = list.first_child() {
                     list.remove(&c);
@@ -478,8 +504,17 @@ impl Atlas {
                     f.push(l);
                 }
                 if f.is_empty() {
+                    if !q.is_empty() {
+                        entry2.announce(&t("No one and no place by that name"), gtk::AccessibleAnnouncementPriority::Medium);
+                    }
                     let none = gtk::ListBoxRow::builder().child(&gtk::Label::builder().label(t("No one and no place by that name")).css_classes(["dim-label"]).build()).activatable(false).build();
                     list.append(&none);
+                    // (a teacher typed "journey": whose journey the text tells)
+                    let told: Vec<String> = WAYS.iter().filter_map(|w| all.find(w.0)).map(|i| all.list[i].name.clone()).collect();
+                    let l = gtk::Label::builder().label(with("The text tells the way of {names}.", &[("names", &told.join(", "))])).wrap(true).xalign(0.0).max_width_chars(34).css_classes(["dim-label", "caption"]).build();
+                    list.append(&gtk::ListBoxRow::builder().child(&l).activatable(false).focusable(false).build());
+                } else if !q.is_empty() {
+                    entry2.announce(&with("{n} found", &[("n", &f.len().to_string())]), gtk::AccessibleAnnouncementPriority::Medium);
                 }
             }
         };
@@ -527,6 +562,14 @@ impl Atlas {
         }
     }
 
+    /// For a screen reader: what a button changed is elsewhere on the page.
+    fn say(&self, what: &str) {
+        if self.root.is_mapped() {
+            self.year.announce(what, gtk::AccessibleAnnouncementPriority::Medium);
+        }
+        self.said.replace(what.to_string());
+    }
+
     // ---- year after year ----
 
     fn show_years(&self) {
@@ -538,6 +581,9 @@ impl Atlas {
     }
 
     fn play_says(&self, on: bool) {
+        for (b, off) in [(&self.play, "Play the years, stopping at what happened"), (&self.goes, "Play the way, from stop to stop")] {
+            b.update_property(&[gtk::accessible::Property::Label(&t(if on { "Pause" } else { off }))]);
+        }
         self.play.set_icon_name(if on { "media-playback-pause-symbolic" } else { "media-playback-start-symbolic" });
         self.play.set_tooltip_text(Some(&t(if on { "Pause" } else { "Play the years, stopping at what happened" })));
         self.goes.set_icon_name(if on { "media-playback-pause-symbolic" } else { "media-playback-start-symbolic" });
@@ -598,6 +644,9 @@ impl Atlas {
 
     /// To a stop: its row picked and in sight, whoever has the keyboard.
     fn pick(&self, i: usize) {
+        if let Some(s) = self.stops.borrow().get(i) {
+            self.say(&format!("{}, {}: {}", s.place.said(), s.at, self.text(&s.at).unwrap_or_default()));
+        }
         let Some(row) = self.list.row_at_index(i as i32) else { return };
         self.list.select_row(Some(&row));
         let adj = self.list.ancestor(gtk::ScrolledWindow::static_type()).and_downcast::<gtk::ScrolledWindow>().map(|s| s.vadjustment());
@@ -625,6 +674,7 @@ impl Atlas {
         let title = t(&e.title);
         self.title.set_subtitle(&format!("{title}, {when}"));
         self.line.update_property(&[gtk::accessible::Property::Label(&format!("{title}, {when}"))]);
+        self.say(&format!("{title}, {when}"));
         let there = places_of(e);
         let route = Route { numbers: vec![vec![]; there.len()], legs: vec![], picked: None, ..Default::default() };
         self.map.set_route(&there, route, true);
@@ -662,7 +712,7 @@ impl Atlas {
         let (ctx, a, b) = (self.ctx.clone(), e.start, e.end());
         more.connect_clicked(move |_| ctx.open_time(a, b, &title));
         col.append(&more);
-        self.side.append(&gtk::ScrolledWindow::builder().child(&col).hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).build());
+        self.side.append(&gtk::ScrolledWindow::builder().focusable(false).child(&col).hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).build());
         // the marker, sliding if things may move
         let to = e.start as f64;
         let moves = gtk::Settings::default().is_some_and(|g| g.is_gtk_enable_animations()) && !crate::clock::is_still() && self.line.is_mapped();
@@ -683,7 +733,7 @@ impl Atlas {
     /// The eras in their colours, a dot for each event, and the year.
     fn draw_line(&self, area: &gtk::DrawingArea, cr: &gtk::cairo::Context, w: f64, _h: f64) {
         let dark = adw::StyleManager::default().is_dark();
-        let x = |y: f64| 8.0 + (y - FROM as f64) / (TO - FROM) as f64 * (w - 16.0);
+        let x = |y: f64| 8.0 + along(y) * (w - 16.0);
         let ink = if dark { (0.93, 0.93, 0.93) } else { (0.18, 0.18, 0.18) };
         const TINTS: [(u32, u32); 7] = [(0xd9c6ea, 0x5b4773), (0xf6d9b8, 0x7a5a33), (0xf3e3a5, 0x6f6126), (0xf0c3bd, 0x7d443d), (0xc9e2c0, 0x466a3a), (0xc5e7ef, 0x35626d), (0xdfe08d, 0x62631f)];
         let rgb = |c: u32| (((c >> 16) & 255) as f64 / 255.0, ((c >> 8) & 255) as f64 / 255.0, (c & 255) as f64 / 255.0);
@@ -712,16 +762,17 @@ impl Atlas {
         }
         let m = x(self.marker.get());
         cr.set_line_width(2.0);
-        cr.move_to(m, 2.0);
-        cr.line_to(m, 38.0);
+        cr.move_to(m, 24.0);
+        cr.line_to(m, 32.0);
         cr.stroke().ok();
-        cr.arc(m, 15.0, 6.5, 0.0, std::f64::consts::TAU);
+        // (on the dots: over the eras it hid the first letter of one)
+        cr.arc(m, 32.0, 5.5, 0.0, std::f64::consts::TAU);
         cr.set_source_rgb(1.0, 1.0, 1.0);
         cr.fill_preserve().ok();
         cr.set_source_rgb(r, g, b);
         cr.stroke().ok();
         cr.set_source_rgba(ink.0, ink.1, ink.2, 0.8);
-        for y in [-2000, -1500, -1000, -500] {
+        for y in [-2000, -1500, -1000, -500, 30, 70] {
             pl.set_text(&years(&bible_core::timeline::year(y, false)));
             let (tw, _) = pl.pixel_size();
             cr.move_to(x(y as f64) - tw as f64 / 2.0, 41.0);
@@ -779,9 +830,22 @@ impl Atlas {
         top.append(&more);
         self.side.append(&top);
         self.side.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
-        self.side.append(&gtk::ScrolledWindow::builder().child(&self.list).hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).build());
+        self.side.append(&gtk::ScrolledWindow::builder().focusable(false).child(&self.list).hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).build());
         self.fill();
         self.show_stop(true);
+        self.say(&format!("{}. {}", p.name, self.count.text()));
+        // (once the menu has closed, which gives the keyboard back to its
+        // button: to the stop shown)
+        let w = self.me.borrow().clone();
+        glib::timeout_add_local_once(std::time::Duration::from_millis(250), move || {
+            let Some(a) = w.upgrade().filter(|a| a.look.get() == Look::Who(who) && a.find.is_ancestor(&a.root)) else { return };
+            let on = gtk::prelude::GtkWindowExt::focus(&a.root.root().and_downcast::<gtk::Window>().unwrap_or_default());
+            if on.is_none_or(|f| f.is_ancestor(&a.find) || f == a.find.clone().upcast::<gtk::Widget>()) {
+                if let Some(row) = a.list.row_at_index(a.at.get() as i32) {
+                    row.grab_focus();
+                }
+            }
+        });
     }
 
     fn is_on(&self, i: usize) -> bool {
@@ -908,9 +972,11 @@ impl Atlas {
         if let Some(p) = of.get(at) {
             self.map.bring_in(*p);
         }
-        self.count.set_text(&match n {
-            0 => with("{n} places named with them", &[("n", &pins.len().to_string())]),
-            n => with("{n} stops joined, of {all} places named", &[("n", &n.to_string()), ("all", &pins.len().to_string())]),
+        let (on, all) = ((0..stops.len()).filter(|i| self.is_on(*i)).count(), stops.len());
+        self.count.set_text(&match on {
+            0 => with("{n} stops, none joined yet", &[("n", &all.to_string())]),
+            n if n == all => with("{n} stops, all joined", &[("n", &n.to_string())]),
+            n => with("{n} stops joined, {m} not", &[("n", &n.to_string()), ("m", &(all - n).to_string())]),
         });
         if let Some(s) = stops.get(at) {
             self.place.set_text(s.place.said());
@@ -961,7 +1027,7 @@ impl Atlas {
             col.append(&quiet(&with("The first {n} of {all}", &[("n", &n.to_string()), ("all", &all.to_string())])));
         }
         self.side.append(&col);
-        self.side.append(&gtk::ScrolledWindow::builder().child(&list).hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).build());
+        self.side.append(&gtk::ScrolledWindow::builder().focusable(false).child(&list).hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).build());
     }
 }
 
@@ -1029,6 +1095,23 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_click_on_the_years_is_the_year_under_it() {
+        for y in [-2200.0, -1446.0, -10.0, 0.0, 49.0, 110.0] {
+            assert!((year_at(along(y)) - y).abs() < 0.001, "{y}");
+        }
+        assert!(along(60.0) - along(49.0) > 0.015, "Paul's years stand apart");
+    }
+
+    /// A simulated history teacher: "Moses never crossed the Jordan".
+    #[test]
+    fn moses_stays_out_of_canaan() {
+        for s in stops_of(people().find("Moses@Exo.2.10").unwrap(), |_| None).iter().filter(|s| s.went) {
+            let canaan = s.place.lat > 31.0 && s.place.lon < 35.4 && s.place.lon > 34.2;
+            assert!(!canaan, "{} {}", s.place.name, s.at);
+        }
+    }
+
     /// The two Antiochs are two places.
     #[test]
     fn pauls_antioch_in_pisidia_isnt_the_one_in_syria() {
@@ -1062,6 +1145,7 @@ mod tests {
             assert_eq!(event(), "Call of Abraham");
             find_named(&root, "atlas-next").and_downcast::<gtk::Button>().unwrap().emit_clicked();
             assert_eq!(event(), "Jacob's family settles in Egypt");
+            assert!(a.said.borrow().starts_with("Jacob's family settles in Egypt, "), "and it's said");
             a.play.emit_clicked();
             assert!(a.plays.get());
             wait(HOLD.as_millis() as u64 + 700);
@@ -1075,6 +1159,7 @@ mod tests {
             a.next.emit_clicked();
             assert_eq!(a.place.text(), "Jerusalem");
             assert!(a.count.text().contains("stops joined"));
+            assert!(a.said.borrow().starts_with("Jerusalem, Acts 9:26: And when Saul"), "a stop is said: {}", a.said.borrow());
             a.goes.emit_clicked();
             wait(HOLD.as_millis() as u64 * 2 / 3 + 500);
             assert_eq!(a.place.text(), "Caesarea", "it plays from stop to stop");

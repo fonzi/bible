@@ -27,7 +27,7 @@ const KINDS: [(&str, Option<Kind>); 4] = [("Everyone", None), ("Angels", Some(Ki
 /// "Tribe of Levi", or a land.
 fn tribe(of: &str) -> String {
     match of.strip_prefix("Tribe of ") {
-        Some(name) => format!("{} {name}", t("Tribe of")),
+        Some(name) => format!("{} {}", t("Tribe of"), bible_core::people::said(name)),
         None => t(of),
     }
 }
@@ -860,8 +860,10 @@ pub fn about(ctx: &Rc<Ctx>, i: usize, narrow: bool, go: Rc<dyn Fn(usize)>, tree:
     if let Some(w) = undated(i) {
         b.append(&w);
     }
-    if !p.also.is_empty() {
-        b.append(&small(&format!("{} {}", t("Also called"), p.also.join(", "))));
+    let mut also: Vec<&str> = p.also.iter().map(|a| if p.english == "Paul" && a == "Saul" && p.name != p.english { "Saulo" } else { bible_core::people::said(a) }).filter(|a| *a != p.name).collect();
+    also.dedup();
+    if !also.is_empty() {
+        b.append(&small(&format!("{} {}", t("Also called"), also.join(", "))));
     }
     if let Some(r) = p.first().filter(|_| p.kind != Kind::God) {
         b.append(&small(&format!("{} {r}", t(if p.unnamed() { "Not named in the text. First mentioned in" } else { "First named in" }))));

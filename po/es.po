@@ -4983,7 +4983,7 @@ msgid "What happened next"
 msgstr "Lo que pasó después"
 
 msgid "Any name: a person or a place"
-msgstr "Cualquier nombre: una persona o un lugar"
+msgstr "Una persona o un lugar"
 
 msgid "No one and no place by that name"
 msgstr "Nadie ni ningún lugar con ese nombre"
@@ -5060,7 +5060,7 @@ msgstr "Fechas como suelen darlas las historias del islam (era común); el nacim
 msgid "Call of Abraham"
 msgstr "Llamamiento de Abraham"
 
-msgid "Abram leaves Harran for Canaan at God's call, with the promise of land, offspring and blessing for all nations."
+msgid "Abram leaves Haran for Canaan at God's call, with the promise of land, offspring and blessing for all nations."
 msgstr "Abram sale de Harán hacia Canaán por el llamado de Dios, con la promesa de tierra, descendencia y bendición para todas las naciones."
 
 msgid "Traditional chronology; many scholars place the patriarchs a few centuries later."
@@ -5190,7 +5190,7 @@ msgid "Birth of Jesus"
 msgstr "Nacimiento de Jesús"
 
 msgid "Born in Bethlehem in the days of Herod the Great, who died in 4 BC."
-msgstr "Nace en Belén en días de Herodes el Grande, que murió en 4 a. C."
+msgstr "Nace en Belén en días de Herodes el Grande, que murió en el 4 a. C."
 
 msgid "Usually dated 6–4 BC."
 msgstr "Suele fecharse en 6–4 a. C."
@@ -5538,7 +5538,7 @@ msgid "Roman Republic in the east"
 msgstr "La República romana en oriente"
 
 msgid "Pompey takes Jerusalem in 63 BC."
-msgstr "Pompeyo toma Jerusalén en 63 a. C."
+msgstr "Pompeyo toma Jerusalén en el 63 a. C."
 
 msgid "Herod the Great"
 msgstr "Herodes el Grande"
@@ -6577,3 +6577,21 @@ msgstr "Historias: todo lo demás que se cuenta como sucesos, desde la creación
 
 msgid "Period:"
 msgstr "Periodo:"
+
+msgid "{n} stops, none joined yet"
+msgstr "{n} paradas, ninguna unida todavía"
+
+msgid "{n} stops, all joined"
+msgstr "{n} paradas, todas unidas"
+
+msgid "{n} stops joined, {m} not"
+msgstr "{n} paradas unidas, {m} sin unir"
+
+msgid "The text tells the way of {names}."
+msgstr "El texto cuenta el camino de {names}."
+
+msgid "{n} found"
+msgstr "{n} encontrados"
+
+msgid "Places: STEPBible.org TIPNR (CC BY 4.0), locations from OpenBible.info. Map data: Natural Earth (public domain)."
+msgstr "Lugares: STEPBible.org TIPNR (CC BY 4.0), ubicaciones de OpenBible.info. Datos del mapa: Natural Earth (dominio público)."

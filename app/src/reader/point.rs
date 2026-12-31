@@ -127,7 +127,7 @@ pub(super) fn who_or_where(book: &str, chapter: u16, v: u16, word: &str) -> Opti
     }
     let place = bible_core::places::places().in_chapter(book, chapter).into_iter().find(|(p, vs)| vs.contains(&v) && p.name == name)?.0;
     let first = place.first().map(|r| format!(" · {} {r}", t("first named in"))).unwrap_or_default();
-    Some(format!("<b>{}</b>  {}{}", esc(&place.name), esc(&t("A place")), esc(&first)))
+    Some(format!("<b>{}</b>  {}{}", esc(place.said()), esc(&t("A place")), esc(&first)))
 }
 
 /// The original word, for the bar: as it's written, how it sounds, its number

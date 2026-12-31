@@ -126,7 +126,9 @@ impl People {
                 name: spanish.unwrap_or(c[1]).into(),
                 english: c[1].into(),
                 // (found by the English one too: an English Bible has it)
-                also: c[2].split(", ").chain(spanish.map(|_| c[1])).filter(|s| !s.is_empty()).map(String::from).collect(),
+                also: c[2].split(", ").chain(spanish.map(|_| c[1]))
+                    // (Judges 18:30 has "Manasseh" for him in some copies; no one calls him so)
+                    .filter(|s| !s.is_empty() && !(c[0].starts_with("Moses@") && *s == "Manasseh")).map(String::from).collect(),
                 kind: match c[3] {
                     "a" => Kind::Angel,
                     "d" => Kind::Demon,
@@ -309,6 +311,14 @@ static EASTON: Lazy<HashMap<String, Vec<String>>> = Lazy::new(|| {
     std::io::Read::read_to_string(&mut d, &mut text).expect("easton.tsv.gz");
     text.lines().filter_map(|l| l.split_once('\t')).map(|(id, rest)| (id.to_string(), rest.split('\t').map(String::from).collect())).collect()
 });
+
+/// A person's or a people's name as the app speaks: "Efraín".
+pub fn said(name: &str) -> &str {
+    if !crate::refs::in_spanish() {
+        return name;
+    }
+    crate::names_es::of(crate::names_es::PEOPLE, name).unwrap_or(name)
+}
 
 impl Person {
     /// The dictionary's paragraphs about them.

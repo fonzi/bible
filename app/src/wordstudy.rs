@@ -31,6 +31,12 @@ pub struct WordStudy {
     me: RefCell<std::rc::Weak<WordStudy>>,
 }
 
+/// A definition begins with its Hebrew word, and the whole English line after
+/// it was set from the right: each line is told which way it goes.
+fn left_to_right(s: &str) -> String {
+    s.lines().map(|l| format!("\u{200e}{l}")).collect::<Vec<_>>().join("\n")
+}
+
 fn heading(text: &str) -> gtk::Label {
     let l = gtk::Label::new(Some(text));
     l.set_xalign(0.0);
@@ -442,7 +448,7 @@ impl WordStudy {
             row.append(&b);
             w.body.append(&row);
             if let Some(e) = entry.filter(|e| !e.trim().is_empty()) {
-                let d = gtk::Label::new(Some(&without_beta(e.trim())));
+                let d = gtk::Label::new(Some(&left_to_right(&without_beta(e.trim()))));
                 d.set_wrap(true);
                 d.set_xalign(0.0);
                 d.set_selectable(true);
@@ -518,9 +524,9 @@ impl WordStudy {
                 let def = gtk::Label::new(None);
                 // the pack stores definitions already as Pango markup
                 if crate::render::markup_ok(&l.definition) {
-                    def.set_markup(&l.definition);
+                    def.set_markup(&left_to_right(&l.definition));
                 } else {
-                    def.set_text(&l.definition);
+                    def.set_text(&left_to_right(&l.definition));
                 }
                 def.set_wrap(true);
                 def.set_xalign(0.0);
@@ -1084,6 +1090,16 @@ impl Section for WordStudy {
 mod tests {
     use super::*;
 
+    /// A simulated student: "departed" in Numbers 33 read from the right,
+    /// its full stop first.
+    #[test]
+    fn a_definition_that_begins_in_hebrew_reads_from_the_left() {
+        let base = |t: &str| gtk::pango::find_base_dir(t);
+        let d = "נָסַע a primitive root; to pull up.";
+        assert_eq!(base(d), gtk::pango::Direction::Rtl);
+        assert!(left_to_right(&format!("{d}\n{d}")).lines().all(|l| base(l) == gtk::pango::Direction::Ltr));
+    }
+
     #[test]
     fn without_the_interlinear_data_word_study_offers_it() {
         crate::testutil::gtk_test(|| {
@@ -1207,7 +1223,7 @@ mod tests {
             let def = crate::testutil::descendants(w.body.upcast_ref())
                 .into_iter()
                 .filter_map(|x| x.downcast::<gtk::Label>().ok())
-                .find(|l| l.text().starts_with("to love, see"))
+                .find(|l| l.text().trim_start_matches('\u{200e}').starts_with("to love, see"))
                 .expect("the definition");
             assert!(def.uses_markup());
         });

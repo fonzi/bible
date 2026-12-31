@@ -1105,3 +1105,45 @@ fn a_chapter_s_first_word_has_its_initial() {
     assert_eq!(&plain[at(0)..at(4)], "There");
     assert_eq!(&plain[at(5)..at(8)], "was");
 }
+
+/// A simulated student: scrolled on in one tab, to another and back, she was
+/// at the top again. And at half the width, five versions took verse 3 back
+/// to verse 1.
+#[test]
+fn a_tab_is_where_you_left_it() {
+    gtk_test(|| {
+        let c = ctx_with_books();
+        let r = Reader::new(&c);
+        let win = in_window(&r.root);
+        win.set_default_size(1280, 700);
+        r.open(&Ref::new("John", 1, 1));
+        wait(700);
+        r.new_tab();
+        r.open(&Ref::new("Exod", 3, 1));
+        wait(700);
+        r.select_tab(0);
+        wait(900);
+        // you turn the wheel
+        r.scroller.vadjustment().set_value(700.0);
+        wait(300);
+        let was = r.place_now().expect("scrolled on").0;
+        assert!(was > 3, "{was}");
+        r.select_tab(1);
+        wait(900);
+        r.select_tab(0);
+        wait(1500);
+        assert_eq!(r.place_now().map(|p| p.0), Some(was));
+        // one under another, and back
+        r.par_toggle.set_active(true);
+        wait(900);
+        let was = r.place_now().expect("still down the page").0;
+        for under in [true, false] {
+            c.config.borrow_mut().beside_under = under;
+            let names: Vec<String> = r.besides().iter().map(|m| m.name.clone()).collect();
+            r.set_besides(&names);
+            wait(1500);
+            assert_eq!((r.piled.get(), r.place_now().map(|p| p.0)), (under, Some(was)));
+        }
+        win.close();
+    });
+}

@@ -111,7 +111,13 @@ impl Reader {
         let w = self.me.borrow().clone();
         glib::timeout_add_local_once(std::time::Duration::from_millis(80), move || {
             if let Some(r) = w.upgrade() {
-                r.render_in_place();
+                // (one under another is a page of another length: the verse
+                // keeps its place, not the number of pixels)
+                let place = r.place_now();
+                r.render();
+                if let Some(p) = place {
+                    r.back_to_place(p);
+                }
                 r.fit_soon();
             }
         });
@@ -143,6 +149,11 @@ impl Reader {
 
     /// The headings over the columns, which stay while the text scrolls.
     pub(super) fn head_besides(&self, first: &Arc<Module>, others: &[Arc<Module>], book: &str) {
+        // (not from under the menu that's open on them: when it closes)
+        if self.besides_open.get() {
+            return self.heads_stale.set(true);
+        }
+        self.heads_stale.set(false);
         while let Some(c) = self.beside_bar.first_child() {
             self.beside_bar.remove(&c);
         }
@@ -255,9 +266,14 @@ impl Reader {
                 if let Some(all) = boxes2.upgrade() {
                     full(&all.borrow(), p.len());
                 }
-                // drawn when the menu closes, so you can tick several
+                // the page changes behind the menu, which stays: you can tick
+                // several (with none left, the first is alone once it closes)
                 if let Some(r) = w.upgrade() {
                     r.besides_picked.replace(Some(p.clone()));
+                    if !p.is_empty() {
+                        let p = p.clone();
+                        r.set_besides(&p);
+                    }
                 }
             });
             list.append(&b);
@@ -283,7 +299,7 @@ impl Reader {
             if let Some(r) = w.upgrade() {
                 r.ctx.config.borrow_mut().beside_under = b.is_active();
                 r.ctx.save_config();
-                r.draw_when_closed();
+                r.draw_besides_soon();
             }
         });
         let mark = gtk::Box::new(gtk::Orientation::Horizontal, 10);
@@ -302,29 +318,35 @@ impl Reader {
             if let Some(r) = w.upgrade() {
                 r.ctx.config.borrow_mut().beside_marks = s.is_active();
                 r.ctx.save_config();
-                r.draw_when_closed();
+                r.draw_besides_soon();
             }
         });
         let pop = gtk::Popover::builder().child(&col).build();
         let w = self.me.borrow().clone();
         pop.connect_closed(move |_| {
-            if let Some(r) = w.upgrade() {
-                if let Some(names) = r.besides_picked.take() {
-                    r.set_besides(&names);
+            let Some(r) = w.upgrade() else { return };
+            r.besides_open.set(false);
+            if r.besides_picked.take().is_some_and(|names| names.is_empty()) {
+                return r.set_besides(&[]);
+            }
+            let w = r.me.borrow().clone();
+            glib::timeout_add_local_once(std::time::Duration::from_millis(80), move || {
+                if let Some(r) = w.upgrade().filter(|r| r.heads_stale.get() && !r.besides_open.get()) {
+                    if let Some(m) = r.primary() {
+                        let book = r.state.borrow().book.clone();
+                        r.head_besides(&m, &r.besides(), &book);
+                    }
+                    r.fit_soon();
                 }
+            });
+        });
+        let w = self.me.borrow().clone();
+        pop.connect_show(move |_| {
+            if let Some(r) = w.upgrade() {
+                r.besides_open.set(true);
             }
         });
         pop
-    }
-
-    /// The text drawn again under an open menu, which stays: the headings,
-    /// and the menu on them, wait until it closes.
-    fn draw_when_closed(&self) {
-        let now: Vec<String> = self.besides().iter().map(|m| m.name.clone()).collect();
-        let mut p = self.besides_picked.borrow_mut();
-        if p.is_none() {
-            *p = Some(now);
-        }
     }
 }
 
@@ -393,6 +415,8 @@ mod tests {
             let menu: gtk::Widget = plus.popover().unwrap().upcast();
             find_named(&menu, "beside-under").and_downcast::<gtk::ToggleButton>().unwrap().set_active(true);
             find_named(&menu, "beside-marks").and_downcast::<gtk::Switch>().unwrap().set_active(true);
+            wait(500);
+            assert!(r.piled.get() && menu.is_visible(), "at once, and the menu stays");
             plus.popdown();
             wait(500);
             assert!(r.piled.get() && labels(&r) == 3);

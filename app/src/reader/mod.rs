@@ -78,6 +78,8 @@ pub struct Reader {
     piled: Cell<bool>,
     /// ticked in the menu, for when it closes
     besides_picked: RefCell<Option<Vec<String>>>,
+    besides_open: Cell<bool>,
+    heads_stale: Cell<bool>,
     tip: gtk::Revealer,
     // study panel
     /// the panel's sections (Commentary, Notes, Cross-references, Map), any number on
@@ -332,6 +334,8 @@ impl Reader {
             beside_clamp,
             piled: Cell::new(false),
             besides_picked: RefCell::default(),
+            besides_open: Cell::default(),
+            heads_stale: Cell::default(),
             tip,
             panel_stack,
             fathers,
@@ -1198,6 +1202,12 @@ impl Reader {
                 if others.is_empty() {
                     row.update_property(&[gtk::accessible::Property::Label(&heard)]);
                 }
+            }
+            if !others.is_empty() {
+                // which version is which
+                let mut all = vec![format!("{v}, {}: {}", m.abbreviation(), heard.trim_start_matches(char::is_numeric).trim())];
+                all.extend(others.iter().map(|p| format!("{}: {}", p.abbreviation(), p.verse_plain(&book, chapter, v).unwrap_or_default().trim())));
+                row.update_property(&[gtk::accessible::Property::Label(&all.join(" "))]);
             }
             if !said.is_empty() {
                 row.update_property(&[gtk::accessible::Property::Description(&said.join(". "))]);
@@ -3146,6 +3156,16 @@ impl Reader {
         };
         let c = check.clone();
         win.connect_default_width_notify(move |_| c());
+        // (the window says its new width before the text has it)
+        let w = self.me.borrow().clone();
+        self.scroller.hadjustment().connect_page_size_notify(move |_| {
+            let w = w.clone();
+            glib::idle_add_local_once(move || {
+                if let Some(r) = w.upgrade() {
+                    r.besides_fit();
+                }
+            });
+        });
         win.connect_maximized_notify(move |_| check());
     }
 

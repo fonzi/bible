@@ -30,6 +30,10 @@ The owner, 30 December 2026: the list, then QA, then the simulated users; **no
 release until he has seen it** and says so. (0.25.1's fixes go in it too.)
 
 - ~~More side by side~~ and ~~the map through time~~: done, 31 December.
+- **From the simulated users of the map**: journeys to pick by name ("Moses
+  leaves Egypt"), print or save the map, today's countries on it, two plain
+  sentences at the top of "Who is…", Tab leaving the verses, the keyboard in the
+  text after the welcome.
 - **The big library jumps** (gtk4 0.11, libadwaita 0.9, gstreamer 0.25, cairo
   0.22, ureq 3): a release of their own, after 0.26.
 - When 0.26 goes out: the website and README get the map and side by side, with

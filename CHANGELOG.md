@@ -16,6 +16,13 @@
   went. Play goes from stop to stop.
 - Places whose location nobody knows were drawn in the middle of Africa, Gerasa
   among them. They're no longer drawn.
+- Asia, Philistia, Greece and four other places were drawn in the wrong land, and
+  Moses' lost camps on top of other places. They're put right, or not drawn.
+- A tab you come back to is where you'd read to, not at its top.
+- Definitions that begin in Hebrew read from the left. Alt+Left goes back from
+  word study to the Bible.
+- With a screen reader, the map says each event and stop as it changes, and side
+  by side says which version is which.
 - **A note you write while the chapter is read aloud stays on its verse.** It
   could be saved on the verse being read instead.
 - **Reading aloud and the Orca screen reader get along.** What Orca says no

@@ -47,6 +47,40 @@ impl Reader {
         });
     }
 
+    /// Where the page is, unless it's at the chapter's top.
+    pub(super) fn place_now(&self) -> Option<(u16, f64)> {
+        let at = self.scroller.vadjustment().value();
+        (at > 0.0 && self.state.borrow().chapter > 0).then(|| place_at(&self.verse_rows(), at)).flatten()
+    }
+
+    /// The page drawn anew: back to a place on it, as soon as it's laid out,
+    /// unless you scroll or go elsewhere first.
+    pub(super) fn back_to_place(&self, place: (u16, f64)) {
+        self.user_scrolled.set(false);
+        self.flick.set(None);
+        let turn = self.place_turn.get() + 1;
+        self.place_turn.set(turn);
+        let (w, still, tries) = (self.me.borrow().clone(), Cell::new(0), Cell::new(0));
+        glib::timeout_add_local(std::time::Duration::from_millis(20), move || {
+            let Some(r) = w.upgrade().filter(|r| r.place_turn.get() == turn && !r.user_scrolled.get()) else { return glib::ControlFlow::Break };
+            let adj = r.scroller.vadjustment();
+            let rows = r.verse_rows();
+            // (laid out: the last verse is below the first, and the page as long)
+            let ready = rows.last().is_some_and(|l| l.2 > 1.0 && adj.upper() >= l.2);
+            if let Some(y) = offset_for(&rows, place).filter(|_| ready) {
+                let y = y.min(adj.upper() - adj.page_size()).max(0.0);
+                if (adj.value() - y).abs() > 0.5 {
+                    adj.set_value(y);
+                    still.set(0);
+                } else {
+                    still.set(still.get() + 1);
+                }
+            }
+            tries.set(tries.get() + 1);
+            if still.get() > 15 || tries.get() > 500 { glib::ControlFlow::Break } else { glib::ControlFlow::Continue }
+        });
+    }
+
     /// Call just before something beside the text opens or closes: for
     /// the next moments, every frame scrolls back to the verse that was at
     /// the top, as the text reflows around it.

@@ -590,6 +590,11 @@ pub fn build(app: &adw::Application, present: bool) -> Rc<Ctx> {
         if state.contains(gdk::ModifierType::ALT_MASK) && key == gdk::Key::Left && c.stack.get().and_then(|s| s.visible_child_name()).as_deref() == Some("bible") && c.trail_back().is_some() {
             return gtk::glib::Propagation::Stop;
         }
+        // and from a page that came from the Bible, back to it
+        if state.contains(gdk::ModifierType::ALT_MASK) && key == gdk::Key::Left && matches!(c.stack.get().and_then(|s| s.visible_child_name()).as_deref(), Some("wordstudy" | "journey")) {
+            c.go("bible");
+            return gtk::glib::Propagation::Stop;
+        }
         // Alt+1 to Alt+9: the pages in the sidebar, in order
         if state.contains(gdk::ModifierType::ALT_MASK) && !state.intersects(gdk::ModifierType::CONTROL_MASK | gdk::ModifierType::SHIFT_MASK) {
             if let Some(n) = digit(key) {
