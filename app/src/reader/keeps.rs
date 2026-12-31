@@ -159,31 +159,6 @@ fn switching_tabs_adds_nothing_to_the_trail() {
     });
 }
 #[test]
-fn turning_follow_on_catches_up() {
-    gtk_test(|| {
-        let (c, r) = fresh();
-        let win = crate::testutil::in_window(&r.root);
-        r.open(&Ref::new("John", 3, 1));
-        r.study_btn.set_active(false);
-        wait(400);
-        let a = r.scroller.vadjustment();
-        r.user_scrolled.set(true);
-        a.set_value(a.upper() / 2.0);
-        wait(400);
-        let bar = r.away.reveals_child();
-        r.study_btn.set_active(true);
-        wait(100);
-        let (sel, at) = (r.state.borrow().sel, r.reading_verse());
-        let bar2 = r.away.reveals_child();
-        r.open(&Ref::new("Gen", 1, 1));
-        wait(300);
-        let bar3 = r.away.reveals_child();
-        win.close();
-        clean(&c);
-        assert_eq!(Some(sel), at, "away bar: off {bar}, after on {bar2}, after opening Genesis 1 {bar3} ({})", r.away_text.text());
-    });
-}
-#[test]
 fn renaming_the_open_study_renames_its_chip() {
     gtk_test(|| {
         let (c, r) = fresh();
@@ -949,14 +924,13 @@ fn a_word_double_clicked_offers_who_it_is_and_what_it_means() {
     });
 }
 
-/// QA: with Follow my reading off, Back went to the chapter's top.
+/// QA: Back went to the chapter's top.
 #[test]
-fn back_finds_what_you_read_with_follow_off_too() {
+fn back_finds_what_you_had_read_to() {
     gtk_test(|| {
         let (c, r) = fresh();
         let win = crate::testutil::in_window(&r.root);
         c.set_trail(crate::trail::Trail::default());
-        r.study_btn.set_active(false);
         r.open(&Ref::new("Ps", 119, 0));
         wait(2500);
         let a = r.scroller.vadjustment();
@@ -972,8 +946,6 @@ fn back_finds_what_you_read_with_follow_off_too() {
         wait(2500);
         let now = r.reading_verse().unwrap();
         win.close();
-        r.study_btn.set_active(true);
-        c.config.borrow_mut().follow_verse = true;
         clean(&c);
         assert!(now + 8 > read && now < read + 12 && a.value() > 0.0, "had read to {read}; Back shows {now}");
     });

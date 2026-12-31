@@ -25,7 +25,7 @@ is a judgement, it says so. Findings are numbered for the fixes that follow.
   word in a verse is bold and underlined (Objectives 3, 8).
 - **Help where it's needed:** the cross-reference page's help panel explains
   each view and order; a keyboard shortcuts window (Objective 7).
-- **Text size** in Preferences; Follow my reading can be switched off
+- **Text size** in Preferences; the side panel stays on the verse you pick
   (Objective 8).
 
 ## Findings

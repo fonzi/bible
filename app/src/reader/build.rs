@@ -201,8 +201,6 @@ pub(super) struct Header {
     #[cfg_attr(not(test), allow(dead_code))]
     pub par_btn: gtk::MenuButton,
     pub il_toggle: gtk::ToggleButton,
-    /// "Follow my reading", at the top of the side panel
-    pub study_btn: gtk::Switch,
     /// what the plus opens
     pub plus_box: gtk::Box,
     pub listen_toggle: gtk::ToggleButton,
@@ -412,14 +410,6 @@ pub(super) fn header(ctx: &Rc<Ctx>) -> Header {
     // right to left: the drawer, the chapter's actions, then what goes over
     // the text
     header.pack_end(&panel_toggle);
-    // "Follow my reading": the side panel moves with the verse you're reading
-    let study_btn = gtk::Switch::new();
-    study_btn.set_valign(gtk::Align::Center);
-    tip(
-        study_btn.upcast_ref(),
-        "Follow my reading",
-        "On: as you scroll, the panel shows the verse in the middle of the page. Off: it stays on the verse you picked",
-    );
     let listen_toggle = gtk::ToggleButton::new();
     listen_toggle.set_icon_name("audio-headphones-symbolic");
     tip(listen_toggle.upcast_ref(), "Listen", "Hear this chapter read aloud");
@@ -487,7 +477,7 @@ pub(super) fn header(ctx: &Rc<Ctx>) -> Header {
     header.pack_end(&par_toggle);
     let player = crate::audio::Player::new(ctx);
 
-    Header { header, prev, next, passage_btn, passage_popover, version_dd, version_notes, title_box, verse_btn, verse_flow, verse_pop, panel_toggle, par_toggle, par_dd, par_btn, il_toggle, study_btn, plus_box, listen_toggle, present_b, arcs_b, export_b, copy_ch_b, more_pop, player }
+    Header { header, prev, next, passage_btn, passage_popover, version_dd, version_notes, title_box, verse_btn, verse_flow, verse_pop, panel_toggle, par_toggle, par_dd, par_btn, il_toggle, plus_box, listen_toggle, present_b, arcs_b, export_b, copy_ch_b, more_pop, player }
 }
 
 /// The study panel beside the text (Commentary, Notes, Map), the word details under the Original pane, and the split view that holds them.
@@ -560,14 +550,13 @@ pub(super) struct PanelParts {
     pub il_stack: gtk::Stack,
     pub il_toggle: gtk::ToggleButton,
     pub panel_toggle: gtk::ToggleButton,
-    pub study_btn: gtk::Switch,
     pub arcs_b: gtk::Button,
     pub main_area: gtk::Box,
     pub player: Rc<crate::audio::Player>,
 }
 
 pub(super) fn study_panel(ctx: &Rc<Ctx>, parts: PanelParts) -> StudyPanel {
-    let PanelParts { header, il_box, il_stack, il_toggle, panel_toggle, study_btn, arcs_b, main_area, player } = parts;
+    let PanelParts { header, il_box, il_stack, il_toggle, panel_toggle, arcs_b, main_area, player } = parts;
     // ----- study panel -----
     let com_dd = gtk::DropDown::from_strings(&[]);
     com_dd.set_enable_search(true);
@@ -829,19 +818,16 @@ pub(super) fn study_panel(ctx: &Rc<Ctx>, parts: PanelParts) -> StudyPanel {
         });
     }
 
-    // the panel's top: the verse it shows, and "Follow my reading"
+    // the panel's top: the verse it shows
     let panel_ref = gtk::Label::new(None);
     panel_ref.add_css_class("heading");
     panel_ref.set_xalign(0.0);
     panel_ref.set_hexpand(true);
     panel_ref.set_ellipsize(gtk::pango::EllipsizeMode::End);
-    let follow_label = gtk::Label::new(Some(crate::i18n::t("Follow my reading").as_str()));
-    let follow_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    follow_row.append(&panel_ref);
-    follow_row.append(&follow_label);
-    follow_row.append(&study_btn);
-    follow_row.set_margin_start(12);
-    follow_row.set_margin_end(4);
+    let verse_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    verse_row.append(&panel_ref);
+    verse_row.set_margin_start(12);
+    verse_row.set_margin_end(4);
     // the panel's header: its switches, over the panel they act on, the
     // drawer, then the window buttons
     let panel_header = adw::HeaderBar::new();
@@ -851,10 +837,10 @@ pub(super) fn study_panel(ctx: &Rc<Ctx>, parts: PanelParts) -> StudyPanel {
     let shut = drawer();
     shut.set_active(true);
     panel_header.pack_end(&shut);
-    follow_row.set_hexpand(true);
-    follow_row.set_margin_top(6);
-    follow_row.set_margin_bottom(6);
-    // with Follow off: which verse the panel shows, and a way back to yours
+    verse_row.set_hexpand(true);
+    verse_row.set_margin_top(6);
+    verse_row.set_margin_bottom(6);
+    // which verse the panel shows, and a way back to yours
     let away_text = gtk::Label::new(None);
     away_text.add_css_class("caption");
     away_text.add_css_class("warning");
@@ -871,7 +857,7 @@ pub(super) fn study_panel(ctx: &Rc<Ctx>, parts: PanelParts) -> StudyPanel {
     away_row.append(&away_jump);
     let away = gtk::Revealer::builder().child(&away_row).build();
     let panel_box = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    panel_box.append(&follow_row);
+    panel_box.append(&verse_row);
     panel_box.append(&away);
     panel_box.append(&sections.root);
     let panel_tv = adw::ToolbarView::new();

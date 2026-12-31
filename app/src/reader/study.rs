@@ -1,6 +1,6 @@
-//! Study mode: one toggle opens the commentary and the Original pane
-//! beside the text, and both follow the verse in the middle of the page as
-//! you scroll, not only the verse you click.
+//! Where you are in the chapter as you scroll: the header names the verse in
+//! the middle of the page, and the side panel, which stays on the verse you
+//! picked, says so when you've read on, with a way to catch up.
 
 use super::*;
 
@@ -40,61 +40,42 @@ impl Reader {
         verse_at(&self.verse_rows(), adj.value() + adj.page_size() * READ_LINE)
     }
 
-    /// With "Follow my reading" on, move the panel and the Original to the
-    /// verse in the middle of the page; with it off, say which verse the
-    /// panel shows while you read elsewhere. The page itself doesn't move.
-    pub(super) fn follow_reading(&self) {
-        // only scrolling you do: opening a passage scrolls the page too,
-        // and mustn't move the verse you opened
+    /// You've scrolled: name the verse in the middle of the page, and say
+    /// which one the panel shows while you read elsewhere. The panel and the
+    /// page itself don't move.
+    pub(super) fn read_to_here(&self) {
+        // only scrolling you do: opening a passage scrolls the page too
         if !self.user_scrolled.replace(false) {
             return;
         }
         self.read_on.set(true);
-        let Some(v) = self.reading_verse() else { return };
-        let (sel, chapter, book) = {
-            let st = self.state.borrow();
-            (st.sel, st.chapter, st.book.clone())
-        };
-        if chapter == 0 {
-            return;
+        if let Some(v) = self.reading_verse() {
+            self.now_at(v);
         }
-        if !self.study_btn.is_active() {
-            // the button says where you are, the panel stays on its verse
-            self.name_verse(v);
-            self.show_away(sel, v, &book, chapter);
-            return;
-        }
-        self.away.set_reveal_child(false);
-        if v == sel {
-            return;
-        }
-        self.state.borrow_mut().sel = v;
-        self.mark_selected();
-        self.update_panel();
     }
 
     /// The keyboard has come to a verse.
     fn arrived(&self) {
         let Some(v) = self.list.focus_child().and_then(|c| c.widget_name().parse::<u16>().ok()) else { return };
+        if v == self.state.borrow().sel {
+            return;
+        }
+        self.read_on.set(true);
+        self.now_at(v);
+    }
+
+    fn now_at(&self, v: u16) {
         let (sel, chapter, book) = {
             let st = self.state.borrow();
             (st.sel, st.chapter, st.book.clone())
         };
-        if v == sel || chapter == 0 {
-            return;
-        }
-        self.read_on.set(true);
-        if !self.study_btn.is_active() {
+        if chapter > 0 {
             self.name_verse(v);
             self.show_away(sel, v, &book, chapter);
-            return;
         }
-        self.state.borrow_mut().sel = v;
-        self.mark_selected();
-        self.update_panel();
     }
 
-    /// With Follow off: "Showing 1:16 · you're at 1:18", and a way back.
+    /// "Showing 1:16 · you're at 1:18", and a way back.
     fn show_away(&self, sel: u16, at: u16, book: &str, chapter: u16) {
         let away = sel > 0 && sel != at;
         if away {
@@ -106,34 +87,9 @@ impl Reader {
         self.away.set_reveal_child(away && self.split.shows_sidebar());
     }
 
-    /// Follow my reading on or off: on, the panel catches up with your
-    /// place at once; the choice is kept.
-    pub(super) fn set_study(&self, on: bool) {
-        if self.ctx.config.borrow().follow_verse != on {
-            self.ctx.config.borrow_mut().follow_verse = on;
-            self.ctx.save_config();
-        }
-        // only if you've read on from the verse you opened or picked
-        if on && self.read_on.get() {
-            self.user_scrolled.set(true);
-        }
-        self.follow_reading();
-    }
-
-    /// Wire the switch, and follow the page as it scrolls (at most once per
-    /// frame's worth of idle time, so scrolling stays smooth).
+    /// Keep up with the page as it scrolls (at most once per frame's worth of
+    /// idle time, so scrolling stays smooth).
     pub(super) fn wire_study(self: &Rc<Self>) {
-        self.study_btn.set_active(self.ctx.config.borrow().follow_verse);
-        // for screenshots: BIBLE_APP_STUDY=1 starts following
-        if std::env::var_os("BIBLE_APP_STUDY").is_some() {
-            self.study_btn.set_active(true);
-        }
-        let w = Rc::downgrade(self);
-        self.study_btn.connect_active_notify(move |b| {
-            if let Some(r) = w.upgrade() {
-                r.set_study(b.is_active());
-            }
-        });
         let w = Rc::downgrade(self);
         self.away_jump.connect_clicked(move |_| {
             let Some(r) = w.upgrade() else { return };
@@ -219,7 +175,7 @@ impl Reader {
                     if r.flick.get().is_some_and(|t| t.elapsed() < FLICK) {
                         r.user_scrolled.set(true);
                     }
-                    r.follow_reading();
+                    r.read_to_here();
                 }
             });
         });
@@ -258,7 +214,6 @@ mod tests {
         crate::testutil::gtk_test(|| {
             let Some((_ctx, r, win)) = reader_in_window() else { return };
             let side = r.split.sidebar().expect("the side panel");
-            assert!(r.study_btn.is_ancestor(&side), "Follow my reading is at the top of the panel");
             r.panel_stack.set_open(false);
             assert!(!r.panel_toggle.is_active() && !r.split.shows_sidebar(), "nothing on: no panel");
             r.panel_stack.set_visible_child_name("commentary");
@@ -275,33 +230,9 @@ mod tests {
     }
 
     #[test]
-    fn the_panel_follows_only_your_own_scrolling() {
-        crate::testutil::gtk_test(|| {
-            let Some((_ctx, r, win)) = reader_in_window() else { return };
-            r.study_btn.set_active(true);
-            r.state.borrow_mut().sel = 16;
-            let adj = r.scroller.vadjustment();
-            adj.set_value((adj.upper() - adj.page_size()) / 3.0); // the app scrolling, as opening a passage does
-            // past the short wait before the panel follows a scroll
-            for _ in 0..30 {
-                crate::testutil::pump();
-                std::thread::sleep(std::time::Duration::from_millis(10));
-            }
-            assert_eq!(r.state.borrow().sel, 16, "the app's own scrolling doesn't move you");
-            r.follow_reading();
-            assert_eq!(r.state.borrow().sel, 16, "the verse you opened stays picked");
-            r.user_scrolled.set(true); // you scrolling
-            r.follow_reading();
-            assert_eq!(Some(r.state.borrow().sel), r.reading_verse(), "then it follows");
-            win.close();
-        });
-    }
-
-    #[test]
     fn a_passage_opened_after_you_scrolled_keeps_its_verse() {
         crate::testutil::gtk_test(|| {
             let Some((ctx, r, win)) = reader_in_window() else { return };
-            r.study_btn.set_active(true);
             // the wheel turned where the page can't move, or a flick just before
             r.user_scrolled.set(true);
             r.flick.set(Some(std::time::Instant::now()));
@@ -383,27 +314,12 @@ mod tests {
     }
 
     #[test]
-    fn follow_my_reading_follows_preferences() {
-        crate::testutil::gtk_test(|| {
-            let Some((ctx, r, win)) = reader_in_window() else { return };
-            ctx.config.borrow_mut().follow_verse = false;
-            crate::ctx::Section::shown(&*r);
-            assert!(!r.study_btn.is_active(), "switched off in Preferences, off in the reader");
-            ctx.config.borrow_mut().follow_verse = true;
-            crate::ctx::Section::shown(&*r);
-            assert!(r.study_btn.is_active());
-            win.close();
-        });
-    }
-
-    #[test]
     fn the_verse_button_goes_with_you_as_you_scroll() {
         crate::testutil::gtk_test(|| {
-            let Some((ctx, r, win)) = reader_in_window() else { return };
+            let Some((_ctx, r, win)) = reader_in_window() else { return };
             r.open(&bible_core::refs::Ref::new("Isa", 26, 14));
             assert_eq!(r.verse_btn.label().as_deref(), Some("v. 14"));
-            for follow in [true, false] {
-                r.study_btn.set_active(follow);
+            {
                 r.go_to_verse(1);
                 for _ in 0..40 {
                     crate::testutil::pump();
@@ -412,12 +328,11 @@ mod tests {
                 let adj = r.scroller.vadjustment();
                 adj.set_value(adj.upper() - adj.page_size());
                 r.user_scrolled.set(true);
-                r.follow_reading();
+                r.read_to_here();
                 let at = r.reading_verse().unwrap();
                 assert!(at > 10, "at the chapter's end: {at}");
-                assert_eq!(r.verse_btn.label().as_deref(), Some(format!("v. {at}").as_str()), "following: {follow}");
+                assert_eq!(r.verse_btn.label().as_deref(), Some(format!("v. {at}").as_str()));
             }
-            ctx.config.borrow_mut().follow_verse = true;
             // the chapter is named once over the text, by the passage button
             assert!(crate::testutil::descendants(r.content_stack.upcast_ref()).iter().all(|w| !w.has_css_class("sticky-heading")));
             win.close();
@@ -467,20 +382,20 @@ mod tests {
     }
 
     #[test]
-    fn with_follow_off_the_panel_says_which_verse_it_shows() {
+    fn the_panel_stays_on_your_verse_and_says_so_when_you_read_on() {
         crate::testutil::gtk_test(|| {
-            let Some((ctx, r, win)) = reader_in_window() else { return };
+            let Some((_ctx, r, win)) = reader_in_window() else { return };
             r.panel_stack.set_visible_child_name("commentary");
-            r.study_btn.set_active(false);
-            assert!(!ctx.config.borrow().follow_verse, "the choice is kept");
             r.state.borrow_mut().sel = 1;
             let adj = r.scroller.vadjustment();
             adj.set_value((adj.upper() - adj.page_size()) / 2.0);
             for _ in 0..30 {
                 crate::testutil::pump();
             }
+            r.read_to_here();
+            assert!(!r.away.reveals_child(), "the app's own scrolling isn't yours");
             r.user_scrolled.set(true); // as your scrolling does
-            r.follow_reading();
+            r.read_to_here();
             let at = r.reading_verse().unwrap();
             assert_eq!(r.state.borrow().sel, 1, "it stays on the verse you picked");
             assert!(at != 1 && r.away.reveals_child(), "and says you're elsewhere");
@@ -488,44 +403,6 @@ mod tests {
             r.away_jump.emit_clicked();
             assert_eq!(r.state.borrow().sel, at, "Jump goes to where you are");
             assert!(!r.away.reveals_child());
-            r.study_btn.set_active(true);
-            assert!(ctx.config.borrow().follow_verse);
-            win.close();
-        });
-    }
-
-    #[test]
-    fn in_study_mode_the_panel_follows_the_page_as_it_scrolls() {
-        crate::testutil::gtk_test(|| {
-            let Some((_ctx, r, win)) = reader_in_window() else { return };
-            r.study_btn.set_active(true);
-            for _ in 0..30 {
-                crate::testutil::pump();
-            }
-            let first = r.state.borrow().sel;
-            let adj = r.scroller.vadjustment();
-            adj.set_value((adj.upper() - adj.page_size()) / 2.0);
-            for _ in 0..30 {
-                crate::testutil::pump();
-            }
-            r.user_scrolled.set(true); // as your scrolling does
-            r.follow_reading();
-            let now = r.state.borrow().sel;
-            assert_eq!(Some(now), r.reading_verse(), "the panel is on the verse in the middle");
-            let adj2 = r.scroller.vadjustment();
-            let mid = adj2.value() + adj2.page_size() / 2.0;
-            let row = r.verse_rows().into_iter().find(|(v, _, _)| *v == now).expect("its row");
-            assert!(row.2 > mid && row.1 <= mid + 20.0, "verse {now} sits on the middle line: {row:?} vs {mid}");
-            assert!(now > first, "moved on from {first} to {now}");
-            // off again: scrolling no longer moves it
-            r.study_btn.set_active(false);
-            adj.set_value(0.0);
-            for _ in 0..30 {
-                crate::testutil::pump();
-            }
-            r.user_scrolled.set(true); // as your scrolling does
-            r.follow_reading();
-            assert_eq!(r.state.borrow().sel, now);
             win.close();
         });
     }

@@ -78,8 +78,6 @@ pub struct Config {
     pub feature_tips: bool,
     /// the reading trail's chips under the header
     pub show_trail: bool,
-    /// the side panel moves with the verse you're reading
-    pub follow_verse: bool,
     /// a right click on a verse shows its cross-references in the side panel
     pub right_click_panel: bool,
     /// the side panel was open when you left
@@ -218,7 +216,6 @@ impl Default for Config {
             show_apocrypha: false,
             feature_tips: true,
             show_trail: true,
-            follow_verse: true,
             right_click_panel: false,
             side_panel: false,
             side_panel_on: String::new(),

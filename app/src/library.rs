@@ -1767,7 +1767,8 @@ mod page_tests {
             v.category.set(Some(more::STORIES));
             v.render_browse();
             let rows = || descendants(v.browse_list.upcast_ref()).into_iter().filter(|w| w.is::<adw::ActionRow>()).count();
-            assert_eq!(rows(), 51);
+            assert_eq!(rows(), 52);
+            assert!(has_text(v.browse_list.upcast_ref(), "Bible in Basic English"), "the owner: the kids' Bible is in their section too");
             assert!(has_text(v.browse_list.upcast_ref(), "3. The Flood"));
             // one of them comes: it's in Installed, with a count of its own
             crate::stories::put_samples();

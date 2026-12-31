@@ -2476,3 +2476,18 @@ msgstr "No hay artículo sobre"
 
 msgid "but these speak of them"
 msgstr "pero estos hablan de ello"
+
+msgid "Bible in Basic English"
+msgstr "Biblia en inglés básico"
+
+msgid "The whole Bible in about a thousand easy words"
+msgstr "Toda la Biblia en unas mil palabras fáciles"
+
+msgid "Remove this Bible"
+msgstr "Quitar esta Biblia"
+
+msgid "Turn Off"
+msgstr "Apagar"
+
+msgid "Your little friend is off. It’s in Preferences if you want it back."
+msgstr "Tu pequeño amigo está apagado. Está en Preferencias si quieres que vuelva."

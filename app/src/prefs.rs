@@ -315,15 +315,6 @@ impl Prefs {
             }),
         );
         trail.set_widget_name("show-trail");
-        let follow = switch(
-            ctx,
-            &crate::i18n::t("Follow my reading"),
-            &crate::i18n::t("As you scroll, the side panel shows the verse in the middle of the page"),
-            cfg.follow_verse,
-            Box::new(|c, v| c.config.borrow_mut().follow_verse = v),
-        );
-        follow.set_widget_name("follow-verse");
-        reader.add(&follow);
         let right = switch(
             ctx,
             &crate::i18n::t("Right-click opens the side panel"),
@@ -820,12 +811,18 @@ fn read_aloud_group(ctx: &Rc<Ctx>, cfg: &crate::config::Config) -> adw::Preferen
     });
     g.add(&on);
     // voices: the language's own first, then each one there is
-    let voices = if have { crate::speech::voices() } else { vec![] };
+    let mut reads = vec![cfg.language.clone()];
+    reads.extend(ctx.lib().of_kind(bible_sword::Kind::Bible).iter().map(|m| m.lang()));
+    reads.retain(|l| !l.is_empty());
+    let voices = if have { crate::speech::to_choose(crate::speech::voices(), &cfg.voice, &reads) } else { vec![] };
     let mut names = vec![crate::i18n::t("Chosen for each Bible's language")];
     names.extend(voices.iter().map(|v| v.label()));
     let refs: Vec<&str> = names.iter().map(String::as_str).collect();
     let voice = adw::ComboRow::builder().title(crate::i18n::t("Voice")).model(&gtk::StringList::new(&refs)).build();
     voice.set_widget_name("voice");
+    // (there can be a hundred languages: typing finds one)
+    voice.set_enable_search(true);
+    voice.set_expression(Some(gtk::PropertyExpression::new(gtk::StringObject::static_type(), None::<gtk::Expression>, "string")));
     voice.set_selected(voices.iter().position(|v| v.name == cfg.voice).map_or(0, |i| i as u32 + 1));
     voice.set_sensitive(have && !voices.is_empty());
     let c = ctx.clone();

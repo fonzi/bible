@@ -12,7 +12,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
 /// The Bible in Basic English: the whole Bible in about a thousand words.
-const EASY: &str = "BBE";
+use crate::stories::{get_easy, EASY, EASY_BYTES};
 pub const ICON: &str = "bibleapp-cap-symbolic";
 
 pub struct Children {
@@ -334,7 +334,7 @@ impl Children {
         let Some(b) = self.stack.child_by_name("get").and_downcast::<gtk::Box>() else { return };
         clear(&b);
         let (name, says, bytes, key) = if bible {
-            ("An easy Bible", "The Bible in Basic English: the whole Bible in about a thousand easy words, in large letters. Public domain in the United States", 1_550_000, format!("module:{EASY}"))
+            ("An easy Bible", "The Bible in Basic English: the whole Bible in about a thousand easy words, in large letters. Public domain in the United States", EASY_BYTES, format!("module:{EASY}"))
         } else {
             ("Stories from the Bible", "Fifty stories with pictures, from the Creation to Jesus’ return, by unfoldingWord. Each can be read to you, in English", stories::BYTES, "stories".to_string())
         };
@@ -903,13 +903,6 @@ impl Children {
         });
         self.say_button(true, &t("Read by your computer’s voice"));
     }
-}
-
-fn get_easy() -> Result<(), String> {
-    let src = bible_sword::install::default_sources().into_iter().next().ok_or("no source")?;
-    let all = bible_sword::install::fetch_catalogue(&src).map_err(|e| e.to_string())?;
-    let m = all.iter().find(|m| m.name() == EASY).ok_or_else(|| format!("{EASY} isn't in the catalogue"))?;
-    bible_sword::install::install(m, |_, _| {}).map(|_| ()).map_err(|e| e.to_string())
 }
 
 impl Section for Children {

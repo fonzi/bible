@@ -106,7 +106,6 @@ pub struct Reader {
     // interlinear
     il_toggle: gtk::ToggleButton,
     /// study mode, what was open before it, and a scroll waiting to be followed
-    study_btn: gtk::Switch,
     follow_pending: Cell<bool>,
     /// the passage button's names: full, and short for a narrow window
     passage_names: RefCell<(String, String)>,
@@ -269,7 +268,7 @@ fn you_are_here(b: &gtk::Button, here: bool) {
 
 impl Reader {
     pub fn new(ctx: &Rc<Ctx>) -> Rc<Reader> {
-        let build::Header { header, prev, next, passage_btn, passage_popover, version_dd, version_notes, title_box, verse_btn, verse_flow, verse_pop, panel_toggle, par_toggle, par_dd, par_btn: _, il_toggle, study_btn, plus_box, listen_toggle, present_b, arcs_b, export_b, copy_ch_b, more_pop, player } = build::header(ctx);
+        let build::Header { header, prev, next, passage_btn, passage_popover, version_dd, version_notes, title_box, verse_btn, verse_flow, verse_pop, panel_toggle, par_toggle, par_dd, par_btn: _, il_toggle, plus_box, listen_toggle, present_b, arcs_b, export_b, copy_ch_b, more_pop, player } = build::header(ctx);
         let build::Picker { picker_stack, go_entry, book_list, chapter_box, back, picker_book_title } = build::picker(&passage_popover);
         let build::Text { list, clamp, tip_label, tip_btn, tip_close, tip, scroller, empty_btn, content_stack } = build::text(&player);
         let interlinear::Pane { il_title, il_sub, il_prev, il_next, il_flow, il_missing, il_dl_btn, il_progress, il_stack, il_box, il_revealer } = interlinear::pane();
@@ -280,7 +279,7 @@ impl Reader {
         main_area.append(&content_stack);
         main_area.append(&il_revealer);
 
-        let build::StudyPanel { panel_stack, fathers, xref_list, xref_more, xref_none, panel_ref, away, away_text, away_jump, com_dd, com_ref, com_text, com_none, com_get, com_stack, note_ref, hl_box, note_view, note_bar, note_files, note_status, w_lemma, w_sub, w_form, w_gloss, w_def, w_dicts, w_search, w_stack, map, split, under, width_sense } = build::study_panel(ctx, build::PanelParts { header: header.clone(), il_box: il_box.clone(), il_stack: il_stack.clone(), il_toggle: il_toggle.clone(), panel_toggle: panel_toggle.clone(), study_btn: study_btn.clone(), arcs_b: arcs_b.clone(), main_area: main_area.clone(), player: player.clone() });
+        let build::StudyPanel { panel_stack, fathers, xref_list, xref_more, xref_none, panel_ref, away, away_text, away_jump, com_dd, com_ref, com_text, com_none, com_get, com_stack, note_ref, hl_box, note_view, note_bar, note_files, note_status, w_lemma, w_sub, w_form, w_gloss, w_def, w_dicts, w_search, w_stack, map, split, under, width_sense } = build::study_panel(ctx, build::PanelParts { header: header.clone(), il_box: il_box.clone(), il_stack: il_stack.clone(), il_toggle: il_toggle.clone(), panel_toggle: panel_toggle.clone(), arcs_b: arcs_b.clone(), main_area: main_area.clone(), player: player.clone() });
         let root = split.clone();
 
         let cfg = ctx.config.borrow();
@@ -361,7 +360,6 @@ impl Reader {
             il_progress,
             side_was: Cell::new(false),
             fit_hooked: Cell::new(false),
-            study_btn,
             follow_pending: Cell::new(false),
             passage_names: RefCell::default(),
             arrows: [prev.clone(), next.clone()],
@@ -821,10 +819,10 @@ impl Reader {
         self.flush_note();
         *self.ctx.here.borrow_mut() = Some(r.clone());
         {
-            // the verse you'd read to: the one the panel is on, or, with
-            // Follow my reading off, the one in the middle of the page
+            // the verse you'd read to: the one in the middle of the page, or,
+            // if you haven't scrolled, the one the panel is on
             let (sel, at) = { let st = self.state.borrow(); (st.sel, (st.book.clone(), st.chapter)) };
-            let scrolled = self.read_on.get() && !self.study_btn.is_active() && self.scroller.is_mapped() && self.scroller.vadjustment().value() > 0.0;
+            let scrolled = self.read_on.get() && self.scroller.is_mapped() && self.scroller.vadjustment().value() > 0.0;
             let v = if scrolled { self.reading_verse().unwrap_or(sel) } else { sel };
             let mut left = self.ctx.left_at.borrow_mut();
             if v > 0 {
@@ -2987,11 +2985,6 @@ impl Section for Reader {
         if !self.ctx.config.borrow().reading_begun {
             self.ctx.config.borrow_mut().reading_begun = true;
             self.ctx.save_config();
-        }
-        // and Follow my reading may have been switched in Preferences
-        let follow = self.ctx.config.borrow().follow_verse;
-        if self.study_btn.is_active() != follow {
-            self.study_btn.set_active(follow);
         }
         // (the one it finds, for someone who never picked one)
         let want = self.ctx.bible().map(|m| m.name.clone()).unwrap_or_default();

@@ -52,7 +52,8 @@ pub fn count(k: u8) -> usize {
         FATHERS => crate::fathers_data::VOLUMES.len(),
         WIKIPEDIA => articles(From::Wikipedia),
         BRITANNICA => articles(From::Britannica),
-        STORIES => crate::stories::TITLES.len(),
+        // (and the Bible in easy words)
+        STORIES => crate::stories::TITLES.len() + 1,
         _ => bible_core::audio::SOURCES.iter().map(|s| chapters(s).len()).sum(),
     }
 }
@@ -123,7 +124,12 @@ impl LibraryView {
                 let j = i.clone();
                 let r = gio::spawn_blocking(move || crate::jobs::run(&j.key, &j.name, icon, j.bytes, || (j.get)())).await.unwrap_or_else(|_| Err(t("The download stopped unexpectedly.")));
                 match r {
-                    Ok(()) => done(&b),
+                    Ok(()) => {
+                        done(&b);
+                        if i.key.starts_with("module:") {
+                            c.rescan();
+                        }
+                    }
                     Err(e) => {
                         b.set_sensitive(true);
                         if !crate::jobs::is_stopped(&e) {
@@ -327,11 +333,19 @@ impl LibraryView {
         let g = group(&title, stories::CREDIT);
         let all = Item { key: "stories".into(), name: title.clone(), bytes: Some(stories::BYTES), ask: None, wait: 0, get: Arc::new(stories::fetch) };
         let whole = stories::whole();
+        let easy = Item { key: format!("module:{}", stories::EASY), name: t("Bible in Basic English"), bytes: Some(stories::EASY_BYTES), ask: None, wait: 0, get: Arc::new(stories::get_easy) };
+        let has_easy = self.ctx.lib().get(stories::EASY).is_some();
         let mut items = if whole { vec![] } else { vec![all.clone()] };
+        if !has_easy {
+            items.push(easy.clone());
+        }
         items.extend((1..=stories::TITLES.len()).filter(|n| !stories::heard(*n).exists()).map(story_item));
         crate::jobs::offer(&self.ctx, &g, &title, icon(STORIES), items);
         let row = self.get_row(&t("All fifty stories, with their pictures"), &format!("{} {}", t("about"), bible_core::audio::size(stories::BYTES)), all, icon(STORIES), whole);
         row.set_widget_name("stories-all");
+        g.add(&row);
+        let row = self.get_row(&easy.name.clone(), &format!("{} · {} {}", t("The whole Bible in about a thousand easy words"), t("about"), bible_core::audio::size(stories::EASY_BYTES)), easy, "bibleapp-book-symbolic", has_easy);
+        row.set_widget_name("stories-easy");
         g.add(&row);
         for n in 1..=stories::TITLES.len() {
             g.add(&self.story_row(n));
@@ -572,7 +586,9 @@ impl LibraryView {
     pub(super) fn have_stories(&self) {
         use crate::stories;
         let heard: Vec<usize> = (1..=stories::TITLES.len()).filter(|n| stories::heard(*n).exists()).collect();
-        if !stories::have() && heard.is_empty() {
+        // (a Bible in easy words is anyone's: here it's the children's)
+        let easy = self.ctx.lib().get(stories::EASY).filter(|m| m.user_installed && (self.ctx.config.borrow().children || stories::have()));
+        if !stories::have() && heard.is_empty() && easy.is_none() {
             return;
         }
         let g = self.here(STORIES, &name(STORIES), stories::CREDIT);
@@ -595,6 +611,18 @@ impl LibraryView {
                 .build();
             row.set_widget_name("stories-row");
             row.add_suffix(&bin("Remove the stories and their recordings", Box::new(stories::remove)));
+            g.add(&row);
+        }
+        if let Some(m) = easy {
+            let row = adw::ActionRow::builder().title(esc(&t("Bible in Basic English"))).subtitle(esc(&t("The whole Bible in about a thousand easy words"))).build();
+            row.set_widget_name("easy-row");
+            let rm = gtk::Button::builder().icon_name("user-trash-symbolic").valign(gtk::Align::Center).css_classes(["flat"]).tooltip_text(t("Remove this Bible")).build();
+            let c = self.ctx.clone();
+            rm.connect_clicked(move |_| match install::remove(&m) {
+                Ok(_) => c.rescan(),
+                Err(e) => c.toast(&e.to_string()),
+            });
+            row.add_suffix(&rm);
             g.add(&row);
         }
         for n in heard {

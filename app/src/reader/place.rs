@@ -225,18 +225,4 @@ mod tests {
             win.close();
         });
     }
-
-    #[test]
-    fn study_mode_on_and_off_keeps_your_place() {
-        crate::testutil::gtk_test(|| {
-            let Some((_ctx, r, win)) = reader_at(16) else { return };
-            r.study_btn.set_active(true);
-            run_for(1000);
-            assert_eq!(top_verse(&r), 16, "study mode on");
-            r.study_btn.set_active(false);
-            run_for(1000);
-            assert_eq!(top_verse(&r), 16, "and off");
-            win.close();
-        });
-    }
 }

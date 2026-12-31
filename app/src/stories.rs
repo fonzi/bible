@@ -134,6 +134,18 @@ pub fn remove_heard(n: usize) -> std::io::Result<()> {
     std::fs::remove_file(heard(n))
 }
 
+/// The children's own Bible: in Basic English.
+pub const EASY: &str = "BBE";
+pub const EASY_BYTES: u64 = 1_550_000;
+
+/// Gets it from CrossWire, like any other work.
+pub fn get_easy() -> Result<(), String> {
+    let src = install::default_sources().into_iter().next().ok_or("no source")?;
+    let all = install::fetch_catalogue(&src).map_err(|e| e.to_string())?;
+    let m = all.iter().find(|m| m.name() == EASY).ok_or_else(|| format!("{EASY} isn't in the catalogue"))?;
+    install::install(m, |_, _| {}).map(|_| ()).map_err(|e| e.to_string())
+}
+
 /// The stories out of the archive: all fifty, or none.
 fn unpack(zip: &[u8]) -> Result<Vec<(usize, String)>, String> {
     let mut ar = zip::ZipArchive::new(std::io::Cursor::new(zip)).map_err(|e| e.to_string())?;

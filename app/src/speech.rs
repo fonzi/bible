@@ -209,6 +209,18 @@ pub fn voices() -> Vec<Voice> {
     }
 }
 
+/// The voices to choose from, each once. eSpeak lists every voice again in a
+/// hundred timbres ("English (America)+Adam"): those are left out, but for the
+/// one you've picked already. The languages you read come first.
+pub fn to_choose(all: Vec<Voice>, picked: &str, reads: &[String]) -> Vec<Voice> {
+    let mut seen = std::collections::HashSet::new();
+    let mut v: Vec<Voice> = all.into_iter().filter(|v| (!v.name.contains('+') || v.name == picked) && seen.insert(v.name.to_lowercase())).collect();
+    let tongue = |l: &str| l.split(['-', '_']).next().unwrap_or(l).to_lowercase();
+    let at = |v: &Voice| reads.iter().position(|r| tongue(r) == tongue(&v.language)).unwrap_or(usize::MAX);
+    v.sort_by_cached_key(|v| (at(v), v.name.to_lowercase()));
+    v
+}
+
 /// The arguments for one verse: wait until it's spoken, read the text from
 /// standard input (so a verse can never pass as an option).
 pub fn args(way: &Way) -> Vec<String> {
@@ -488,6 +500,16 @@ pub(super) mod tests {
             assert!(!std::fs::read_to_string(&said).unwrap().contains("And the earth"), "the next verse isn't read");
             *STAND_IN.lock().unwrap() = None;
         });
+    }
+
+    /// The owner: "there's a bunch of duplicates".
+    #[test]
+    fn each_voice_is_offered_once_yours_first() {
+        let v = |name: &str, language: &str| Voice { name: name.into(), language: language.into(), variant: "none".into() };
+        let all = || vec![v("Afrikaans", "af"), v("Afrikaans+Adam", "af"), v("English (America)", "en-US"), v("English (America)+Adam", "en-US"), v("English (America)+Andy", "en-US"), v("English (America)", "en"), v("Spanish (Spain)", "es")];
+        let names = |v: Vec<Voice>| v.into_iter().map(|v| v.name).collect::<Vec<_>>();
+        assert_eq!(names(to_choose(all(), "", &["en".into(), "es".into()])), ["English (America)", "Spanish (Spain)", "Afrikaans"]);
+        assert_eq!(names(to_choose(all(), "English (America)+Andy", &["es".into()])), ["Spanish (Spain)", "Afrikaans", "English (America)", "English (America)+Andy"], "the one you've picked stays");
     }
 
     #[test]

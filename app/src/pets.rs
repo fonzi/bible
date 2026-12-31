@@ -33,6 +33,11 @@ const ROOM: f64 = 40.0;
 const ART: f64 = 120.0;
 /// Alone this long, it eats and then sleeps.
 const ALONE_MS: f64 = 60_000.0;
+/// The donkey has a mind of its own: every third time the pointer comes this
+/// near it runs so far, so fast (in a second).
+const NEAR: f64 = 105.0;
+const RUN: f64 = 260.0;
+const FAST: f64 = 340.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Mood {
@@ -366,6 +371,11 @@ pub struct Friend {
     ticks: Cell<u32>,
     /// its time has come round this often, in sight or not
     beats: Cell<u32>,
+    /// the pointer is by it, and how often it has come
+    near: Cell<bool>,
+    came: Cell<u32>,
+    /// where it's running to, from side to side
+    run: Cell<Option<f64>>,
 }
 
 impl Friend {
@@ -394,6 +404,9 @@ impl Friend {
             info: RefCell::new(None),
             ticks: Cell::new(0),
             beats: Cell::new(0),
+            near: Cell::new(false),
+            came: Cell::new(0),
+            run: Cell::new(None),
         });
         let w = Rc::downgrade(&f);
         f.over.connect_get_child_position(move |o, c| {
@@ -502,6 +515,7 @@ impl Friend {
                 l.quiet = quiet;
                 l.pass(TICK as f64);
             });
+            f.runs(TICK as f64);
             let l = f.life.borrow();
             {
                 let mut from = f.from.borrow_mut();
@@ -514,6 +528,49 @@ impl Friend {
             }
             glib::ControlFlow::Continue
         });
+    }
+
+    /// The pointer is here now. The donkey sometimes won't have it.
+    fn pointer(&self, x: f64, y: f64) {
+        let (px, py) = self.at.get();
+        let (dx, dy) = (px + SIZE / 2.0 - x, py + SIZE / 2.0 - y);
+        let near = self.hit.is_visible() && dx.hypot(dy) < NEAR;
+        if self.near.replace(near) || !near || *self.kind.borrow() != "donkey" {
+            return;
+        }
+        let free = self.life.borrow().mood == Mood::Awake && !self.life.borrow().quiet && self.grab.borrow().is_none() && self.info.borrow().is_none() && self.run.get().is_none();
+        if !free {
+            return;
+        }
+        self.came.set(self.came.get() + 1);
+        if self.came.get() % 3 != 0 {
+            return;
+        }
+        // away from the pointer; with a wall there, past it
+        let most = (self.over.width() as f64 - SIZE).max(0.0);
+        let away = if dx >= 0.0 { 1.0 } else { -1.0 };
+        let room = if away > 0.0 { most - px } else { px };
+        let to = (px + if room < RUN / 2.0 { -away * RUN * 1.5 } else { away * RUN }).clamp(0.0, most);
+        self.right.set(to > px);
+        self.run.set(Some(to));
+        self.change(|l| l.turn_to(Mood::Joy));
+    }
+
+    /// On its way, if it's running.
+    fn runs(&self, ms: f64) {
+        let Some(to) = self.run.get() else { return };
+        let (x, y) = self.at.get();
+        let step = FAST * ms / 1000.0;
+        if (to - x).abs() <= step {
+            self.run.set(None);
+            self.put(to, y);
+            self.ctx.save_config();
+            return;
+        }
+        if self.life.borrow().mood == Mood::Awake {
+            self.change(|l| l.turn_to(Mood::Joy));
+        }
+        self.put(x + step.copysign(to - x), y);
     }
 
     #[cfg(test)]
@@ -575,6 +632,7 @@ impl Friend {
             };
             g.set_state(gtk::EventSequenceState::Claimed);
             let (px, py) = f.at.get();
+            f.run.set(None); // caught
             f.grab.replace(Some(Grab { dx: x - px, dy: y - py, moved: false, at: (x, y), when: std::time::Instant::now() }));
             f.hit.set_cursor_from_name(Some("grabbing"));
         });
@@ -591,6 +649,85 @@ impl Friend {
             }
         });
         self.over.add_controller(g);
+        let m = gtk::EventControllerMotion::new();
+        m.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let w = Rc::downgrade(self);
+        m.connect_motion(move |_, x, y| {
+            if let Some(f) = w.upgrade() {
+                f.pointer(x, y);
+            }
+        });
+        self.over.add_controller(m);
+        // the other button: another friend, or none
+        let g = gtk::GestureClick::builder().button(gdk::BUTTON_SECONDARY).propagation_phase(gtk::PropagationPhase::Capture).build();
+        let w = Rc::downgrade(self);
+        g.connect_pressed(move |g, _, x, y| {
+            let Some(f) = w.upgrade().filter(|f| f.is_on(x, y)) else {
+                g.set_state(gtk::EventSequenceState::Denied);
+                return;
+            };
+            g.set_state(gtk::EventSequenceState::Claimed);
+            f.choose();
+        });
+        self.over.add_controller(g);
+    }
+
+    /// Another friend in its place, or none.
+    fn choose(self: &Rc<Self>) {
+        self.shut();
+        let col = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).margin_top(6).margin_bottom(6).margin_start(6).margin_end(6).build();
+        let grid = gtk::Grid::builder().row_spacing(4).column_spacing(4).column_homogeneous(true).build();
+        let now = self.kind.borrow().clone();
+        for (i, p) in PETS.iter().enumerate() {
+            let one = gtk::Box::new(gtk::Orientation::Vertical, 2);
+            one.append(&still(p.0, 52));
+            one.append(&gtk::Label::builder().label(t(p.1)).css_classes(["caption"]).build());
+            let b = gtk::ToggleButton::builder().child(&one).active(p.0 == now).css_classes(["flat"]).build();
+            b.set_widget_name(&format!("friend-be-{}", p.0));
+            b.update_property(&[gtk::accessible::Property::Label(&t(p.1))]);
+            let w = Rc::downgrade(self);
+            b.connect_clicked(move |_| {
+                if let Some(f) = w.upgrade() {
+                    f.set(true, p.0);
+                }
+            });
+            grid.attach(&b, i as i32 % 3, i as i32 / 3, 1, 1);
+        }
+        col.append(&grid);
+        col.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+        let off = gtk::Button::builder().label(t("Turn Off")).css_classes(["flat"]).build();
+        off.set_widget_name("friend-off");
+        let w = Rc::downgrade(self);
+        off.connect_clicked(move |_| {
+            let Some(f) = w.upgrade() else { return };
+            let kind = PETS.iter().find(|p| p.0 == *f.kind.borrow()).map_or(PETS[0].0, |p| p.0);
+            f.set(false, kind);
+            let w = Rc::downgrade(&f);
+            f.ctx.toast_action(&t("Your little friend is off. It’s in Preferences if you want it back."), &t("Undo"), move || {
+                if let Some(f) = w.upgrade() {
+                    f.set(true, kind);
+                }
+            });
+        });
+        col.append(&off);
+        let pop = gtk::Popover::builder().child(&col).position(gtk::PositionType::Top).build();
+        pop.set_widget_name("friend-choose");
+        pop.set_parent(&self.hit);
+        self.info.replace(Some(pop.clone()));
+        pop.popup();
+    }
+
+    /// As in Preferences, which says the same from now on.
+    fn set(self: &Rc<Self>, on: bool, kind: &str) {
+        self.shut();
+        {
+            let mut c = self.ctx.config.borrow_mut();
+            c.friend = on;
+            c.friend_is = kind.to_string();
+        }
+        self.ctx.save_config();
+        self.show_as_set();
+        self.ctx.refresh_one("prefs");
     }
 
     fn dragged(&self, x: f64, y: f64, far: f64) {
@@ -637,8 +774,12 @@ impl Friend {
     fn keys(self: &Rc<Self>) {
         let k = gtk::EventControllerKey::new();
         let w = Rc::downgrade(self);
-        k.connect_key_pressed(move |_, key, _, _| {
+        k.connect_key_pressed(move |_, key, _, held| {
             let Some(f) = w.upgrade() else { return glib::Propagation::Proceed };
+            if key == gdk::Key::Menu || (key == gdk::Key::F10 && held.contains(gdk::ModifierType::SHIFT_MASK)) {
+                f.choose();
+                return glib::Propagation::Stop;
+            }
             let (dx, dy) = match key {
                 gdk::Key::Left => (-16.0, 0.0),
                 gdk::Key::Right => (16.0, 0.0),
@@ -892,9 +1033,38 @@ mod tests {
             }
             f.tell();
             assert!(f.info.borrow().is_none(), "again: it closes");
-            c.config.borrow_mut().friend = false;
-            c.friend_changed();
-            assert!(!f.hit.is_visible(), "and it goes when it's switched off");
+            // the owner: "right click on the pet allows me to change him or
+            // turn him off"
+            f.choose();
+            pump();
+            let pop = find_named(f.hit.upcast_ref(), "friend-choose").expect("the others");
+            assert!(PETS.iter().all(|p| has_text(&pop, p.1)));
+            let press = |id: &str| find_named(f.hit.upcast_ref(), id).and_downcast::<gtk::Button>().unwrap().emit_clicked();
+            press("friend-be-donkey");
+            assert!(*f.kind.borrow() == "donkey" && c.config.borrow().friend_is == "donkey" && f.info.borrow().is_none());
+            // and the donkey "should sometimes get away from the mouse":
+            // the third time it comes near
+            f.change(|l| {
+                l.quiet = false;
+                l.turn_to(Mood::Awake);
+            });
+            f.put(400.0, 200.0);
+            let mut bolts = vec![];
+            for _ in 0..3 {
+                f.pointer(0.0, 0.0);
+                f.pointer(390.0, 240.0);
+                bolts.push(f.run.get().is_some());
+            }
+            assert_eq!(bolts, [false, false, true]);
+            assert!(f.right.get() && f.run.get().unwrap() > 400.0, "away from it");
+            for _ in 0..60 {
+                f.runs(33.0);
+            }
+            assert!(f.run.get().is_none() && f.at.get().0 > 500.0, "and there it stands: {:?}", f.at.get());
+            // off, from there too, and Preferences has it so
+            f.choose();
+            press("friend-off");
+            assert!(!f.hit.is_visible() && !c.config.borrow().friend, "and it goes when it's switched off");
             c.config.borrow_mut().friend_at = (0.94, 0.86);
             c.save_config();
         });
