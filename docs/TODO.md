@@ -300,13 +300,6 @@ tested or offered.
 
 ## Ideas
 
-- **0.26: a Bible from a file or a USB stick, on the first screen** (the
-  owner, 30 December 2026), for someone with no internet: beside "Another
-  Bible or language…", a file picker, then on with the setup without a
-  download. `install::import_zip` and the picker in Downloads ("Personal
-  copies") do it already; share them. With it, a way to make that file: save
-  a Bible you have to a USB stick for someone else.
-
 - **The map through time, with a play button; follow a person** (the owner,
   30 December 2026, with pictures of beautifulbibledata.com/map; to lead
   0.26). A year, what happens in it (the timeline's events, their places from

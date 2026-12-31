@@ -5,7 +5,7 @@ use crate::conf::{decode, Conf};
 use crate::module::{user_root, Module};
 use flate2::read::GzDecoder;
 use std::fs;
-use std::io::{self, Read};
+use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering::Relaxed;
 use std::time::Duration;
@@ -611,6 +611,51 @@ pub fn import_zip(zip_path: &Path, root: &Path) -> io::Result<Vec<String>> {
     unpack(f, size, root, None)
 }
 
+/// Saves an installed module as one file, which `import_zip` reads on another
+/// computer. Written beside its place first, so a stick pulled out halfway
+/// leaves no half a Bible with its name.
+pub fn export_zip(m: &Module, to: &Path) -> io::Result<()> {
+    let Some(dir) = m.conf.install_path() else {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "no DataPath"));
+    };
+    let mut files: Vec<PathBuf> = module_files(&m.conf).into_iter().map(PathBuf::from).filter(|f| m.root.join(f).is_file()).collect();
+    // its pictures, and whatever else came with it, in a folder of its own
+    let mut look = vec![PathBuf::from(&dir)];
+    while let Some(d) = look.pop() {
+        for e in fs::read_dir(m.root.join(&d)).into_iter().flatten().flatten() {
+            let (rel, kind) = (d.join(e.file_name()), e.file_type()?);
+            if kind.is_dir() {
+                look.push(rel);
+            } else if kind.is_file() && !files.contains(&rel) {
+                files.push(rel);
+            }
+        }
+    }
+    if files.is_empty() {
+        return Err(io::Error::new(io::ErrorKind::NotFound, "its files aren’t here"));
+    }
+    files.sort();
+    let mut part = to.to_path_buf().into_os_string();
+    part.push(".part");
+    let part = PathBuf::from(part);
+    let write = || -> io::Result<()> {
+        let mut z = zip::ZipWriter::new(fs::File::create(&part)?);
+        let how = zip::write::SimpleFileOptions::default();
+        z.start_file(format!("mods.d/{}.conf", m.conf.name.to_lowercase()), how)?;
+        z.write_all(m.conf.raw.as_bytes())?;
+        for f in &files {
+            z.start_file(f.to_string_lossy().replace('\\', "/"), how)?;
+            io::copy(&mut fs::File::open(m.root.join(f))?, &mut z)?;
+        }
+        z.finish()?.sync_all()
+    };
+    let done = write().and_then(|_| fs::rename(&part, to));
+    if done.is_err() {
+        let _ = fs::remove_file(&part);
+    }
+    done
+}
+
 /// How much a zip of this size may unpack to: Bible texts shrink to about a
 /// quarter, never to a hundredth.
 fn most(zip: u64) -> u64 {
@@ -720,6 +765,29 @@ mod import_tests {
                 let _ = std::fs::remove_file(&self.0);
                 let _ = std::fs::remove_dir_all(&self.0);
             }
+        }
+    }
+
+    /// A Bible from one computer to another, by hand.
+    #[test]
+    fn a_module_saved_to_a_file_reads_the_same_from_it() {
+        let conf = "[Gift]\nDataPath=./modules/texts/ztext/gift/\nModDrv=zText\nDescription=A gift\nDistributionLicense=Public Domain\n";
+        let z = make_zip(&[("mods.d/gift.conf", conf), ("modules/texts/ztext/gift/nt.bzz", "words"), ("modules/texts/ztext/gift/img/a.png", "picture")]);
+        let dir = |n: &str| std::env::temp_dir().join(format!("gift-{n}-{}", std::process::id()));
+        let (one, two) = (dir("one"), dir("two"));
+        import_zip(&z.0, &one).unwrap();
+        let lib = crate::Library::scan_roots(&[(one.clone(), true)]);
+        let m = lib.modules.iter().find(|m| m.name == "Gift").expect("it's here");
+        let to = tempfile_path::P::new("zip");
+        export_zip(m, &to.0).unwrap();
+        import_zip(&to.0, &two).unwrap();
+        for f in ["modules/texts/ztext/gift/nt.bzz", "modules/texts/ztext/gift/img/a.png", "mods.d/gift.conf"] {
+            assert_eq!(fs::read(one.join(f)).unwrap(), fs::read(two.join(f)).unwrap(), "{f}");
+        }
+        // a stick that isn't there: said, and nothing half written
+        assert!(export_zip(m, &dir("gone").join("no/x.zip")).is_err());
+        for d in [one, two] {
+            let _ = fs::remove_dir_all(d);
         }
     }
 

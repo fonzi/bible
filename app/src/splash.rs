@@ -744,7 +744,7 @@ pub fn feast_today(cfg: &crate::config::Config, date: chrono::NaiveDate) -> Opti
 /// A short verse for the "verse" style: today's passage if it fits, else Genesis 1:3.
 pub fn verse_of_the_day() -> (String, String) {
     let fallback = ("Let there be light".to_string(), "Genesis 1:3".to_string());
-    let today = chrono::Local::now().date_naive();
+    let today = crate::clock::today();
     let trad = bible_core::churchyear::Tradition::from_name(&crate::config::Config::load().tradition);
     let (_, osis) = bible_core::daily::passage(today, trad);
     let Some((book, ch, v, _)) = bible_core::daily::verses(osis) else { return fallback };
@@ -767,8 +767,10 @@ pub fn thumbnail(style: &str, w: i32, h: i32) -> gtk::DrawingArea {
     let start = std::time::Instant::now();
     let verse = verse_of_the_day();
     area.set_draw_func(move |a, cr, w, h| {
-        // play the opening, hold it, and start again
-        let t = (start.elapsed().as_secs_f64() % 3.0 / 1.8).min(1.0);
+        // play the opening, hold it, and start again; where the desktop asks
+        // for no animation, it's as it ends
+        let moves = a.settings().is_gtk_enable_animations();
+        let t = if moves { (start.elapsed().as_secs_f64() % 3.0 / 1.8).min(1.0) } else { 1.0 };
         let k = (w as f64 / 520.0).min(h as f64 / 360.0);
         cr.translate((w as f64 - 520.0 * k) / 2.0, (h as f64 - 360.0 * k) / 2.0);
         cr.scale(k, k);

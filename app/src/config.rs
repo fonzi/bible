@@ -388,7 +388,7 @@ impl Config {
             self.bookmarks.push(Bookmark {
                 osis: osis.to_string(),
                 tags: vec![],
-                added: chrono::Local::now().format("%Y-%m-%d").to_string(),
+                added: crate::clock::today().format("%Y-%m-%d").to_string(),
             });
             true
         }

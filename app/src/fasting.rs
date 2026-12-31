@@ -73,10 +73,10 @@ impl FastingView {
         let title = adw::WindowTitle::new("Fasting calendar", "");
         hb.set_title_widget(Some(&title));
         let prev = gtk::Button::from_icon_name("go-previous-symbolic");
-        prev.set_tooltip_text(Some("Previous month"));
+        prev.set_tooltip_text(Some(&crate::i18n::t("Previous month")));
         let next = gtk::Button::from_icon_name("go-next-symbolic");
-        next.set_tooltip_text(Some("Next month"));
-        let today = gtk::Button::with_label("Today");
+        next.set_tooltip_text(Some(&crate::i18n::t("Next month")));
+        let today = gtk::Button::with_label(&crate::i18n::t("Today"));
         hb.pack_end(&next);
         hb.pack_end(&prev);
         hb.pack_end(&today);
@@ -85,7 +85,7 @@ impl FastingView {
             root,
             title,
             body,
-            month: Cell::new(first_of(chrono::Local::now().date_naive())),
+            month: Cell::new(first_of(crate::clock::today())),
         });
         let w = Rc::downgrade(&v);
         prev.connect_clicked(move |_| {
@@ -104,7 +104,7 @@ impl FastingView {
         let w = Rc::downgrade(&v);
         today.connect_clicked(move |_| {
             if let Some(v) = w.upgrade() {
-                v.month.set(first_of(chrono::Local::now().date_naive()));
+                v.month.set(first_of(crate::clock::today()));
                 v.render();
             }
         });
@@ -118,10 +118,10 @@ impl FastingView {
         }
         let trad = Tradition::from_name(&self.ctx.config.borrow().tradition);
         let first = self.month.get();
-        self.title.set_title(&first.format("%B %Y").to_string());
+        self.title.set_title(&crate::i18n::date(first, crate::i18n::Date::Month));
         self.title
-            .set_subtitle(&format!("{} practice", fasting::family(trad)));
-        let today = chrono::Local::now().date_naive();
+            .set_subtitle(&crate::i18n::t(&format!("{} practice", fasting::family(trad))));
+        let today = crate::clock::today();
 
         // the month grid, weeks starting on Sunday
         let grid = gtk::Grid::new();
@@ -132,7 +132,7 @@ impl FastingView {
             .iter()
             .enumerate()
         {
-            let l = gtk::Label::new(Some(d));
+            let l = gtk::Label::new(Some(&crate::i18n::t(d)));
             l.add_css_class("caption-heading");
             l.add_css_class("dim-label");
             grid.attach(&l, i as i32, 0, 1, 1);
@@ -149,7 +149,7 @@ impl FastingView {
             cell.append(&n);
             if let Some(f) = fasting::fast_day(d, trad) {
                 cell.add_css_class(kind_class(f.kind));
-                let t = gtk::Label::new(Some(&format!("{} {}", kind_mark(f.kind), kind_name(f.kind))));
+                let t = gtk::Label::new(Some(&format!("{} {}", kind_mark(f.kind), crate::i18n::t(kind_name(f.kind)))));
                 t.set_xalign(0.0);
                 t.add_css_class("caption");
                 t.set_ellipsize(gtk::pango::EllipsizeMode::End);
@@ -169,7 +169,7 @@ impl FastingView {
         for k in [Kind::Strict, Kind::Fast, Kind::Abstinence, Kind::FastFree] {
             let b = gtk::Box::new(gtk::Orientation::Horizontal, 6);
             b.append(&swatch(k));
-            let l = gtk::Label::new(Some(kind_name(k)));
+            let l = gtk::Label::new(Some(&crate::i18n::t(kind_name(k))));
             l.add_css_class("caption");
             b.append(&l);
             legend.append(&b);
@@ -194,15 +194,15 @@ impl FastingView {
             let when = if j > i {
                 format!(
                     "{} – {}",
-                    start.format("%b %-d"),
-                    days[j].0.format("%b %-d")
+                    crate::i18n::date(*start, crate::i18n::Date::Shortest),
+                    crate::i18n::date(days[j].0, crate::i18n::Date::Shortest)
                 )
             } else {
-                start.format("%a %b %-d").to_string()
+                crate::i18n::date(*start, crate::i18n::Date::Short)
             };
             let row = adw::ActionRow::builder()
-                .title(gtk::glib::markup_escape_text(&f.title).as_str())
-                .subtitle(gtk::glib::markup_escape_text(&format!("{when} · {}", f.detail)).as_str())
+                .title(gtk::glib::markup_escape_text(&crate::i18n::t(&f.title)).as_str())
+                .subtitle(gtk::glib::markup_escape_text(&format!("{when} · {}", crate::i18n::t(&f.detail))).as_str())
                 .subtitle_lines(2)
                 .build();
             let sw = swatch(f.kind);
@@ -213,14 +213,15 @@ impl FastingView {
         }
         if days.is_empty() {
             let row = adw::ActionRow::builder()
-                .title("No fast days this month")
+                .title(crate::i18n::t("No fast days this month"))
                 .build();
             list.append(&row);
         }
         self.body.append(&list);
         let note = gtk::Label::new(Some(&format!(
-            "{} Change your tradition in Preferences.",
-            fasting::note(trad)
+            "{} {}",
+            crate::i18n::t(fasting::note(trad)),
+            crate::i18n::t("Change your tradition in Preferences.")
         )));
         note.set_wrap(true);
         note.set_xalign(0.0);

@@ -17,7 +17,7 @@ use std::sync::Arc;
 /// Chapters of the 66-book canon in order: (book, chapter, verses).
 use crate::crossrefs_data::*;
 fn help_heading(t: &str) -> gtk::Label {
-    let l = gtk::Label::new(Some(t));
+    let l = gtk::Label::new(Some(&crate::i18n::t(t)));
     l.add_css_class("heading");
     l.set_xalign(0.0);
     l.set_margin_top(6);
@@ -28,8 +28,8 @@ fn help_line(name: &str, what: &str) -> gtk::Label {
     let l = gtk::Label::new(None);
     l.set_markup(&format!(
         "<b>{}</b>\n{}",
-        glib::markup_escape_text(name),
-        glib::markup_escape_text(what)
+        glib::markup_escape_text(&crate::i18n::t(name)),
+        glib::markup_escape_text(&crate::i18n::t(what))
     ));
     l.set_wrap(true);
     l.set_xalign(0.0);
@@ -395,6 +395,15 @@ pub struct CrossRefs {
 }
 
 const BAR_MAX: f64 = 60.0;
+/// Whether that's the name of one of these books, in the app's language.
+fn called(name: &str, books: &[&str]) -> bool {
+    books.iter().any(|b| Ref::new(b, 1, 0).book_name() == name)
+}
+
+/// Room for a book's name beside the circle and the matrix.
+const NAMES: f64 = 92.0;
+/// How far the search box and the key reach in from the drawing's corners.
+const CORNERS: f64 = 330.0;
 const MARGIN: f64 = 16.0;
 const MAX_ZOOM: f64 = 200.0;
 
@@ -495,7 +504,7 @@ impl CrossRefs {
         few.set_widget_name("few-links");
         root.add_top_bar(&heavy);
         root.add_top_bar(&few);
-        let title = adw::WindowTitle::new("Cross-references", "");
+        let title = adw::WindowTitle::new(crate::i18n::ts("Cross-references"), "");
         hb.set_title_widget(Some(&title));
         let back = gtk::Button::from_icon_name("go-previous-symbolic");
         back.set_widget_name("xref-back");
@@ -508,7 +517,7 @@ impl CrossRefs {
         ver_dd.set_tooltip_text(Some(crate::i18n::t("Bible version").as_str()));
         hb.pack_start(&ver_dd);
         // views and zoom
-        let modes = gtk::DropDown::from_strings(&VIEWS);
+        let modes = gtk::DropDown::from_strings(&VIEWS.map(crate::i18n::ts));
         modes.set_tooltip_text(Some(crate::i18n::t("How to draw the cross-references").as_str()));
         let zin = gtk::Button::from_icon_name("zoom-in-symbolic");
         zin.set_tooltip_text(Some(crate::i18n::t("Zoom in (or scroll over the drawing)").as_str()));
@@ -522,7 +531,7 @@ impl CrossRefs {
         zoom.append(&zout);
         zoom.append(&zfit);
         zoom.append(&zin);
-        let orders = gtk::DropDown::from_strings(&ORDERS);
+        let orders = gtk::DropDown::from_strings(&ORDERS.map(crate::i18n::ts));
         orders.set_tooltip_text(Some(crate::i18n::t("How to order the books").as_str()));
         let help = gtk::ToggleButton::builder()
             .name("xref-help")
@@ -1220,10 +1229,7 @@ impl CrossRefs {
             return;
         }
         self.status.set_title(crate::i18n::t("Drawing every cross-reference").as_str());
-        self.status.set_description(Some(&format!(
-            "Placing them on {} once. This takes a moment and is remembered afterwards.",
-            m.description()
-        )));
+        self.status.set_description(Some(&crate::i18n::t("Placing them on {} once. This takes a moment and is remembered afterwards.").replace("{}", &m.description())));
         self.progress.set_visible(true);
         self.progress.set_fraction(0.0);
         self.stack.set_visible_child_name("status");
@@ -1455,7 +1461,7 @@ impl CrossRefs {
         }
         if !groups.is_empty() {
             self.groups_box
-                .append(&help_heading(&format!("Groups in “{}”", ORDERS[kind as usize])));
+                .append(&help_heading(&crate::i18n::t("Groups in “{}”").replace("{}", crate::i18n::ts(ORDERS[kind as usize]))));
             let mut seen = std::collections::HashSet::new();
             for (_, g) in &groups {
                 if seen.insert(g.clone()) {
@@ -1495,12 +1501,17 @@ impl CrossRefs {
     }
 
     fn circle_geom(w: f64, h: f64) -> (f64, f64, f64) {
-        (w / 2.0, h / 2.0, (w.min(h) / 2.0 - 24.0).max(10.0))
+        // the books' names stand outside it, to the left and the right
+        (w / 2.0, h / 2.0, (w / 2.0 - NAMES).min(h / 2.0 - 24.0).max(10.0))
     }
 
     fn matrix_geom(w: f64, h: f64) -> (f64, f64, f64) {
-        let l = (w - 2.0 * MARGIN).min(h - 32.0).max(10.0);
-        ((w - l) / 2.0, 12.0, l)
+        // the names down its left; the search and the key are over its corners,
+        // unless there's room for them beside it
+        let side = |top: f64| (w - 2.0 * NAMES).min(h - 20.0 - top).max(10.0);
+        let top = if (w - side(12.0)) / 2.0 < CORNERS { 56.0 } else { 12.0 };
+        let l = side(top);
+        ((w - l) / 2.0, top, l)
     }
 
     /// World point (unzoomed) of a position along the Bible.
@@ -3097,7 +3108,7 @@ impl CrossRefs {
         rounded(cr, x - 10.0, y - 20.0, bw + 20.0, 58.0 + if self.selected.get().is_some() { 16.0 } else { 0.0 }, 8.0);
         let _ = cr.fill();
         cr.set_source_rgba(fg, fg, fg, 0.8);
-        pl.set_text("Colour = distance between the two passages");
+        pl.set_text(&crate::i18n::t("Colour = distance between the two passages"));
         cr.move_to(x, y - 15.0);
         pangocairo::functions::show_layout(cr, &pl);
         let steps = 60;
@@ -3110,7 +3121,7 @@ impl CrossRefs {
         }
         cr.set_source_rgba(fg, fg, fg, 0.65);
         for (t, text) in [(0.0, "Nearby"), (0.5, "Half the Bible"), (1.0, "Opposite ends")] {
-            pl.set_text(text);
+            pl.set_text(&crate::i18n::t(text));
             let (tw, _) = pl.pixel_size();
             let tx = (x + t * bw - tw as f64 * t).max(x);
             cr.move_to(tx, y + bh + 3.0);
@@ -3122,7 +3133,7 @@ impl CrossRefs {
             cr.rectangle(x, y + bh + 22.0, 14.0, 4.0);
             let _ = cr.fill();
             cr.set_source_rgba(fg, fg, fg, 0.8);
-            pl.set_text("Links of what you picked");
+            pl.set_text(&crate::i18n::t("Links of what you picked"));
             cr.move_to(x + 20.0, y + bh + 17.0);
             pangocairo::functions::show_layout(cr, &pl);
         }
@@ -3220,7 +3231,7 @@ impl CrossRefs {
         // the book running off the left edge keeps its name pinned there
         let pinned = starts.iter().rposition(|(u, _)| sx(*u) <= MARGIN);
         for (k, (u, name)) in starts.iter().enumerate() {
-            if !show_all && !matches!(name.as_str(), "Genesis" | "Matthew" | "Psalms" | "Isaiah" | "Acts" | "Romans" | "Revelation") {
+            if !show_all && !called(name.as_str(), &["Gen", "Matt", "Ps", "Isa", "Acts", "Rom", "Rev"]) {
                 continue;
             }
             let x = sx(*u);
@@ -3312,7 +3323,7 @@ impl CrossRefs {
         for (u, name) in self.label_starts(v.s) {
             let keep = v.s >= 2.5
                 || self.order.get() != 0
-                || matches!(name.as_str(), "Genesis" | "Psalms" | "Isaiah" | "Matthew" | "Romans" | "Revelation");
+                || called(name.as_str(), &["Gen", "Ps", "Isa", "Matt", "Rom", "Rev"]);
             if !keep {
                 continue;
             }
@@ -3320,9 +3331,11 @@ impl CrossRefs {
             let (tw, th) = pl.pixel_size();
             let x = (x0 + u * l) * v.s + v.ox;
             if x >= next_x && x > 0.0 && x < w {
-                cr.move_to(x + 2.0, h - 18.0);
+                // right under it, or at the bottom while it goes on below
+                let under = ((y0 + l) * v.s + v.oy + 4.0).min(h - 18.0);
+                cr.move_to(x + 2.0, under);
                 pangocairo::functions::show_layout(cr, &pl);
-                self.label_at(x + 2.0, h - 18.0, &pl, &name);
+                self.label_at(x + 2.0, under, &pl, &name);
                 next_x = x + tw as f64 + 6.0;
             }
             let y = (y0 + u * l) * v.s + v.oy;
@@ -3427,6 +3440,22 @@ mod tests {
         x.draw(&cr, 900, 600);
         drop(cr);
         surface
+    }
+
+    /// The golden pictures: with the help open, books' names were cut off at the
+    /// window's edge, and the search box was over the drawing.
+    #[test]
+    fn the_circle_and_the_matrix_leave_room_for_names_and_search() {
+        for (w, h) in [(650.0, 690.0), (1140.0, 690.0), (560.0, 600.0), (1650.0, 900.0)] {
+            let (cx, cy, r) = CrossRefs::circle_geom(w, h);
+            assert!(cx - r >= 90.0 && cy - r >= 20.0, "{w}×{h}: circle {r}");
+            // the box's corner is outside it
+            let (dx, dy) = (cx - 300.0, cy - 48.0);
+            assert!(dx <= 0.0 && cy - r >= 48.0 || (dx * dx + dy * dy).sqrt() > r - 24.0, "{w}×{h}: the search is over the circle");
+            let (x0, y0, l) = CrossRefs::matrix_geom(w, h);
+            assert!(x0 >= 90.0 && x0 + l <= w - 90.0 && y0 + l <= h - 20.0, "{w}×{h}: matrix {l}");
+            assert!(x0 >= 300.0 || y0 >= 48.0, "{w}×{h}: the search is over the matrix");
+        }
     }
 
     #[test]

@@ -1,5 +1,6 @@
 //! Search the text of an installed Bible, by phrase or Strong's number.
 
+use crate::i18n::{t, with};
 use crate::ctx::{page, Ctx, Section};
 use adw::prelude::*;
 use bible_core::Ref;
@@ -143,13 +144,13 @@ pub fn pages(n: usize) -> usize {
 /// What the status line says for `n` results on page `page` (from 0).
 pub fn status_text(n: usize, page: usize, q: &str, abbr: &str) -> String {
     match n {
-        0 => format!("No verses in the {abbr} contain “{q}”. It may put it in other words."),
-        1 => format!("1 verse in the {abbr}"),
-        n if n <= PER_PAGE => format!("{} verses in the {abbr}", thousands(n)),
+        0 => with("No verses in the {abbr} contain “{q}”. It may put it in other words.", &[("abbr", abbr), ("q", q)]),
+        1 => with("1 verse in the {abbr}", &[("abbr", abbr)]),
+        n if n <= PER_PAGE => with("{n} verses in the {abbr}", &[("abbr", abbr), ("n", &thousands(n))]),
         n => {
             let from = page * PER_PAGE + 1;
             let to = ((page + 1) * PER_PAGE).min(n);
-            format!("{} verses in the {abbr} · showing {}–{}", thousands(n), thousands(from), thousands(to))
+            with("{n} verses in the {abbr} · showing {from}–{to}", &[("abbr", abbr), ("n", &thousands(n)), ("from", &thousands(from)), ("to", &thousands(to))])
         }
     }
 }
@@ -205,9 +206,7 @@ impl Search {
         let top = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         top.append(&entry);
         top.append(&dd);
-        let status = gtk::Label::new(Some(
-            "Type and press Enter to search. A reference like “John 3:16” opens it directly.",
-        ));
+        let status = gtk::Label::new(Some(&t("Type and press Enter to search. A reference like “John 3:16” opens it directly.")));
         status.add_css_class("dim-label");
         status.set_xalign(0.0);
         status.set_wrap(true);
@@ -308,7 +307,7 @@ impl Search {
         ] {
             let b = gtk::Button::with_label(label);
             b.add_css_class("pill");
-            b.set_tooltip_text(Some(what));
+            b.set_tooltip_text(Some(&t(what)));
             let w = Rc::downgrade(&s);
             b.connect_clicked(move |_| {
                 if let Some(s) = w.upgrade() {
@@ -403,7 +402,7 @@ impl Search {
         self.gen.set(gen);
         self.bar.set_visible(true);
         self.bar.set_fraction(0.0);
-        self.status.set_text("Searching…");
+        self.status.set_text(&crate::i18n::t("Searching…"));
         // the last search's verses aren't this one's
         self.drawn.set(self.drawn.get() + 1);
         while let Some(c) = self.results.first_child() {

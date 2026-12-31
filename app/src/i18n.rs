@@ -40,6 +40,7 @@ pub fn init(lang: &str) {
         .map(|c| parse(c.2))
         .unwrap_or_default();
     let _ = TABLE.set(table);
+    bible_core::refs::speak(lang);
 }
 
 /// Translate a string; untranslated strings come back as they are.
@@ -133,6 +134,69 @@ pub fn parse(po: &str) -> HashMap<String, String> {
     map
 }
 
+/// Translated, with what goes in it: `with("{n} verses", &[("n", "3")])`.
+pub fn with(s: &str, put: &[(&str, &str)]) -> String {
+    put.iter().fold(t(s), |s, (k, v)| s.replace(&format!("{{{k}}}"), v))
+}
+
+/// How a date is said.
+#[derive(Clone, Copy)]
+pub enum Date {
+    /// Wednesday, June 10, 2026
+    Whole,
+    /// June 10, 2026
+    Day,
+    /// June 10
+    MonthDay,
+    /// June 2026
+    Month,
+    /// Sat, Jun 13
+    Short,
+    /// Jun 13
+    Shortest,
+}
+
+/// A date in the app's language.
+pub fn date(d: chrono::NaiveDate, how: Date) -> String {
+    let part = |f: &str| t(&d.format(f).to_string());
+    let (day, year) = (d.format("%-d").to_string(), d.format("%Y").to_string());
+    let (pattern, week, month) = match how {
+        Date::Whole => ("{weekday}, {month} {day}, {year}", "%A", "%B"),
+        Date::Day => ("{month} {day}, {year}", "%A", "%B"),
+        Date::MonthDay => ("{month} {day}", "%A", "%B"),
+        Date::Month => ("{month} {year}", "%A", "%B"),
+        Date::Short => ("{weekday}, {month} {day} ", "%a", "%b"),
+        Date::Shortest => ("{month} {day} ", "%a", "%b"),
+    };
+    with(pattern, &[("weekday", &part(week)), ("month", &part(month)), ("day", &day), ("year", &year)]).trim_end().to_string()
+}
+
+/// Years as the timeline writes them, "c. AD 27–30" or "586 BC", with the
+/// letters where this language has them: "c. 27–30 d. C.".
+pub fn years(s: &str) -> String {
+    let (bc, ad) = (t("BC"), t("AD"));
+    if ad == "AD" {
+        return s.to_string();
+    }
+    let s = s.replace("BC", &bc);
+    let mut parts = s.split("AD ");
+    let mut out = parts.next().unwrap_or_default().to_string();
+    for p in parts {
+        let end = p.find(|c: char| !c.is_ascii_digit() && c != '–').unwrap_or(p.len());
+        out.push_str(&format!("{} {ad}{}", &p[..end], &p[end..]));
+    }
+    out
+}
+
+/// A day of the church's year, which may be counted: "2nd week of Advent".
+pub fn church(s: &str) -> String {
+    let digits = s.chars().take_while(char::is_ascii_digit).count();
+    match s.split_once(' ') {
+        Some((nth, rest)) if digits > 0 => with(&format!("{{nth}} {rest}"), &[("nth", nth), ("n", &s[..digits])]),
+        _ => t(s),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -154,6 +218,65 @@ mod tests {
             // placeholders must survive translation
             assert_eq!(k.matches("{}").count(), v.matches("{}").count(), "{k}");
         }
+    }
+
+    /// The owner: "more Spanish". What's marked to be translated is.
+    #[test]
+    fn nothing_marked_for_translation_is_left_in_english() {
+        fn files(d: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+            for e in std::fs::read_dir(d).unwrap().flatten() {
+                let p = e.path();
+                if p.is_dir() {
+                    files(&p, out);
+                } else if p.extension().is_some_and(|x| x == "rs") {
+                    out.push(p);
+                }
+            }
+        }
+        let have = parse(CATALOGS[0].2);
+        let mut all = vec![];
+        files(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut all);
+        let mut missing = vec![];
+        for f in all {
+            let name = f.file_name().unwrap().to_string_lossy().into_owned();
+            if ["i18n.rs", "walks.rs", "golden.rs", "testutil.rs"].contains(&name.as_str()) {
+                continue;
+            }
+            let text = std::fs::read_to_string(&f).unwrap();
+            let text = text.split("#[cfg(test)]\nmod ").next().unwrap();
+            for call in ["t(\"", "ts(\"", "with(\""] {
+                for (i, _) in text.match_indices(call) {
+                    if text[..i].ends_with(|c: char| c.is_alphanumeric() || c == '_') {
+                        continue; // another function, whose name ends so
+                    }
+                    let rest = &text[i + call.len() - 1..];
+                    // (as the compiler reads it: \" and \\ and all)
+                    let mut end = 1;
+                    while !rest[end..].starts_with('"') {
+                        end += if rest[end..].starts_with('\\') { 2 } else { rest[end..].chars().next().unwrap().len_utf8() };
+                    }
+                    let key = unquote(&rest[..=end]);
+                    if key.chars().filter(|c| c.is_alphabetic()).count() > 1 && !have.contains_key(&key) {
+                        missing.push(format!("{name}: {key}"));
+                    }
+                }
+            }
+        }
+        missing.sort();
+        missing.dedup();
+        assert!(missing.is_empty(), "po/es.po hasn't got:\n{}", missing.join("\n"));
+    }
+
+    #[test]
+    fn dates_and_church_days_are_said_in_the_language() {
+        let d = chrono::NaiveDate::from_ymd_opt(2026, 6, 10).unwrap();
+        assert_eq!(date(d, Date::Whole), "Wednesday, June 10, 2026");
+        assert_eq!(date(d, Date::Short), "Wed, Jun 10");
+        assert_eq!(church("2nd week of Advent"), "2nd week of Advent");
+        // (the language is set once for a whole run, so the catalog itself)
+        let es = parse(CATALOGS[0].2);
+        assert_eq!(es["{weekday}, {month} {day}, {year}"], "{weekday}, {day} de {month} de {year}");
+        assert_eq!(es["{nth} week of Advent"], "{n}.ª semana de Adviento");
     }
 
     #[test]

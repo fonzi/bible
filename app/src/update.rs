@@ -134,19 +134,19 @@ pub fn check(ctx: &Rc<Ctx>, banner: &adw::Banner, force: bool, report: Option<Bo
         match res {
             Ok(r) if is_newer(&r.version, CURRENT) => {
                 if let Some(f) = &report {
-                    f(format!("Version {} is available", r.version));
+                    f(crate::i18n::t("Version {} is available").replace("{}", &r.version.to_string()));
                 }
                 offer(&ctx, &banner, r);
             }
             Ok(_) => {
                 if let Some(f) = &report {
-                    f(format!("You have the latest version ({CURRENT})"));
+                    f(crate::i18n::t("You have the latest version ({})").replace("{}", CURRENT));
                 }
             }
             Err(e) => {
                 crate::log::info(&format!("update check: {e}"));
                 if let Some(f) = &report {
-                    f("Couldn’t check. Are you online?".into());
+                    f(crate::i18n::t("Couldn’t check. Are you online?"));
                 }
             }
         }
@@ -180,7 +180,7 @@ fn show_offer(ctx: &Rc<Ctx>, banner: &adw::Banner, r: Release, can_install: bool
         }
         _ => {
             state.set(1);
-            b.set_title(&format!("Updating to {}…", r.version));
+            b.set_title(&crate::i18n::t("Updating to {}…").replace("{}", &r.version.to_string()));
             b.set_button_label(None);
             let (url, sum) = r.deb.clone().unwrap_or_default();
             let (b, version, state) = (b.clone(), r.version.clone(), state.clone());

@@ -81,7 +81,7 @@ impl Reader {
         for t in &mut t.items {
             t.beside = false;
         }
-        let s = Study { name: name.trim().to_string(), colour: colour.to_string(), tabs: t.items.clone(), active: t.active, opened: chrono::Local::now().format("%Y-%m-%d").to_string() };
+        let s = Study { name: name.trim().to_string(), colour: colour.to_string(), tabs: t.items.clone(), active: t.active, opened: crate::clock::today().format("%Y-%m-%d").to_string() };
         studies::save(&self.notes_dir(), &s)?;
         *self.tabs.borrow_mut() = t;
         self.ctx.config.borrow_mut().current_study = s.name.clone();
@@ -106,7 +106,7 @@ impl Reader {
         self.ctx.config.borrow_mut().current_study = s.name.clone();
         self.apply(&front);
         self.land();
-        s.opened = chrono::Local::now().format("%Y-%m-%d").to_string();
+        s.opened = crate::clock::today().format("%Y-%m-%d").to_string();
         let _ = studies::save(&self.notes_dir(), &s);
         self.save_tabs();
         self.fill_tabs();
@@ -499,7 +499,7 @@ fn study_row(s: &Study, current: &str) -> gtk::Button {
     words.append(&line(&s.name, "heading"));
     let at = s.passages_once();
     words.append(&line(&at, "dim-label"));
-    let when = if s.name == current { crate::i18n::t("Open now") } else { s.when(chrono::Local::now().date_naive()) };
+    let when = if s.name == current { crate::i18n::t("Open now") } else { s.when(crate::clock::today()) };
     let when = line(&when, "dim-label");
     when.add_css_class("caption");
     when.set_ellipsize(gtk::pango::EllipsizeMode::None);

@@ -21,7 +21,7 @@ const VIEWS: &[&str] = &[
 const HELPERS: &[&str] = &[
     "render", "i18n", "loader", "config", "log", "theme", "wiki", "history", "audio",
     "mpris", "sounds", "splash", "searchprovider", "export", "present", "initial", "update",
-    "map", "xrefflow", "crossrefs_data", "fathers_data", "article", "shelf", "jobs", "statusbar", "pets", "stories", "authors", "characters", "familytree", "accent", "gallery", "hexbox", "lang", "versemap_data", "trail", "suggest", "sections", "colours", "note_format", "fresh", "speech", "tabs", "studies", "translations", "report", "architecture", "testutil", "walks",
+    "map", "xrefflow", "crossrefs_data", "fathers_data", "article", "shelf", "jobs", "statusbar", "pets", "stories", "authors", "characters", "familytree", "accent", "gallery", "hexbox", "lang", "versemap_data", "trail", "suggest", "sections", "colours", "note_format", "fresh", "clock", "carry", "state", "golden", "speech", "tabs", "studies", "translations", "report", "architecture", "testutil", "walks",
 ];
 
 fn layer(m: &str) -> Option<&'static str> {
@@ -149,7 +149,7 @@ fn uses(text: &str) -> BTreeSet<String> {
 fn crossings() -> BTreeSet<String> {
     let mut bad = BTreeSet::new();
     for (from, text) in modules() {
-        if from == "walks" {
+        if from == "walks" || from == "golden" {
             continue; // tests of the whole window, from the top
         }
         let Some(lf) = layer(&from) else { continue };

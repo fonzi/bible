@@ -416,6 +416,11 @@ once its test is in the app's own suite.
 | 377 | The player's button was called Play while it read | QA, 0.25 | medium |
 | 378 | The voice went on after the window closed; a picked voice read every language | QA, 0.25 | low |
 | 379 | The computer's voices were listed a hundred times over | owner, 0.25 | medium |
+| 380 | The words of Christ kept the day's dark red once the desktop went dark | golden pictures | high |
+| 381 | Books' names cut off beside the circle and the matrix; the search box over the drawing | golden pictures | medium |
+| 382 | Stories for children: 51 in the list, 52 on the page | golden pictures | low |
+| 383 | In Spanish, Remove in Downloads didn't ask first | reading the code | high |
+| 384 | In Spanish, Today was wider than its window | golden pictures | high |
 
 ## Open
 

@@ -37,6 +37,24 @@
   picked for the rest. Changing readers and then picking a verse starts there.
 - The count of cross-references no longer follows you into the Bible.
 - The children's stories keep what you searched for when you go back.
+- **A Bible without the internet**: the first screen can take one from a file or a
+  USB stick, and goes on without downloading anything. To make that file, press
+  the save button beside any free Bible or book in Downloads, Installed.
+- **Much more is in Spanish**: the books of the Bible (Juan 3:16, typed or
+  read), dates, the church's year and its fasts, reading plans, the first
+  screens, reading aloud, the cross-reference drawings, and some 700 other
+  words and lines. Your notes' files keep their names. Articles, timeline
+  events and people's names are still in English.
+- In Spanish, Today was wider than a 1280-pixel window, and Remove in Downloads
+  removed at once instead of asking.
+- When your desktop goes dark with a chapter open, the words of Christ take their
+  lighter red at once. They kept the day's, hard to read on the dark.
+- In the circle and the matrix of cross-references the books' names aren't cut
+  off at the sides, and the search box isn't over the drawing.
+- Where the desktop asks for no animation, the splash previews in Preferences
+  stand still.
+- `--save-state FILE` writes how the app stands (page, passage, settings) as
+  JSON, and `--state FILE` opens it that way, leaving your own settings alone.
 - **The Flatpak is on GNOME 51**: 48 is no longer looked after. Some 40 of the
   libraries inside the app are newer, among them those with known security
   faults (none that the app's own use of them ran into).

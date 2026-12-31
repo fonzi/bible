@@ -35,6 +35,17 @@ pub(super) fn connect(r: Rc<Reader>, ctx: &Rc<Ctx>, c: Controls) -> Rc<Reader> {
     panel_and_tips(&r, ctx, &c);
     menus(&r, ctx, &c);
     r.wire_find();
+    // the words of Christ and the marks have a colour by day and one by night
+    let w = Rc::downgrade(&r);
+    adw::StyleManager::default().connect_dark_notify(move |_| {
+        let Some(r) = w.upgrade().filter(|r| !r.state.borrow().book.is_empty()) else { return };
+        if r.menu.upgrade().is_some() {
+            r.redraw.set(true);
+        } else {
+            r.render_in_place();
+        }
+        r.update_panel();
+    });
     // the bar at the bottom has the player wherever else you go
     let now = |r: &Rc<Reader>| Rc::downgrade(&r.player);
     let (a, b, c2) = (now(&r), now(&r), now(&r));

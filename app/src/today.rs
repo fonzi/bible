@@ -2,7 +2,8 @@
 
 use crate::ctx::{page, Ctx, Section};
 use adw::prelude::*;
-use bible_core::churchyear::{day_info, short_date, Tradition};
+use crate::i18n::t;
+use bible_core::churchyear::{day_info, Tradition};
 use bible_core::Ref;
 use bible_sword::Kind;
 use chrono::Datelike;
@@ -16,6 +17,11 @@ pub struct Today {
     title: adw::WindowTitle,
     /// narrow window: the two columns of cards become one
     narrow: std::cell::Cell<bool>,
+}
+
+/// "Sat, Jun 13"
+fn short_date(d: chrono::NaiveDate) -> String {
+    crate::i18n::date(d, crate::i18n::Date::Short)
 }
 
 fn card() -> gtk::Box {
@@ -141,7 +147,7 @@ impl Today {
             c.append(&b);
             return c;
         };
-        let now = chrono::Local::now().date_naive();
+        let now = crate::clock::today();
         let behind = st.behind(now, n);
         // today's is read: said so, instead of asking for tomorrow's
         let ahead = next > st.today(now, n);
@@ -160,10 +166,7 @@ impl Today {
         c.append(&bar);
         if behind > 0 {
             c.append(&label(
-                &format!(
-                    "{behind} day{} behind. No rush, just carry on.",
-                    if behind == 1 { "" } else { "s" }
-                ),
+                &crate::i18n::with(if behind == 1 { "1 day behind. No rush, just carry on." } else { "{n} days behind. No rush, just carry on." }, &[("n", &behind.to_string())]),
                 &["caption", "dim-label"],
             ));
         }
@@ -214,10 +217,10 @@ impl Today {
         if let Some((s, e)) = tl.when(book, chapter) {
             let era = tl
                 .era_at(s)
-                .map(|x| format!(" · {}", x.title))
+                .map(|x| format!(" · {}", t(&x.title)))
                 .unwrap_or_default();
             b.append(&label(
-                &format!("{}{era}", bible_core::timeline::span(s, e, true)),
+                &format!("{}{era}", crate::i18n::years(&bible_core::timeline::span(s, e, true))),
                 &["heading"],
             ));
             lines += 1;
@@ -279,7 +282,7 @@ impl Today {
             .collect();
         if !events.is_empty() {
             b.append(&label(
-                &format!("On the timeline: {}", events.join(" · ")),
+                &format!("{} {}", t("On the timeline:"), events.join(" · ")),
                 &["dim-label"],
             ));
             lines += 1;
@@ -292,7 +295,7 @@ impl Today {
             .collect();
         if !places.is_empty() {
             b.append(&label(
-                &format!("Places: {}", places.join(", ")),
+                &format!("{} {}", t("Places:"), places.join(", ")),
                 &["dim-label"],
             ));
             lines += 1;
@@ -331,8 +334,8 @@ impl Today {
             format!("{name} {chapter}:{v0}")
         };
         let kicker = match occasion {
-            Some(o) => format!("Passage for {o}"),
-            None => "Passage of the day".to_string(),
+            Some(o) => t("Passage for {}").replace("{}", &crate::i18n::church(&o)),
+            None => t("Passage of the day"),
         };
         c.append(&label(&kicker, &["caption-heading", "dim-label"]));
         c.append(&label(&r, &["title-3", "serif"]));
@@ -355,7 +358,7 @@ impl Today {
         let ctx = self.ctx.clone();
         copy.connect_clicked(move |b| {
             b.clipboard().set_text(&t);
-            ctx.toast("Passage copied");
+            ctx.toast(&crate::i18n::t("Passage copied"));
         });
         row.append(&open);
         row.append(&copy);
@@ -373,10 +376,10 @@ impl Today {
         match fasting::fast_day(now, trad) {
             Some(f) => {
                 let kind = match f.kind {
-                    F::Strict => "Strict fast",
-                    F::Fast => "Fast day",
-                    F::Abstinence => "Abstinence",
-                    F::FastFree => "No fasting",
+                    F::Strict => t("Strict fast"),
+                    F::Fast => t("Fast day"),
+                    F::Abstinence => t("Abstinence"),
+                    F::FastFree => t("No fasting"),
                 };
                 c.append(&label(&format!("{} · {kind}", f.title), &["title-3"]));
                 c.append(&label(&f.detail, &[]));
@@ -396,7 +399,7 @@ impl Today {
             });
         if let Some((d, f)) = next {
             c.append(&label(
-                &format!("Next: {} · {}", f.title, short_date(d)),
+                &format!("{} {} · {}", t("Next:"), t(&f.title), short_date(d)),
                 &["dim-label"],
             ));
         }
@@ -423,11 +426,12 @@ impl Today {
             return c;
         }
         let when = if exact {
-            "Today in church history".to_string()
+            t("Today in church history")
         } else {
             let e = &events[0];
             format!(
-                "Coming up in church history · {}",
+                "{} · {}",
+                t("Coming up in church history"),
                 chrono::NaiveDate::from_ymd_opt(now.year_ce().1 as i32, e.month, e.day)
                     .map(short_date)
                     .unwrap_or_default()
@@ -548,6 +552,11 @@ impl Today {
                     }
                 });
             });
+            // long in another language, it's cut short: it never makes the page
+            // wider than its window
+            if let Some(l) = save.child().and_downcast::<gtk::Label>() {
+                l.set_ellipsize(gtk::pango::EllipsizeMode::End);
+            }
             buttons.append(&save);
         }
         c.append(&buttons);
@@ -601,9 +610,9 @@ impl Section for Today {
         while let Some(c) = self.body.first_child() {
             self.body.remove(&c);
         }
-        let now = chrono::Local::now().date_naive();
+        let now = crate::clock::today();
         self.title
-            .set_subtitle(&now.format("%A, %B %-d, %Y").to_string());
+            .set_subtitle(&crate::i18n::date(now, crate::i18n::Date::Whole));
         let cfg = self.ctx.config.borrow().clone();
         let trad = Tradition::from_name(&cfg.tradition);
         let d = day_info(now, trad);
@@ -619,23 +628,23 @@ impl Section for Today {
         sw.set_valign(gtk::Align::Fill);
         let txt = gtk::Box::new(gtk::Orientation::Vertical, 2);
         txt.append(&label(
-            &format!("{} · liturgical colour {}", d.season, d.colour.name()),
+            &format!("{} · {} {}", crate::i18n::church(&d.season), t("liturgical colour"), t(d.colour.name())),
             &["caption-heading", "dim-label"],
         ));
-        txt.append(&label(&d.title, &["title-2", "serif"]));
+        txt.append(&label(&crate::i18n::church(&d.title), &["title-2", "serif"]));
         if !d.upcoming.is_empty() {
             let up: Vec<String> = d
                 .upcoming
                 .iter()
-                .map(|(n, dt)| format!("{n}, {}", short_date(*dt)))
+                .map(|(n, dt)| format!("{}, {}", crate::i18n::church(n), short_date(*dt)))
                 .collect();
             txt.append(&label(
-                &format!("Coming up: {}", up.join(" · ")),
+                &format!("{} {}", t("Coming up:"), up.join(" · ")),
                 &["dim-label"],
             ));
         }
         txt.append(&label(
-            &format!("{} calendar · change it in Preferences", trad.name()),
+            &t("{} calendar · change it in Preferences").replace("{}", &t(trad.name())),
             &["caption", "dim-label"],
         ));
         row.append(&sw);
@@ -775,11 +784,11 @@ impl Section for Today {
             {
                 Some(m) => {
                     c.append(&label(
-                        &format!("Devotional · {}", m.description()),
+                        &format!("{} · {}", t("Devotional"), m.description()),
                         &["caption-heading", "dim-label"],
                     ));
                     c.append(&label(
-                        &now.format("%B %-d").to_string(),
+                        &crate::i18n::date(now, crate::i18n::Date::MonthDay),
                         &["title-3", "serif"],
                     ));
                     let key = now.format("%m.%d").to_string();

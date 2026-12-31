@@ -802,7 +802,7 @@ impl Ctx {
 /// A header bar button that shows or hides the main sidebar.
 pub fn sidebar_button(ctx: &Rc<Ctx>) -> gtk::Button {
     let b = gtk::Button::from_icon_name("sidebar-show-symbolic");
-    b.set_tooltip_text(Some("Show or hide the sidebar"));
+    b.set_tooltip_text(Some(&crate::i18n::t("Show or hide the sidebar")));
     let c = ctx.clone();
     b.connect_clicked(move |_| c.toggle_sidebar());
     b
@@ -812,14 +812,14 @@ pub fn sidebar_button(ctx: &Rc<Ctx>) -> gtk::Button {
 pub fn zoom_button(ctx: &Rc<Ctx>) -> gtk::MenuButton {
     let mb = gtk::MenuButton::new();
     mb.set_icon_name("zoom-in-symbolic");
-    mb.set_tooltip_text(Some("Text size (Ctrl + and Ctrl −)"));
+    mb.set_tooltip_text(Some(&crate::i18n::t("Text size (Ctrl + and Ctrl −)")));
     let out_b = gtk::Button::from_icon_name("zoom-out-symbolic");
-    out_b.set_tooltip_text(Some("Smaller text"));
+    out_b.set_tooltip_text(Some(&crate::i18n::t("Smaller text")));
     let in_b = gtk::Button::from_icon_name("zoom-in-symbolic");
-    in_b.set_tooltip_text(Some("Larger text"));
+    in_b.set_tooltip_text(Some(&crate::i18n::t("Larger text")));
     let pct = |s: f64| format!("{}%", (s / Ctx::DEFAULT_TEXT * 100.0).round() as i32);
     let reset = gtk::Button::with_label(&pct(ctx.config.borrow().text_size));
-    reset.set_tooltip_text(Some("Reset to normal size"));
+    reset.set_tooltip_text(Some(&crate::i18n::t("Reset to normal size")));
     reset.set_hexpand(true);
     for b in [&out_b, &reset, &in_b] {
         b.add_css_class("flat");
@@ -829,11 +829,11 @@ pub fn zoom_button(ctx: &Rc<Ctx>) -> gtk::MenuButton {
     row.append(&out_b);
     row.append(&reset);
     row.append(&in_b);
-    let hint = gtk::Label::new(Some("Ctrl + bigger · Ctrl − smaller · Ctrl 0 reset"));
+    let hint = gtk::Label::new(Some(&crate::i18n::t("Ctrl + bigger · Ctrl − smaller · Ctrl 0 reset")));
     hint.add_css_class("caption");
     hint.add_css_class("dim-label");
     let body = gtk::Box::new(gtk::Orientation::Vertical, 6);
-    let title = gtk::Label::new(Some("Text size"));
+    let title = gtk::Label::new(Some(&crate::i18n::t("Text size")));
     title.add_css_class("heading");
     body.append(&title);
     body.append(&row);

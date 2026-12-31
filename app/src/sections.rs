@@ -351,7 +351,7 @@ pub fn commentary_entry(c: &Module, book: &str, chapter: u16, v: u16, dark: bool
             let end = entry_end(at, v, last, |x| c.commentary_for(book, chapter, x).map(|(a, _)| a));
             (verse_range(book, chapter, at, end), long_markup(&spans, dark))
         }
-        None => (Ref::new(book, chapter, v).to_string(), "<i>Nothing on this verse in this commentary.</i>".into()),
+        None => (Ref::new(book, chapter, v).to_string(), format!("<i>{}</i>", crate::i18n::t("Nothing on this verse in this commentary."))),
     }
 }
 

@@ -74,7 +74,7 @@ fn bar_row(label: &str, n: usize, max: usize, main: bool) -> gtk::Box {
 const PUTS: usize = 8;
 
 fn times(n: usize) -> String {
-    if n == 1 { "once".into() } else { format!("{n} times") }
+    if n == 1 { crate::i18n::t("once") } else { format!("{n} {}", crate::i18n::t("times")) }
 }
 
 /// "12 of" (the book's uses follow).
@@ -286,7 +286,7 @@ impl WordStudy {
         let title = adw::WindowTitle::new("Word study", "");
         hb.set_title_widget(Some(&title));
         let back = gtk::Button::from_icon_name("go-previous-symbolic");
-        back.set_tooltip_text(Some("Back to the Bible"));
+        back.set_tooltip_text(Some(&crate::i18n::t("Back to the Bible")));
         let c = ctx.clone();
         back.connect_clicked(move |_| c.go("bible"));
         hb.pack_start(&back);
@@ -329,7 +329,7 @@ impl WordStudy {
         };
         self.clear();
         *self.asked.borrow_mut() = self.ctx.word_asked.take();
-        self.title.set_title("Word study");
+        self.title.set_title(&crate::i18n::t("Word study"));
         self.title.set_subtitle(&strong);
         if !bible_step::is_installed(pack) {
             // a Bible with Strong's numbers has enough for most of it
@@ -339,13 +339,13 @@ impl WordStudy {
             }
             let s = adw::StatusPage::builder()
                 .icon_name("bibleapp-words-symbolic")
-                .title("Interlinear data needed")
+                .title(crate::i18n::t("Interlinear data needed"))
                 .description(format!(
                     "Word study uses the {}. Get it from Downloads (about 10 MB).",
                     pack.title().to_lowercase()
                 ))
                 .build();
-            let b = gtk::Button::with_label("Open Downloads");
+            let b = gtk::Button::with_label(&crate::i18n::t("Open Downloads"));
             b.add_css_class("pill");
             b.add_css_class("suggested-action");
             b.set_halign(gtk::Align::Center);
@@ -385,7 +385,7 @@ impl WordStudy {
                 }
                 _ => w
                     .body
-                    .append(&heading("Couldn’t read the interlinear data.")),
+                    .append(&heading(&crate::i18n::t("Couldn’t read the interlinear data."))),
             }
         });
     }
@@ -429,12 +429,12 @@ impl WordStudy {
             // the way to the rest
             let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
             row.set_widget_name("word-from-bible");
-            let l = gtk::Label::new(Some(&format!("From the {name}. The free {} download adds the original word itself, its meaning and its grammar.", if strong.starts_with('H') { "Hebrew" } else { "Greek" })));
+            let l = gtk::Label::new(Some(&crate::i18n::with(if strong.starts_with('H') { "From the {name}. The free Hebrew download adds the original word itself, its meaning and its grammar." } else { "From the {name}. The free Greek download adds the original word itself, its meaning and its grammar." }, &[("name", &name)])));
             l.set_wrap(true);
             l.set_xalign(0.0);
             l.set_hexpand(true);
             l.add_css_class("dim-label");
-            let b = gtk::Button::with_label("Get It");
+            let b = gtk::Button::with_label(&crate::i18n::t("Get It"));
             b.set_valign(gtk::Align::Center);
             let c = w.ctx.clone();
             b.connect_clicked(move |_| c.go("library"));
@@ -446,7 +446,7 @@ impl WordStudy {
                 d.set_wrap(true);
                 d.set_xalign(0.0);
                 d.set_selectable(true);
-                w.body.append(&heading("What it means"));
+                w.body.append(&heading(&crate::i18n::t("What it means")));
                 if let Some(e) = in_english(e.trim()) {
                     let l = gtk::Label::builder().label(e).xalign(0.0).wrap(true).selectable(true).css_classes(["word-english"]).build();
                     l.set_widget_name("word-english");
@@ -503,7 +503,7 @@ impl WordStudy {
             (_, true) => " of the Hebrew text",
             _ => " of the Greek text",
         };
-        stat.set_markup(&format!("Used <b>{times} time{}</b> in {places} verse{}{text}", if times == 1 { "" } else { "s" }, if places == 1 { "" } else { "s" }));
+        stat.set_markup(&format!("{} <b>{times} {}</b> {} {places} {}{}", crate::i18n::t("Used"), crate::i18n::t(if times == 1 { "time" } else { "times" }), crate::i18n::t("in"), crate::i18n::t(if places == 1 { "verse" } else { "verses" }), crate::i18n::t(text)));
         stat.set_xalign(0.0);
         stat.set_margin_top(4);
         facts.append(&stat);
@@ -512,7 +512,7 @@ impl WordStudy {
 
         // what it means: by stem where the lexicon groups it so, else as written
         if let Some(l) = &lex {
-            self.body.append(&heading("What it means"));
+            self.body.append(&heading(&crate::i18n::t("What it means")));
             let groups = stems(&l.definition);
             if groups.is_empty() {
                 let def = gtk::Label::new(None);
@@ -533,7 +533,7 @@ impl WordStudy {
                 });
                 self.body.append(&def);
             } else {
-                let note = gtk::Label::new(Some("Grouped by the verb’s stem, which changes its sense"));
+                let note = gtk::Label::new(Some(&crate::i18n::t("Grouped by the verb’s stem, which changes its sense")));
                 note.set_xalign(0.0);
                 note.add_css_class("dim-label");
                 self.body.append(&note);
@@ -575,7 +575,7 @@ impl WordStudy {
         }
 
         // how it's translated: the chief renderings in the accent colour
-        self.body.append(&heading("How it’s translated"));
+        self.body.append(&heading(&crate::i18n::t("How it’s translated")));
         let glosses = renderings(&occ);
         let max = glosses.first().map(|g| g.1).unwrap_or(1);
         let rows = gtk::Box::new(gtk::Orientation::Vertical, 6);
@@ -603,7 +603,7 @@ impl WordStudy {
             let more = gtk::Box::new(gtk::Orientation::Horizontal, 6);
             let count = gtk::Label::new(Some(&format!("and {} other renderings", glosses.len() - 10)));
             count.add_css_class("dim-label");
-            let all = gtk::Button::with_label("Show all");
+            let all = gtk::Button::with_label(&crate::i18n::t("Show all"));
             all.add_css_class("flat");
             all.set_widget_name("word-show-all");
             let (r, c) = (reveal.clone(), count.clone());
@@ -619,7 +619,7 @@ impl WordStudy {
         }
 
         // where it's used: a chip per book; the chosen book's verses below
-        self.body.append(&heading("Where it’s used"));
+        self.body.append(&heading(&crate::i18n::t("Where it’s used")));
         let books = Rc::new(by_book(&occ));
         let chips = gtk::FlowBox::builder().selection_mode(gtk::SelectionMode::None).column_spacing(8).row_spacing(8).max_children_per_line(8).build();
         chips.set_widget_name("word-books");
@@ -665,7 +665,7 @@ impl WordStudy {
         }
         self.body.append(&chips);
         if !extra.is_empty() {
-            let more = gtk::Button::with_label(&format!("{} more books", extra.len()));
+            let more = gtk::Button::with_label(&crate::i18n::t("{} more books").replace("{}", &extra.len().to_string()));
             more.add_css_class("flat");
             more.set_halign(gtk::Align::Start);
             more.set_widget_name("word-more-books");
@@ -687,7 +687,7 @@ impl WordStudy {
 
     /// The page's end: a search for the word, and where the data is from.
     fn foot(&self, strong: &str, step: bool) {
-        let search = gtk::Button::with_label("Search your Bible for this word");
+        let search = gtk::Button::with_label(&crate::i18n::t("Search your Bible for this word"));
         search.add_css_class("pill");
         search.set_halign(gtk::Align::Start);
         search.set_margin_top(8);
@@ -1019,7 +1019,7 @@ impl WordStudy {
             orig.add_css_class("dim-label");
             words.append(&orig);
         }
-        let read = gtk::Button::with_label("Read");
+        let read = gtk::Button::with_label(&crate::i18n::t("Read"));
         read.add_css_class("flat");
         read.set_valign(gtk::Align::Start);
         read.set_tooltip_text(Some(&format!("Open {r}")));

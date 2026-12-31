@@ -2,6 +2,7 @@
 //! ("Sunday: so loved", "Advent, four weeks"). Each is a small file in the
 //! notes folder, under Studies, so it travels with the notes.
 
+use crate::i18n::t;
 use crate::tabs::Tab;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -64,12 +65,12 @@ impl Study {
         let Ok(d) = chrono::NaiveDate::parse_from_str(&self.opened, "%Y-%m-%d") else { return String::new() };
         let days = (today - d).num_days();
         match days {
-            i64::MIN..=0 => "Opened today".into(),
-            1 => "Opened yesterday".into(),
-            2..=13 => format!("Opened {days} days ago"),
-            14..=30 => format!("Opened {} weeks ago", days / 7),
-            31..=61 => "Opened last month".into(),
-            _ => format!("Opened {} months ago", days / 30),
+            i64::MIN..=0 => t("Opened today"),
+            1 => t("Opened yesterday"),
+            2..=13 => t("Opened {} days ago").replace("{}", &days.to_string()),
+            14..=30 => t("Opened {} weeks ago").replace("{}", &(days / 7).to_string()),
+            31..=61 => t("Opened last month"),
+            _ => t("Opened {} months ago").replace("{}", &(days / 30).to_string()),
         }
     }
 }

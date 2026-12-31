@@ -32,7 +32,7 @@ pub fn to_markdown(ctx: &Ctx, marks: &[Bookmark]) -> String {
     let version = ctx.bible().map(|m| m.abbreviation()).unwrap_or_default();
     let mut out = format!(
         "# Bookmarks\n\nExported {} · {version}\n\n",
-        chrono::Local::now().format("%B %-d, %Y")
+        crate::i18n::date(crate::clock::today(), crate::i18n::Date::Day)
     );
     let mut tags: Vec<String> = marks.iter().flat_map(|b| b.tags.clone()).collect();
     tags.sort();

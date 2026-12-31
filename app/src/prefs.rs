@@ -164,7 +164,7 @@ impl Prefs {
         let style = adw::ComboRow::builder()
             .title(crate::i18n::t("Style"))
             .subtitle(crate::i18n::t("Light, dark, or as the desktop is"))
-            .model(&gtk::StringList::new(&["Follow system", "Light", "Dark"]))
+            .model(&gtk::StringList::new(&["Follow system", "Light", "Dark"].map(crate::i18n::ts)))
             .build();
         style.set_selected(match cfg.style.as_str() {
             "light" => 1,
@@ -181,8 +181,8 @@ impl Prefs {
         });
         look.add(&style);
         let size = adw::SpinRow::with_range(10.0, 36.0, 1.0);
-        size.set_title("Text size");
-        size.set_subtitle("Also in the reader’s header, or press Ctrl + and Ctrl −");
+        size.set_title(&crate::i18n::t("Text size"));
+        size.set_subtitle(&crate::i18n::t("Also in the reader’s header, or press Ctrl + and Ctrl −"));
         size.set_value(cfg.text_size);
         let c = ctx.clone();
         size.connect_value_notify(move |r| {
@@ -208,7 +208,7 @@ impl Prefs {
         );
         g.add(&switch(
             ctx,
-            "Verse numbers",
+            &crate::i18n::t("Verse numbers"),
             "",
             cfg.verse_numbers,
             Box::new(|c, v| c.config.borrow_mut().verse_numbers = v),
@@ -246,7 +246,7 @@ impl Prefs {
             .build();
         snd.set_selected(crate::sounds::SOUNDS.iter().position(|s| s.0 == cfg.startup_sound).unwrap_or(0) as u32);
         let preview = gtk::Button::from_icon_name("media-playback-start-symbolic");
-        preview.set_tooltip_text(Some("Preview"));
+        preview.set_tooltip_text(Some(&crate::i18n::t("Preview")));
         preview.set_valign(gtk::Align::Center);
         preview.add_css_class("flat");
         preview.set_sensitive(snd.selected() != 0);
@@ -331,7 +331,7 @@ impl Prefs {
 
         // Notes
         let g = adw::PreferencesGroup::builder()
-            .description("Notes and highlights are plain Markdown files you own.")
+            .description(crate::i18n::t("Notes and highlights are plain Markdown files you own."))
             .build();
         let folder_row = adw::ActionRow::builder()
             .title(crate::i18n::t("Notes folder"))
@@ -365,7 +365,7 @@ impl Prefs {
         // Download sources
         let sources_group = adw::PreferencesGroup::builder()
             .title(crate::i18n::t("Download sources"))
-            .description("SWORD repositories that Downloads gets modules from. Add a third-party server by its address — the folder that contains mods.d.tar.gz.")
+            .description(crate::i18n::t("SWORD repositories that Downloads gets modules from. Add a third-party server by its address — the folder that contains mods.d.tar.gz."))
             .build();
         p_dl.add(&sources_group);
         p_dl.add(&download_options_group(ctx, &cfg));
@@ -434,7 +434,7 @@ impl Prefs {
                 let rm = gtk::Button::from_icon_name("user-trash-symbolic");
                 rm.add_css_class("flat");
                 rm.set_valign(gtk::Align::Center);
-                rm.set_tooltip_text(Some("Remove this source"));
+                rm.set_tooltip_text(Some(&crate::i18n::t("Remove this source")));
                 let w = Rc::downgrade(self);
                 rm.connect_clicked(move |_| {
                     if let Some(p) = w.upgrade() {
@@ -464,7 +464,7 @@ impl Prefs {
                 _ => (String::new(), t.trim().to_string()),
             };
             if !url.starts_with("http://") && !url.starts_with("https://") {
-                p.ctx.toast("Enter an address starting with https://");
+                p.ctx.toast(&crate::i18n::t("Enter an address starting with https://"));
                 return;
             }
             let name = if name.is_empty() {
@@ -482,7 +482,7 @@ impl Prefs {
             e.set_text("");
             p.render_sources();
             p.ctx
-                .toast("Source added. Refresh the catalogue in Downloads to see its modules.");
+                .toast(&crate::i18n::t("Source added. Refresh the catalogue in Downloads to see its modules."));
         });
         self.sources_group.add(&add);
         rows.push(add.upcast());
@@ -712,7 +712,7 @@ fn calendar_group(ctx: &Rc<Ctx>, cfg: &crate::config::Config) -> adw::Preference
     let trad = adw::ComboRow::builder()
         .title(crate::i18n::t("Tradition"))
         .subtitle(crate::i18n::t("Sets the date of Easter and which feasts appear on Today"))
-        .model(&gtk::StringList::new(&names))
+        .model(&gtk::StringList::new(&names.iter().map(|n| crate::i18n::ts(n)).collect::<Vec<_>>()))
         .build();
     trad.set_selected(
         names
@@ -762,7 +762,7 @@ fn updates_group(ctx: &Rc<Ctx>, cfg: &crate::config::Config) -> adw::Preferences
     ));
     let now = adw::ActionRow::builder()
         .title(crate::i18n::t("Check now"))
-        .subtitle(format!("You have version {}", crate::update::CURRENT))
+        .subtitle(crate::i18n::t("You have version {}").replace("{}", crate::update::CURRENT))
         .activatable(true)
         .build();
     let busy = crate::loader::new(28);
@@ -773,7 +773,7 @@ fn updates_group(ctx: &Rc<Ctx>, cfg: &crate::config::Config) -> adw::Preferences
     now.connect_activated(move |row| {
         let Some(banner) = c.update_banner.get() else { return };
         busy.set_visible(true);
-        row.set_subtitle("Checking…");
+        row.set_subtitle(&crate::i18n::t("Checking…"));
         let (row, busy) = (row.clone(), busy.clone());
         crate::update::check(
             &c,
@@ -905,8 +905,8 @@ fn testing_group(ctx: &Rc<Ctx>) -> adw::PreferencesGroup {
     row.connect_active_notify(move |r| {
         let on = r.is_active();
         match crate::fresh::set(on) {
-            Ok(()) if on => c.toast("Next time Bible opens, it starts like a new install"),
-            Ok(()) => c.toast("Next time Bible opens, it opens with your own Bibles and notes"),
+            Ok(()) if on => c.toast(&crate::i18n::t("Next time Bible opens, it starts like a new install")),
+            Ok(()) => c.toast(&crate::i18n::t("Next time Bible opens, it opens with your own Bibles and notes")),
             Err(e) => c.toast(&format!("Couldn't change it: {e}")),
         }
     });

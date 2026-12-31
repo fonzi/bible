@@ -53,7 +53,7 @@ pub fn count(k: u8) -> usize {
         WIKIPEDIA => articles(From::Wikipedia),
         BRITANNICA => articles(From::Britannica),
         // (and the Bible in easy words)
-        STORIES => crate::stories::TITLES.len() + 1,
+        STORIES => crate::stories::TITLES.len() + 2, // the pictures and the easy Bible
         _ => bible_core::audio::SOURCES.iter().map(|s| chapters(s).len()).sum(),
     }
 }
@@ -430,7 +430,7 @@ impl LibraryView {
         let ctx = self.ctx.clone();
         btn.connect_clicked(move |b| {
             if bible_step::is_installed(pack) {
-                if b.label().as_deref() == Some("Remove") {
+                if !b.has_css_class("destructive-action") {
                     b.set_label(crate::i18n::t("Confirm remove").as_str());
                     b.add_css_class("destructive-action");
                     b.remove_css_class("flat");
@@ -668,7 +668,7 @@ impl LibraryView {
                 let ctx = self.ctx.clone();
                 let b2 = book.clone();
                 rm_book.connect_clicked(move |b| {
-                    if b.label().as_deref() == Some("Remove") {
+                    if !b.has_css_class("destructive-action") {
                         b.set_label(crate::i18n::t("Remove all").as_str());
                         b.add_css_class("destructive-action");
                         return;
@@ -714,7 +714,7 @@ impl LibraryView {
     fn fathers(&self) -> adw::PreferencesGroup {
         let g = adw::PreferencesGroup::builder()
             .title(crate::i18n::t("Church fathers").as_str())
-            .description("The Ante-Nicene and Nicene and Post-Nicene Fathers (Roberts, Donaldson and Schaff, public domain), from the Christian Classics Ethereal Library. Each volume is about 3–10 MB and reads offline in the Reading room.")
+            .description(crate::i18n::t("The Ante-Nicene and Nicene and Post-Nicene Fathers (Roberts, Donaldson and Schaff, public domain), from the Christian Classics Ethereal Library. Each volume is about 3–10 MB and reads offline in the Reading room."))
             .build();
         let mut series: Vec<(&str, adw::ExpanderRow)> = Vec::new();
         for (id, ser, title) in crate::fathers_data::VOLUMES {
@@ -736,7 +736,7 @@ impl LibraryView {
                 .filter(|v| v.1 == *ser && crate::fathers_data::is_installed(v.0))
                 .count();
             let total = crate::fathers_data::VOLUMES.iter().filter(|v| v.1 == *ser).count();
-            e.set_subtitle(&format!("{n} of {total} volumes downloaded"));
+            e.set_subtitle(&crate::i18n::with("{n} of {total} volumes downloaded", &[("n", &n.to_string()), ("total", &total.to_string())]));
         }
         let left: Vec<_> = crate::fathers_data::VOLUMES.iter().filter(|v| !crate::fathers_data::is_installed(v.0)).collect();
         let items = left

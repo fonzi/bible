@@ -75,7 +75,7 @@ fn build(ctx: &Rc<Ctx>, m: Arc<bible_sword::Module>, book: &str, chapter: u16, v
     text.add_css_class("present-text");
     let reference = gtk::Label::new(None);
     reference.add_css_class("present-ref");
-    let hint = gtk::Label::new(Some("← → or click to move · Esc to close"));
+    let hint = gtk::Label::new(Some(&crate::i18n::t("← → or click to move · Esc to close")));
     hint.add_css_class("present-hint");
     let col = gtk::Box::new(gtk::Orientation::Vertical, 28);
     col.set_valign(gtk::Align::Center);
@@ -92,7 +92,7 @@ fn build(ctx: &Rc<Ctx>, m: Arc<bible_sword::Module>, book: &str, chapter: u16, v
     overlay.add_css_class("present");
 
     let win = gtk::Window::builder()
-        .title("Presentation")
+        .title(crate::i18n::t("Presentation"))
         .decorated(false)
         .child(&overlay)
         .build();

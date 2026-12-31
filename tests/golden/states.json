@@ -1,0 +1,1050 @@
+{
+ "every": {
+  "day": "2026-06-10",
+  "passage": "John 3:16",
+  "settings": {
+   "welcomed": true,
+   "defaults_version": 3,
+   "offline": true,
+   "splash": false,
+   "feature_tips": false,
+   "bible": "engKJV2006eb",
+   "book": "John",
+   "chapter": 3,
+   "legal_notice": false
+  }
+ },
+ "pictures": [
+  {
+   "name": "today",
+   "state": {
+    "page": "today"
+   }
+  },
+  {
+   "name": "bible",
+   "state": {
+    "page": "bible"
+   }
+  },
+  {
+   "name": "books",
+   "state": {
+    "page": "books"
+   }
+  },
+  {
+   "name": "plans",
+   "state": {
+    "page": "plans"
+   }
+  },
+  {
+   "name": "timeline",
+   "state": {
+    "page": "timeline"
+   }
+  },
+  {
+   "name": "search",
+   "state": {
+    "page": "search"
+   }
+  },
+  {
+   "name": "studies",
+   "state": {
+    "page": "studies"
+   }
+  },
+  {
+   "name": "notes",
+   "state": {
+    "page": "notes"
+   }
+  },
+  {
+   "name": "bookmarks",
+   "state": {
+    "page": "bookmarks"
+   }
+  },
+  {
+   "name": "library",
+   "state": {
+    "page": "library"
+   }
+  },
+  {
+   "name": "fasting",
+   "state": {
+    "page": "fasting"
+   }
+  },
+  {
+   "name": "children",
+   "state": {
+    "page": "children",
+    "settings": {
+     "children": true
+    }
+   }
+  },
+  {
+   "name": "children-story",
+   "state": {
+    "page": "children",
+    "settings": {
+     "children": true
+    }
+   },
+   "then": [
+    "press kid-story-3"
+   ]
+  },
+  {
+   "name": "versemap",
+   "state": {
+    "page": "versemap"
+   },
+   "then": [
+    "until cross-references in all"
+   ]
+  },
+  {
+   "name": "links-rainbow",
+   "state": {
+    "page": "crossrefs"
+   },
+   "then": [
+    "view 0",
+    "until cross-references in all"
+   ]
+  },
+  {
+   "name": "links-circle",
+   "state": {
+    "page": "crossrefs"
+   },
+   "then": [
+    "view 1",
+    "until cross-references in all"
+   ]
+  },
+  {
+   "name": "links-matrix",
+   "state": {
+    "page": "crossrefs"
+   },
+   "then": [
+    "view 2",
+    "until cross-references in all"
+   ]
+  },
+  {
+   "name": "links-ripples",
+   "state": {
+    "page": "crossrefs"
+   },
+   "then": [
+    "view 3",
+    "until Gospels"
+   ]
+  },
+  {
+   "name": "links-sankey",
+   "state": {
+    "page": "crossrefs"
+   },
+   "then": [
+    "view 4",
+    "until Gospels"
+   ]
+  },
+  {
+   "name": "links-hive",
+   "state": {
+    "page": "crossrefs"
+   },
+   "then": [
+    "view 5",
+    "until Gospels"
+   ]
+  },
+  {
+   "name": "bible-marked",
+   "state": {
+    "page": "bible",
+    "settings": {
+     "side_panel": true,
+     "side_panel_on": "notes",
+     "bookmarks": [
+      {
+       "osis": "John.3.16",
+       "tags": [
+        "love",
+        "promises"
+       ],
+       "added": "2026-05-02"
+      },
+      {
+       "osis": "Ps.23.1",
+       "tags": [],
+       "added": "2026-05-20"
+      }
+     ]
+    }
+   },
+   "notes": {
+    "Bible/43 John/John 03.md": "---\nbook: John\nchapter: 3\nhighlights:\n  - {verse: 16, color: promises}\n  - {verse: 17, color: christ}\n---\n\n## 3:16\nThe **gift** comes first. Compare [Eph 2:8](bible://Eph.2.8).\n\n## 3:18\n- who believes\n- who does not\n"
+   }
+  },
+  {
+   "name": "notes-some",
+   "state": {
+    "page": "notes"
+   },
+   "notes": {
+    "Bible/43 John/John 03.md": "---\nbook: John\nchapter: 3\nhighlights:\n  - {verse: 16, color: promises}\n  - {verse: 17, color: christ}\n---\n\n## 3:16\nThe **gift** comes first. Compare [Eph 2:8](bible://Eph.2.8).\n\n## 3:18\n- who believes\n- who does not\n"
+   }
+  },
+  {
+   "name": "bookmarks-some",
+   "state": {
+    "page": "bookmarks",
+    "settings": {
+     "bookmarks": [
+      {
+       "osis": "John.3.16",
+       "tags": [
+        "love",
+        "promises"
+       ],
+       "added": "2026-05-02"
+      },
+      {
+       "osis": "Ps.23.1",
+       "tags": [],
+       "added": "2026-05-20"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "devotional",
+   "state": {
+    "page": "books"
+   },
+   "then": [
+    "press Test Devotional"
+   ]
+  },
+  {
+   "name": "narrow",
+   "state": {
+    "page": "bible"
+   },
+   "size": [
+    700,
+    800
+   ]
+  },
+  {
+   "name": "wide-1920",
+   "state": {
+    "page": "bible"
+   },
+   "size": [
+    1900,
+    1000
+   ]
+  },
+  {
+   "name": "bible-psalm",
+   "state": {
+    "page": "bible",
+    "passage": "Psalm 23"
+   }
+  },
+  {
+   "name": "bible-intro",
+   "state": {
+    "page": "bible",
+    "passage": "Ruth 1"
+   }
+  },
+  {
+   "name": "panel-commentary",
+   "state": {
+    "page": "bible",
+    "settings": {
+     "side_panel": true,
+     "side_panel_on": "commentary"
+    }
+   }
+  },
+  {
+   "name": "panel-notes",
+   "state": {
+    "page": "bible",
+    "settings": {
+     "side_panel": true,
+     "side_panel_on": "notes"
+    }
+   }
+  },
+  {
+   "name": "panel-xrefs",
+   "state": {
+    "page": "bible",
+    "settings": {
+     "side_panel": true,
+     "side_panel_on": "xrefs"
+    }
+   }
+  },
+  {
+   "name": "panel-fathers",
+   "state": {
+    "page": "bible",
+    "settings": {
+     "side_panel": true,
+     "side_panel_on": "fathers"
+    }
+   }
+  },
+  {
+   "name": "verse-menu",
+   "state": {
+    "page": "bible"
+   },
+   "then": [
+    "right 16"
+   ]
+  },
+  {
+   "name": "word-study",
+   "state": {
+    "page": "bible"
+   },
+   "then": [
+    "word G26"
+   ]
+  },
+  {
+   "name": "passage-picker",
+   "state": {
+    "page": "bible"
+   },
+   "then": [
+    "menu passage-btn"
+   ]
+  },
+  {
+   "name": "more-menu",
+   "state": {
+    "page": "bible"
+   },
+   "then": [
+    "menu More"
+   ]
+  },
+  {
+   "name": "new-menu",
+   "state": {
+    "page": "bible"
+   },
+   "then": [
+    "menu new-menu"
+   ]
+  },
+  {
+   "name": "verse-picker",
+   "state": {
+    "page": "bible"
+   },
+   "then": [
+    "menu Go to a verse"
+   ]
+  },
+  {
+   "name": "player",
+   "state": {
+    "page": "bible",
+    "settings": {
+     "read_aloud": true,
+     "voiced": true
+    }
+   },
+   "then": [
+    "press Listen",
+    "menu player-info"
+   ]
+  },
+  {
+   "name": "side-by-side",
+   "state": {
+    "page": "bible",
+    "settings": {
+     "parallel": "engWEB2015eb",
+     "side_by_side": true
+    }
+   }
+  },
+  {
+   "name": "search-results",
+   "state": {
+    "page": "search"
+   },
+   "then": [
+    "type begotten",
+    "until 25 verses"
+   ]
+  },
+  {
+   "name": "main-menu",
+   "state": {
+    "page": "bible"
+   },
+   "then": [
+    "menu Main Menu"
+   ]
+  },
+  {
+   "name": "library-browse",
+   "state": {
+    "page": "library"
+   },
+   "then": [
+    "tab browse"
+   ]
+  },
+  {
+   "name": "library-fathers",
+   "state": {
+    "page": "library"
+   },
+   "then": [
+    "tab browse",
+    "press Church fathers"
+   ]
+  },
+  {
+   "name": "library-wikipedia",
+   "state": {
+    "page": "library"
+   },
+   "then": [
+    "tab browse",
+    "press Articles · Wikipedia"
+   ]
+  },
+  {
+   "name": "library-stories",
+   "state": {
+    "page": "library"
+   },
+   "then": [
+    "tab browse",
+    "press Stories for children"
+   ]
+  },
+  {
+   "name": "library-audio",
+   "state": {
+    "page": "library"
+   },
+   "then": [
+    "tab browse",
+    "press Audio Bibles"
+   ]
+  },
+  {
+   "name": "prefs-general",
+   "state": {
+    "page": "bible",
+    "settings": {
+     "children": true,
+     "friend": false
+    }
+   },
+   "then": [
+    "prefs general"
+   ]
+  },
+  {
+   "name": "prefs-look",
+   "state": {
+    "page": "bible",
+    "settings": {
+     "children": true,
+     "friend": false
+    }
+   },
+   "then": [
+    "prefs look"
+   ]
+  },
+  {
+   "name": "prefs-reading",
+   "state": {
+    "page": "bible",
+    "settings": {
+     "children": true,
+     "friend": false
+    }
+   },
+   "then": [
+    "prefs reading"
+   ]
+  },
+  {
+   "name": "prefs-notes",
+   "state": {
+    "page": "bible",
+    "settings": {
+     "children": true,
+     "friend": false
+    }
+   },
+   "then": [
+    "prefs notes"
+   ]
+  },
+  {
+   "name": "prefs-today",
+   "state": {
+    "page": "bible",
+    "settings": {
+     "children": true,
+     "friend": false
+    }
+   },
+   "then": [
+    "prefs today"
+   ]
+  },
+  {
+   "name": "prefs-downloads",
+   "state": {
+    "page": "bible",
+    "settings": {
+     "children": true,
+     "friend": false
+    }
+   },
+   "then": [
+    "prefs downloads"
+   ]
+  },
+  {
+   "name": "prefs-help",
+   "state": {
+    "page": "bible",
+    "settings": {
+     "children": true,
+     "friend": false
+    }
+   },
+   "then": [
+    "prefs help"
+   ]
+  },
+  {
+   "name": "books-characters",
+   "state": {
+    "page": "books"
+   },
+   "then": [
+    "press Characters"
+   ]
+  },
+  {
+   "name": "friend-lamb",
+   "state": {
+    "page": "today",
+    "settings": {
+     "friend": true,
+     "friend_is": "lamb",
+     "children": true
+    }
+   }
+  },
+  {
+   "name": "friend-dove",
+   "state": {
+    "page": "today",
+    "settings": {
+     "friend": true,
+     "friend_is": "dove",
+     "children": true
+    }
+   }
+  },
+  {
+   "name": "friend-raven",
+   "state": {
+    "page": "today",
+    "settings": {
+     "friend": true,
+     "friend_is": "raven",
+     "children": true
+    }
+   }
+  },
+  {
+   "name": "friend-donkey",
+   "state": {
+    "page": "today",
+    "settings": {
+     "friend": true,
+     "friend_is": "donkey",
+     "children": true
+    }
+   }
+  },
+  {
+   "name": "friend-lion",
+   "state": {
+    "page": "today",
+    "settings": {
+     "friend": true,
+     "friend_is": "lion",
+     "children": true
+    }
+   }
+  },
+  {
+   "name": "friend-fish",
+   "state": {
+    "page": "today",
+    "settings": {
+     "friend": true,
+     "friend_is": "fish",
+     "children": true
+    }
+   }
+  },
+  {
+   "name": "friend-tells",
+   "state": {
+    "page": "today",
+    "settings": {
+     "friend": true,
+     "friend_is": "raven",
+     "children": true,
+     "friend_at": [
+      0.5,
+      0.6
+     ]
+    }
+   },
+   "then": [
+    "press friend"
+   ]
+  },
+  {
+   "name": "friend-choose",
+   "state": {
+    "page": "today",
+    "settings": {
+     "friend": true,
+     "friend_is": "lion",
+     "children": true,
+     "friend_at": [
+      0.5,
+      0.6
+     ]
+    }
+   },
+   "then": [
+    "right friend"
+   ]
+  },
+  {
+   "name": "welcome",
+   "state": {
+    "page": "today"
+   },
+   "then": [
+    "welcome"
+   ]
+  },
+  {
+   "name": "welcome-other",
+   "state": {
+    "page": "today"
+   },
+   "then": [
+    "welcome",
+    "press Not Now"
+   ]
+  },
+  {
+   "name": "person",
+   "state": {
+    "page": "books"
+   },
+   "then": [
+    "person 5"
+   ]
+  },
+  {
+   "name": "family-tree",
+   "state": {
+    "page": "books"
+   },
+   "then": [
+    "press Family trees"
+   ]
+  },
+  {
+   "name": "today-easter",
+   "state": {
+    "page": "today",
+    "day": "2026-04-05"
+   }
+  },
+  {
+   "name": "today-advent",
+   "state": {
+    "page": "today",
+    "day": "2026-12-06"
+   }
+  },
+  {
+   "name": "es-today",
+   "state": {
+    "page": "today",
+    "settings": {
+     "language": "es"
+    }
+   }
+  },
+  {
+   "name": "es-plans",
+   "state": {
+    "page": "plans",
+    "settings": {
+     "language": "es"
+    }
+   }
+  },
+  {
+   "name": "es-studies",
+   "state": {
+    "page": "studies",
+    "settings": {
+     "language": "es"
+    }
+   }
+  },
+  {
+   "name": "es-library",
+   "state": {
+    "page": "library",
+    "settings": {
+     "language": "es"
+    }
+   }
+  },
+  {
+   "name": "es-fasting",
+   "state": {
+    "page": "fasting",
+    "settings": {
+     "language": "es"
+    }
+   }
+  },
+  {
+   "name": "es-notes",
+   "state": {
+    "page": "notes",
+    "settings": {
+     "language": "es"
+    }
+   }
+  },
+  {
+   "name": "es-bookmarks",
+   "state": {
+    "page": "bookmarks",
+    "settings": {
+     "language": "es"
+    }
+   }
+  },
+  {
+   "name": "es-search",
+   "state": {
+    "page": "search",
+    "settings": {
+     "language": "es"
+    }
+   }
+  },
+  {
+   "name": "es-books",
+   "state": {
+    "page": "books",
+    "settings": {
+     "language": "es"
+    }
+   }
+  },
+  {
+   "name": "es-timeline",
+   "state": {
+    "page": "timeline",
+    "settings": {
+     "language": "es"
+    }
+   }
+  },
+  {
+   "name": "es-bible",
+   "state": {
+    "page": "bible",
+    "settings": {
+     "language": "es",
+     "side_panel": true,
+     "side_panel_on": "notes"
+    }
+   }
+  },
+  {
+   "name": "es-verse-menu",
+   "state": {
+    "page": "bible",
+    "settings": {
+     "language": "es"
+    }
+   },
+   "then": [
+    "right 16"
+   ]
+  },
+  {
+   "name": "es-search-results",
+   "state": {
+    "page": "search",
+    "settings": {
+     "language": "es"
+    }
+   },
+   "then": [
+    "type begotten",
+    "until 25 vers"
+   ]
+  },
+  {
+   "name": "es-children",
+   "state": {
+    "page": "children",
+    "settings": {
+     "language": "es",
+     "children": true
+    }
+   }
+  },
+  {
+   "name": "es-passage",
+   "state": {
+    "page": "bible",
+    "settings": {
+     "language": "es"
+    }
+   },
+   "then": [
+    "menu passage-btn"
+   ]
+  },
+  {
+   "name": "es-more",
+   "state": {
+    "page": "bible",
+    "settings": {
+     "language": "es"
+    }
+   },
+   "then": [
+    "menu Más"
+   ]
+  },
+  {
+   "name": "es-player",
+   "state": {
+    "page": "bible",
+    "settings": {
+     "language": "es",
+     "read_aloud": true,
+     "voiced": true
+    }
+   },
+   "then": [
+    "press Escuchar",
+    "menu player-info"
+   ]
+  },
+  {
+   "name": "es-browse",
+   "state": {
+    "page": "library",
+    "settings": {
+     "language": "es"
+    }
+   },
+   "then": [
+    "tab browse",
+    "press Padres de la Iglesia"
+   ]
+  },
+  {
+   "name": "es-versemap",
+   "state": {
+    "page": "versemap",
+    "settings": {
+     "language": "es"
+    }
+   },
+   "then": [
+    "until referencias cruzadas en total"
+   ]
+  },
+  {
+   "name": "es-links",
+   "state": {
+    "page": "crossrefs",
+    "settings": {
+     "language": "es"
+    }
+   },
+   "then": [
+    "view 0",
+    "until referencias cruzadas en total"
+   ]
+  },
+  {
+   "name": "es-word",
+   "state": {
+    "page": "bible",
+    "settings": {
+     "language": "es"
+    }
+   },
+   "then": [
+    "word G26"
+   ]
+  },
+  {
+   "name": "es-prefs-general",
+   "state": {
+    "page": "bible",
+    "settings": {
+     "language": "es"
+    }
+   },
+   "then": [
+    "prefs general"
+   ]
+  },
+  {
+   "name": "es-prefs-look",
+   "state": {
+    "page": "bible",
+    "settings": {
+     "language": "es"
+    }
+   },
+   "then": [
+    "prefs look"
+   ]
+  },
+  {
+   "name": "es-prefs-reading",
+   "state": {
+    "page": "bible",
+    "settings": {
+     "language": "es"
+    }
+   },
+   "then": [
+    "prefs reading"
+   ]
+  },
+  {
+   "name": "es-prefs-notes",
+   "state": {
+    "page": "bible",
+    "settings": {
+     "language": "es"
+    }
+   },
+   "then": [
+    "prefs notes"
+   ]
+  },
+  {
+   "name": "es-prefs-today",
+   "state": {
+    "page": "bible",
+    "settings": {
+     "language": "es"
+    }
+   },
+   "then": [
+    "prefs today"
+   ]
+  },
+  {
+   "name": "es-prefs-downloads",
+   "state": {
+    "page": "bible",
+    "settings": {
+     "language": "es"
+    }
+   },
+   "then": [
+    "prefs downloads"
+   ]
+  },
+  {
+   "name": "es-prefs-help",
+   "state": {
+    "page": "bible",
+    "settings": {
+     "language": "es"
+    }
+   },
+   "then": [
+    "prefs help"
+   ]
+  },
+  {
+   "name": "es-welcome",
+   "state": {
+    "page": "today",
+    "settings": {
+     "language": "es"
+    }
+   },
+   "then": [
+    "welcome"
+   ]
+  },
+  {
+   "name": "es-person",
+   "state": {
+    "page": "books",
+    "settings": {
+     "language": "es"
+    }
+   },
+   "then": [
+    "person 5"
+   ]
+  }
+ ]
+}

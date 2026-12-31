@@ -28,7 +28,7 @@ msgid "About"
 msgstr "Acerca de"
 
 msgid "About Bible"
-msgstr "Acerca de Biblia"
+msgstr "Acerca de Bible"
 
 msgid "Add a devotional"
 msgstr "Añadir un devocional"
@@ -692,7 +692,7 @@ msgid "Reset: whole Bible, nothing selected (Esc)"
 msgstr "Restablecer: toda la Biblia, nada seleccionado (Esc)"
 
 msgid "Save articles for offline"
-msgstr "Guardar artículos sin conexión"
+msgstr "Guardar los artículos"
 
 msgid "Saving…"
 msgstr "Guardando…"
@@ -2491,3 +2491,2325 @@ msgstr "Apagar"
 
 msgid "Your little friend is off. It’s in Preferences if you want it back."
 msgstr "Tu pequeño amigo está apagado. Está en Preferencias si quieres que vuelva."
+
+msgid "Getting the article…"
+msgstr "Descargando el artículo…"
+
+msgid "Finishing…"
+msgstr "Terminando…"
+
+msgid "Getting its pictures"
+msgstr "Descargando sus imágenes"
+
+msgid "Show Its Pictures"
+msgstr "Mostrar sus imágenes"
+
+msgid "Save this picture"
+msgstr "Guardar esta imagen"
+
+msgid "It couldn’t be saved"
+msgstr "No se pudo guardar"
+
+msgid "The Writers in This Volume"
+msgstr "Los escritores de este volumen"
+
+msgid "written"
+msgstr "escrito"
+
+msgid "Years and dates from Wikipedia. Where it gives none, none is given here."
+msgstr "Los años y las fechas son de Wikipedia. Donde no los da, aquí tampoco se dan."
+
+msgid "Read who he was, in Wikipedia’s article with its pictures. It downloads once and then reads offline."
+msgstr "Lee quién fue, en el artículo de Wikipedia con sus imágenes. Se descarga una vez y después se lee sin conexión."
+
+msgid "Bibles and books in SWORD format (.zip)"
+msgstr "Biblias y libros en formato SWORD (.zip)"
+
+msgid "Add from a file"
+msgstr "Añadir desde un archivo"
+
+msgid "Add"
+msgstr "Añadir"
+
+msgid "It stopped."
+msgstr "Se detuvo."
+
+msgid "Save a copy"
+msgstr "Guardar una copia"
+
+msgid "{} is saved. On the other computer: Downloads, or the first screen, “from a file”."
+msgstr "{} está guardado. En el otro ordenador: Descargas, o la primera pantalla, «desde un archivo»."
+
+msgid "Couldn’t save it:"
+msgstr "No se pudo guardar:"
+
+msgid "Couldn’t save it."
+msgstr "No se pudo guardar."
+
+msgid "Find a passage or word"
+msgstr "Busca un pasaje o una palabra"
+
+msgid "A passage, like Col 1:16, or a word, like grace"
+msgstr "Un pasaje, como Col 1:16, o una palabra, como gracia"
+
+msgid "Themes: show a topic's verses and their links"
+msgstr "Temas: muestra los versículos de un tema y sus enlaces"
+
+msgid "Download Nave's topical index from the verse map's Themes panel, or make your own theme there."
+msgstr "Descarga el índice temático de Nave en el panel Temas del mapa de versículos, o crea allí tu propio tema."
+
+msgid "None yet: make one in the verse map."
+msgstr "Aún no hay ninguno: crea uno en el mapa de versículos."
+
+msgid "Searching for"
+msgstr "Buscando"
+
+msgid "links between them"
+msgstr "enlaces entre ellos"
+
+msgid "links between each theme's verses"
+msgstr "enlaces entre los versículos de cada tema"
+
+msgid "Verses with"
+msgstr "Versículos con"
+
+msgid "Theme verses"
+msgstr "Versículos del tema"
+
+msgid "No commentary installed: get one from Downloads."
+msgstr "No hay ningún comentario instalado: consigue uno en Descargas."
+
+msgid "Zoom in and pick a verse to read its commentary."
+msgstr "Acércate y elige un versículo para leer su comentario."
+
+msgid "Zoom in and pick a verse to see your note on it."
+msgstr "Acércate y elige un versículo para ver tu nota."
+
+msgid "No program on this computer opens this kind of file. It’s at"
+msgstr "Ningún programa de este ordenador abre este tipo de archivo. Está en"
+
+msgid "About the author: Who wrote this volume, and when he lived"
+msgstr "Sobre el autor: quién escribió este volumen y cuándo vivió"
+
+msgid "A picture"
+msgstr "Una imagen"
+
+msgid "not downloaded. Remove this volume in Downloads and get it again for its pictures"
+msgstr "no descargada. Quita este volumen en Descargas y vuelve a descargarlo para tener sus imágenes"
+
+msgid "…"
+msgstr "…"
+
+msgid "From this chapter"
+msgstr "Desde este capítulo"
+
+msgid "To this chapter"
+msgstr "Hasta este capítulo"
+
+msgid "Tick the stops of a journey to join them in the order the text names them. The lines aren’t roads."
+msgstr "Marca las paradas de un viaje para unirlas en el orden en que las nombra el texto. Las líneas no son caminos."
+
+msgid "Clear"
+msgstr "Borrar"
+
+msgid "Untick all the stops"
+msgstr "Desmarcar todas las paradas"
+
+msgid "Select All"
+msgstr "Seleccionar todo"
+
+msgid "Join every place listed, in the text's order"
+msgstr "Une todos los lugares de la lista, en el orden del texto"
+
+msgid "Places, in the order the text names them"
+msgstr "Lugares, en el orden en que los nombra el texto"
+
+msgid "Previous"
+msgstr "Anterior"
+
+msgid "The stop before"
+msgstr "La parada anterior"
+
+msgid "The stop after"
+msgstr "La parada siguiente"
+
+msgid "Places in Order"
+msgstr "Lugares en orden"
+
+msgid "All the places joined"
+msgstr "Todos los lugares unidos"
+
+msgid "Stops cleared"
+msgstr "Paradas borradas"
+
+msgid "Join"
+msgstr "Unir"
+
+msgid "These chapters name no places."
+msgstr "Estos capítulos no nombran ningún lugar."
+
+msgid "1 place named"
+msgstr "1 lugar nombrado"
+
+msgid "places named"
+msgstr "lugares nombrados"
+
+msgid "places"
+msgstr "lugares"
+
+msgid "times named"
+msgstr "veces nombrado"
+
+msgid "1 stop: tick the next"
+msgstr "1 parada: marca la siguiente"
+
+msgid "stops joined"
+msgstr "paradas unidas"
+
+msgid "First Stop"
+msgstr "Primera parada"
+
+msgid "Back to where it begins"
+msgstr "Volver a donde empieza"
+
+msgid "Save a copy to a file, for a computer without the internet"
+msgstr "Guarda una copia en un archivo, para un ordenador sin internet"
+
+msgid "None of your sources has a catalogue. Look at them in Preferences."
+msgstr "Ninguna de tus fuentes tiene catálogo. Revísalas en Preferencias."
+
+msgid "These places in the order the text names them: tick the stops of a journey to join them"
+msgstr "Estos lugares en el orden en que los nombra el texto: marca las paradas de un viaje para unirlas"
+
+msgid "Places in Order: Tick the stops of a journey and see them joined on a large map"
+msgstr "Lugares en orden: marca las paradas de un viaje y míralas unidas en un mapa grande"
+
+msgid "Formatting"
+msgstr "Formato"
+
+msgid "Normal"
+msgstr "Normal"
+
+msgid "Size"
+msgstr "Tamaño"
+
+msgid "Link a verse"
+msgstr "Enlazar un versículo"
+
+msgid "A verse, like John 3:16"
+msgstr "Un versículo, como Juan 3:16"
+
+msgid "Show in Files"
+msgstr "Mostrar en Archivos"
+
+msgid "Show the file in Files"
+msgstr "Muestra el archivo en Archivos"
+
+msgid "This file can’t be opened here:"
+msgstr "Este archivo no se puede abrir aquí:"
+
+msgid "It’s left as it is. Open it in the program that made it, and save it as UTF-8 text."
+msgstr "Se queda como está. Ábrelo en el programa que lo creó y guárdalo como texto UTF-8."
+
+msgid "Open the Bible with these passages in the reading trail, at the last one"
+msgstr "Abre la Biblia con estos pasajes en el recorrido de lectura, en el último"
+
+msgid "Highlighted as"
+msgstr "Resaltado como"
+
+msgid "Open"
+msgstr "Abrir"
+
+msgid "When it opens"
+msgstr "Al abrirse"
+
+msgid "Text"
+msgstr "Texto"
+
+msgid "Light, dark, or as the desktop is"
+msgstr "Claro, oscuro o como el escritorio"
+
+msgid "Only for versions that include these books. Changes the books listed everywhere"
+msgstr "Solo en las versiones que incluyen estos libros. Cambia los libros que aparecen en todas partes"
+
+msgid "A greeting at Christmas"
+msgstr "Un saludo en Navidad"
+
+msgid "On Christmas Eve and Christmas Day in your church calendar, the star over Bethlehem once as Bible opens, splash screen or not"
+msgstr "En Nochebuena y Navidad según el calendario de tu iglesia, la estrella sobre Belén una vez al abrir Bible, haya o no pantalla de bienvenida"
+
+msgid "Colours"
+msgstr "Colores"
+
+msgid "For links, highlights and themes everywhere. Easier to tell apart works for every kind of colour blindness; Classic is the rainbow from before 0.19"
+msgstr "Para enlaces, resaltados y temas en todas partes. «Más fáciles de distinguir» sirve para todos los tipos de daltonismo; «Clásicos» es el arcoíris anterior a la 0.19"
+
+msgid "Easier to tell apart"
+msgstr "Más fáciles de distinguir"
+
+msgid "Classic"
+msgstr "Clásicos"
+
+msgid "Reader"
+msgstr "Lector"
+
+msgid "The switches over the text are remembered as you leave them; these are the rest."
+msgstr "Los botones sobre el texto se recuerdan como los dejas; aquí está el resto."
+
+msgid "Reading trail"
+msgstr "Recorrido de lectura"
+
+msgid "The passages you’ve opened, as chips under the header"
+msgstr "Los pasajes que has abierto, como etiquetas bajo la cabecera"
+
+msgid "Right-click opens the side panel"
+msgstr "El clic derecho abre el panel lateral"
+
+msgid "Right-clicking a verse shows its cross-references beside the text"
+msgstr "Al hacer clic derecho en un versículo, sus referencias cruzadas aparecen junto al texto"
+
+msgid "Read aloud"
+msgstr "Lectura en voz alta"
+
+msgid "Read the Bible aloud"
+msgstr "Leer la Biblia en voz alta"
+
+msgid "A button in the player reads any translation, verse by verse, and follows along"
+msgstr "Un botón del reproductor lee cualquier traducción, versículo a versículo, y sigue el texto"
+
+msgid "Chosen for each Bible's language"
+msgstr "Elegida para el idioma de cada Biblia"
+
+msgid "Voice"
+msgstr "Voz"
+
+msgid "Speed"
+msgstr "Velocidad"
+
+msgid "Slower"
+msgstr "Más lenta"
+
+msgid "Faster"
+msgstr "Más rápida"
+
+msgid "Use recordings when there are some"
+msgstr "Usar grabaciones cuando las haya"
+
+msgid "A real reader's voice for the Berean Standard Bible, downloaded a chapter at a time"
+msgstr "La voz de un lector real para la Berean Standard Bible, descargada capítulo a capítulo"
+
+msgid "Bring your Bible study over"
+msgstr "Traer tu estudio bíblico"
+
+msgid "Notes, topic notes and verse lists from e-Sword, theWord, MySword, Xiphos or BibleTime, from your Windows drive, your home folder or a USB stick. Works on a copy; the originals aren't changed"
+msgstr "Notas, notas por temas y listas de versículos de e-Sword, theWord, MySword, Xiphos o BibleTime, desde tu unidad de Windows, tu carpeta personal o una memoria USB. Trabaja sobre una copia; los originales no cambian"
+
+msgid "For testing"
+msgstr "Para probar"
+
+msgid "Start like a new install each time"
+msgstr "Empezar cada vez como recién instalada"
+
+msgid "Each start uses an empty profile, with a made-up e-Sword, Xiphos and BibleTime to bring over, so the welcome and the move from Windows can be tried again. Your own Bibles, notes and settings stay as they are"
+msgstr "Cada inicio usa un perfil vacío, con un e-Sword, un Xiphos y un BibleTime inventados que traer, para volver a probar la bienvenida y el paso desde Windows. Tus Biblias, notas y ajustes se quedan como están"
+
+msgid "Problem report…"
+msgstr "Informe de problema…"
+
+msgid "What happened before a problem, to read, then save or copy and send yourself"
+msgstr "Qué pasó antes de un problema, para leerlo y luego guardarlo o copiarlo y enviarlo tú"
+
+msgid "Keep a record for problem reports"
+msgstr "Llevar un registro para los informes"
+
+msgid "The buttons you press and the pages and passages you open, in the log on this computer. Never what you type, and never sent"
+msgstr "Los botones que pulsas y las páginas y pasajes que abres, en el registro de este ordenador. Nunca lo que escribes, y nunca se envía"
+
+msgid "colour: how far apart in the Bible"
+msgstr "color: a qué distancia están en la Biblia"
+
+msgid "in 1 place"
+msgstr "en 1 lugar"
+
+msgid "Pick a verse to see what the church fathers wrote on it."
+msgstr "Elige un versículo para ver qué escribieron sobre él los padres de la Iglesia."
+
+msgid "Looking through"
+msgstr "Buscando en"
+
+msgid "Volume"
+msgstr "Volumen"
+
+msgid "Only the first time; after this it’s quick."
+msgstr "Solo la primera vez; después es rápido."
+
+msgid "Show all"
+msgstr "Mostrar todo"
+
+msgid "Read in Context"
+msgstr "Leer en contexto"
+
+msgid "Open the book here, in the Reading room"
+msgstr "Abre el libro por aquí, en la Sala de lectura"
+
+msgid "The Author"
+msgstr "El autor"
+
+msgid "About the Writers"
+msgstr "Sobre los escritores"
+
+msgid "See what the church fathers wrote on a verse"
+msgstr "Mira qué escribieron los padres de la Iglesia sobre un versículo"
+
+msgid "Your volume doesn’t quote this verse"
+msgstr "Tu volumen no cita este versículo"
+
+msgid "Your"
+msgstr "Tus"
+
+msgid "volumes don’t quote this verse"
+msgstr "volúmenes no citan este versículo"
+
+msgid "Sermons and letters by Christian writers of the first centuries, free to download. Bible finds where they quote the verse you’re on."
+msgstr "Sermones y cartas de escritores cristianos de los primeros siglos, de descarga gratuita. Bible encuentra dónde citan el versículo en el que estás."
+
+msgid "Another volume may quote it."
+msgstr "Quizá otro volumen lo cite."
+
+msgid "By their titles, these are about"
+msgstr "Por sus títulos, estos tratan de"
+
+msgid "From the Christian Classics Ethereal Library. Public domain."
+msgstr "De la Christian Classics Ethereal Library. Dominio público."
+
+msgid "switch study"
+msgstr "cambiar de estudio"
+
+msgid "Type to find a study"
+msgstr "Escribe para buscar un estudio"
+
+msgid "All Studies"
+msgstr "Todos los estudios"
+
+msgid "Keep your first study"
+msgstr "Guarda tu primer estudio"
+
+msgid "Keep these tabs as a study"
+msgstr "Guardar estas pestañas como estudio"
+
+msgid "Keep what's open now as a study:"
+msgstr "Guarda como estudio lo que está abierto ahora:"
+
+msgid "Give it a name, and come back to it any time."
+msgstr "Ponle un nombre y vuelve a él cuando quieras."
+
+msgid "Name"
+msgstr "Nombre"
+
+msgid "Keep as a Study"
+msgstr "Guardar como estudio"
+
+msgid "There's already a study called"
+msgstr "Ya hay un estudio llamado"
+
+msgid "Kept as"
+msgstr "Guardado como"
+
+msgid "Showing"
+msgstr "Mostrando"
+
+msgid "you’re at"
+msgstr "estás en"
+
+msgid "Back to"
+msgstr "Volver a"
+
+msgid "You’re reading the"
+msgstr "Estás leyendo la"
+
+msgid "The other tabs"
+msgstr "Las otras pestañas"
+
+msgid "New Tab (Ctrl+T)"
+msgstr "Pestaña nueva (Ctrl+T)"
+
+msgid "New Tab"
+msgstr "Pestaña nueva"
+
+msgid "Close Tab (Ctrl+W)"
+msgstr "Cerrar pestaña (Ctrl+W)"
+
+msgid "This is everything the report holds: what you pressed, the pages and passages you opened, and errors. Not what you typed. Bible sends nothing: change or remove what you like, then save or copy it and send it yourself."
+msgstr "Esto es todo lo que contiene el informe: lo que pulsaste, las páginas y los pasajes que abriste, y los errores. No lo que escribiste. Bible no envía nada: cambia o quita lo que quieras, luego guárdalo o cópialo y envíalo tú."
+
+msgid "Save…"
+msgstr "Guardar…"
+
+msgid "Where to Send It"
+msgstr "Dónde enviarlo"
+
+msgid "Problem Report"
+msgstr "Informe de problema"
+
+msgid "Report copied"
+msgstr "Informe copiado"
+
+msgid "Save the report"
+msgstr "Guardar el informe"
+
+msgid "Report saved"
+msgstr "Informe guardado"
+
+msgid "Bible closed unexpectedly last time"
+msgstr "Bible se cerró de forma inesperada la última vez"
+
+msgid "Your notes are saved as you write. A problem report shows what was happening, so it can be fixed. You read it first, and nothing is sent by the app."
+msgstr "Tus notas se guardan mientras escribes. Un informe muestra qué estaba pasando, para poder arreglarlo. Lo lees tú primero, y la aplicación no envía nada."
+
+msgid "See the Report…"
+msgstr "Ver el informe…"
+
+msgid "Found in the"
+msgstr "Encontrado en la"
+
+msgid "Look in the"
+msgstr "Buscar en la"
+
+msgid "Fold"
+msgstr "Plegar"
+
+msgid "Each study is a small file in your notes folder, under Studies, so it travels with your notes."
+msgstr "Cada estudio es un pequeño archivo en tu carpeta de notas, en Studies, así que viaja con tus notas."
+
+msgid "Keep These Tabs as a Study"
+msgstr "Guardar estas pestañas como estudio"
+
+msgid "Or, in the Bible, press Ctrl+Shift+S"
+msgstr "O, en la Biblia, pulsa Ctrl+Mayús+S"
+
+msgid "No studies yet"
+msgstr "Aún no hay estudios"
+
+msgid "A study keeps your tabs together under a name: the passages, the Bibles beside them, the commentary and your notes. Open it later and everything is as you left it."
+msgstr "Un estudio mantiene juntas tus pestañas con un nombre: los pasajes, las Biblias a su lado, el comentario y tus notas. Ábrelo más tarde y todo está como lo dejaste."
+
+msgid "Remove Study…"
+msgstr "Quitar estudio…"
+
+msgid "Rename, colour or remove"
+msgstr "Cambiar nombre o color, o quitar"
+
+msgid "Its tabs close with it. Your notes stay as they are, in your notes folder."
+msgstr "Sus pestañas se cierran con él. Tus notas se quedan como están, en tu carpeta de notas."
+
+msgid "Cancel"
+msgstr "Cancelar"
+
+msgid "↑↓ to choose · Enter searches for"
+msgstr "↑↓ para elegir · Intro busca"
+
+msgid "Skip Tour"
+msgstr "Saltar el recorrido"
+
+msgid "Earlier passages"
+msgstr "Pasajes anteriores"
+
+msgid "You are here"
+msgstr "Estás aquí"
+
+msgid "Back to the other cross-reference views"
+msgstr "Volver a las otras vistas de referencias cruzadas"
+
+msgid "Themes come from topical indexes. Download one to start; they're free and public domain."
+msgstr "Los temas vienen de índices temáticos. Descarga uno para empezar; son gratuitos y de dominio público."
+
+msgid "While a theme is on, clicking a book only marks it: it won't switch the theme off or connect the book to everything. Clicks happen easily while zooming."
+msgstr "Con un tema activo, hacer clic en un libro solo lo marca: no apaga el tema ni enlaza el libro con todo. Al acercar es fácil hacer clic sin querer."
+
+msgid "While a theme or a book is showing, leave out the books it doesn't reach."
+msgstr "Con un tema o un libro a la vista, oculta los libros a los que no llega."
+
+msgid "Delete"
+msgstr "Eliminar"
+
+msgid "Install a Bible in Downloads to see the verse map."
+msgstr "Instala una Biblia en Descargas para ver el mapa de versículos."
+
+msgid "Laying out every verse…"
+msgstr "Colocando todos los versículos…"
+
+msgid "Scroll to zoom, drag to move. Type a word to highlight it, or click a book to see its connections; double-click a verse to read it."
+msgstr "Desplaza para acercar, arrastra para mover. Escribe una palabra para resaltarla, o haz clic en un libro para ver sus conexiones; doble clic en un versículo para leerlo."
+
+msgid "A Bible from a file or a USB stick…"
+msgstr "Una Biblia desde un archivo o una memoria USB…"
+
+msgid "One saved from this app on another computer, or a SWORD module. Nothing is downloaded"
+msgstr "Una guardada con esta aplicación en otro ordenador, o un módulo SWORD. No se descarga nada"
+
+msgid "It’s added, but there’s no Bible in it."
+msgstr "Está añadido, pero no contiene ninguna Biblia."
+
+msgid "Couldn’t add it:"
+msgstr "No se pudo añadir:"
+
+msgid "Keyboard Shortcuts"
+msgstr "Atajos de teclado"
+
+msgid "Guide Me"
+msgstr "Guíame"
+
+msgid "Main Menu"
+msgstr "Menú principal"
+
+msgid "How it’s translated"
+msgstr "Cómo se traduce"
+
+msgid "in the"
+msgstr "en la"
+
+msgid "Counted in this Bible itself. The number above is from the Greek or Hebrew text, and the two differ in a few verses."
+msgstr "Contado en esta misma Biblia. El número de arriba es del texto griego o hebreo, y los dos difieren en unos pocos versículos."
+
+msgid "Show the rarer ones"
+msgstr "Mostrar las menos frecuentes"
+
+msgid "Verses from every book, or from one"
+msgstr "Versículos de todos los libros, o de uno"
+
+msgid "Verses"
+msgstr "Versículos"
+
+msgid "Counted from the Strong’s numbers in your"
+msgstr "Contado a partir de los números de Strong de tu"
+
+msgid "Another Bible with Strong’s numbers gives its own words."
+msgstr "Otra Biblia con números de Strong da sus propias palabras."
+
+msgid "the word isn’t used"
+msgstr "la palabra no aparece"
+
+msgid "Every book"
+msgstr "Todos los libros"
+
+msgid "The first verse from each book"
+msgstr "El primer versículo de cada libro"
+
+msgid "Show All"
+msgstr "Mostrar todo"
+
+msgid "Go to a verse, like Col 1:16"
+msgstr "Ve a un versículo, como Col 1:16"
+
+msgid "Show every line"
+msgstr "Mostrar todas las líneas"
+
+msgid "Draw the lines to the outer ring too: thousands of them, so the picture gets busy"
+msgstr "Dibuja también las líneas hasta el anillo exterior: son miles, así que el dibujo se llena mucho"
+
+msgid "Back 15 seconds"
+msgstr "Atrás 15 segundos"
+
+msgid "Forward 15 seconds"
+msgstr "Adelante 15 segundos"
+
+msgid "Download this chapter’s audio"
+msgstr "Descargar el audio de este capítulo"
+
+msgid "Download every chapter of this book"
+msgstr "Descargar todos los capítulos de este libro"
+
+msgid "Keep playing into the next chapter"
+msgstr "Seguir con el capítulo siguiente"
+
+msgid "Close the player"
+msgstr "Cerrar el reproductor"
+
+msgid "Open the player"
+msgstr "Abrir el reproductor"
+
+msgid "This chapter"
+msgstr "Este capítulo"
+
+msgid "Whole book"
+msgstr "Todo el libro"
+
+msgid "Listen"
+msgstr "Escuchar"
+
+msgid "No recording of this book yet"
+msgstr "Aún no hay grabación de este libro"
+
+msgid "Colour = distance between the two passages"
+msgstr "Color = distancia entre los dos pasajes"
+
+msgid "Links of what you picked"
+msgstr "Enlaces de lo que elegiste"
+
+msgid "Show or hide the sidebar"
+msgstr "Mostrar u ocultar la barra lateral"
+
+msgid "Text size (Ctrl + and Ctrl −)"
+msgstr "Tamaño del texto (Ctrl + y Ctrl −)"
+
+msgid "Smaller text"
+msgstr "Texto más pequeño"
+
+msgid "Larger text"
+msgstr "Texto más grande"
+
+msgid "Reset to normal size"
+msgstr "Volver al tamaño normal"
+
+msgid "Ctrl + bigger · Ctrl − smaller · Ctrl 0 reset"
+msgstr "Ctrl + más grande · Ctrl − más pequeño · Ctrl 0 normal"
+
+msgid "Previous month"
+msgstr "Mes anterior"
+
+msgid "Next month"
+msgstr "Mes siguiente"
+
+msgid "No fast days this month"
+msgstr "No hay días de ayuno este mes"
+
+msgid "The Ante-Nicene and Nicene and Post-Nicene Fathers (Roberts, Donaldson and Schaff, public domain), from the Christian Classics Ethereal Library. Each volume is about 3–10 MB and reads offline in the Reading room."
+msgstr "Los Padres antenicenos, nicenos y posnicenos (Roberts, Donaldson y Schaff, dominio público, en inglés), de la Christian Classics Ethereal Library. Cada volumen ocupa unos 3–10 MB y se lee sin conexión en la Sala de lectura."
+
+msgid "Show all places"
+msgstr "Mostrar todos los lugares"
+
+msgid "Go to the verse"
+msgstr "Ir al versículo"
+
+msgid "Every mention"
+msgstr "Todas las menciones"
+
+msgid "Bold (Ctrl+B)"
+msgstr "Negrita (Ctrl+B)"
+
+msgid "Italic (Ctrl+I)"
+msgstr "Cursiva (Ctrl+I)"
+
+msgid "Underline (Ctrl+U)"
+msgstr "Subrayado (Ctrl+U)"
+
+msgid "List"
+msgstr "Lista"
+
+msgid "Quote"
+msgstr "Cita"
+
+msgid "Open the notes folder"
+msgstr "Abrir la carpeta de notas"
+
+msgid "No notes yet"
+msgstr "Aún no hay notas"
+
+msgid "Select a verse in the Bible and write in the Notes tab. Each chapter becomes a Markdown file here, ready for Obsidian too."
+msgstr "Elige un versículo en la Biblia y escribe en la pestaña Notas. Cada capítulo se guarda aquí como un archivo Markdown, listo también para Obsidian."
+
+msgid "Open in Bible"
+msgstr "Abrir en la Biblia"
+
+msgid "Also in the reader’s header, or press Ctrl + and Ctrl −"
+msgstr "También en la cabecera del lector, o pulsa Ctrl + y Ctrl −"
+
+msgid "Preview"
+msgstr "Vista previa"
+
+msgid "Notes and highlights are plain Markdown files you own."
+msgstr "Las notas y los resaltados son archivos Markdown sencillos, y son tuyos."
+
+msgid "SWORD repositories that Downloads gets modules from. Add a third-party server by its address — the folder that contains mods.d.tar.gz."
+msgstr "Repositorios SWORD de los que Descargas obtiene los módulos. Añade un servidor de terceros con su dirección: la carpeta que contiene mods.d.tar.gz."
+
+msgid "Remove this source"
+msgstr "Quitar esta fuente"
+
+msgid "Enter an address starting with https://"
+msgstr "Escribe una dirección que empiece por https://"
+
+msgid "Source added. Refresh the catalogue in Downloads to see its modules."
+msgstr "Fuente añadida. Actualiza el catálogo en Descargas para ver sus módulos."
+
+msgid "Checking…"
+msgstr "Comprobando…"
+
+msgid "Next time Bible opens, it starts like a new install"
+msgstr "La próxima vez, Bible se abrirá como recién instalada"
+
+msgid "Next time Bible opens, it opens with your own Bibles and notes"
+msgstr "La próxima vez, Bible se abrirá con tus propias Biblias y notas"
+
+msgid "← → or click to move · Esc to close"
+msgstr "← → o clic para avanzar · Esc para cerrar"
+
+msgid "Presentation"
+msgstr "Presentación"
+
+msgid "Read a second Bible next to this one, verse by verse"
+msgstr "Lee una segunda Biblia junto a esta, versículo a versículo"
+
+msgid "The Greek or Hebrew under the text, word by word"
+msgstr "El griego o el hebreo bajo el texto, palabra por palabra"
+
+msgid "Hear this chapter read aloud"
+msgstr "Escucha este capítulo en voz alta"
+
+msgid "Show it full screen, copy it or save it as a file"
+msgstr "Muéstralo a pantalla completa, cópialo o guárdalo en un archivo"
+
+msgid "Present full screen"
+msgstr "Presentar a pantalla completa"
+
+msgid "Open in cross-references"
+msgstr "Abrir en referencias cruzadas"
+
+msgid "See this verse’s links drawn across the whole Bible"
+msgstr "Mira los enlaces de este versículo dibujados por toda la Biblia"
+
+msgid "Copy chapter"
+msgstr "Copiar capítulo"
+
+msgid "Searching…"
+msgstr "Buscando…"
+
+msgid "Passage copied"
+msgstr "Pasaje copiado"
+
+msgid "Couldn't download."
+msgstr "No se pudo descargar."
+
+msgid "Five short steps around the app"
+msgstr "Cinco pasos breves por la aplicación"
+
+msgid "Looking on this computer…"
+msgstr "Buscando en este ordenador…"
+
+msgid "Nothing found yet"
+msgstr "Aún no se ha encontrado nada"
+
+msgid "Is Windows still on this computer? Open its drive in Files, then look again. Or choose the folder: it’s usually e-Sword or The Word, in your Windows Documents."
+msgstr "¿Sigue Windows en este ordenador? Abre su unidad en Archivos y vuelve a buscar. O elige la carpeta: suele ser e-Sword o The Word, en los Documentos de Windows."
+
+msgid "Not on the list?"
+msgstr "¿No está en la lista?"
+
+msgid "It's on a USB stick or in another folder"
+msgstr "Está en una memoria USB o en otra carpeta"
+
+msgid "Pick the folder the files are in"
+msgstr "Elige la carpeta donde están los archivos"
+
+msgid "Choose…"
+msgstr "Elegir…"
+
+msgid "I'm still on Windows"
+msgstr "Todavía uso Windows"
+
+msgid "Copy your files to a USB stick before you switch"
+msgstr "Copia tus archivos a una memoria USB antes de cambiar"
+
+msgid "Copy your whole e-Sword, theWord or MySword folder to a USB stick, then choose it here."
+msgstr "Copia toda la carpeta de e-Sword, theWord o MySword a una memoria USB y luego elígela aquí."
+
+msgid "Not sure where it is? On Windows, search for files ending in .notx (e-Sword's notes), .twm (theWord) or .mybible (MySword)."
+msgstr "¿No sabes dónde está? En Windows, busca archivos que terminen en .notx (notas de e-Sword), .twm (theWord) o .mybible (MySword)."
+
+msgid "The search stopped"
+msgstr "La búsqueda se detuvo"
+
+msgid "One of the files couldn't be read. Choose the folder with your notes below, or send a problem report from Preferences."
+msgstr "No se pudo leer uno de los archivos. Elige abajo la carpeta con tus notas, o envía un informe de problema desde Preferencias."
+
+msgid "Choose the folder with your Bible study"
+msgstr "Elige la carpeta con tu estudio bíblico"
+
+msgid "It isn't open yet. We'll open it read-only and look only where e-Sword, theWord and MySword keep their files."
+msgstr "Aún no está abierta. La abriremos en solo lectura y miraremos solo donde e-Sword, theWord y MySword guardan sus archivos."
+
+msgid "Look there"
+msgstr "Buscar ahí"
+
+msgid "Couldn't open it. Open it in Files first, then try again."
+msgstr "No se pudo abrir. Ábrela primero en Archivos y vuelve a intentarlo."
+
+msgid "Change…"
+msgstr "Cambiar…"
+
+msgid "Keep a backup of your own too"
+msgstr "Guarda también una copia tuya"
+
+msgid "Before you erase Windows or its drive, copy your e-Sword, theWord or MySword folder to a USB stick or another computer. Keep that backup until you've opened your notes here and checked they're all there."
+msgstr "Antes de borrar Windows o su unidad, copia tu carpeta de e-Sword, theWord o MySword a una memoria USB u otro ordenador. Conserva esa copia hasta que hayas abierto aquí tus notas y comprobado que están todas."
+
+msgid "Make the Copy"
+msgstr "Hacer la copia"
+
+msgid "Where should the copy go?"
+msgstr "¿Dónde ponemos la copia?"
+
+msgid "Copying…"
+msgstr "Copiando…"
+
+msgid "Couldn't make the copy: one of the files can't be read"
+msgstr "No se pudo hacer la copia: uno de los archivos no se puede leer"
+
+msgid "Your own work"
+msgstr "Tu propio trabajo"
+
+msgid "No notes of your own in these files"
+msgstr "No hay notas tuyas en estos archivos"
+
+msgid "Did you write any of these?"
+msgstr "¿Escribiste tú alguno de estos?"
+
+msgid "theWord doesn't say which of its books are your own. Tick the ones you wrote, and their notes come over too."
+msgstr "theWord no dice cuáles de sus libros son tuyos. Marca los que escribiste, y sus notas vendrán también."
+
+msgid "Bibles, commentaries and dictionaries"
+msgstr "Biblias, comentarios y diccionarios"
+
+msgid "These stay where they are for now: bringing Bibles and books over comes in a later version. Many have free copies in Downloads."
+msgstr "De momento se quedan donde están: traer Biblias y libros llegará en una versión posterior. Muchos tienen copias gratuitas en Descargas."
+
+msgid "Bible never unlocks them. Many have free copies in Downloads."
+msgstr "Bible nunca los desbloquea. Muchos tienen copias gratuitas en Descargas."
+
+msgid "Bring It Over"
+msgstr "Traerlo"
+
+msgid "Bringing it over…"
+msgstr "Trayéndolo…"
+
+msgid "Your notes are plain files you own"
+msgstr "Tus notas son archivos sencillos, y son tuyos"
+
+msgid "Open Folder"
+msgstr "Abrir carpeta"
+
+msgid "Couldn't bring these over"
+msgstr "No se pudieron traer"
+
+msgid "They're where they were. Bringing your own Bibles and commentaries over comes in a later version. Many have free copies in Downloads."
+msgstr "Están donde estaban. Traer tus propias Biblias y comentarios llegará en una versión posterior. Muchos tienen copias gratuitas en Descargas."
+
+msgid "Test mode: a new install, with a made-up e-Sword, Xiphos and BibleTime to bring over. Nothing here is kept"
+msgstr "Modo de prueba: recién instalada, con un e-Sword, un Xiphos y un BibleTime inventados que traer. Aquí no se guarda nada"
+
+msgid "Test mode is off. Next time Bible opens, it opens with your own Bibles and notes"
+msgstr "El modo de prueba está desactivado. La próxima vez, Bible se abrirá con tus propias Biblias y notas"
+
+msgid "Interlinear data needed"
+msgstr "Faltan los datos interlineales"
+
+msgid "Grouped by the verb’s stem, which changes its sense"
+msgstr "Agrupado por el tema del verbo, que cambia su sentido"
+
+msgid "Search your Bible for this word"
+msgstr "Buscar esta palabra en tu Biblia"
+
+msgid "Classic works to read straight through or dip into"
+msgstr "Obras clásicas para leer de principio a fin o a ratos"
+
+msgid "Each opens to today’s entry"
+msgstr "Cada uno se abre por la lectura de hoy"
+
+msgid "Look up a word; the Bible links here from Strong’s numbers"
+msgstr "Busca una palabra; la Biblia enlaza aquí desde los números de Strong"
+
+msgid "How to use it"
+msgstr "Cómo se usa"
+
+msgid "Scroll, or use the − ⤢ + buttons. Zoom in far enough and single verses can be picked."
+msgstr "Desplaza, o usa los botones − ⤢ +. Si te acercas lo suficiente, puedes elegir versículos sueltos."
+
+msgid "Drag the picture."
+msgstr "Arrastra el dibujo."
+
+msgid "Click a chapter or verse to see only its links. Esc or ⤢ clears it."
+msgstr "Haz clic en un capítulo o versículo para ver solo sus enlaces. Esc o ⤢ lo borra."
+
+msgid "Double-click, or use the Read button, to open the passage."
+msgstr "Haz doble clic, o usa el botón Leer, para abrir el pasaje."
+
+msgid "What an installed commentary says on this verse"
+msgstr "Lo que dice de este versículo un comentario instalado"
+
+msgid "Your own notes on this verse"
+msgstr "Tus notas sobre este versículo"
+
+msgid "Other verses that speak of the same thing"
+msgstr "Otros versículos que hablan de lo mismo"
+
+msgid "Edit in the Bible"
+msgstr "Editar en la Biblia"
+
+msgid "Write a note in the Bible"
+msgstr "Escribir una nota en la Biblia"
+
+msgid "Half the Bible"
+msgstr "Media Biblia"
+
+msgid "Opposite ends"
+msgstr "Extremos opuestos"
+
+msgid "Nearby"
+msgstr "Cerca"
+
+msgid "Bible order"
+msgstr "Orden de la Biblia"
+
+msgid "Age written"
+msgstr "Época en que se escribió"
+
+msgid "Culture and setting"
+msgstr "Cultura y entorno"
+
+msgid "Hebrew Bible order"
+msgstr "Orden de la Biblia hebrea"
+
+msgid "Most referenced"
+msgstr "Más citados"
+
+msgid "Longest first"
+msgstr "Primero los más largos"
+
+msgid "Literary form"
+msgstr "Forma literaria"
+
+msgid "Hive plot"
+msgstr "Panal"
+
+msgid "Rainbow"
+msgstr "Arcoíris"
+
+msgid "Circle"
+msgstr "Círculo"
+
+msgid "Matrix"
+msgstr "Matriz"
+
+msgid "Ripples"
+msgstr "Ondas"
+
+msgid "Find a book"
+msgstr "Buscar un libro"
+
+msgid "Law and history"
+msgstr "Ley e historia"
+
+msgid "Poetry and prophets"
+msgstr "Poesía y profetas"
+
+msgid "Gospels and Acts"
+msgstr "Evangelios y Hechos"
+
+msgid "Letters and Revelation"
+msgstr "Cartas y Apocalipsis"
+
+msgid "Pick a verse in the Rainbow, Circle or Matrix, or read one, to see its ripples"
+msgstr "Elige un versículo en el Arcoíris, el Círculo o la Matriz, o lee uno, para ver sus ondas"
+
+msgid "Old Testament books on the left, New Testament on the right; a band's width is how many cross-references join them · click a book"
+msgstr "Los libros del Antiguo Testamento a la izquierda y los del Nuevo a la derecha; el ancho de cada banda es cuántas referencias cruzadas los unen · haz clic en un libro"
+
+msgid "Each axis is a part of the Bible, each point a book (earlier in the book order nearer the centre); curves join books in different parts · click a book"
+msgstr "Cada eje es una parte de la Biblia y cada punto un libro (los primeros, más cerca del centro); las curvas unen libros de partes distintas · haz clic en un libro"
+
+msgid "Pick a verse to see its ripples"
+msgstr "Elige un versículo para ver sus ondas"
+
+msgid "It isn’t there any more. Refresh the catalogue, or try another source."
+msgstr "Ya no está ahí. Actualiza el catálogo o prueba otra fuente."
+
+msgid "The site turned the download down. Try again later."
+msgstr "El sitio rechazó la descarga. Inténtalo más tarde."
+
+msgid "You’re not connected to the internet, or the site can’t be reached. Try again when you’re online."
+msgstr "No tienes conexión a internet, o no se puede llegar al sitio. Inténtalo cuando la tengas."
+
+msgid "Strict fast"
+msgstr "Ayuno estricto"
+
+msgid "Fast day"
+msgstr "Día de ayuno"
+
+msgid "All languages"
+msgstr "Todos los idiomas"
+
+msgid "installed by your system"
+msgstr "instalado por tu sistema"
+
+msgid "format not supported yet"
+msgstr "formato aún no compatible"
+
+msgid "Many modern translations are still under copyright, so we can’t offer them for download. We believe Scripture should be free for everyone to read; until it is, you can add a copy you already have, as a SWORD module (.zip). It stays on this computer and is never shared. Please only add texts you have the right to use."
+msgstr "Muchas traducciones modernas aún tienen derechos de autor, así que no podemos ofrecerlas. Creemos que todos deberían poder leer la Escritura gratis; hasta entonces, puedes añadir una copia que ya tengas, como módulo SWORD (.zip). Se queda en este ordenador y nunca se comparte. Añade solo textos que tengas derecho a usar."
+
+msgid "Texts used by groups outside historic Christianity as defined by the ecumenical creeds, such as the Nicene Creed. They are listed for study and comparison."
+msgstr "Textos usados por grupos fuera del cristianismo histórico tal como lo definen los credos ecuménicos, como el de Nicea. Se incluyen para estudiar y comparar."
+
+msgid "Tap a word for its Greek or Hebrew and Strong’s entry"
+msgstr "Toca una palabra para ver su griego o hebreo y su entrada de Strong"
+
+msgid "Translators’ notes on the text"
+msgstr "Notas de los traductores sobre el texto"
+
+msgid "Red letters"
+msgstr "Letras rojas"
+
+msgid "The words of Jesus in red"
+msgstr "Las palabras de Jesús en rojo"
+
+msgid "Section headings in the text"
+msgstr "Títulos de sección en el texto"
+
+msgid "Headings"
+msgstr "Títulos"
+
+msgid "No places are named in this book."
+msgstr "En este libro no se nombra ningún lugar."
+
+msgid "The {n} places named most often in this book. Drag to move, scroll to zoom."
+msgstr "Los {n} lugares más nombrados de este libro. Arrastra para mover, desplaza para acercar."
+
+msgid "No places are named in this chapter. Drag to move around, scroll to zoom."
+msgstr "En este capítulo no se nombra ningún lugar. Arrastra para mover, desplaza para acercar."
+
+msgid "1 place named in this chapter."
+msgstr "1 lugar nombrado en este capítulo."
+
+msgid "{n} places named in this chapter."
+msgstr "{n} lugares nombrados en este capítulo."
+
+msgid "{n} places named in this chapter, {h} in verse {verse} (red)."
+msgstr "{n} lugares nombrados en este capítulo, {h} en el versículo {verse} (en rojo)."
+
+msgid "Named in {} verses of the Bible"
+msgstr "Nombrado en {} versículos de la Biblia"
+
+msgid "Finished. Well done!"
+msgstr "Terminado. ¡Bien hecho!"
+
+msgid "Day {day} of {n} · {done} done · {behind} behind, no rush"
+msgstr "Día {day} de {n} · {done} hechos · {behind} de retraso, sin prisa"
+
+msgid "Day {day} of {n} · {done} done · on track"
+msgstr "Día {day} de {n} · {done} hechos · al día"
+
+msgid "Plans start today. Miss a day and simply carry on: your progress is kept, not judged."
+msgstr "Los planes empiezan hoy. Si te saltas un día, sigue sin más: tu avance se guarda, no se juzga."
+
+msgid "Verse numbers"
+msgstr "Números de versículo"
+
+msgid "Custom source"
+msgstr "Fuente propia"
+
+msgid "You have version {}"
+msgstr "Tienes la versión {}"
+
+msgid "Previous chapter"
+msgstr "Capítulo anterior"
+
+msgid "Next chapter"
+msgstr "Capítulo siguiente"
+
+msgid "Every use of this word, how it is translated and where it appears"
+msgstr "Todos los usos de esta palabra, cómo se traduce y dónde aparece"
+
+msgid "What Bible teachers wrote about this verse"
+msgstr "Lo que escribieron maestros de la Biblia sobre este versículo"
+
+msgid "What early Christian writers said on this verse"
+msgstr "Lo que dijeron los primeros escritores cristianos de este versículo"
+
+msgid "Write your own note on this verse"
+msgstr "Escribe tu propia nota sobre este versículo"
+
+msgid "The places named in this chapter"
+msgstr "Los lugares nombrados en este capítulo"
+
+msgid "On this passage"
+msgstr "Sobre este pasaje"
+
+msgid "Mentions this verse"
+msgstr "Menciona este versículo"
+
+msgid "Look in More Volumes…"
+msgstr "Buscar en más volúmenes…"
+
+msgid "Word-by-word data covers the Hebrew Old Testament and the Greek New Testament."
+msgstr "Los datos palabra por palabra cubren el Antiguo Testamento hebreo y el Nuevo Testamento griego."
+
+msgid "Get the Greek interlinear"
+msgstr "Descargar el interlineal griego"
+
+msgid "Get the Hebrew interlinear"
+msgstr "Descargar el interlineal hebreo"
+
+msgid "Previous verse"
+msgstr "Versículo anterior"
+
+msgid "Next verse"
+msgstr "Versículo siguiente"
+
+msgid "Introduction to {}"
+msgstr "Introducción a {}"
+
+msgid "is open as you kept it"
+msgstr "está abierto como lo guardaste"
+
+msgid "No verses in the {abbr} contain “{q}”. It may put it in other words."
+msgstr "Ningún versículo de la {abbr} contiene «{q}». Quizá lo diga con otras palabras."
+
+msgid "1 verse in the {abbr}"
+msgstr "1 versículo en la {abbr}"
+
+msgid "{n} verses in the {abbr}"
+msgstr "{n} versículos en la {abbr}"
+
+msgid "{n} verses in the {abbr} · showing {from}–{to}"
+msgstr "{n} versículos en la {abbr} · del {from} al {to}"
+
+msgid "Type and press Enter to search. A reference like “John 3:16” opens it directly."
+msgstr "Escribe y pulsa Intro para buscar. Una referencia como «Juan 3:16» la abre directamente."
+
+msgid "Opens the verse"
+msgstr "Abre el versículo"
+
+msgid "Opens the chapter"
+msgstr "Abre el capítulo"
+
+msgid "Greek word for love, by Strong’s number"
+msgstr "Palabra griega para amor, por número de Strong"
+
+msgid "Hebrew for steadfast love"
+msgstr "Hebreo para el amor fiel"
+
+msgid "Greek word for faith"
+msgstr "Palabra griega para fe"
+
+msgid "Nothing on this verse in this commentary."
+msgstr "Este comentario no dice nada de este versículo."
+
+msgid "Opened today"
+msgstr "Abierto hoy"
+
+msgid "Opened yesterday"
+msgstr "Abierto ayer"
+
+msgid "Opened {} days ago"
+msgstr "Abierto hace {} días"
+
+msgid "Opened {} weeks ago"
+msgstr "Abierto hace {} semanas"
+
+msgid "Opened last month"
+msgstr "Abierto el mes pasado"
+
+msgid "Opened {} months ago"
+msgstr "Abierto hace {} meses"
+
+msgid "A study keeps your tabs together: the passages, the Bibles beside them, the commentary and the notes. Open it, and everything is as you left it."
+msgstr "Un estudio mantiene juntas tus pestañas: los pasajes, las Biblias a su lado, el comentario y las notas. Ábrelo y todo está como lo dejaste."
+
+msgid "You are reading {}"
+msgstr "Estás leyendo {}"
+
+msgid "Passage for {}"
+msgstr "Pasaje para {}"
+
+msgid "Coming up in church history"
+msgstr "Próximamente en la historia de la Iglesia"
+
+msgid "liturgical colour"
+msgstr "color litúrgico"
+
+msgid "calendar · change it in Preferences"
+msgstr "calendario · cámbialo en Preferencias"
+
+msgid "Start reading"
+msgstr "Empieza a leer"
+
+msgid "Open the Bible"
+msgstr "Abrir la Biblia"
+
+msgid "Your pages"
+msgstr "Tus páginas"
+
+msgid "Today, the Bible, your notes and the rest are down this side. Alt+1, Alt+2 and so on go straight to one."
+msgstr "Hoy, la Biblia, tus notas y lo demás están en este lado. Alt+1, Alt+2 y siguientes van directamente a cada una."
+
+msgid "Go to any passage"
+msgstr "Ve a cualquier pasaje"
+
+msgid "Pick a book and chapter, or type one: John 3:16, Ps 23, 1 Cor 13. Ctrl+L opens it from the keyboard."
+msgstr "Elige libro y capítulo, o escríbelo: Juan 3:16, Sal 23, 1 Cor 13. Ctrl+L lo abre desde el teclado."
+
+msgid "Click a verse"
+msgstr "Haz clic en un versículo"
+
+msgid "Highlight it, write a note on it, read what the commentary says or copy it. Return opens the same menu."
+msgstr "Resáltalo, escribe una nota, lee lo que dice el comentario o cópialo. Intro abre el mismo menú."
+
+msgid "Beside the text"
+msgstr "Junto al texto"
+
+msgid "More to read"
+msgstr "Más para leer"
+
+msgid "More Bibles, commentaries, dictionaries and audio, to download and keep. They work offline."
+msgstr "Más Biblias, comentarios, diccionarios y audio, para descargar y conservar. Funcionan sin conexión."
+
+msgid "A reading trail"
+msgstr "Un recorrido de lectura"
+
+msgid "Version {} is available"
+msgstr "La versión {} está disponible"
+
+msgid "You have the latest version ({})"
+msgstr "Tienes la última versión ({})"
+
+msgid "Couldn’t check. Are you online?"
+msgstr "No se pudo comprobar. ¿Tienes conexión?"
+
+msgid "Updating to {}…"
+msgstr "Actualizando a {}…"
+
+msgid "Finding your Bible study"
+msgstr "Buscando tu estudio bíblico"
+
+msgid "We look on the drive Windows is on, in your home folder and on USB sticks. Nothing is read or changed yet."
+msgstr "Miramos en la unidad de Windows, en tu carpeta personal y en memorias USB. Aún no se lee ni se cambia nada."
+
+msgid "Nothing leaves this computer."
+msgstr "Nada sale de este ordenador."
+
+msgid "First, a safe copy"
+msgstr "Primero, una copia segura"
+
+msgid "Bible never works on your originals. It copies the files into a folder of its own and reads only that copy, so the originals stay exactly as they are."
+msgstr "Bible nunca trabaja sobre tus originales. Copia los archivos a una carpeta propia y lee solo esa copia, así que los originales se quedan exactamente como están."
+
+msgid "Your original files are never changed or deleted."
+msgstr "Tus archivos originales nunca se cambian ni se borran."
+
+msgid "Beside each verse, in your chapter notes"
+msgstr "Junto a cada versículo, en tus notas del capítulo"
+
+msgid "Here's what comes over"
+msgstr "Esto es lo que vendrá"
+
+msgid "Read from the copy. Notes you already have here stay, and nothing comes over twice."
+msgstr "Leído de la copia. Las notas que ya tienes aquí se quedan, y nada viene dos veces."
+
+msgid "You can bring things over again later: nothing is added twice."
+msgstr "Puedes volver a traer cosas más tarde: nada se añade dos veces."
+
+msgid "It stopped partway, at a file that can't be read. What came over before it is in your notes."
+msgstr "Se detuvo a medias, en un archivo que no se puede leer. Lo que vino antes está en tus notas."
+
+msgid "Keep your backup until you've looked through your notes here."
+msgstr "Conserva tu copia hasta que hayas repasado aquí tus notas."
+
+msgid "Keep the originals, and don't erase Windows yet: what's listed above is only there."
+msgstr "Conserva los originales y no borres Windows todavía: lo de la lista de arriba solo está allí."
+
+msgid "Your notes are here"
+msgstr "Tus notas están aquí"
+
+msgid "Some of it didn't come over"
+msgstr "Una parte no vino"
+
+msgid "Nothing new to bring over"
+msgstr "Nada nuevo que traer"
+
+msgid "In your home folder"
+msgstr "En tu carpeta personal"
+
+msgid "On a USB stick or another drive"
+msgstr "En una memoria USB u otra unidad"
+
+msgid "Go to a page in the sidebar (Today, Bible, …)"
+msgstr "Ir a una página de la barra lateral (Hoy, Biblia, …)"
+
+msgid "Text size back to normal"
+msgstr "Tamaño de texto normal"
+
+msgid "Go to a passage"
+msgstr "Ir a un pasaje"
+
+msgid "Next and previous chapter"
+msgstr "Capítulo siguiente y anterior"
+
+msgid "Verse to verse"
+msgstr "De versículo en versículo"
+
+msgid "The verse's menu"
+msgstr "El menú del versículo"
+
+msgid "Back along the reading trail"
+msgstr "Atrás por el recorrido de lectura"
+
+msgid "Close tab"
+msgstr "Cerrar pestaña"
+
+msgid "Next tab"
+msgstr "Pestaña siguiente"
+
+msgid "Previous tab"
+msgstr "Pestaña anterior"
+
+msgid "First and last verse"
+msgstr "Primer y último versículo"
+
+msgid "Keyboard shortcuts"
+msgstr "Atajos de teclado"
+
+msgid "Couldn’t read the interlinear data."
+msgstr "No se pudieron leer los datos interlineales."
+
+msgid "What it means"
+msgstr "Qué significa"
+
+msgid "Where it’s used"
+msgstr "Dónde se usa"
+
+msgid "{} more books"
+msgstr "{} libros más"
+
+msgid "Follow system"
+msgstr "Seguir el sistema"
+
+msgid "1 day behind. No rush, just carry on."
+msgstr "1 día de retraso. Sin prisa, sigue adelante."
+
+msgid "{n} days behind. No rush, just carry on."
+msgstr "{n} días de retraso. Sin prisa, sigue adelante."
+
+msgid "Day {day} of {n} · {done} done · 1 day behind, no rush"
+msgstr "Día {day} de {n} · {done} hechos · 1 día de retraso, sin prisa"
+
+msgid "Day {day} of {n} · {done} done · {behind} days behind, no rush"
+msgstr "Día {day} de {n} · {done} hechos · {behind} días de retraso, sin prisa"
+
+msgid "{} calendar · change it in Preferences"
+msgstr "Calendario {} · cámbialo en Preferencias"
+
+msgid "Coming up:"
+msgstr "Próximamente:"
+
+msgid "Change your tradition in Preferences."
+msgstr "Cambia tu tradición en Preferencias."
+
+msgid "{weekday}, {month} {day}, {year}"
+msgstr "{weekday}, {day} de {month} de {year}"
+
+msgid "{month} {day}, {year}"
+msgstr "{day} de {month} de {year}"
+
+msgid "{month} {day}"
+msgstr "{day} de {month}"
+
+msgid "{month} {year}"
+msgstr "{month} de {year}"
+
+msgid "{weekday}, {month} {day} "
+msgstr "{weekday}, {day} {month} "
+
+msgid "{month} {day} "
+msgstr "{day} {month} "
+
+msgid "Monday"
+msgstr "lunes"
+
+msgid "Tuesday"
+msgstr "martes"
+
+msgid "Wednesday"
+msgstr "miércoles"
+
+msgid "Thursday"
+msgstr "jueves"
+
+msgid "Friday"
+msgstr "viernes"
+
+msgid "Saturday"
+msgstr "sábado"
+
+msgid "Sunday"
+msgstr "domingo"
+
+msgid "Mon"
+msgstr "lun"
+
+msgid "Tue"
+msgstr "mar"
+
+msgid "Wed"
+msgstr "mié"
+
+msgid "Thu"
+msgstr "jue"
+
+msgid "Fri"
+msgstr "vie"
+
+msgid "Sat"
+msgstr "sáb"
+
+msgid "Sun"
+msgstr "dom"
+
+msgid "January"
+msgstr "enero"
+
+msgid "February"
+msgstr "febrero"
+
+msgid "March"
+msgstr "marzo"
+
+msgid "April"
+msgstr "abril"
+
+msgid "May"
+msgstr "mayo"
+
+msgid "June"
+msgstr "junio"
+
+msgid "July"
+msgstr "julio"
+
+msgid "August"
+msgstr "agosto"
+
+msgid "September"
+msgstr "septiembre"
+
+msgid "October"
+msgstr "octubre"
+
+msgid "November"
+msgstr "noviembre"
+
+msgid "December"
+msgstr "diciembre"
+
+msgid "Jan"
+msgstr "ene"
+
+msgid "Feb"
+msgstr "feb"
+
+msgid "Mar"
+msgstr "mar"
+
+msgid "Apr"
+msgstr "abr"
+
+msgid "Jun"
+msgstr "jun"
+
+msgid "Jul"
+msgstr "jul"
+
+msgid "Aug"
+msgstr "ago"
+
+msgid "Sep"
+msgstr "sep"
+
+msgid "Oct"
+msgstr "oct"
+
+msgid "Nov"
+msgstr "nov"
+
+msgid "Dec"
+msgstr "dic"
+
+msgid "purple"
+msgstr "morado"
+
+msgid "white"
+msgstr "blanco"
+
+msgid "green"
+msgstr "verde"
+
+msgid "red"
+msgstr "rojo"
+
+msgid "black"
+msgstr "negro"
+
+msgid "Western"
+msgstr "occidental"
+
+msgid "Lutheran"
+msgstr "luterano"
+
+msgid "Reformed"
+msgstr "reformado"
+
+msgid "Anglican"
+msgstr "anglicano"
+
+msgid "Catholic"
+msgstr "católico"
+
+msgid "Orthodox"
+msgstr "ortodoxo"
+
+msgid "Theophany"
+msgstr "Teofanía"
+
+msgid "Meeting of the Lord"
+msgstr "Presentación del Señor"
+
+msgid "Annunciation"
+msgstr "Anunciación"
+
+msgid "Clean Monday"
+msgstr "Lunes Limpio"
+
+msgid "Palm Sunday"
+msgstr "Domingo de Ramos"
+
+msgid "Great and Holy Friday"
+msgstr "Gran y Santo Viernes"
+
+msgid "Great and Holy Saturday"
+msgstr "Gran y Santo Sábado"
+
+msgid "Pascha"
+msgstr "Pascua"
+
+msgid "Ascension"
+msgstr "Ascensión"
+
+msgid "Pentecost"
+msgstr "Pentecostés"
+
+msgid "All Saints"
+msgstr "Todos los Santos"
+
+msgid "Transfiguration"
+msgstr "Transfiguración"
+
+msgid "Dormition of the Theotokos"
+msgstr "Dormición de la Madre de Dios"
+
+msgid "Nativity of the Theotokos"
+msgstr "Natividad de la Madre de Dios"
+
+msgid "Exaltation of the Cross"
+msgstr "Exaltación de la Cruz"
+
+msgid "Exaltation of the Holy Cross"
+msgstr "Exaltación de la Santa Cruz"
+
+msgid "Entry of the Theotokos"
+msgstr "Presentación de la Madre de Dios"
+
+msgid "Nativity of Christ"
+msgstr "Natividad de Cristo"
+
+msgid "Eve of the Nativity"
+msgstr "Víspera de la Natividad"
+
+msgid "Epiphany"
+msgstr "Epifanía"
+
+msgid "Ash Wednesday"
+msgstr "Miércoles de Ceniza"
+
+msgid "Maundy Thursday"
+msgstr "Jueves Santo"
+
+msgid "Good Friday"
+msgstr "Viernes Santo"
+
+msgid "Easter Day"
+msgstr "Domingo de Pascua"
+
+msgid "Trinity Sunday"
+msgstr "Domingo de la Trinidad"
+
+msgid "All Saints’ Day"
+msgstr "Día de Todos los Santos"
+
+msgid "Christ the King"
+msgstr "Cristo Rey"
+
+msgid "First Sunday of Advent"
+msgstr "Primer domingo de Adviento"
+
+msgid "Christmas Day"
+msgstr "Navidad"
+
+msgid "Christmas Eve"
+msgstr "Nochebuena"
+
+msgid "Reformation Day"
+msgstr "Día de la Reforma"
+
+msgid "Nativity Fast"
+msgstr "Ayuno de la Natividad"
+
+msgid "Christmastide"
+msgstr "Tiempo de Navidad"
+
+msgid "Christmas"
+msgstr "Navidad"
+
+msgid "Advent"
+msgstr "Adviento"
+
+msgid "After Theophany"
+msgstr "Después de la Teofanía"
+
+msgid "Great Lent"
+msgstr "Gran Cuaresma"
+
+msgid "Lent"
+msgstr "Cuaresma"
+
+msgid "Week of Ash Wednesday"
+msgstr "Semana del Miércoles de Ceniza"
+
+msgid "Holy Week"
+msgstr "Semana Santa"
+
+msgid "Paschal season"
+msgstr "Tiempo pascual"
+
+msgid "Eastertide"
+msgstr "Tiempo de Pascua"
+
+msgid "After Pentecost"
+msgstr "Después de Pentecostés"
+
+msgid "Ordinary Time"
+msgstr "Tiempo ordinario"
+
+msgid "Week of Pentecost"
+msgstr "Semana de Pentecostés"
+
+msgid "Week after Pentecost"
+msgstr "Semana después de Pentecostés"
+
+msgid "{nth} week of the Nativity Fast"
+msgstr "{n}.ª semana del Ayuno de la Natividad"
+
+msgid "{nth} week of Advent"
+msgstr "{n}.ª semana de Adviento"
+
+msgid "{nth} week after Theophany"
+msgstr "{n}.ª semana después de la Teofanía"
+
+msgid "{nth} week after Epiphany"
+msgstr "{n}.ª semana después de la Epifanía"
+
+msgid "{nth} week of Great Lent"
+msgstr "{n}.ª semana de la Gran Cuaresma"
+
+msgid "{nth} week of Lent"
+msgstr "{n}.ª semana de Cuaresma"
+
+msgid "{nth} week of Pascha"
+msgstr "{n}.ª semana de Pascua"
+
+msgid "{nth} week of Easter"
+msgstr "{n}.ª semana de Pascua"
+
+msgid "{nth} week after Pentecost"
+msgstr "{n}.ª semana después de Pentecostés"
+
+msgid "Latin-rite norms: fasting binds ages 18–59 (one full meal and two smaller ones), abstinence from meat age 14 and up. Bishops’ conferences set Friday practice outside Lent."
+msgstr "Normas del rito latino: el ayuno obliga de los 18 a los 59 años (una comida completa y dos más pequeñas) y la abstinencia de carne desde los 14. Las conferencias episcopales fijan la práctica de los viernes fuera de Cuaresma."
+
+msgid "The usual monastic rule, simplified. Fixed dates follow the Revised Julian (New) Calendar; Old Calendar churches keep them 13 days later. Ask your priest about your own rule."
+msgstr "La regla monástica habitual, simplificada. Las fechas fijas siguen el calendario juliano revisado (nuevo); las iglesias del calendario antiguo las guardan 13 días después. Pregunta a tu sacerdote por tu propia regla."
+
+msgid "From the Book of Common Prayer’s days of fasting and abstinence. Practice varies widely between provinces and parishes."
+msgstr "De los días de ayuno y abstinencia del Libro de Oración Común. La práctica varía mucho entre provincias y parroquias."
+
+msgid "Most Protestant churches have no required fast days. These are the days many Christians choose to keep."
+msgstr "La mayoría de las iglesias protestantes no tienen días de ayuno obligatorios. Estos son los días que muchos cristianos deciden guardar."
+
+msgid "Fast and abstinence: one full meal, two smaller meals, no meat."
+msgstr "Ayuno y abstinencia: una comida completa, dos más pequeñas y nada de carne."
+
+msgid "Friday of Lent"
+msgstr "Viernes de Cuaresma"
+
+msgid "Abstinence from meat."
+msgstr "Abstinencia de carne."
+
+msgid "Friday penance"
+msgstr "Penitencia del viernes"
+
+msgid "Abstinence from meat, or another penance where the bishops allow it."
+msgstr "Abstinencia de carne, u otra penitencia donde los obispos lo permitan."
+
+msgid "A day of fasting."
+msgstr "Un día de ayuno."
+
+msgid "Weekday in Lent"
+msgstr "Día entre semana en Cuaresma"
+
+msgid "A day of special discipline and self-denial."
+msgstr "Un día de disciplina especial y abnegación."
+
+msgid "Fridays are days of special devotion and self-denial."
+msgstr "Los viernes son días de especial devoción y abnegación."
+
+msgid "Many observe a fast at the start of Lent."
+msgstr "Muchos ayunan al comienzo de la Cuaresma."
+
+msgid "Many observe a fast in remembrance of the crucifixion."
+msgstr "Muchos ayunan en recuerdo de la crucifixión."
+
+msgid "A season many keep with a personal fast or discipline."
+msgstr "Un tiempo que muchos guardan con un ayuno o una disciplina personal."
+
+msgid "Abstinence"
+msgstr "Abstinencia"
+
+msgid "No fasting"
+msgstr "Sin ayuno"
+
+msgid "Fast"
+msgstr "Ayuno"
+
+msgid "Protestant practice"
+msgstr "Práctica protestante"
+
+msgid "Places:"
+msgstr "Lugares:"
+
+msgid "On the timeline:"
+msgstr "En la cronología:"
+
+msgid "days"
+msgstr "días"
+
+msgid "locked"
+msgstr "bloqueado"
+
+msgid "{n} of {total} volumes downloaded"
+msgstr "{n} de {total} volúmenes descargados"
+
+msgid "Strong’s word study"
+msgstr "Estudio de palabras de Strong"
+
+msgid "Grammar"
+msgstr "Gramática"
+
+msgid "Words of Jesus in red"
+msgstr "Palabras de Jesús en rojo"
+
+msgid "Section headings"
+msgstr "Títulos de sección"
+
+msgid "From the {name}. The free Hebrew download adds the original word itself, its meaning and its grammar."
+msgstr "De la {name}. La descarga gratuita del hebreo añade la palabra original, su significado y su gramática."
+
+msgid "From the {name}. The free Greek download adds the original word itself, its meaning and its grammar."
+msgstr "De la {name}. La descarga gratuita del griego añade la palabra original, su significado y su gramática."
+
+msgid "Used"
+msgstr "Usada"
+
+msgid "time"
+msgstr "vez"
+
+msgid "times"
+msgstr "veces"
+
+msgid " of the Hebrew text"
+msgstr " del texto hebreo"
+
+msgid " of the Greek text"
+msgstr " del texto griego"
+
+msgid "your computer's voice"
+msgstr "la voz de tu ordenador"
+
+msgid "Dictionary"
+msgstr "Diccionario"
+
+msgid "Book"
+msgstr "Libro"
+
+msgid "Tribe of"
+msgstr "Tribu de"
+
+msgid "Levite"
+msgstr "Levita"
+
+msgid "King"
+msgstr "Rey"
+
+msgid "Queen"
+msgstr "Reina"
+
+msgid "Warrior"
+msgstr "Guerrero"
+
+msgid "Warriors"
+msgstr "Guerreros"
+
+msgid "Edomite"
+msgstr "Edomita"
+
+msgid "Priest"
+msgstr "Sacerdote"
+
+msgid "High Priest"
+msgstr "Sumo sacerdote"
+
+msgid "Prophet"
+msgstr "Profeta"
+
+msgid "Prophetess"
+msgstr "Profetisa"
+
+msgid "Singer"
+msgstr "Cantor"
+
+msgid "Judge"
+msgstr "Juez"
+
+msgid "Apostle"
+msgstr "Apóstol"
+
+msgid "Pharaoh"
+msgstr "Faraón"
+
+msgid "Arabian"
+msgstr "Árabe"
+
+msgid "Emperor"
+msgstr "Emperador"
+
+msgid "Giant"
+msgstr "Gigante"
+
+msgid "Tetrarch"
+msgstr "Tetrarca"
+
+msgid "Ammonite"
+msgstr "Amonita"
+
+msgid "Moabite"
+msgstr "Moabita"
+
+msgid "Ishmaelite"
+msgstr "Ismaelita"
+
+msgid "Midianite"
+msgstr "Madianita"
+
+msgid "Egyptian"
+msgstr "Egipcio"
+
+msgid "Syrian"
+msgstr "Sirio"
+
+msgid "Persian"
+msgstr "Persa"
+
+msgid "Canaanite"
+msgstr "Cananeo"
+
+msgid "Ruler"
+msgstr "Gobernante"
+
+msgid "Governor"
+msgstr "Gobernador"
+
+msgid "Prince"
+msgstr "Príncipe"
+
+msgid "People"
+msgstr "Pueblo"
+
+msgid "Man or town"
+msgstr "Hombre o ciudad"
+
+msgid "Woman or town"
+msgstr "Mujer o ciudad"
+
+msgid "David's son"
+msgstr "Hijo de David"
+
+msgid "David's brother"
+msgstr "Hermano de David"
+
+msgid "David's wife"
+msgstr "Esposa de David"
+
+msgid "David's compatriot"
+msgstr "Compañero de David"
+
+msgid "Daniel's compatriot"
+msgstr "Compañero de Daniel"
+
+msgid "Jacob's son"
+msgstr "Hijo de Jacob"
+
+msgid "Joseph's son"
+msgstr "Hijo de José"
+
+msgid "Jesus' mother"
+msgstr "Madre de Jesús"
+
+msgid "Mary's husband"
+msgstr "Esposo de María"
+
+msgid "Israel"
+msgstr "Israel"
+
+msgid "Canaan"
+msgstr "Canaán"
+
+msgid "Egypt"
+msgstr "Egipto"
+
+msgid "Sinai"
+msgstr "Sinaí"
+
+msgid "Arabia"
+msgstr "Arabia"
+
+msgid "Ammon"
+msgstr "Amón"
+
+msgid "Syria"
+msgstr "Siria"
+
+msgid "Moab"
+msgstr "Moab"
+
+msgid "Edom"
+msgstr "Edom"
+
+msgid "Mesopotamia"
+msgstr "Mesopotamia"
+
+msgid "Persia"
+msgstr "Persia"
+
+msgid "Assyria"
+msgstr "Asiria"
+
+msgid "Italy"
+msgstr "Italia"
+
+msgid "Midian"
+msgstr "Madián"
+
+msgid "Philistia"
+msgstr "Filistea"
+
+msgid "Cush"
+msgstr "Cus"
+
+msgid "Patriarchs"
+msgstr "Patriarcas"
+
+msgid "Israel in Egypt"
+msgstr "Israel en Egipto"
+
+msgid "Wilderness and conquest"
+msgstr "El desierto y la conquista"
+
+msgid "Judges"
+msgstr "Jueces"
+
+msgid "United kingdom"
+msgstr "Reino unido"
+
+msgid "Divided kingdom"
+msgstr "Reino dividido"
+
+msgid "Exile"
+msgstr "Exilio"
+
+msgid "Persian period"
+msgstr "Época persa"
+
+msgid "Greek period"
+msgstr "Época griega"
+
+msgid "Maccabees and Hasmoneans"
+msgstr "Macabeos y asmoneos"
+
+msgid "Roman Judea"
+msgstr "Judea romana"
+
+msgid "Apostolic age"
+msgstr "Era apostólica"
+
+msgid "Early church"
+msgstr "Iglesia primitiva"
+
+msgid "Imperial church"
+msgstr "Iglesia imperial"
+
+msgid "Middle Ages"
+msgstr "Edad Media"
+
+msgid "Reformation"
+msgstr "Reforma"
+
+msgid "Modern era"
+msgstr "Era moderna"
+
+msgid "Biblical history"
+msgstr "Historia bíblica"
+
+msgid "Kings of Israel"
+msgstr "Reyes de Israel"
+
+msgid "Kings of Judah"
+msgstr "Reyes de Judá"
+
+msgid "Prophets"
+msgstr "Profetas"
+
+msgid "Who was in power"
+msgstr "Quién gobernaba"
+
+msgid "Rulers"
+msgstr "Gobernantes"
+
+msgid "World and culture"
+msgstr "Mundo y cultura"
+
+msgid "Church history"
+msgstr "Historia de la Iglesia"
+
+msgid "Islamic history"
+msgstr "Historia islámica"
+
+msgid "Law"
+msgstr "Ley"
+
+msgid "History"
+msgstr "Historia"
+
+msgid "Poetry"
+msgstr "Poesía"
+
+msgid "Gospels"
+msgstr "Evangelios"
+
+msgid "Acts"
+msgstr "Hechos"
+
+msgid "Letters"
+msgstr "Cartas"
+
+msgid "Revelation"
+msgstr "Apocalipsis"
+
+msgid "The whole Bible in a year"
+msgstr "Toda la Biblia en un año"
+
+msgid "Genesis to Revelation, about three or four chapters a day."
+msgstr "De Génesis a Apocalipsis, unos tres o cuatro capítulos al día."
+
+msgid "Chronological, in a year"
+msgstr "Cronológico, en un año"
+
+msgid "The books in the order the events happened, using the timeline’s dates: Job with the patriarchs, the prophets with their kings, and the letters in the order they were written."
+msgstr "Los libros en el orden en que ocurrieron los hechos, según las fechas de la cronología: Job con los patriarcas, los profetas con sus reyes y las cartas en el orden en que se escribieron."
+
+msgid "New Testament in 90 days"
+msgstr "El Nuevo Testamento en 90 días"
+
+msgid "Matthew to Revelation, about three chapters a day."
+msgstr "De Mateo a Apocalipsis, unos tres capítulos al día."
+
+msgid "The Gospels in 30 days"
+msgstr "Los Evangelios en 30 días"
+
+msgid "Matthew, Mark, Luke and John, three chapters a day."
+msgstr "Mateo, Marcos, Lucas y Juan, tres capítulos al día."
+
+msgid "The Gospel of John in three weeks"
+msgstr "El Evangelio de Juan en tres semanas"
+
+msgid "One chapter a day, about ten minutes."
+msgstr "Un capítulo al día, unos diez minutos."
+
+msgid "Psalms and Proverbs in a month"
+msgstr "Salmos y Proverbios en un mes"
+
+msgid "A chapter of Proverbs and five psalms each day for 31 days."
+msgstr "Un capítulo de Proverbios y cinco salmos cada día durante 31 días."
+
+msgid "Placing them on {} once. This takes a moment and is remembered afterwards."
+msgstr "Colocándolas en {} una sola vez. Tarda un momento y después se recuerda."
+
+msgid "Groups in “{}”"
+msgstr "Grupos en «{}»"
+
+msgid "Views"
+msgstr "Vistas"
+
+msgid "Orders"
+msgstr "Órdenes"
+
+msgid "Zoom"
+msgstr "Acercar"
+
+msgid "Move"
+msgstr "Mover"
+
+msgid "Pick"
+msgstr "Elegir"
+
+msgid "Each arc joins two passages that refer to each other, the colour showing how far apart they are."
+msgstr "Cada arco une dos pasajes que se refieren el uno al otro; el color muestra a qué distancia están."
+
+msgid "The books run clockwise from the top, each chord a cross-reference; dense bundles show books that lean on each other."
+msgstr "Los libros van en el sentido del reloj desde arriba, y cada cuerda es una referencia cruzada; los haces densos muestran libros que se apoyan entre sí."
+
+msgid "A dot for every cross-reference, from across and to down. The diagonal is passages quoting their neighbours; squares and stripes are groups of books that echo each other, repeating at every zoom level like a fractal."
+msgstr "Un punto por cada referencia cruzada: el origen en horizontal, el destino en vertical. La diagonal son pasajes que citan a sus vecinos; los cuadrados y las franjas son grupos de libros que se hacen eco, y se repiten en cada nivel como un fractal."
+
+msgid "Church year"
+msgstr "Año litúrgico"
+
+msgid "The day, its liturgical colour, and the feasts coming up"
+msgstr "El día, su color litúrgico y las próximas fiestas"
+
+msgid "The passage you were reading"
+msgstr "El pasaje que estabas leyendo"
+
+msgid "When and where your chapter takes place"
+msgstr "Cuándo y dónde ocurre tu capítulo"
+
+msgid "From your own Bible, nothing to download"
+msgstr "De tu propia Biblia, sin descargar nada"
+
+msgid "Today’s reading, once you’ve chosen a plan"
+msgstr "La lectura de hoy, cuando hayas elegido un plan"
+
+msgid "Today’s entry from a devotional you’ve downloaded"
+msgstr "La lectura de hoy de un devocional que hayas descargado"
+
+msgid "Fast and abstinence days for your tradition, with a month view"
+msgstr "Días de ayuno y abstinencia de tu tradición, con vista del mes"
+
+msgid "What happened on this day"
+msgstr "Qué pasó un día como hoy"
+
+msgid "What you have"
+msgstr "Lo que tienes"
+
+msgid "How many Bibles and commentaries, at the bottom"
+msgstr "Cuántas Biblias y comentarios, al final"
+
+msgid "has no part of its own on verse"
+msgstr "no tiene una parte propia sobre el versículo"
+
+msgid "This is the part before it, which may go on to it."
+msgstr "Esta es la parte anterior, que quizá llega hasta él."
+
+msgid "Copy with reference"
+msgstr "Copiar con la referencia"
+
+msgid "Copy the text"
+msgstr "Copiar el texto"
+
+msgid "Highlight…"
+msgstr "Resaltar…"
+
+msgid "Follow the verse"
+msgstr "Seguir el versículo"
+
+msgid "The books as printed in most English Bibles, Genesis to Revelation."
+msgstr "Los libros como en la mayoría de las Biblias, de Génesis a Apocalipsis."
+
+msgid "Books placed by when their events happen, so Job sits with the patriarchs and the prophets sit inside the kings."
+msgstr "Los libros según cuándo ocurren sus hechos: Job está con los patriarcas y los profetas entre los reyes."
+
+msgid "Books placed by when they were written, using traditional dates, in six eras from Moses to the apostles."
+msgstr "Los libros según cuándo se escribieron, con las fechas tradicionales, en seis épocas de Moisés a los apóstoles."
+
+msgid "Books grouped by who traditionally wrote them: Moses, David, Solomon, the prophets, Luke, John, Paul and others."
+msgstr "Los libros agrupados por quien los escribió según la tradición: Moisés, David, Salomón, los profetas, Lucas, Juan, Pablo y otros."
+
+msgid "Books grouped by the language they were first written in: Hebrew, Hebrew with Aramaic chapters, and Greek."
+msgstr "Los libros agrupados por la lengua en que se escribieron: hebreo, hebreo con capítulos en arameo, y griego."
+
+msgid "Books grouped by kind: law, history, poetry and wisdom, prophets, apocalyptic, gospels, letters."
+msgstr "Los libros agrupados por tipo: ley, historia, poesía y sabiduría, profetas, apocalíptica, evangelios, cartas."
+
+msgid "The Jewish order of the Hebrew Bible (Torah, Prophets, Writings), then the New Testament."
+msgstr "El orden judío de la Biblia hebrea (Torá, Profetas, Escritos) y después el Nuevo Testamento."
+
+msgid "The books with the most cross-references in total come first."
+msgstr "Primero los libros con más referencias cruzadas en total."
+
+msgid "Books ranked by how densely they are cross-referenced for their length, so short, much-quoted books rise to the top."
+msgstr "Los libros según cuántas referencias tienen para su longitud, así que suben los cortos y muy citados."
+
+msgid "The longest books (by verses) first."
+msgstr "Primero los libros más largos (por versículos)."
+
+msgid "Every chapter sorted by what kind of writing it is: songs and poems, parables, prayers, sermons, genealogies, law, visions, wisdom, prophecy, letters and narrative."
+msgstr "Cada capítulo según su tipo de escrito: cantos y poemas, parábolas, oraciones, sermones, genealogías, ley, visiones, sabiduría, profecía, cartas y relato."
+
+msgid "Books grouped by the world they come from: Egypt and the wilderness, Canaan, Assyria, Babylon and Persia, Roman Judea, the Greco-Roman cities."
+msgstr "Los libros agrupados por el mundo del que vienen: Egipto y el desierto, Canaán, Asiria, Babilonia y Persia, la Judea romana, las ciudades grecorromanas."
+
+msgid "Chronological"
+msgstr "Cronológico"
+
+msgid "Author"
+msgstr "Autor"
+
+msgid "Original language"
+msgstr "Lengua original"
+
+msgid "Genre"
+msgstr "Género"
+
+msgid "Densest"
+msgstr "Más densos"
+
+msgid "Sankey"
+msgstr "Sankey"
+
+msgid "One verse in the centre. The first ring holds every verse it cross-references, the second what those reference, and the third one step further: pull one thread and see everything tied to it. A verse's angle is its place in the Bible, its colour its part of the Bible. Click a verse to centre it."
+msgstr "Un versículo en el centro. El primer anillo tiene todos los versículos a los que remite, el segundo aquellos a los que remiten estos, y el tercero un paso más: tira de un hilo y verás todo lo que está unido a él. El ángulo de un versículo es su lugar en la Biblia, y su color, la parte de la Biblia. Haz clic en un versículo para centrarlo."
+
+msgid "Old Testament books on the left, New Testament books on the right, joined by bands as wide as the cross-references between them, so you see which Old Testament books the New leans on. Click a book to follow its bands."
+msgstr "Los libros del Antiguo Testamento a la izquierda y los del Nuevo a la derecha, unidos por bandas tan anchas como las referencias cruzadas entre ellos, para ver en qué libros del Antiguo se apoya el Nuevo. Haz clic en un libro para seguir sus bandas."
+
+msgid "Four axes from the centre (Law and history, Poetry and prophets, Gospels and Acts, Letters and Revelation), each book a point along its axis, earlier books nearer the centre. Curves join books in different parts, so you see which kinds of writing talk to which without a hairball. Click a book."
+msgstr "Cuatro ejes desde el centro (Ley e historia, Poesía y profetas, Evangelios y Hechos, Cartas y Apocalipsis), con cada libro como un punto de su eje y los primeros más cerca del centro. Las curvas unen libros de partes distintas, para ver qué tipos de escrito se hablan entre sí sin un enredo. Haz clic en un libro."
+
+msgid "once"
+msgstr "una vez"
+
+msgid "BC"
+msgstr "a. C."
+
+msgid "AD"
+msgstr "d. C."
+
+msgid "BC | AD"
+msgstr "a. C. | d. C."

@@ -110,7 +110,7 @@ pub fn accent(colour: &str, dark: bool) -> (String, String) {
 /// The liturgical colour of today.
 pub fn colour_today(tradition: &str) -> &'static str {
     let trad = bible_core::churchyear::Tradition::from_name(tradition);
-    bible_core::churchyear::day_info(chrono::Local::now().date_naive(), trad).colour.name()
+    bible_core::churchyear::day_info(crate::clock::today(), trad).colour.name()
 }
 
 /// The desktop's accent, where it tells (libadwaita 1.6); else GNOME's blue.

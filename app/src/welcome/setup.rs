@@ -431,6 +431,16 @@ pub fn bible_page(f: &Rc<Flow>, links: bool) -> adw::NavigationPage {
     let ff = f.clone();
     // (its list comes from the same places as the Bibles)
     other.connect_clicked(move |_| once_warned(&ff, |f| f.nav.push(&other_page(f))));
+    let file = quiet(&t("A Bible from a file or a USB stick…"), "setup-file");
+    file.set_tooltip_text(Some(&t("One saved from this app on another computer, or a SWORD module. Nothing is downloaded")));
+    left(&file);
+    ways.append(&file);
+    let ff = f.clone();
+    file.connect_clicked(move |b| {
+        let win = b.root().and_downcast::<gtk::Window>();
+        let f = ff.clone();
+        crate::carry::ask(&ff.ctx, win.as_ref(), move |came| from_file(&f, came));
+    });
     if links {
         let bring = quiet(&t("I’m coming from another Bible app…"), "setup-bring");
         bring.set_tooltip_text(Some(&t("Bring your notes over from e-Sword, theWord, MySword, Xiphos or BibleTime")));
@@ -466,6 +476,32 @@ pub fn bible_page(f: &Rc<Flow>, links: bool) -> adw::NavigationPage {
     let ff = f.clone();
     past.connect_clicked(move |_| ff.nav.push(&look_page(&ff)));
     p
+}
+
+/// Files were picked on the first page: their Bible is the one that opens, and
+/// it's on to the look, since a devotional would have to be downloaded.
+fn from_file(f: &Rc<Flow>, came: crate::carry::Came) {
+    let bible = match came {
+        Ok(names) => {
+            let lib = f.ctx.lib();
+            let bible = lib.modules.iter().find(|m| m.kind == Kind::Bible && names.iter().any(|n| m.name.eq_ignore_ascii_case(n)));
+            Ok(bible.map(|m| (m.name.clone(), m.description())))
+        }
+        Err(e) => Err(e),
+    };
+    let words = match bible {
+        Ok(Some((name, title))) => {
+            *f.getting.bible.borrow_mut() = Some(name.clone());
+            f.ctx.config.borrow_mut().bible = name;
+            f.ctx.save_config();
+            f.nav.push(&look_page(f));
+            t("{} is here.").replace("{}", &title)
+        }
+        Ok(None) => t("It’s added, but there’s no Bible in it."),
+        Err(e) => format!("{} {e}", t("Couldn’t add it:")),
+    };
+    f.getting.say(&words, None);
+    f.ctx.say(&words);
 }
 
 /// Every Bible the sources have, the person's own language first.
@@ -805,6 +841,27 @@ mod tests {
                 std::thread::sleep(std::time::Duration::from_millis(10));
             }
             assert!(!has_text(&page, "Nothing by that name. Try the language, or part of the title."));
+            win.destroy();
+        });
+    }
+
+    /// The owner: "startup import from USB": no internet, a Bible all the same.
+    #[test]
+    fn a_bible_from_a_file_is_the_one_that_opens() {
+        gtk_test(|| {
+            let (ctx, f, win) = started();
+            let page = on(&f).1;
+            assert!(button(&page, "setup-file").is_visible());
+            from_file(&f, Err("This zip has no SWORD module in it".into()));
+            assert_eq!(on(&f).0, "setup-bible", "still where you choose");
+            assert!(f.getting.label.label().contains("no SWORD module"));
+            from_file(&f, Ok(vec!["testdict".into()]));
+            assert_eq!(on(&f).0, "setup-bible", "a dictionary isn't a Bible");
+            // (the file's name is in small letters, the Bible's isn't)
+            let web = ctx.lib().get("engWEB2015eb").map(|m| m.name.clone()).expect("the tests' WEB");
+            from_file(&f, Ok(vec![web.to_lowercase()]));
+            assert_eq!(on(&f).0, "setup-look");
+            assert_eq!(ctx.config.borrow().bible, web);
             win.destroy();
         });
     }

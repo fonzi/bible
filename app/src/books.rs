@@ -115,7 +115,7 @@ impl Books {
             self.cats.append(&row);
             row
         };
-        let all = add("All", None);
+        let all = add(crate::i18n::ts("All"), None);
         let mut sel = all;
         // ours, always there: who's in the Bible, and their families
         let at = self.sides.visible_child_name().map(|n| n.to_string()).unwrap_or_default();
@@ -182,7 +182,7 @@ impl Books {
         let list_tv = adw::ToolbarView::new();
         let lh = adw::HeaderBar::new();
         lh.pack_start(&sidebar_button(ctx));
-        lh.set_title_widget(Some(&adw::WindowTitle::new("Reading room", "")));
+        lh.set_title_widget(Some(&adw::WindowTitle::new(crate::i18n::ts("Reading room"), "")));
         let more = gtk::Button::builder()
             .child(
                 &adw::ButtonContent::builder()
@@ -467,11 +467,11 @@ impl Books {
         };
         *self.current.borrow_mut() = Some(m.clone());
         self.title.set_title(&m.description());
-        self.title.set_subtitle(match m.kind {
+        self.title.set_subtitle(crate::i18n::ts(match m.kind {
             Kind::Devotional => "Devotional",
             Kind::Lexicon => "Dictionary",
             _ => "Book",
-        });
+        }));
         self.toc_search.set_text("");
         self.fill_toc();
         let pos = if let Some(gb) = m.genbook() {
@@ -481,7 +481,7 @@ impl Books {
                 .unwrap_or(0);
             Pos::Book(idx)
         } else if let Some(ld) = m.ld() {
-            let today = chrono::Local::now();
+            let today = crate::clock::today();
             let k = match key {
                 Some("today") | None if m.kind == Kind::Devotional => format!(
                     "{:02}.{:02}",
@@ -727,12 +727,12 @@ impl Section for Books {
                 continue;
             }
             let g = adw::PreferencesGroup::builder()
-                .title(title)
-                .description(match kind {
+                .title(crate::i18n::t(title))
+                .description(crate::i18n::t(match kind {
                     Kind::Book => "Classic works to read straight through or dip into",
                     Kind::Devotional => "Each opens to today’s entry",
                     _ => "Look up a word; the Bible links here from Strong’s numbers",
-                })
+                }))
                 .build();
             for m in ms {
                 // the module's own description, first sentence, cleaned of RTF

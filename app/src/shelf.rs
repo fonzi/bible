@@ -161,7 +161,7 @@ pub fn all(from: From, kind: Kind) -> Vec<One> {
                 .map(|e| {
                     let key = event_key(e, from);
                     let k = key.clone();
-                    One { key, title: e.title.clone(), says: format!("{} · “{}”", bible_core::timeline::span(e.start, e.end(), e.approx), art(e)), sure: true, get: Arc::new(move || crate::wiki::fetch_titled(&k, from, art(e)).map(|_| true)) }
+                    One { key, title: e.title.clone(), says: format!("{} · “{}”", crate::i18n::years(&bible_core::timeline::span(e.start, e.end(), e.approx)), art(e)), sure: true, get: Arc::new(move || crate::wiki::fetch_titled(&k, from, art(e)).map(|_| true)) }
                 })
                 .collect()
         }

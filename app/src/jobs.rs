@@ -262,6 +262,9 @@ pub fn run<T, E: ToString>(key: &str, name: &str, icon: &'static str, takes: Opt
 
 /// How much room there is where downloads are kept.
 fn room() -> Option<u64> {
+    if crate::clock::is_still() {
+        return Some(100_000_000_000);
+    }
     let mut d = dirs::data_dir()?;
     while !d.exists() {
         d = d.parent()?.to_path_buf();

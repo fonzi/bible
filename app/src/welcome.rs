@@ -248,7 +248,7 @@ pub(crate) fn flow(ctx: &Rc<Ctx>) -> Rc<Flow> {
         .content_width(WIDTH)
         .content_height(HEIGHT)
         .child(&whole)
-        .title("Welcome to Bible")
+        .title(crate::i18n::t("Welcome to Bible"))
         .build();
     dialog.set_widget_name("welcome");
     let docs = dirs::document_dir().or_else(|| dirs::home_dir().map(|h| h.join("Documents"))).unwrap_or_default();
@@ -329,7 +329,7 @@ pub(crate) fn page(title: &str, heading: &str, line: &str, body: &gtk::Widget, b
 pub(crate) fn guide_button(f: &Rc<Flow>) -> gtk::Button {
     let g = gtk::Button::with_label(&crate::i18n::t("Show Me Around"));
     g.set_widget_name("welcome-guide");
-    g.set_tooltip_text(Some("Five short steps around the app"));
+    g.set_tooltip_text(Some(&crate::i18n::t("Five short steps around the app")));
     g.set_valign(gtk::Align::Center);
     let (c, d) = (f.ctx.clone(), f.dialog.clone());
     g.connect_clicked(move |_| {
@@ -384,7 +384,7 @@ pub(crate) fn find_page(f: &Rc<Flow>) -> adw::NavigationPage {
     let body = gtk::Box::new(gtk::Orientation::Vertical, 18);
     let looking = gtk::Box::new(gtk::Orientation::Horizontal, 12);
     looking.append(&crate::loader::new(24));
-    looking.append(&gtk::Label::new(Some("Looking on this computer…")));
+    looking.append(&gtk::Label::new(Some(&crate::i18n::t("Looking on this computer…"))));
     body.append(&looking);
     let found_list = gtk::ListBox::new();
     found_list.add_css_class("boxed-list");
@@ -392,30 +392,30 @@ pub(crate) fn find_page(f: &Rc<Flow>) -> adw::NavigationPage {
     found_list.set_visible(false);
     body.append(&found_list);
     let none = adw::StatusPage::builder()
-        .title("Nothing found yet")
-        .description("Is Windows still on this computer? Open its drive in Files, then look again. Or choose the folder: it\u{2019}s usually e-Sword or The Word, in your Windows Documents.")
+        .title(crate::i18n::t("Nothing found yet"))
+        .description(crate::i18n::t("Is Windows still on this computer? Open its drive in Files, then look again. Or choose the folder: it’s usually e-Sword or The Word, in your Windows Documents."))
         .build();
     none.add_css_class("compact");
     none.set_visible(false);
     body.append(&none);
 
-    let more = adw::PreferencesGroup::builder().title("Not on the list?").build();
+    let more = adw::PreferencesGroup::builder().title(crate::i18n::t("Not on the list?")).build();
     let other = adw::ActionRow::builder()
-        .title("It's on a USB stick or in another folder")
-        .subtitle("Pick the folder the files are in")
+        .title(crate::i18n::t("It's on a USB stick or in another folder"))
+        .subtitle(crate::i18n::t("Pick the folder the files are in"))
         .build();
-    let choose = gtk::Button::with_label("Choose…");
+    let choose = gtk::Button::with_label(&crate::i18n::t("Choose…"));
     choose.set_valign(gtk::Align::Center);
     choose.set_widget_name("find-choose");
     other.add_suffix(&choose);
     more.add(&other);
     let still = adw::ExpanderRow::builder()
-        .title("I'm still on Windows")
-        .subtitle("Copy your files to a USB stick before you switch")
+        .title(crate::i18n::t("I'm still on Windows"))
+        .subtitle(crate::i18n::t("Copy your files to a USB stick before you switch"))
         .build();
     let how = adw::ActionRow::builder()
-        .title("Copy your whole e-Sword, theWord or MySword folder to a USB stick, then choose it here.")
-        .subtitle("Not sure where it is? On Windows, search for files ending in .notx (e-Sword's notes), .twm (theWord) or .mybible (MySword).")
+        .title(crate::i18n::t("Copy your whole e-Sword, theWord or MySword folder to a USB stick, then choose it here."))
+        .subtitle(crate::i18n::t("Not sure where it is? On Windows, search for files ending in .notx (e-Sword's notes), .twm (theWord) or .mybible (MySword)."))
         .build();
     how.set_title_lines(0);
     how.set_subtitle_lines(0);
@@ -424,7 +424,7 @@ pub(crate) fn find_page(f: &Rc<Flow>) -> adw::NavigationPage {
     body.append(&more);
     body.append(&note(COPYRIGHT));
 
-    let next = gtk::Button::with_label("Continue");
+    let next = gtk::Button::with_label(&crate::i18n::t("Continue"));
     next.set_widget_name("find-continue");
     next.set_sensitive(false);
     let p = page(
@@ -468,8 +468,8 @@ pub(crate) fn find_page(f: &Rc<Flow>) -> adw::NavigationPage {
                 }
                 looking.set_visible(false);
                 let Ok((gs, parts)) = res else {
-                    none.set_title("The search stopped");
-                    none.set_description(Some("One of the files couldn't be read. Choose the folder with your notes below, or send a problem report from Preferences."));
+                    none.set_title(&crate::i18n::t("The search stopped"));
+                    none.set_description(Some(&crate::i18n::t("One of the files couldn't be read. Choose the folder with your notes below, or send a problem report from Preferences.")));
                     none.set_visible(true);
                     return;
                 };
@@ -481,7 +481,7 @@ pub(crate) fn find_page(f: &Rc<Flow>) -> adw::NavigationPage {
     show(None);
     let (s, d) = (show.clone(), f.dialog.clone());
     choose.connect_clicked(move |_| {
-        let fd = gtk::FileDialog::builder().title("Choose the folder with your Bible study").modal(true).build();
+        let fd = gtk::FileDialog::builder().title(crate::i18n::t("Choose the folder with your Bible study")).modal(true).build();
         let s = s.clone();
         let win = d.root().and_downcast::<gtk::Window>();
         fd.select_folder(win.as_ref(), gio::Cancellable::NONE, move |r| {
@@ -537,10 +537,10 @@ fn closed_partitions(f: &Rc<Flow>, more: &adw::PreferencesGroup, parts: &[bible_
             .name(&p.device)
             .use_markup(false)
             .title(format!("Another Windows drive, {}", partition_name(p)))
-            .subtitle("It isn't open yet. We'll open it read-only and look only where e-Sword, theWord and MySword keep their files.")
+            .subtitle(crate::i18n::t("It isn't open yet. We'll open it read-only and look only where e-Sword, theWord and MySword keep their files."))
             .build();
         row.set_subtitle_lines(0);
-        let look = gtk::Button::with_label("Look there");
+        let look = gtk::Button::with_label(&crate::i18n::t("Look there"));
         look.set_valign(gtk::Align::Center);
         row.add_suffix(&look);
         let (dev, ff, r) = (p.device.clone(), f.clone(), row.clone());
@@ -560,7 +560,7 @@ fn closed_partitions(f: &Rc<Flow>, more: &adw::PreferencesGroup, parts: &[bible_
                     ff.nav.push(&find_page(&ff));
                 } else {
                     b.set_sensitive(true);
-                    r.set_subtitle("Couldn't open it. Open it in Files first, then try again.");
+                    r.set_subtitle(&crate::i18n::t("Couldn't open it. Open it in Files first, then try again."));
                 }
             });
         });
@@ -603,17 +603,17 @@ fn copy_page(f: &Rc<Flow>) -> adw::NavigationPage {
         }
     };
     set_dest(&f.dest.borrow());
-    let change = gtk::Button::with_label("Change…");
+    let change = gtk::Button::with_label(&crate::i18n::t("Change…"));
     change.set_valign(gtk::Align::Center);
     dest_row.add_suffix(&change);
     where_.add(&dest_row);
     body.append(&where_);
     let backup = adw::PreferencesGroup::builder()
-        .title("Keep a backup of your own too")
-        .description("Before you erase Windows or its drive, copy your e-Sword, theWord or MySword folder to a USB stick or another computer. Keep that backup until you've opened your notes here and checked they're all there.")
+        .title(crate::i18n::t("Keep a backup of your own too"))
+        .description(crate::i18n::t("Before you erase Windows or its drive, copy your e-Sword, theWord or MySword folder to a USB stick or another computer. Keep that backup until you've opened your notes here and checked they're all there."))
         .build();
     body.append(&backup);
-    let go = gtk::Button::with_label("Make the Copy");
+    let go = gtk::Button::with_label(&crate::i18n::t("Make the Copy"));
     go.set_widget_name("copy-go");
     let p = page(
         "Bring your Bible study over",
@@ -625,7 +625,7 @@ fn copy_page(f: &Rc<Flow>) -> adw::NavigationPage {
     );
     let (ff, sd) = (f.clone(), Rc::new(set_dest));
     change.connect_clicked(move |b| {
-        let fd = gtk::FileDialog::builder().title("Where should the copy go?").modal(true).build();
+        let fd = gtk::FileDialog::builder().title(crate::i18n::t("Where should the copy go?")).modal(true).build();
         let (ff, sd) = (ff.clone(), sd.clone());
         let win = b.root().and_downcast::<gtk::Window>();
         fd.select_folder(win.as_ref(), gio::Cancellable::NONE, move |r| {
@@ -641,7 +641,7 @@ fn copy_page(f: &Rc<Flow>) -> adw::NavigationPage {
     let ff = f.clone();
     go.connect_clicked(move |b| {
         b.set_sensitive(false);
-        b.set_label("Copying…");
+        b.set_label(&crate::i18n::t("Copying…"));
         let (ff, b, files) = (ff.clone(), b.clone(), files.clone());
         let dest = ff.dest.borrow().clone();
         glib::spawn_future_local(async move {
@@ -664,18 +664,18 @@ fn copy_page(f: &Rc<Flow>) -> adw::NavigationPage {
                     *ff.lost.borrow_mut() = lost;
                     // ready again, for coming back to this page
                     b.set_sensitive(true);
-                    b.set_label("Make the Copy");
+                    b.set_label(&crate::i18n::t("Make the Copy"));
                     ff.nav.push(&review_page(&ff));
                 }
                 Ok(Err(e)) => {
                     b.set_sensitive(true);
-                    b.set_label("Make the Copy");
+                    b.set_label(&crate::i18n::t("Make the Copy"));
                     ff.ctx.toast(&format!("Couldn't make the copy: {e}"));
                 }
                 Err(_) => {
                     b.set_sensitive(true);
-                    b.set_label("Make the Copy");
-                    ff.ctx.toast("Couldn't make the copy: one of the files can't be read");
+                    b.set_label(&crate::i18n::t("Make the Copy"));
+                    ff.ctx.toast(&crate::i18n::t("Couldn't make the copy: one of the files can't be read"));
                 }
             }
         });
@@ -708,7 +708,7 @@ fn review_page(f: &Rc<Flow>) -> adw::NavigationPage {
     let books: Vec<&Found> = copied.iter().filter(|x| !x.kind.is_own_work() && !x.locked).collect();
     let locked = copied.iter().filter(|x| x.locked).count();
     let body = gtk::Box::new(gtk::Orientation::Vertical, 18);
-    let mine = adw::PreferencesGroup::builder().title("Your own work").build();
+    let mine = adw::PreferencesGroup::builder().title(crate::i18n::t("Your own work")).build();
     let mut ticks: Vec<(Kind, gtk::CheckButton)> = vec![];
     for k in [Kind::StudyNotes, Kind::TopicNotes, Kind::Journal, Kind::PrayerList, Kind::MemoryVerses, Kind::VerseList] {
         let these: Vec<Found> = own.iter().filter(|x| x.kind == k).cloned().collect();
@@ -731,7 +731,7 @@ fn review_page(f: &Rc<Flow>) -> adw::NavigationPage {
         ticks.push((k, tick));
     }
     if ticks.is_empty() {
-        let row = adw::ActionRow::builder().title("No notes of your own in these files").build();
+        let row = adw::ActionRow::builder().title(crate::i18n::t("No notes of your own in these files")).build();
         mine.add(&row);
     }
     if !empty.is_empty() {
@@ -749,8 +749,8 @@ fn review_page(f: &Rc<Flow>) -> adw::NavigationPage {
     let mut asked: Vec<(Found, gtk::CheckButton)> = vec![];
     if copied.iter().any(maybe_own) {
         let g = adw::PreferencesGroup::builder()
-            .title("Did you write any of these?")
-            .description("theWord doesn't say which of its books are your own. Tick the ones you wrote, and their notes come over too.")
+            .title(crate::i18n::t("Did you write any of these?"))
+            .description(crate::i18n::t("theWord doesn't say which of its books are your own. Tick the ones you wrote, and their notes come over too."))
             .build();
         for b in copied.iter().filter(|x| maybe_own(x)) {
             let row = adw::ActionRow::builder()
@@ -768,15 +768,15 @@ fn review_page(f: &Rc<Flow>) -> adw::NavigationPage {
         body.append(&g);
     }
     if !books.is_empty() || locked > 0 {
-        let others = adw::PreferencesGroup::builder().title("Bibles, commentaries and dictionaries").build();
+        let others = adw::PreferencesGroup::builder().title(crate::i18n::t("Bibles, commentaries and dictionaries")).build();
         if !books.is_empty() {
             let owned: Vec<Found> = books.iter().map(|x| (*x).clone()).collect();
             let row = adw::ActionRow::builder()
                 .title(summary(&owned).replace(" · ", ", "))
-                .subtitle("These stay where they are for now: bringing Bibles and books over comes in a later version. Many have free copies in Downloads.")
+                .subtitle(crate::i18n::t("These stay where they are for now: bringing Bibles and books over comes in a later version. Many have free copies in Downloads."))
                 .build();
             row.set_subtitle_lines(0);
-            let dl = gtk::Button::with_label("Open Downloads");
+            let dl = gtk::Button::with_label(&crate::i18n::t("Open Downloads"));
             dl.set_valign(gtk::Align::Center);
             let (c, d) = (f.ctx.clone(), f.dialog.clone());
             dl.connect_clicked(move |_| {
@@ -789,7 +789,7 @@ fn review_page(f: &Rc<Flow>) -> adw::NavigationPage {
         if locked > 0 {
             let row = adw::ActionRow::builder()
                 .title(format!("{} locked by their publisher", count(locked, "book", "books")))
-                .subtitle("Bible never unlocks them. Many have free copies in Downloads.")
+                .subtitle(crate::i18n::t("Bible never unlocks them. Many have free copies in Downloads."))
                 .build();
             row.set_subtitle_lines(0);
             others.add(&row);
@@ -797,7 +797,7 @@ fn review_page(f: &Rc<Flow>) -> adw::NavigationPage {
         body.append(&others);
     }
     body.append(&note(COPYRIGHT));
-    let go = gtk::Button::with_label("Bring It Over");
+    let go = gtk::Button::with_label(&crate::i18n::t("Bring It Over"));
     go.set_widget_name("review-go");
     let all: Vec<gtk::CheckButton> = ticks.iter().map(|t| t.1.clone()).chain(asked.iter().map(|t| t.1.clone())).collect();
     go.set_sensitive(all.iter().any(|t| t.is_active()));
@@ -816,7 +816,7 @@ fn review_page(f: &Rc<Flow>) -> adw::NavigationPage {
     let ff = f.clone();
     go.connect_clicked(move |b| {
         b.set_sensitive(false);
-        b.set_label("Bringing it over…");
+        b.set_label(&crate::i18n::t("Bringing it over…"));
         let kinds: Vec<Kind> = ticks.iter().filter(|(_, t)| t.is_active()).map(|(k, _)| *k).collect();
         let mut files: Vec<Found> = own.iter().filter(|x| kinds.contains(&x.kind)).cloned().collect();
         files.extend(asked.iter().filter(|(_, t)| t.is_active()).map(|(b, _)| as_own(b)));
@@ -840,11 +840,11 @@ fn done_page(f: &Rc<Flow>, b: &Brought, notes_dir: &Path) -> adw::NavigationPage
     let body = gtk::Box::new(gtk::Orientation::Vertical, 18);
     let g = adw::PreferencesGroup::new();
     let files = adw::ActionRow::builder()
-        .title("Your notes are plain files you own")
+        .title(crate::i18n::t("Your notes are plain files you own"))
         .subtitle(format!("In {}. They open in any text editor, and in Obsidian.", notes_dir.display()))
         .build();
     files.set_subtitle_lines(0);
-    let open = gtk::Button::with_label("Open Folder");
+    let open = gtk::Button::with_label(&crate::i18n::t("Open Folder"));
     open.set_valign(gtk::Align::Center);
     let (c, d) = (f.ctx.clone(), notes_dir.to_path_buf());
     open.connect_clicked(move |_| c.launch(&d));
@@ -852,7 +852,7 @@ fn done_page(f: &Rc<Flow>, b: &Brought, notes_dir: &Path) -> adw::NavigationPage
     g.add(&files);
     body.append(&g);
     if !b.failed.is_empty() {
-        let bad = adw::PreferencesGroup::builder().title("Couldn't bring these over").build();
+        let bad = adw::PreferencesGroup::builder().title(crate::i18n::t("Couldn't bring these over")).build();
         for e in &b.failed {
             let r = adw::ActionRow::builder().title(e.as_str()).use_markup(false).build();
             r.set_title_lines(0);
@@ -865,7 +865,7 @@ fn done_page(f: &Rc<Flow>, b: &Brought, notes_dir: &Path) -> adw::NavigationPage
         let still = adw::PreferencesGroup::new();
         let row = adw::ActionRow::builder()
             .title(format!("Not brought over: {}", summary(&left)))
-            .subtitle("They're where they were. Bringing your own Bibles and commentaries over comes in a later version. Many have free copies in Downloads.")
+            .subtitle(crate::i18n::t("They're where they were. Bringing your own Bibles and commentaries over comes in a later version. Many have free copies in Downloads."))
             .use_markup(false)
             .build();
         row.set_title_lines(0);

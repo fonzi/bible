@@ -973,7 +973,7 @@ fn rounded(cr: &cairo::Context, x: f64, y: f64, w: f64, h: f64, r: f64) {
 
 /// A book's English name from its OSIS code.
 fn book_name(osis: &str) -> String {
-    bible_core::v11n::system("KJV").book(osis).map(|b| b.name.clone()).unwrap_or_else(|| osis.to_string())
+    bible_core::Ref::new(osis, 1, 0).book_name()
 }
 
 #[cfg(test)]

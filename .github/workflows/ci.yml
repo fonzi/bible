@@ -52,6 +52,30 @@ jobs:
           desktop-file-validate data/io.github.fonzi.Bible.desktop
           appstreamcli validate --no-net --explain data/io.github.fonzi.Bible.metainfo.xml
 
+  # each page, and what opens on it, is as it's meant to look: dot for dot
+  # (tests/golden). What differs is kept with the run, to look at.
+  golden:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      RUSTFLAGS: -C link-arg=-fuse-ld=mold
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/linux-deps
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: linux
+          save-if: false
+      - name: Golden pictures
+        run: GOLDEN_OUT=$PWD/golden-out scripts/golden.sh
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: golden-pictures-that-differ
+          path: golden-out
+          retention-days: 7
+
   # how much of the code the tests run; fails when it drops below the floor.
   # Raise COVERAGE_FLOOR as coverage grows, never lower it.
   coverage:

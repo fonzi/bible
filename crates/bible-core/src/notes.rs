@@ -93,7 +93,7 @@ impl NotesStore {
             Some(i) => (i + 1, kjv.books[i].name.clone()),
             None => (
                 sys.book_index(book).map(|i| i + 1).unwrap_or(99),
-                Ref::new(book, 1, 0).book_name(),
+                Ref::new(book, 1, 0).english_name(),
             ),
         };
         let width = if kjv.book(book).map(|b| b.chapters()).unwrap_or(0) >= 100 {

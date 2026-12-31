@@ -7,8 +7,10 @@ mod about;
 mod accent;
 mod audio;
 mod bookmarks;
+mod clock;
 mod books;
 mod config;
+mod carry;
 mod children;
 mod crossrefs;
 mod crossrefs_data;
@@ -28,6 +30,7 @@ mod log;
 mod map;
 mod mpris;
 mod fresh;
+mod state;
 mod statusbar;
 mod stories;
 mod studies;
@@ -75,6 +78,8 @@ mod xrefflow;
 #[cfg(test)]
 mod architecture;
 #[cfg(test)]
+mod golden;
+#[cfg(test)]
 mod testutil;
 #[cfg(test)]
 mod walks;
@@ -85,6 +90,8 @@ use std::rc::Rc;
 
 thread_local! {
     static CTX: RefCell<Option<Rc<ctx::Ctx>>> = const { RefCell::new(None) };
+    /// opened from a state file: it runs on its own, and shows it
+    static STATE: RefCell<Option<state::State>> = const { RefCell::new(None) };
     /// the last run ended in a crash, and its report wasn't offered yet
     static CRASHED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
@@ -114,6 +121,10 @@ fn ensure_window(app: &adw::Application) -> Rc<ctx::Ctx> {
     }
     let c = window::build(app, true);
     CTX.with(|cell| *cell.borrow_mut() = Some(c.clone()));
+    if let Some(s) = STATE.with(|s| s.borrow().clone()) {
+        s.show(&c);
+        return c;
+    }
     welcome_if_new(&c);
     c
 }
@@ -204,6 +215,25 @@ fn main() -> gtk::glib::ExitCode {
         println!("{}", config::Config::load().notes_dir.display());
         return gtk::glib::ExitCode::SUCCESS;
     }
+    // how the app stands, to a file or from one
+    let after = |flag: &str| std::env::args().skip_while(|a| a != flag).nth(1).map(std::path::PathBuf::from);
+    if let Some(file) = after("--save-state") {
+        let s = serde_json::to_string_pretty(&state::State::of(&config::Config::load())).unwrap_or_default();
+        if let Err(e) = std::fs::write(&file, s + "\n") {
+            eprintln!("{}: {e}", file.display());
+            return gtk::glib::ExitCode::FAILURE;
+        }
+        return gtk::glib::ExitCode::SUCCESS;
+    }
+    if let Some(file) = after("--state") {
+        match state::State::read(&file).and_then(|s| s.begin().map(|_| s)) {
+            Ok(s) => STATE.with(|x| *x.borrow_mut() = Some(s)),
+            Err(e) => {
+                eprintln!("{}: {e}", file.display());
+                return gtk::glib::ExitCode::FAILURE;
+            }
+        }
+    }
     // test mode: an empty profile of its own, before anything looks up a folder
     let args: Vec<String> = std::env::args().collect();
     if fresh::wanted(&args) {
@@ -221,7 +251,7 @@ fn main() -> gtk::glib::ExitCode {
     // elsewhere GLib warns "win32 session dbus binary not found" and the
     // like, so each launch simply runs on its own.
     // (test mode runs on its own too, beside a normal window if one is open)
-    let flags = if cfg!(target_os = "linux") && !fresh::active() {
+    let flags = if cfg!(target_os = "linux") && !fresh::active() && STATE.with(|s| s.borrow().is_none()) {
         gtk::gio::ApplicationFlags::HANDLES_OPEN
     } else {
         gtk::gio::ApplicationFlags::HANDLES_OPEN | gtk::gio::ApplicationFlags::NON_UNIQUE
@@ -238,6 +268,9 @@ fn main() -> gtk::glib::ExitCode {
         "Start like a new install, in an empty profile that isn't kept",
         None,
     );
+    for (name, says) in [("state", "Open as a state file says, leaving your own settings alone"), ("save-state", "Write how the app stands to a file")] {
+        app.add_main_option(name, gtk::glib::Char::from(0), gtk::glib::OptionFlags::NONE, gtk::glib::OptionArg::Filename, says, Some("FILE"));
+    }
     app.connect_startup(|app| {
         // however the app is started: its icon, a bible:// link, a search
         set_up(&config::Config::load());
@@ -258,14 +291,14 @@ fn main() -> gtk::glib::ExitCode {
             sounds::play(&cfg.startup_sound);
         }
         // on Christmas Eve and Day, a greeting once, splash or no splash
-        let today = chrono::Local::now().date_naive();
+        let today = clock::today();
         let feast = if first { splash::feast_today(&cfg, today) } else { None };
         if let Some((_, _)) = &feast {
             let mut c = cfg.clone();
             c.feast_seen = today.format("%Y-%m-%d").to_string();
             c.save();
         }
-        if first && (cfg.splash || feast.is_some()) {
+        if first && (cfg.splash || feast.is_some()) && STATE.with(|s| s.borrow().is_none()) {
             // the splash shows while the window is built behind it
             let a = app.clone();
             let (style, verse, ms) = match feast {

@@ -1,0 +1,325 @@
+//! Golden pictures: each page, and what opens on it, as it's meant to look.
+//! The owner: "take golden screenshots in a golden state, and no deviation".
+//!
+//! tests/golden/states.json lists them: a name, a state (`state.rs`) and what's
+//! done in it, step by step. Each is drawn by day and by night and has to be
+//! tests/golden/<name>-light.webp and -dark.webp, dot for dot.
+//! `scripts/golden.sh` runs them (unpacked to GOLDEN_IN as .png), and shows what
+//! differs; with `--accept` it keeps the new ones.
+
+use crate::testutil::{button, descendants, gtk_test, label_texts, pump};
+use adw::prelude::*;
+use gtk::cairo;
+use std::path::PathBuf;
+use std::time::{Duration, Instant};
+
+#[derive(serde::Deserialize)]
+struct Picture {
+    name: String,
+    #[serde(default)]
+    state: crate::state::State,
+    /// "press Installed", "menu More", "right 16", "until text"… (`act`)
+    #[serde(default)]
+    then: Vec<String>,
+    /// what's in the notes folder: the file, and what it says
+    #[serde(default)]
+    notes: std::collections::BTreeMap<String, String>,
+    #[serde(default)]
+    size: Option<(i32, i32)>,
+}
+
+fn folder() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../tests/golden")
+}
+
+/// All of them, each with what every one has unless it says otherwise.
+fn all() -> Vec<Picture> {
+    let text = std::fs::read_to_string(folder().join("states.json")).unwrap();
+    let base: serde_json::Value = serde_json::from_str(&text).unwrap();
+    let (common, list) = (&base["every"], base["pictures"].as_array().unwrap());
+    list.iter()
+        .map(|p| {
+            let mut p = p.clone();
+            if p["state"].is_null() {
+                p["state"] = serde_json::json!({});
+            }
+            for k in ["day", "passage"] {
+                if p["state"][k].is_null() && !common[k].is_null() {
+                    p["state"][k] = common[k].clone();
+                }
+            }
+            for (k, v) in common["settings"].as_object().unwrap() {
+                if p["state"]["settings"][k].is_null() {
+                    p["state"]["settings"][k] = v.clone();
+                }
+            }
+            serde_json::from_value(p.clone()).unwrap_or_else(|e| panic!("{e}: {p}"))
+        })
+        .collect()
+}
+
+fn wait(ms: u64) {
+    let t = Instant::now();
+    while t.elapsed() < Duration::from_millis(ms) {
+        pump();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// What the window shows, with the menus open over it.
+fn draw(win: &adw::ApplicationWindow) -> cairo::ImageSurface {
+    let (w, h) = (win.width(), win.height());
+    let shot = cairo::ImageSurface::create(cairo::Format::ARgb32, w, h).unwrap();
+    let cr = cairo::Context::new(&shot).unwrap();
+    let paint = |what: &gtk::Widget, w: i32, h: i32| {
+        let s = gtk::Snapshot::new();
+        gtk::WidgetPaintable::new(Some(what)).snapshot(&s, w as f64, h as f64);
+        if let Some(n) = s.to_node() {
+            n.draw(&cr);
+        }
+    };
+    paint(win.upcast_ref(), w, h);
+    for p in descendants(win.upcast_ref()).into_iter().filter_map(|w| w.downcast::<gtk::Popover>().ok()).filter(|p| p.is_mapped()) {
+        let Some(s) = p.surface().and_then(|s| s.downcast::<gtk::gdk::Popup>().ok()) else { continue };
+        cr.save().unwrap();
+        cr.translate(s.position_x() as f64, s.position_y() as f64);
+        paint(p.upcast_ref(), p.width(), p.height());
+        cr.restore().unwrap();
+    }
+    drop(cr);
+    shot
+}
+
+fn bytes(s: &mut cairo::ImageSurface) -> Vec<u8> {
+    s.flush();
+    s.data().unwrap().to_vec()
+}
+
+/// The picture once it stands still: what's worked out behind the page is in.
+fn settled(win: &adw::ApplicationWindow) -> cairo::ImageSurface {
+    let (mut was, mut same, t) = (vec![], 0, Instant::now());
+    loop {
+        wait(150);
+        // (they come and go by the clock)
+        for bar in descendants(win.upcast_ref()).iter().filter(|w| w.is::<gtk::Scrollbar>() && w.has_css_class("overlay-indicator")) {
+            bar.set_opacity(0.0);
+        }
+        let mut s = draw(win);
+        let now = bytes(&mut s);
+        // (a page that says it's at work isn't done, however still it stands)
+        let at_work = descendants(win.upcast_ref()).iter().any(|w| w.is_mapped() && (w.has_css_class("busy-card") || w.is::<gtk::Spinner>()));
+        same = if now == was && !at_work { same + 1 } else { 0 };
+        if same >= 3 {
+            return s;
+        }
+        assert!(t.elapsed().as_secs() < 30, "it never stands still");
+        was = now;
+    }
+}
+
+/// Presses a pointer's button on a widget, wherever that's listened for.
+fn point(w: &gtk::Widget, which: u32, at: (f64, f64)) {
+    let mut on = Some(w.clone());
+    while let Some(o) = on {
+        let list = o.observe_controllers();
+        for g in (0..list.n_items()).filter_map(|i| list.item(i).and_downcast::<gtk::GestureClick>()) {
+            if g.button() == which {
+                let p = w.compute_point(&o, &gtk::graphene::Point::new(at.0 as f32, at.1 as f32)).unwrap();
+                let (x, y) = (p.x() as f64, p.y() as f64);
+                g.emit_by_name::<()>("pressed", &[&1i32, &x, &y]);
+                g.emit_by_name::<()>("released", &[&1i32, &x, &y]);
+                return;
+            }
+        }
+        on = o.parent();
+    }
+    panic!("nothing listens for that on “{}”", w.widget_name());
+}
+
+fn act(ctx: &std::rc::Rc<crate::ctx::Ctx>, win: &adw::ApplicationWindow, step: &str) {
+    let root: gtk::Widget = win.clone().upcast();
+    let (what, on) = step.split_once(' ').unwrap_or((step, ""));
+    let seen = || descendants(&root).into_iter().filter(|w| w.is_mapped());
+    // by its name in the code, or by its tooltip ("More: copy it…" is "More")
+    let called = |w: &gtk::Widget| w.widget_name() == on || w.tooltip_text().is_some_and(|t| t.split([':', '(']).next().map(str::trim) == Some(on));
+    let missing = || -> ! { panic!("“{step}”: not there. On the page: {:?}", label_texts(&root)) };
+    match what {
+        "go" => ctx.go(on),
+        "view" => ctx.show_xref_view(on.parse().ok()),
+        "read" => {
+            ctx.open_ref(&bible_core::refs::parse(on).unwrap_or_else(|| missing()));
+        }
+        "welcome" => crate::welcome::show_welcome(ctx),
+        "word" => ctx.open_word_study(on),
+        "person" => ctx.open_character(on.parse().unwrap()),
+        "press" => {
+            if let Some(t) = seen().filter(called).find_map(|w| w.downcast::<gtk::ToggleButton>().ok()) {
+                t.set_active(!t.is_active());
+                wait(250);
+                return;
+            }
+            let by_name = seen().filter(called).find_map(|w| w.downcast::<gtk::Button>().ok());
+            if let Some(b) = by_name.or_else(|| button(&root, on).filter(|b| b.is_mapped())) {
+                b.emit_clicked();
+            } else if let Some(e) = seen().filter_map(|w| w.downcast::<adw::ExpanderRow>().ok()).find(|e| e.title() == on) {
+                e.set_expanded(true);
+            } else {
+                let row = seen().filter_map(|w| w.downcast::<gtk::ListBoxRow>().ok()).find(|r| called(r.upcast_ref()) || label_texts(r.upcast_ref()).iter().any(|t| t == on));
+                let Some(row) = row else { missing() };
+                if let Some(l) = row.parent().and_downcast::<gtk::ListBox>().filter(|l| l.selection_mode() != gtk::SelectionMode::None) {
+                    l.select_row(Some(&row));
+                }
+                match row.parent().and_downcast::<gtk::ListBox>() {
+                    Some(l) if !row.is::<adw::ActionRow>() => l.emit_by_name::<()>("row-activated", &[&row]),
+                    _ => {
+                        row.emit_activate();
+                    }
+                }
+            }
+        }
+        "menu" => seen().filter(called).find_map(|w| w.downcast::<gtk::MenuButton>().ok()).unwrap_or_else(|| missing()).popup(),
+        "right" | "click" => {
+            let row = seen().find(|w| called(w)).unwrap_or_else(|| missing());
+            // (a verse's words, not its number)
+            let w = descendants(&row).into_iter().find(|w| w.is::<gtk::Label>() && w.has_css_class("scripture")).unwrap_or(row);
+            let at = (w.width() as f64 * 0.3, w.height() as f64 * 0.3);
+            point(&w, if what == "right" { 3 } else { 1 }, at);
+        }
+        "type" => {
+            let e = seen().find_map(|w| w.downcast::<gtk::SearchEntry>().ok()).unwrap_or_else(|| missing());
+            e.set_text(on);
+            e.emit_by_name::<()>("search-changed", &[]);
+            e.emit_activate();
+        }
+        "tab" => {
+            let s = seen().filter_map(|w| w.downcast::<gtk::Stack>().ok()).find(|s| s.child_by_name(on).is_some());
+            if let Some(s) = s {
+                s.set_visible_child_name(on);
+            } else {
+                let v = seen().filter_map(|w| w.downcast::<adw::ViewStack>().ok()).find(|s| s.child_by_name(on).is_some());
+                v.unwrap_or_else(|| missing()).set_visible_child_name(on);
+            }
+        }
+        "prefs" => {
+            let page = ["general", "look", "reading", "notes", "today", "downloads", "help"].into_iter().find(|p| *p == on);
+            ctx.prefs_page.set(Some(page.unwrap_or_else(|| missing())));
+            ctx.go("prefs");
+        }
+        "until" => {
+            let t = Instant::now();
+            while !label_texts(&root).iter().any(|l| l.contains(on)) {
+                assert!(t.elapsed().as_secs() < 40, "“{on}” never came: {:?}", label_texts(&root));
+                wait(100);
+            }
+        }
+        _ => panic!("“{step}”: no such step"),
+    }
+    wait(250);
+}
+
+/// How many dots differ, and a picture of where: in red, over a faint one.
+fn differs(old: &mut cairo::ImageSurface, new: &mut cairo::ImageSurface) -> (usize, cairo::ImageSurface) {
+    let (w, h) = (new.width(), new.height());
+    let mut out = cairo::ImageSurface::create(cairo::Format::ARgb32, w, h).unwrap();
+    if (old.width(), old.height()) != (w, h) {
+        return ((w * h) as usize, out);
+    }
+    let (a, b) = (bytes(old), bytes(new));
+    let mut n = 0;
+    let mut o = out.data().unwrap();
+    for (i, (x, y)) in a.chunks(4).zip(b.chunks(4)).enumerate() {
+        let bad = x.iter().zip(y).any(|(x, y)| x.abs_diff(*y) > 2);
+        n += usize::from(bad);
+        let faint = (190 + (y[0] as u32 + y[1] as u32 + y[2] as u32) / 12) as u8;
+        o[i * 4..i * 4 + 4].copy_from_slice(&if bad { [0, 0, 230, 255] } else { [faint, faint, faint, 255] });
+    }
+    drop(o);
+    (n, out)
+}
+
+fn read(p: &std::path::Path) -> Option<cairo::ImageSurface> {
+    cairo::ImageSurface::create_from_png(&mut std::fs::File::open(p).ok()?).ok()
+}
+
+fn write(s: &cairo::ImageSurface, p: &std::path::Path) {
+    s.write_to_png(&mut std::fs::File::create(p).unwrap()).unwrap();
+}
+
+#[test]
+fn every_golden_picture_has_a_name_of_its_own_and_a_state_that_reads() {
+    crate::testutil::isolate();
+    let mut names = std::collections::HashSet::new();
+    for p in all() {
+        p.state.config().unwrap_or_else(|e| panic!("{}: {e}", p.name));
+        assert!(p.state.day().is_some(), "{}: a day", p.name);
+        assert!(names.insert(p.name.clone()), "twice: {}", p.name);
+    }
+}
+
+/// One of them, GOLDEN=<name>; as it should be in GOLDEN_IN, as it is in GOLDEN_OUT.
+#[test]
+#[ignore = "run by scripts/golden.sh"]
+fn golden() {
+    gtk_test(|| {
+        let want = std::env::var("GOLDEN").expect("GOLDEN=<name>");
+        let dir = |v: &str| PathBuf::from(std::env::var(v).unwrap_or_else(|_| panic!("{v}=<folder>")));
+        let (kept, out) = (dir("GOLDEN_IN"), dir("GOLDEN_OUT"));
+        let p = all().into_iter().find(|p| p.name == want).unwrap_or_else(|| panic!("no picture “{want}”"));
+        let s = gtk::Settings::default().unwrap();
+        s.set_gtk_enable_animations(false);
+        s.set_gtk_cursor_blink(false);
+        s.set_gtk_font_name(Some("Adwaita Sans 11"));
+        s.set_gtk_xft_antialias(1);
+        s.set_gtk_xft_hinting(0);
+        s.set_gtk_decoration_layout(Some(":minimize,maximize,close"));
+        gtk::IconTheme::for_display(&gtk::gdk::Display::default().unwrap()).add_search_path(concat!(env!("CARGO_MANIFEST_DIR"), "/../data/icons"));
+        let mut c = p.state.config().unwrap();
+        crate::i18n::init(&crate::i18n::pick(&c.language));
+        crate::testutil::ctx_with_books();
+        // (a folder whose name is always the same: it's shown in Preferences)
+        c.notes_dir = PathBuf::from("/tmp/bible-golden").join(&p.name).join("Bible Notes");
+        let _ = std::fs::remove_dir_all(&c.notes_dir);
+        std::fs::create_dir_all(&c.notes_dir).unwrap();
+        for (file, text) in &p.notes {
+            std::fs::create_dir_all(c.notes_dir.join(file).parent().unwrap()).unwrap();
+            std::fs::write(c.notes_dir.join(file), text).unwrap();
+        }
+        c.save();
+        crate::clock::pretend(p.state.day());
+        crate::stories::put_samples();
+        let app = adw::Application::builder().application_id("org.test.golden").flags(gtk::gio::ApplicationFlags::NON_UNIQUE).build();
+        app.register(None::<&gtk::gio::Cancellable>).unwrap();
+        let ctx = crate::window::build(&app, false);
+        let win = ctx.window.get().unwrap().clone();
+        let size = p.size.unwrap_or((1280, 800));
+        win.set_default_size(size.0, size.1);
+        let style = adw::StyleManager::default();
+        style.set_color_scheme(adw::ColorScheme::ForceLight);
+        win.present();
+        wait(400);
+        p.state.show(&ctx);
+        wait(300);
+        for step in &p.then {
+            act(&ctx, &win, step);
+        }
+        let mut bad = vec![];
+        for (scheme, end) in [(adw::ColorScheme::ForceLight, "light"), (adw::ColorScheme::ForceDark, "dark")] {
+            style.set_color_scheme(scheme);
+            wait(200);
+            let mut new = settled(&win);
+            let file = format!("{want}-{end}.png");
+            write(&new, &out.join(&file));
+            match read(&kept.join(&file)) {
+                None => bad.push(format!("{end}: no golden picture yet")),
+                Some(mut old) => {
+                    let (n, diff) = differs(&mut old, &mut new);
+                    if n > 0 {
+                        write(&diff, &out.join(format!("{want}-{end}.differs.png")));
+                        bad.push(format!("{end}: {n} dots differ"));
+                    }
+                }
+            }
+        }
+        assert!(bad.is_empty(), "{}", bad.join("; "));
+    });
+}

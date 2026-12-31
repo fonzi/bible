@@ -1,5 +1,6 @@
 //! Reading plans: choose one, then tick off each day.
 
+use crate::i18n::{t, with};
 use crate::ctx::{page, Ctx, Section};
 use adw::prelude::*;
 use bible_core::plans::{self, PlanState, PLANS};
@@ -16,7 +17,7 @@ pub struct PlansView {
 }
 
 pub fn today() -> chrono::NaiveDate {
-    chrono::Local::now().date_naive()
+    crate::clock::today()
 }
 
 /// Start a plan today, replacing any other.
@@ -34,13 +35,16 @@ pub fn start(ctx: &Ctx, id: &str) {
 fn how_far(st: &plans::PlanState, now: chrono::NaiveDate, n: usize) -> String {
     let (done, behind) = (st.done.len(), st.behind(now, n));
     if done >= n {
-        return "Finished. Well done!".into();
+        return t("Finished. Well done!");
     }
     let day = st.today(now, n) + 1;
+    let (day, n, done, behind_by) = (day.to_string(), n.to_string(), done.to_string(), behind.to_string());
+    let put = [("day", day.as_str()), ("n", &n), ("done", &done), ("behind", &behind_by)];
     if behind > 0 {
-        format!("Day {day} of {n} · {done} done · {behind} day{} behind, no rush", if behind == 1 { "" } else { "s" })
+        let s = if behind == 1 { "Day {day} of {n} · {done} done · 1 day behind, no rush" } else { "Day {day} of {n} · {done} done · {behind} days behind, no rush" };
+        with(s, &put)
     } else {
-        format!("Day {day} of {n} · {done} done · on track")
+        with("Day {day} of {n} · {done} done · on track", &put)
     }
 }
 
@@ -118,7 +122,7 @@ impl PlansView {
                 let date = start + chrono::Duration::days(i as i64);
                 let row = adw::ActionRow::builder()
                     .title(glib::markup_escape_text(&plans::describe(day)).as_str())
-                    .subtitle(format!("Day {} · {}", i + 1, date.format("%a %b %-d")))
+                    .subtitle(format!("{} {} · {}", crate::i18n::t("Day"), i + 1, crate::i18n::date(date, crate::i18n::Date::Short)))
                     .build();
                 let check = gtk::CheckButton::new();
                 check.set_active(st.done.contains(&(i as u16)));
@@ -172,15 +176,15 @@ impl PlansView {
         let g = adw::PreferencesGroup::new();
         g.set_title(if state.is_some() { crate::i18n::ts("Other plans") } else { crate::i18n::ts("Choose a plan") });
         g.set_description(Some(
-            "Plans start today. Miss a day and simply carry on: your progress is kept, not judged.",
+            &t("Plans start today. Miss a day and simply carry on: your progress is kept, not judged."),
         ));
         let kept = state.as_ref().map(|s| s.done.len()).unwrap_or(0);
         let current = state.map(|s| s.id).unwrap_or_default();
         for p in PLANS.iter().filter(|p| p.id != current) {
             let n = plans::days(p.id).len();
             let row = adw::ActionRow::builder()
-                .title(p.title)
-                .subtitle(format!("{} · {n} days", p.description))
+                .title(t(p.title))
+                .subtitle(format!("{} · {n} {}", t(p.description), t("days")))
                 .subtitle_lines(3)
                 .build();
             let b = gtk::Button::with_label(if current.is_empty() { crate::i18n::ts("Start") } else { crate::i18n::ts("Switch") });

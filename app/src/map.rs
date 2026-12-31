@@ -1,5 +1,6 @@
 //! The Map tab: places named in the chapter, on real geography.
 
+use crate::i18n::{t, with};
 use crate::ctx::Ctx;
 use adw::prelude::*;
 use bible_core::places::{self, geography, Place, ShapeKind};
@@ -102,11 +103,11 @@ impl MapView {
         // zoom buttons over the map, so zooming never depends on a scroll
         // wheel or touchpad alone
         let zoom_in = gtk::Button::from_icon_name("zoom-in-symbolic");
-        zoom_in.set_tooltip_text(Some("Zoom in"));
+        zoom_in.set_tooltip_text(Some(&crate::i18n::t("Zoom in")));
         let zoom_out = gtk::Button::from_icon_name("zoom-out-symbolic");
-        zoom_out.set_tooltip_text(Some("Zoom out"));
+        zoom_out.set_tooltip_text(Some(&crate::i18n::t("Zoom out")));
         let zoom_fit = gtk::Button::from_icon_name("zoom-fit-best-symbolic");
-        zoom_fit.set_tooltip_text(Some("Show all places"));
+        zoom_fit.set_tooltip_text(Some(&crate::i18n::t("Show all places")));
         let zoom_box = gtk::Box::new(gtk::Orientation::Vertical, 0);
         zoom_box.add_css_class("linked");
         zoom_box.add_css_class("osd");
@@ -371,9 +372,9 @@ impl MapView {
         self.fit();
         self.list.set_visible(false);
         self.caption.set_text(&if n == 0 {
-            "No places are named in this book.".to_string()
+            t("No places are named in this book.")
         } else {
-            format!("The {n} places named most often in this book. Drag to move, scroll to zoom.")
+            with("The {n} places named most often in this book. Drag to move, scroll to zoom.", &[("n", &n.to_string())])
         });
         self.area.queue_draw();
     }
@@ -658,16 +659,16 @@ impl MapView {
         let (book, chapter) = self.book.borrow().clone();
         if pins.is_empty() {
             self.caption.set_text(
-                "No places are named in this chapter. Drag to move around, scroll to zoom.",
+                &t("No places are named in this chapter. Drag to move around, scroll to zoom."),
             );
             self.list.set_visible(false);
             return;
         }
         let hot = pins.iter().filter(|p| p.hot).count();
         self.caption.set_text(&match (pins.len(), hot) {
-            (1, _) => "1 place named in this chapter.".to_string(),
-            (n, 0) => format!("{n} places named in this chapter."),
-            (n, h) => format!("{n} places named in this chapter, {h} in verse {verse} (red)."),
+            (1, _) => t("1 place named in this chapter."),
+            (n, 0) => with("{n} places named in this chapter.", &[("n", &n.to_string())]),
+            (n, h) => with("{n} places named in this chapter, {h} in verse {verse} (red).", &[("n", &n.to_string()), ("h", &h.to_string()), ("verse", &verse.to_string())]),
         });
         self.list.set_visible(true);
         for (i, p) in pins.iter().enumerate() {
@@ -692,7 +693,7 @@ impl MapView {
             let goto = gtk::Button::with_label(&format!("v. {first}"));
             goto.add_css_class("flat");
             goto.set_valign(gtk::Align::Center);
-            goto.set_tooltip_text(Some("Go to the verse"));
+            goto.set_tooltip_text(Some(&crate::i18n::t("Go to the verse")));
             let ctx = self.ctx.clone();
             goto.connect_clicked(move |_| ctx.open_ref(&Ref::new(&bk, ch, first)));
             row.add_suffix(&goto);
@@ -742,10 +743,7 @@ impl MapView {
             d.set_max_width_chars(34);
             b.append(&d);
         }
-        let n = gtk::Label::new(Some(&format!(
-            "Named in {} verses of the Bible",
-            p.place.refs.len()
-        )));
+        let n = gtk::Label::new(Some(&crate::i18n::t("Named in {} verses of the Bible").replace("{}", &p.place.refs.len().to_string())));
         n.add_css_class("dim-label");
         n.add_css_class("caption");
         n.set_xalign(0.0);
@@ -778,7 +776,7 @@ impl MapView {
             flow.insert(&btn, -1);
         }
         b.append(&flow);
-        let search = gtk::Button::with_label("Every mention");
+        let search = gtk::Button::with_label(&crate::i18n::t("Every mention"));
         search.add_css_class("pill");
         let ctx = self.ctx.clone();
         let name = p.place.name.clone();

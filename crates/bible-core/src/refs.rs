@@ -25,7 +25,17 @@ impl Ref {
         }
     }
 
+    /// The book as it's called in the app's language ("Juan").
     pub fn book_name(&self) -> String {
+        match LOCAL.get().and_then(|l| l.iter().find(|(o, ..)| *o == self.book)) {
+            Some((_, name, _)) => name.to_string(),
+            None => self.english_name(),
+        }
+    }
+
+    /// The book in English: what the notes' files are called, whatever the
+    /// language, so a folder stays one folder.
+    pub fn english_name(&self) -> String {
         v11n::kjv()
             .book(&self.book)
             .map(|b| b.name.clone())
@@ -238,6 +248,112 @@ static NAMES: Lazy<HashMap<String, String>> = Lazy::new(|| {
     m
 });
 
+/// A book: its OSIS id, its name, and how it's shortened.
+type Name = (&'static str, &'static str, &'static [&'static str]);
+
+/// The books in Spanish, as the Reina-Valera has them.
+const SPANISH: &[Name] = &[
+    ("Gen", "Génesis", &["gn", "gé"]),
+    ("Exod", "Éxodo", &["éx", "éxo"]),
+    ("Lev", "Levítico", &["lv"]),
+    ("Num", "Números", &["nm", "núm"]),
+    ("Deut", "Deuteronomio", &["dt"]),
+    ("Josh", "Josué", &["jos"]),
+    ("Judg", "Jueces", &["jue", "jc"]),
+    ("Ruth", "Rut", &["rt"]),
+    ("1Sam", "1 Samuel", &["1s", "1sm"]),
+    ("2Sam", "2 Samuel", &["2s", "2sm"]),
+    ("1Kgs", "1 Reyes", &["1r", "1re", "1rey"]),
+    ("2Kgs", "2 Reyes", &["2r", "2re", "2rey"]),
+    ("1Chr", "1 Crónicas", &["1cr", "1cró"]),
+    ("2Chr", "2 Crónicas", &["2cr", "2cró"]),
+    ("Ezra", "Esdras", &["esd"]),
+    ("Neh", "Nehemías", &["neh"]),
+    ("Esth", "Ester", &["est"]),
+    ("Job", "Job", &["job"]),
+    ("Ps", "Salmos", &["sal", "salmo", "slm"]),
+    ("Prov", "Proverbios", &["pr", "prov"]),
+    ("Eccl", "Eclesiastés", &["ec", "ecl"]),
+    ("Song", "Cantares", &["cnt", "cant", "cantar", "cantardeloscantares"]),
+    ("Isa", "Isaías", &["is", "isa"]),
+    ("Jer", "Jeremías", &["jr", "jer"]),
+    ("Lam", "Lamentaciones", &["lm", "lam"]),
+    ("Ezek", "Ezequiel", &["ez", "ezeq"]),
+    ("Dan", "Daniel", &["dn", "dan"]),
+    ("Hos", "Oseas", &["os", "ose"]),
+    ("Joel", "Joel", &["jl"]),
+    ("Amos", "Amós", &["am"]),
+    ("Obad", "Abdías", &["abd"]),
+    ("Jonah", "Jonás", &["jon"]),
+    ("Mic", "Miqueas", &["mi", "miq"]),
+    ("Nah", "Nahúm", &["nah"]),
+    ("Hab", "Habacuc", &["hab"]),
+    ("Zeph", "Sofonías", &["sof"]),
+    ("Hag", "Hageo", &["hag", "ageo"]),
+    ("Zech", "Zacarías", &["zac"]),
+    ("Mal", "Malaquías", &["mal"]),
+    ("Matt", "Mateo", &["mt", "mat"]),
+    ("Mark", "Marcos", &["mc", "mr", "mar"]),
+    ("Luke", "Lucas", &["lc", "luc"]),
+    ("John", "Juan", &["jn", "jua"]),
+    ("Acts", "Hechos", &["hch", "hech"]),
+    ("Rom", "Romanos", &["ro", "rom"]),
+    ("1Cor", "1 Corintios", &["1co", "1cor"]),
+    ("2Cor", "2 Corintios", &["2co", "2cor"]),
+    ("Gal", "Gálatas", &["gá", "gál"]),
+    ("Eph", "Efesios", &["ef"]),
+    ("Phil", "Filipenses", &["fil", "flp"]),
+    ("Col", "Colosenses", &["col"]),
+    ("1Thess", "1 Tesalonicenses", &["1ts", "1tes"]),
+    ("2Thess", "2 Tesalonicenses", &["2ts", "2tes"]),
+    ("1Tim", "1 Timoteo", &["1ti", "1tm"]),
+    ("2Tim", "2 Timoteo", &["2ti", "2tm"]),
+    ("Titus", "Tito", &["tit"]),
+    ("Phlm", "Filemón", &["flm"]),
+    ("Heb", "Hebreos", &["he", "heb"]),
+    ("Jas", "Santiago", &["stg", "sant"]),
+    ("1Pet", "1 Pedro", &["1p", "1pe", "1ped"]),
+    ("2Pet", "2 Pedro", &["2p", "2pe", "2ped"]),
+    ("1John", "1 Juan", &["1jn"]),
+    ("2John", "2 Juan", &["2jn"]),
+    ("3John", "3 Juan", &["3jn"]),
+    ("Jude", "Judas", &["jud"]),
+    ("Rev", "Apocalipsis", &["ap", "apoc"]),
+    ("Tob", "Tobías", &["tb", "tob"]),
+    ("Jdt", "Judit", &["jdt"]),
+    ("Wis", "Sabiduría", &["sab"]),
+    ("Sir", "Eclesiástico", &["eclo", "sirácida"]),
+    ("Bar", "Baruc", &["bar"]),
+    ("1Macc", "1 Macabeos", &["1mac"]),
+    ("2Macc", "2 Macabeos", &["2mac"]),
+    ("PrMan", "Oración de Manasés", &["manasés"]),
+];
+
+/// The names in the app's language, where it isn't English.
+static LOCAL: std::sync::OnceLock<&'static [Name]> = std::sync::OnceLock::new();
+
+/// Books are called, and understood when typed, as they are in this language
+/// (once, at the start). English is always understood.
+pub fn speak(lang: &str) {
+    if lang == "es" {
+        let _ = LOCAL.set(SPANISH);
+    }
+}
+
+/// The letters without their accents: "Génesis" typed in a hurry.
+fn plain(s: &str) -> String {
+    s.chars()
+        .map(|c| match c {
+            'á' => 'a',
+            'é' => 'e',
+            'í' => 'i',
+            'ó' => 'o',
+            'ú' | 'ü' => 'u',
+            c => c,
+        })
+        .collect()
+}
+
 /// Map any book name or abbreviation to its OSIS id.
 pub fn canonical_book(name: &str) -> Option<String> {
     let n = norm(name);
@@ -245,14 +361,16 @@ pub fn canonical_book(name: &str) -> Option<String> {
         .replace("first", "1")
         .replace("second", "2")
         .replace("third", "3");
-    NAMES.get(&n).cloned()
+    let typed = plain(&n);
+    let local = LOCAL.get().and_then(|l| l.iter().find(|(_, name, short)| plain(&norm(name)) == typed || short.iter().any(|s| plain(s) == typed)));
+    local.map(|l| l.0.to_string()).or_else(|| NAMES.get(&n).cloned())
 }
 
 static REF_RE: Lazy<Regex> = Lazy::new(|| {
     // book (optionally numbered), chapter, optional :verse and range
     Regex::new(
         r"(?x)
-        \b(?P<book>(?:[123]|I{1,3})\s?[A-Za-z]{2,}\.?|Song\sof\s(?:Songs|Solomon)|[A-Z][a-z]{1,}\.?)
+        \b(?P<book>(?:[123]|I{1,3})\s?\p{L}{2,}\.?|Song\sof\s(?:Songs|Solomon)|\p{Lu}\p{Ll}{1,}\.?)
         [^\S\n]?(?P<ch>\d{1,3})
         (?:[:.](?P<v>\d{1,3})(?:[^\S\n]?[-–—][^\S\n]?(?P<ve>\d{1,3}))?)?
         \b",
@@ -346,6 +464,25 @@ pub fn parse(text: &str) -> Option<Ref> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// (its own words: the language is set once for a whole run)
+    #[test]
+    fn every_book_has_a_spanish_name_and_none_is_two_books() {
+        for b in &v11n::kjv().books {
+            assert!(SPANISH.iter().any(|(o, ..)| *o == b.osis), "{}", b.osis);
+        }
+        let mut seen = std::collections::HashMap::new();
+        for (o, name, short) in SPANISH {
+            for s in std::iter::once(&norm(name).as_str()).chain(short.iter()) {
+                if let Some(was) = seen.insert(plain(s), *o) {
+                    assert_eq!(was, *o, "{s}");
+                }
+            }
+        }
+        // and what's found in a text may have an accent
+        assert!(REF_RE.is_match("véase Génesis 1:3"));
+        assert_eq!(find_refs("see Rom. 5:8 and 1 Jn 4:9").len(), 2);
+    }
 
     #[test]
     fn a_number_after_a_book_of_one_chapter_is_a_verse() {

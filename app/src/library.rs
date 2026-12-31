@@ -95,7 +95,7 @@ const POPULAR: &[(&str, &str)] = &[
 fn feature_line(conf: &bible_sword::conf::Conf) -> String {
     conf.features()
         .iter()
-        .map(|f| f.label())
+        .map(|f| crate::i18n::ts(f.label()))
         .collect::<Vec<_>>()
         .join(" · ")
 }
@@ -319,7 +319,7 @@ impl LibraryView {
         let search = gtk::SearchEntry::new();
         search.set_placeholder_text(Some(crate::i18n::t("Search Bibles, commentaries, books…").as_str()));
         search.set_hexpand(true);
-        let lang_dd = gtk::DropDown::from_strings(&["All languages"]);
+        let lang_dd = gtk::DropDown::from_strings(&[crate::i18n::ts("All languages")]);
         lang_dd.set_enable_search(true);
         crate::ctx::escape_closes(&lang_dd);
         // every row the same width, so the list doesn't change size (and
@@ -644,12 +644,12 @@ impl LibraryView {
             for m in mods {
                 let mut sub = vec![m.abbreviation(), crate::lang::lang_name(&m.lang()), m.license()];
                 if !m.user_installed {
-                    sub.push("installed by your system".into());
+                    sub.push(crate::i18n::t("installed by your system"));
                 }
                 if m.is_locked() {
-                    sub.push("locked".into());
+                    sub.push(crate::i18n::t("locked"));
                 } else if !m.is_readable() && matches!(m.kind, Kind::Bible | Kind::Commentary) {
-                    sub.push("format not supported yet".into());
+                    sub.push(crate::i18n::t("format not supported yet"));
                 }
                 let mut subtitle = sub.join(" · ");
                 if m.kind == Kind::Bible {
@@ -670,6 +670,15 @@ impl LibraryView {
                     badge.set_tooltip_text(Some(RECOMMEND_NOTE));
                     row.add_suffix(&badge);
                 }
+                if crate::carry::may_pass_on(&m) {
+                    let save = gtk::Button::from_icon_name("document-send-symbolic");
+                    save.set_tooltip_text(Some(&crate::i18n::t("Save a copy to a file, for a computer without the internet")));
+                    save.set_valign(gtk::Align::Center);
+                    save.add_css_class("flat");
+                    let (ctx, m) = (self.ctx.clone(), m.clone());
+                    save.connect_clicked(move |b| crate::carry::save(&ctx, b.root().and_downcast::<gtk::Window>().as_ref(), &m));
+                    row.add_suffix(&save);
+                }
                 if m.user_installed {
                     let rm = gtk::Button::with_label(crate::i18n::t("Remove").as_str());
                     rm.set_valign(gtk::Align::Center);
@@ -678,7 +687,7 @@ impl LibraryView {
                     let mm = m.clone();
                     rm.connect_clicked(move |b| {
                         // two-step confirm instead of a dialog
-                        if b.label().as_deref() == Some("Remove") {
+                        if !b.has_css_class("destructive-action") {
                             b.set_label(crate::i18n::t("Confirm remove").as_str());
                             b.add_css_class("destructive-action");
                             b.remove_css_class("flat");
@@ -857,7 +866,7 @@ impl LibraryView {
         let mut named: Vec<(String, String)> =
             count.keys().map(|l| (crate::lang::lang_name(l), l.clone())).collect();
         named.sort_by_key(|(n, _)| n.to_lowercase());
-        let mut labels = vec![format!("All languages ({})", all.len())];
+        let mut labels = vec![format!("{} ({})", crate::i18n::t("All languages"), all.len())];
         labels.extend(named.iter().map(|(n, l)| format!("{n} ({})", count[l])));
         let langs: Vec<String> = named.into_iter().map(|(_, l)| l).collect();
         let lr: Vec<&str> = labels.iter().map(|s| s.as_str()).collect();
@@ -1027,7 +1036,7 @@ impl LibraryView {
             let sub = row.clone();
             btn.connect_clicked(move |b| {
                 if crate::fathers_data::is_installed(id) {
-                    if b.label().as_deref() == Some("Remove") {
+                    if !b.has_css_class("destructive-action") {
                         b.set_label(crate::i18n::t("Confirm remove").as_str());
                         b.add_css_class("destructive-action");
                         b.remove_css_class("flat");
@@ -1103,9 +1112,7 @@ impl LibraryView {
     fn personal_copies(&self) -> adw::PreferencesGroup {
         let g = adw::PreferencesGroup::new();
         g.set_title(crate::i18n::t("Personal copies").as_str());
-        g.set_description(Some(
-            "Many modern translations are still under copyright, so we can’t offer them for download. We believe Scripture should be free for everyone to read; until it is, you can add a copy you already have, as a SWORD module (.zip). It stays on this computer and is never shared. Please only add texts you have the right to use.",
-        ));
+        g.set_description(Some(&crate::i18n::t("Many modern translations are still under copyright, so we can’t offer them for download. We believe Scripture should be free for everyone to read; until it is, you can add a copy you already have, as a SWORD module (.zip). It stays on this computer and is never shared. Please only add texts you have the right to use.")));
         let row = adw::ActionRow::builder()
             .title(crate::i18n::t("Add a SWORD module from a file").as_str())
             .subtitle(crate::i18n::t("A .zip with mods.d and modules folders").as_str())
@@ -1118,30 +1125,16 @@ impl LibraryView {
         row.set_activatable_widget(Some(&btn));
         let ctx = self.ctx.clone();
         btn.connect_clicked(move |b| {
-            let filter = gtk::FileFilter::new();
-            filter.set_name(Some("SWORD module (.zip)"));
-            filter.add_pattern("*.zip");
-            filter.add_pattern("*.ZIP");
-            let filters = gio::ListStore::new::<gtk::FileFilter>();
-            filters.append(&filter);
-            let dialog = gtk::FileDialog::builder()
-                .title(crate::i18n::t("Add a personal copy").as_str())
-                .accept_label("Add")
-                .filters(&filters)
-                .build();
             let win = b.root().and_downcast::<gtk::Window>();
-            let ctx = ctx.clone();
-            dialog.open(win.as_ref(), gio::Cancellable::NONE, move |res| {
-                let Ok(file) = res else { return };
-                let Some(path) = file.path() else { return };
-                match install::import_zip(&path, &bible_sword::module::user_root()) {
-                    Ok(names) => {
-                        ctx.rescan();
-                        ctx.refresh_all();
-                        ctx.toast(&format!("Added {}", names.join(", ")));
-                    }
-                    Err(e) => ctx.toast(&format!("Couldn’t add it: {e}")),
+            let c = ctx.clone();
+            crate::carry::ask(&ctx, win.as_ref(), move |came| match came {
+                Ok(names) => {
+                    let lib = c.lib();
+                    let names: Vec<String> = names.iter().map(|n| lib.modules.iter().find(|m| m.name.eq_ignore_ascii_case(n)).map_or(n.clone(), |m| m.description())).collect();
+                    drop(lib);
+                    c.toast(&format!("Added {}", names.join(", ")));
                 }
+                Err(e) => c.toast(&format!("Couldn’t add it: {e}")),
             });
         });
         g.add(&row);
@@ -1151,9 +1144,7 @@ impl LibraryView {
     fn other_traditions(&self, cat: &[RemoteModule]) -> adw::PreferencesGroup {
         let g = adw::PreferencesGroup::new();
         g.set_title(crate::i18n::t("Other traditions").as_str());
-        g.set_description(Some(
-            "Texts used by groups outside historic Christianity as defined by the ecumenical creeds, such as the Nicene Creed. They are listed for study and comparison.",
-        ));
+        g.set_description(Some(&crate::i18n::t("Texts used by groups outside historic Christianity as defined by the ecumenical creeds, such as the Nicene Creed. They are listed for study and comparison.")));
         let link_row = |title: &str, sub: &str, url: &'static str, ctx: Rc<Ctx>| {
             let row = adw::ActionRow::builder()
                 .title(title)

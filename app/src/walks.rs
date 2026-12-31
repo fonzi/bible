@@ -1339,6 +1339,27 @@ fn the_bar_stays_in_a_small_window() {
     });
 }
 
+/// The first golden pictures: the desktop goes dark in the evening, and the
+/// words of Christ keep the day's red, too dark to read on it.
+#[test]
+fn the_words_of_christ_are_lighter_once_its_dark() {
+    gtk_test(|| {
+        let Some(w) = Walk::start("evening", 1280) else { return };
+        let style = adw::StyleManager::default();
+        style.set_color_scheme(adw::ColorScheme::ForceLight);
+        w.side("Bible");
+        w.ctx.move_to(&Ref::new("John", 3, 16));
+        wait(500);
+        let red = |w: &Walk| descendants(&w.page()).into_iter().filter(|l| l.has_css_class("scripture")).filter_map(|l| l.downcast::<gtk::Label>().ok()).map(|l| l.label().to_string()).collect::<String>();
+        assert!(red(&w).contains("#c01c28"), "the test's Bible marks his words");
+        style.set_color_scheme(adw::ColorScheme::ForceDark);
+        wait(500);
+        assert!(red(&w).contains("#f08a7e") && !red(&w).contains("#c01c28"), "the day's red by night");
+        style.set_color_scheme(adw::ColorScheme::Default);
+        w.end();
+    });
+}
+
 /// The owner: "all the buttons moved to the bottom … it should stick to the
 /// top like before".
 #[test]

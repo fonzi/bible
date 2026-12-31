@@ -75,7 +75,7 @@ impl NotesView {
             .vexpand(true)
             .build();
         let folder_btn = gtk::Button::from_icon_name("folder-open-symbolic");
-        folder_btn.set_tooltip_text(Some("Open the notes folder"));
+        folder_btn.set_tooltip_text(Some(&crate::i18n::t("Open the notes folder")));
         let side_header = adw::HeaderBar::new();
         side_header.set_show_end_title_buttons(false);
         side_header.pack_start(&sidebar_button(ctx));
@@ -106,8 +106,8 @@ impl NotesView {
         editor.append(&view_scroll);
         let empty = adw::StatusPage::builder()
             .icon_name("document-edit-symbolic")
-            .title("No notes yet")
-            .description("Select a verse in the Bible and write in the Notes tab. Each chapter becomes a Markdown file here, ready for Obsidian too.")
+            .title(crate::i18n::t("No notes yet"))
+            .description(crate::i18n::t("Select a verse in the Bible and write in the Notes tab. Each chapter becomes a Markdown file here, ready for Obsidian too."))
             .build();
         let stack = gtk::Stack::new();
         stack.add_named(&editor, Some("file"));
@@ -130,8 +130,8 @@ impl NotesView {
         // its word gives way before the page would need more than half a
         // screen (fonts differ a little from one computer to the next)
         let open_btn = gtk::Button::new();
-        open_btn.set_child(Some(&adw::ButtonContent::builder().icon_name("bibleapp-book-symbolic").label("Open in Bible").can_shrink(true).build()));
-        open_btn.set_tooltip_text(Some("Open in Bible"));
+        open_btn.set_child(Some(&adw::ButtonContent::builder().icon_name("bibleapp-book-symbolic").label(crate::i18n::t("Open in Bible")).can_shrink(true).build()));
+        open_btn.set_tooltip_text(Some(&crate::i18n::t("Open in Bible")));
         let main_header = adw::HeaderBar::new();
         let main_sb = sidebar_button(ctx);
         main_sb.set_visible(false);
@@ -621,7 +621,7 @@ impl Section for NotesView {
             self.text_btn.set_visible(false);
             self.files_btn.set_visible(false);
             self.open_btn.set_visible(false);
-            self.title.set_title("Notes");
+            self.title.set_title(&crate::i18n::t("Notes"));
             self.title.set_subtitle("");
         } else {
             self.files_btn.set_visible(true);

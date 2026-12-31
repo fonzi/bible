@@ -610,11 +610,11 @@ impl Reader {
                 2
             };
             if testament != last_testament {
-                let h = gtk::Label::new(Some(match testament {
+                let h = gtk::Label::new(Some(crate::i18n::ts(match testament {
                     1 => "Old Testament",
                     2 => "New Testament",
                     _ => "Apocrypha",
-                }));
+                })));
                 h.add_css_class("dim-label");
                 h.add_css_class("caption-heading");
                 h.set_xalign(0.0);
@@ -629,7 +629,7 @@ impl Reader {
             }
             let name = sys
                 .book(osis)
-                .map(|b| b.name.clone())
+                .map(|b| Ref::new(&b.osis, 1, 0).book_name())
                 .unwrap_or_else(|| osis.clone());
             let l = gtk::Label::new(Some(&name));
             l.set_xalign(0.0);
@@ -687,7 +687,7 @@ impl Reader {
         while let Some(c) = self.chapter_box.first_child() {
             self.chapter_box.remove(&c);
         }
-        self.picker_book_title.set_text(&b.name);
+        self.picker_book_title.set_text(&Ref::new(&b.osis, 1, 0).book_name());
         let intro = gtk::Button::with_label(crate::i18n::t("Intro").as_str());
         intro.add_css_class("flat");
         intro.set_tooltip_text(Some(crate::i18n::t("Introduction to the book").as_str()));
@@ -957,7 +957,7 @@ impl Reader {
         let book_name = m
             .versification()
             .book(&book)
-            .map(|b| b.name.clone())
+            .map(|b| Ref::new(&b.osis, 1, 0).book_name())
             .unwrap_or_else(|| book.clone());
         *self.passage_names.borrow_mut() = (format!("{book_name} {chapter}"), format!("{book} {chapter}"));
         self.show_passage_name();
@@ -1001,7 +1001,7 @@ impl Reader {
                 .era_at(start)
                 .map(|e| format!(" · {}", e.title))
                 .unwrap_or_default();
-            let when = bible_core::timeline::span(start, end, true);
+            let when = crate::i18n::years(&bible_core::timeline::span(start, end, true));
             let btn = gtk::Button::new();
             let inner = gtk::Box::new(gtk::Orientation::Horizontal, 6);
             inner.append(&gtk::Image::from_icon_name("document-open-recent-symbolic"));

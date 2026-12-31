@@ -24,6 +24,14 @@ const PAGE: usize = 50;
 /// The filters over the list: a name, and the kind (None: everyone).
 const KINDS: [(&str, Option<Kind>); 4] = [("Everyone", None), ("Angels", Some(Kind::Angel)), ("Demons", Some(Kind::Demon)), ("Other gods", Some(Kind::OtherGod))];
 
+/// "Tribe of Levi", or a land.
+fn tribe(of: &str) -> String {
+    match of.strip_prefix("Tribe of ") {
+        Some(name) => format!("{} {name}", t("Tribe of")),
+        None => t(of),
+    }
+}
+
 /// In a line: what they were, when, and which tribe or people.
 pub fn who(p: &Person) -> String {
     let what = match p.kind {
@@ -34,11 +42,11 @@ pub fn who(p: &Person) -> String {
         Kind::Person if p.people => t("A people"),
         Kind::Person if p.role.is_empty() && p.unsaid => String::new(),
         Kind::Person if p.role.is_empty() => t(if p.woman { "Woman" } else { "Man" }),
-        Kind::Person => p.role.clone(),
+        Kind::Person => t(&p.role),
     };
     let mut out = vec![what];
     out.retain(|w| !w.is_empty());
-    out.extend(p.tribe.is_empty().then_some(None).unwrap_or(Some(p.tribe.clone())));
+    out.extend(p.tribe.is_empty().then_some(None).unwrap_or(Some(tribe(&p.tribe))));
     out.extend(p.era.map(|e| t(ERAS[e])));
     out.join(" · ")
 }

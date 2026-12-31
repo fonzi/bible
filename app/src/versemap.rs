@@ -287,7 +287,7 @@ impl VerseMap {
         let dl_status = gtk::Label::builder().max_width_chars(30).wrap(true).xalign(0.0).css_classes(["dim-label", "caption"]).build();
         let mut dl_buttons = vec![];
         for (name, title) in TOPICAL {
-            let b = gtk::Button::builder().label(format!("Download {title}")).css_classes(["pill"]).name(name).build();
+            let b = gtk::Button::builder().label(format!("{} {title}", crate::i18n::t("Download"))).css_classes(["pill"]).name(name).build();
             theme_empty.append(&crate::jobs::strip(&format!("module:{name}"), Some(&b)));
             theme_empty.append(&b);
             dl_buttons.push((b, name));
@@ -952,7 +952,7 @@ impl VerseMap {
                     v.fill_sources();
                 }
                 Ok(Err(e)) => v.dl_status.set_text(&crate::ctx::download_error(&e.to_string())),
-                Err(_) => v.dl_status.set_text("Couldn't download."),
+                Err(_) => v.dl_status.set_text(&crate::i18n::t("Couldn't download.")),
             }
         });
     }

@@ -78,7 +78,7 @@ impl StudiesView {
         let dir = self.ctx.config.borrow().notes_dir.clone();
         let all = studies::list(&dir);
         self.stack.set_visible_child_name(if all.is_empty() { "empty" } else { "list" });
-        let today = chrono::Local::now().date_naive();
+        let today = crate::clock::today();
         for (i, s) in all.iter().enumerate() {
             self.list.append(&self.card(s, i == 0, today));
         }

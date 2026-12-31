@@ -213,7 +213,6 @@ mod tests {
     fn the_panel_s_sections_switch_on_together_from_the_header() {
         crate::testutil::gtk_test(|| {
             let Some((_ctx, r, win)) = reader_in_window() else { return };
-            let side = r.split.sidebar().expect("the side panel");
             r.panel_stack.set_open(false);
             assert!(!r.panel_toggle.is_active() && !r.split.shows_sidebar(), "nothing on: no panel");
             r.panel_stack.set_visible_child_name("commentary");

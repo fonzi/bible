@@ -12,7 +12,7 @@ pub fn chapter_markdown(ctx: &Ctx, m: &Module, book: &str, chapter: u16) -> Stri
     let mut out = format!(
         "# {name} {chapter}\n\n*{}* · exported {}\n\n",
         m.description(),
-        chrono::Local::now().format("%B %-d, %Y")
+        crate::i18n::date(crate::clock::today(), crate::i18n::Date::Day)
     );
     for (v, _) in m.chapter(book, chapter) {
         let text = m.verse_plain(book, chapter, v).unwrap_or_default();

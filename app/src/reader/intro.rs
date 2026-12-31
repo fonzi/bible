@@ -20,7 +20,7 @@ impl Reader {
     pub(super) fn render_intro(&self, m: &Arc<Module>, book: &str) {
         let sys = m.versification();
         let Some(b) = sys.book(book) else { return };
-        self.passage_btn.set_label(&format!("{} · Intro", b.name));
+        self.passage_btn.set_label(&format!("{} · Intro", bible_core::Ref::new(&b.osis, 1, 0).book_name()));
         self.verse_btn.set_visible(!self.narrow.get());
         self.verse_btn.set_label(crate::i18n::t("Intro").as_str());
         self.player.tip.set_reveal_child(false);
@@ -32,7 +32,7 @@ impl Reader {
             r.set_child(Some(w));
             self.list.append(&r);
         };
-        let h = gtk::Label::new(Some(&format!("Introduction to {}", b.name)));
+        let h = gtk::Label::new(Some(&crate::i18n::t("Introduction to {}").replace("{}", &bible_core::Ref::new(&b.osis, 1, 0).book_name())));
         h.add_css_class("chapter-heading");
         h.set_xalign(0.0);
         h.set_wrap(true);
@@ -79,7 +79,7 @@ impl Reader {
                     .map(|x| format!(" · {}", x.title))
                     .unwrap_or_default();
                 own.append(&heading(&t("On the timeline")));
-                own.append(&para(&format!("{}{era}", bible_core::timeline::span(s, e, true))));
+                own.append(&para(&format!("{}{era}", crate::i18n::years(&bible_core::timeline::span(s, e, true)))));
             }
             // where the book happens
             if !bible_core::places::places().in_book(book).is_empty() {

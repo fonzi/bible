@@ -867,10 +867,16 @@ fn tabs_pressed_quickly_keep_their_verses() {
         r.select_tab(0);
         r.select_tab(1);
         r.select_tab(0);
+        // (a busy computer takes its time to lay it out; there, it stays)
+        let y = || r.row_for(12).and_then(|w| w.compute_point(&r.scroller, &gtk::graphene::Point::new(0.0, 0.0))).map_or(-1.0, |p| p.y());
+        let seen = |y: f32| y > 0.0 && y < r.scroller.height() as f32 - 20.0;
+        let start = std::time::Instant::now();
+        while !seen(y()) && start.elapsed().as_secs() < 8 {
+            wait(100);
+        }
         wait(700);
         assert_eq!((r.state.borrow().chapter, r.state.borrow().sel), (19, 12));
-        let y = r.row_for(12).unwrap().compute_point(&r.scroller, &gtk::graphene::Point::new(0.0, 0.0)).unwrap().y();
-        assert!(y > 0.0 && y < r.scroller.height() as f32 - 20.0, "verse 12 in sight: {y}");
+        assert!(seen(y()), "verse 12 in sight: {}", y());
         win.close();
         clean(&c);
     });

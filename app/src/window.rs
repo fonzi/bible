@@ -641,14 +641,14 @@ pub fn build(app: &adw::Application, present: bool) -> Rc<Ctx> {
 /// Says plainly that this is test mode, with a way to turn it off.
 fn test_mode_banner() -> adw::Banner {
     let b = adw::Banner::builder()
-        .title("Test mode: a new install, with a made-up e-Sword, Xiphos and BibleTime to bring over. Nothing here is kept")
+        .title(crate::i18n::t("Test mode: a new install, with a made-up e-Sword, Xiphos and BibleTime to bring over. Nothing here is kept"))
         .button_label("Turn Off")
         .revealed(true)
         .build();
     b.set_widget_name("test-mode-banner");
     b.connect_button_clicked(|b| {
         let _ = crate::fresh::set(false);
-        b.set_title("Test mode is off. Next time Bible opens, it opens with your own Bibles and notes");
+        b.set_title(&crate::i18n::t("Test mode is off. Next time Bible opens, it opens with your own Bibles and notes"));
         b.set_button_label(None);
     });
     b

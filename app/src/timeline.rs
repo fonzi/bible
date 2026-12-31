@@ -6,7 +6,7 @@ use crate::i18n::t;
 use crate::sections::folding;
 use crate::ctx::{sidebar_button, Ctx, Section};
 use adw::prelude::*;
-use bible_core::timeline::{self, ref_label, span, Event};
+use bible_core::timeline::{self, ref_label, Event};
 use gtk::{gdk, glib, pango};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -18,6 +18,11 @@ const MARGIN: f64 = 24.0;
 /// be wider than 32,767 pixels: past that GTK aborts. Pixels per year stay
 /// under the zoom that would reach it.
 const MAX_ZOOM: f64 = 30_000.0 / (LAST - FIRST) as f64;
+/// Its years, as they're written in this language.
+fn said(start: i32, end: i32, approx: bool) -> String {
+    crate::i18n::years(&timeline::span(start, end, approx))
+}
+
 const ERA_H: f64 = 30.0;
 const AXIS_H: f64 = 26.0;
 const LANE_HEAD: f64 = 24.0;
@@ -113,7 +118,7 @@ impl TimelineView {
         let root = adw::ToolbarView::new();
         let hb = adw::HeaderBar::new();
         hb.pack_start(&sidebar_button(ctx));
-        hb.set_title_widget(Some(&adw::WindowTitle::new("Timeline", "")));
+        hb.set_title_widget(Some(&adw::WindowTitle::new(crate::i18n::ts("Timeline"), "")));
         let zoom_box = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         zoom_box.add_css_class("linked");
         let zout = gtk::Button::from_icon_name("zoom-out-symbolic");
@@ -164,9 +169,9 @@ impl TimelineView {
             let row = gtk::Box::new(gtk::Orientation::Vertical, 2);
             row.set_margin_top(4);
             row.set_margin_bottom(4);
-            let a = gtk::Label::new(Some(&era.title));
+            let a = gtk::Label::new(Some(&crate::i18n::t(&era.title)));
             a.set_xalign(0.0);
-            let b = gtk::Label::new(Some(&span(era.start, era.end, true)));
+            let b = gtk::Label::new(Some(&said(era.start, era.end, true)));
             b.set_xalign(0.0);
             b.add_css_class("dim-label");
             b.add_css_class("caption");
@@ -256,7 +261,7 @@ impl TimelineView {
             tip.set_markup(Some(&format!(
                 "<b>{}</b>\n{}",
                 glib::markup_escape_text(&e.title),
-                span(e.start, e.end(), e.approx)
+                said(e.start, e.end(), e.approx)
             )));
             true
         });
@@ -492,7 +497,7 @@ impl TimelineView {
             cr.set_source_rgba(r, g, b, if dark { 0.35 } else { 0.55 });
             cr.rectangle(x0, 0.0, x1 - x0, ERA_H);
             let _ = cr.fill();
-            pl.set_text(&era.title);
+            pl.set_text(&crate::i18n::t(&era.title));
             let (tw, th) = pl.pixel_size();
             if (tw as f64) < x1 - x0 - 8.0 {
                 // keep the title in view while its era is on screen
@@ -507,14 +512,14 @@ impl TimelineView {
         let (first, last) = (self.year_of(left - 200.0), self.year_of(left + view_w + 200.0));
         let step = self.year_step();
         for yr in ((FIRST / step) * step..=LAST).step_by(step as usize).filter(|y| (first..=last).contains(&(*y as f64))) {
-            pl.set_text(&if yr == 0 { "BC | AD".to_string() } else { timeline::year(yr, false) });
+            pl.set_text(&if yr == 0 { crate::i18n::t("BC | AD") } else { crate::i18n::years(&timeline::year(yr, false)) });
             cr.set_source_rgba(fg, fg, fg, 0.55);
             cr.move_to(self.x_of(yr) - pl.pixel_size().0 as f64 / 2.0, ERA_H + 5.0);
             pangocairo::functions::show_layout(cr, pl);
         }
         if let Some((s, _, label)) = self.marker.borrow().as_ref() {
             let (r, g, b) = rgb(0x3584e4);
-            pl.set_markup(&format!("<b>{}</b>", glib::markup_escape_text(&format!("You are reading {label}"))));
+            pl.set_markup(&format!("<b>{}</b>", glib::markup_escape_text(&crate::i18n::t("You are reading {}").replace("{}", label))));
             let (tw, th) = pl.pixel_size();
             let tx = self.x_of(*s) + 6.0;
             cr.set_source_rgb(r, g, b);
@@ -684,7 +689,7 @@ impl TimelineView {
         pl.set_font_description(Some(&font));
         for (lane, y) in lane_y {
             let Some(l) = tl.lane(&lane) else { continue };
-            pl.set_text(&l.title.to_uppercase());
+            pl.set_text(&crate::i18n::t(&l.title).to_uppercase());
             let (tw, th) = pl.pixel_size();
             let tx = left + 10.0;
             let ty = y - LANE_HEAD + 4.0;
@@ -727,7 +732,7 @@ impl TimelineView {
         }
         let lane = tl.lane(&e.lane);
         let kicker = gtk::Label::new(Some(
-            &lane.map(|l| l.title.to_uppercase()).unwrap_or_default(),
+            &lane.map(|l| crate::i18n::t(&l.title).to_uppercase()).unwrap_or_default(),
         ));
         kicker.set_xalign(0.0);
         kicker.add_css_class("caption-heading");
@@ -736,7 +741,7 @@ impl TimelineView {
         title.set_xalign(0.0);
         title.set_wrap(true);
         title.add_css_class("title-2");
-        let date = gtk::Label::new(Some(&span(e.start, e.end(), e.approx)));
+        let date = gtk::Label::new(Some(&said(e.start, e.end(), e.approx)));
         date.set_xalign(0.0);
         date.add_css_class("heading");
         self.detail.append(&kicker);
@@ -830,7 +835,7 @@ impl TimelineView {
                     .subtitle(
                         glib::markup_escape_text(&format!(
                             "{lane} · {}",
-                            span(o.start, o.end(), o.approx)
+                            said(o.start, o.end(), o.approx)
                         ))
                         .as_str(),
                     )
@@ -916,7 +921,7 @@ impl Section for TimelineView {
         }
         *self.placed_for.borrow_mut() = Some(here);
         let at = bible_core::timeline::timeline().when(&book, chapter);
-        let name = bible_core::v11n::system("KJV").book(&book).map(|b| b.name.clone()).unwrap_or(book);
+        let name = bible_core::Ref::new(&book, 1, 0).book_name();
         let w = self.me.borrow().clone();
         glib::idle_add_local_once(move || {
             let Some(t) = w.upgrade() else { return };

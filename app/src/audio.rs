@@ -202,15 +202,15 @@ impl Player {
         play.add_css_class("circular");
         play.add_css_class("suggested-action");
         play.set_valign(gtk::Align::Center);
-        play.set_tooltip_text(Some("Play"));
+        play.set_tooltip_text(Some(&crate::i18n::t("Play")));
         let back = gtk::Button::from_icon_name("media-skip-backward-symbolic");
         back.add_css_class("flat");
         back.set_valign(gtk::Align::Center);
-        back.set_tooltip_text(Some("Back 15 seconds"));
+        back.set_tooltip_text(Some(&crate::i18n::t("Back 15 seconds")));
         let fwd = gtk::Button::from_icon_name("media-skip-forward-symbolic");
         fwd.add_css_class("flat");
         fwd.set_valign(gtk::Align::Center);
-        fwd.set_tooltip_text(Some("Forward 15 seconds"));
+        fwd.set_tooltip_text(Some(&crate::i18n::t("Forward 15 seconds")));
 
         let title = gtk::Label::new(None);
         title.set_xalign(0.0);
@@ -250,13 +250,13 @@ impl Player {
         // icons, each naming itself on hover, so the bar fits half a
         // laptop screen
         let dl = gtk::Button::from_icon_name("folder-download-symbolic");
-        dl.set_tooltip_text(Some("Download this chapter’s audio"));
+        dl.set_tooltip_text(Some(&crate::i18n::t("Download this chapter’s audio")));
         dl.update_property(&[gtk::accessible::Property::Label("Download this chapter’s audio")]);
         dl.add_css_class("suggested-action");
         dl.set_valign(gtk::Align::Center);
         let dl_book = gtk::Button::from_icon_name("bibleapp-book-symbolic");
         dl_book.set_valign(gtk::Align::Center);
-        dl_book.set_tooltip_text(Some("Download every chapter of this book"));
+        dl_book.set_tooltip_text(Some(&crate::i18n::t("Download every chapter of this book")));
         dl_book.update_property(&[gtk::accessible::Property::Label("Download every chapter of this book")]);
         let progress = gtk::ProgressBar::new();
         progress.set_valign(gtk::Align::Center);
@@ -269,13 +269,13 @@ impl Player {
         continuous.set_icon_name("media-playlist-consecutive-symbolic");
         continuous.add_css_class("flat");
         continuous.set_valign(gtk::Align::Center);
-        continuous.set_tooltip_text(Some("Keep playing into the next chapter"));
+        continuous.set_tooltip_text(Some(&crate::i18n::t("Keep playing into the next chapter")));
         continuous.set_active(true);
         let close = gtk::Button::from_icon_name("window-close-symbolic");
         close.add_css_class("flat");
         close.add_css_class("circular");
         close.set_valign(gtk::Align::Center);
-        close.set_tooltip_text(Some("Close the player"));
+        close.set_tooltip_text(Some(&crate::i18n::t("Close the player")));
 
         // The pill, at the right of the row under the header: play or
         // pause, what's playing (a click opens the whole player), the
@@ -292,13 +292,13 @@ impl Player {
         let info = gtk::MenuButton::builder().child(&labels).build();
         info.add_css_class("flat");
         info.set_widget_name("player-info");
-        info.set_tooltip_text(Some("Open the player"));
-        dl.set_child(Some(&adw::ButtonContent::builder().icon_name("folder-download-symbolic").label("This chapter").can_shrink(true).build()));
-        dl_book.set_child(Some(&adw::ButtonContent::builder().icon_name("folder-download-symbolic").label("Whole book").can_shrink(true).build()));
+        info.set_tooltip_text(Some(&crate::i18n::t("Open the player")));
+        dl.set_child(Some(&adw::ButtonContent::builder().icon_name("folder-download-symbolic").label(crate::i18n::t("This chapter")).can_shrink(true).build()));
+        dl_book.set_child(Some(&adw::ButtonContent::builder().icon_name("folder-download-symbolic").label(crate::i18n::t("Whole book")).can_shrink(true).build()));
         dl_book.add_css_class("flat");
         progress.set_width_request(60);
         progress.set_show_text(false);
-        close.set_tooltip_text(Some("Close the player"));
+        close.set_tooltip_text(Some(&crate::i18n::t("Close the player")));
         let bar = gtk::Box::new(gtk::Orientation::Horizontal, 4);
         bar.add_css_class("player-pill");
         bar.set_valign(gtk::Align::Center);
@@ -334,7 +334,7 @@ impl Player {
         controls.set_orientation(gtk::Orientation::Vertical);
         time.set_xalign(1.0);
         let keep_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-        let keep_label = gtk::Label::new(Some("Keep playing into the next chapter"));
+        let keep_label = gtk::Label::new(Some(&crate::i18n::t("Keep playing into the next chapter")));
         keep_label.set_hexpand(true);
         keep_label.set_xalign(0.0);
         keep_row.append(&keep_label);
@@ -358,9 +358,9 @@ impl Player {
             c.save_config();
         });
         speed.set_widget_name("player-speed-scale");
-        speed_row.append(&gtk::Label::new(Some("Slower")));
+        speed_row.append(&gtk::Label::new(Some(&crate::i18n::t("Slower"))));
         speed_row.append(&speed);
-        speed_row.append(&gtk::Label::new(Some("Faster")));
+        speed_row.append(&gtk::Label::new(Some(&crate::i18n::t("Faster"))));
         speed_row.set_visible(false);
         let pop_box = gtk::Box::new(gtk::Orientation::Vertical, 12);
         pop_box.set_margin_top(6);
@@ -408,13 +408,13 @@ impl Player {
         tip_label.set_wrap(true);
         tip_label.set_xalign(0.0);
         tip_label.set_hexpand(true);
-        let tip_btn = gtk::Button::with_label("Listen");
+        let tip_btn = gtk::Button::with_label(&crate::i18n::t("Listen"));
         tip_btn.add_css_class("pill");
         tip_btn.set_valign(gtk::Align::Center);
         let tip_close = gtk::Button::from_icon_name("window-close-symbolic");
         tip_close.add_css_class("flat");
         tip_close.add_css_class("circular");
-        tip_close.set_tooltip_text(Some("Dismiss"));
+        tip_close.set_tooltip_text(Some(&crate::i18n::t("Dismiss")));
         let tip_row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
         tip_row.add_css_class("tip-bar");
         tip_row.append(&gtk::Image::from_icon_name("audio-headphones-symbolic"));
@@ -974,7 +974,7 @@ impl Player {
         self.title.set_text(&format!("{name} {chapter}"));
         // the abbreviation people know ("KJV"), not the module's file name
         let abbr = self.ctx.lib().get(module).map(|m| m.abbreviation().to_string()).unwrap_or_else(|| module.to_string());
-        self.sub.set_text(&format!("{abbr} · your computer's voice"));
+        self.sub.set_text(&format!("{abbr} · {}", crate::i18n::t("your computer's voice")));
         self.controls.set_visible(false);
         for b in &self.skips {
             b.set_visible(false);
@@ -1025,7 +1025,7 @@ impl Player {
         self.dl.set_visible(!have && available && !self.busy.get());
         self.dl_book.set_visible(!have && available && !self.busy.get());
         if !available {
-            self.sub.set_text("No recording of this book yet");
+            self.sub.set_text(&crate::i18n::t("No recording of this book yet"));
         } else if stands_in {
             self.sub.set_text(&crate::i18n::t("Your computer’s voice, until the recording is downloaded"));
         } else {
@@ -1084,7 +1084,7 @@ impl Player {
             move |e| {
                 if let Some(p) = w3.upgrade() {
                     crate::log::error(&format!("audio: playback error: {e}"));
-                    p.ctx.toast("Couldn’t play this audio file");
+                    p.ctx.toast(&crate::i18n::t("Couldn’t play this audio file"));
                     p.set_playing_icon(false);
                 }
             },
