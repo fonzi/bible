@@ -124,7 +124,11 @@ pub fn has_display() -> bool {
 /// its own.
 pub fn app(id: &str) -> adw::Application {
     use gtk::prelude::*;
-    let app = adw::Application::builder().application_id(id).flags(gtk::gio::ApplicationFlags::NON_UNIQUE).build();
+    // (a name each: run in one go, as GitHub does, two tests with one name
+    // got in each other's way)
+    static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let id = format!("{id}.n{}", N.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
+    let app = adw::Application::builder().application_id(&id).flags(gtk::gio::ApplicationFlags::NON_UNIQUE).build();
     app.register(None::<&gtk::gio::Cancellable>).expect("the test's application starts");
     app
 }
