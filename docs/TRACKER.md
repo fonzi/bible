@@ -448,6 +448,7 @@ once its test is in the app's own suite.
 | 409 | A highlight's name was said twice | can't see, 0.26 | low |
 | 410 | Today quoted the chapter's first note, not the one where you left | pastor, 0.26 | low |
 | 411 | Psalms and Proverbs in a month said five psalms every day; some days have four | first-timer, 0.26 | low |
+| 412 | 35 places of unknown location were drawn in the Congo | following Paul on the new map | high |
 
 ## Open
 

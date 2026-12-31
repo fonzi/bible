@@ -14,6 +14,9 @@ pub struct Tab {
     /// the Bible beside it, and whether it shows
     pub parallel: String,
     pub side_by_side: bool,
+    /// the ones after it
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub more: Vec<String>,
     pub commentary: String,
     /// the passages this tab has opened, oldest first ("John.3.16")
     pub trail: Vec<String>,
@@ -178,7 +181,7 @@ mod tests {
 
     #[test]
     fn tabs_keep_across_a_restart() {
-        let tab = Tab { book: "John".into(), chapter: 3, verse: 16, bible: "KJV".into(), parallel: "WEB".into(), side_by_side: true, commentary: "MHC".into(), trail: vec!["Num.21".into(), "John.3".into()], beside: false };
+        let tab = Tab { book: "John".into(), chapter: 3, verse: 16, bible: "KJV".into(), parallel: "WEB".into(), side_by_side: true, more: vec!["ASV".into()], commentary: "MHC".into(), trail: vec!["Num.21".into(), "John.3".into()], beside: false };
         let back: Tab = serde_json::from_str(&serde_json::to_string(&tab).unwrap()).unwrap();
         assert_eq!(back, tab);
         let old: Tab = serde_json::from_str(r#"{"book":"Gen","chapter":1}"#).unwrap();

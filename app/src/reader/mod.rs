@@ -13,6 +13,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 use std::sync::Arc;
 
+mod beside;
 mod build;
 mod fathers;
 mod find;
@@ -70,6 +71,13 @@ pub struct Reader {
     scroller: gtk::ScrolledWindow,
     /// the chapter's name, kept at the top while reading further down
     content_stack: gtk::Stack,
+    /// the headings over the versions side by side
+    beside_bar: gtk::Box,
+    beside_clamp: adw::Clamp,
+    /// they stand one under another
+    piled: Cell<bool>,
+    /// ticked in the menu, for when it closes
+    besides_picked: RefCell<Option<Vec<String>>>,
     tip: gtk::Revealer,
     // study panel
     /// the panel's sections (Commentary, Notes, Cross-references, Map), any number on
@@ -268,9 +276,9 @@ fn you_are_here(b: &gtk::Button, here: bool) {
 
 impl Reader {
     pub fn new(ctx: &Rc<Ctx>) -> Rc<Reader> {
-        let build::Header { header, prev, next, passage_btn, passage_popover, version_dd, version_notes, title_box, verse_btn, verse_flow, verse_pop, panel_toggle, par_toggle, par_dd, par_btn: _, il_toggle, plus_box, listen_toggle, present_b, arcs_b, export_b, copy_ch_b, more_pop, player } = build::header(ctx);
+        let build::Header { header, prev, next, passage_btn, passage_popover, version_dd, version_notes, title_box, verse_btn, verse_flow, verse_pop, panel_toggle, par_toggle, par_dd, il_toggle, plus_box, listen_toggle, present_b, arcs_b, export_b, copy_ch_b, more_pop, player } = build::header(ctx);
         let build::Picker { picker_stack, go_entry, book_list, chapter_box, back, picker_book_title } = build::picker(&passage_popover);
-        let build::Text { list, clamp, tip_label, tip_btn, tip_close, tip, scroller, empty_btn, content_stack } = build::text(&player);
+        let build::Text { list, clamp, tip_label, tip_btn, tip_close, tip, scroller, empty_btn, content_stack, beside_bar, beside_clamp } = build::text(&player);
         let interlinear::Pane { il_title, il_sub, il_prev, il_next, il_flow, il_missing, il_dl_btn, il_progress, il_stack, il_box, il_revealer } = interlinear::pane();
         // the Original goes under the text, at every width
         let main_area = gtk::Box::new(gtk::Orientation::Vertical, 0);
@@ -320,6 +328,10 @@ impl Reader {
             list,
             scroller,
             content_stack,
+            beside_bar,
+            beside_clamp,
+            piled: Cell::new(false),
+            besides_picked: RefCell::default(),
             tip,
             panel_stack,
             fathers,
@@ -946,6 +958,7 @@ impl Reader {
             (st.book.clone(), st.chapter)
         };
         if chapter == 0 {
+            self.beside_clamp.set_visible(false);
             self.leave_find(); // no verses here to look in
             self.render_intro(&m, &book);
             return;
@@ -953,7 +966,13 @@ impl Reader {
         self.flush_note();
         let notes = self.ctx.notes().load(&book, chapter);
         let cfg = self.ctx.config.borrow().clone();
-        let par = self.parallel();
+        let others = self.besides();
+        self.piled.set(self.stands_under(others.len() + 1));
+        let under = self.piled.get() && !others.is_empty();
+        if !others.is_empty() {
+            self.clamp.set_maximum_size(if under { 760 } else if others.len() > 1 { 1600 } else { 1200 });
+        }
+        self.head_besides(&m, &others, &book);
         let book_name = m
             .versification()
             .book(&book)
@@ -1022,42 +1041,20 @@ impl Reader {
         hrow.set_focusable(false);
         hrow.set_child(Some(&hbox));
         self.list.append(&hrow);
-        if let Some(p) = &par {
-            let names = gtk::Box::new(gtk::Orientation::Horizontal, 28);
-            names.set_homogeneous(true);
-            names.set_margin_end(24);
-            // a version without this book (the Septuagint has no Acts) says so
-            let has_book = |mm: &Arc<Module>| {
-                (1..=3).any(|v| {
-                    mm.verse_spans(&book, chapter, v)
-                        .is_some_and(|s| s.iter().any(|x| !x.text.trim().is_empty()))
-                })
-            };
-            for mm in [&m, p] {
-                let text = if Arc::ptr_eq(mm, p) && !has_book(mm) && !mm.books().contains(&book) {
-                    format!("{} doesn’t include {book_name}", mm.abbreviation())
-                } else {
-                    mm.description()
-                };
-                let l = gtk::Label::new(Some(&text));
-                l.add_css_class("dim-label");
-                l.add_css_class("caption-heading");
-                l.set_xalign(0.0);
-                l.set_hexpand(true);
-                l.set_ellipsize(gtk::pango::EllipsizeMode::End);
-                names.append(&l);
-            }
-            let r = gtk::ListBoxRow::new();
-            r.set_activatable(false);
-            // only verses take the focus: here, it would scroll to the top
-            r.set_focusable(false);
-            r.set_child(Some(&names));
-            self.list.append(&r);
-        }
-
         let chapter_text = m.chapter(&book, chapter);
         let first_verse = chapter_text.first().map(|(v, _)| *v).unwrap_or(1);
         let mut verses = Vec::new();
+        // one under another, each has its name before it
+        let named = |name: &str, words: gtk::Widget| -> gtk::Widget {
+            let b = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+            // (a version without the verse still has a line's height)
+            b.set_size_request(-1, 28);
+            let l = gtk::Label::builder().label(name).css_classes(["dim-label", "caption-heading"]).valign(gtk::Align::Start).margin_top(7).xalign(0.0).width_request(64).max_width_chars(8).ellipsize(gtk::pango::EllipsizeMode::End).build();
+            b.append(&l);
+            words.set_hexpand(true);
+            b.append(&words);
+            b.upcast()
+        };
         for (v, spans) in chapter_text {
             let hl = notes
                 .highlights
@@ -1122,8 +1119,8 @@ impl Reader {
                 None => (None, body),
             };
             let row_box = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-            let cols = gtk::Box::new(gtk::Orientation::Horizontal, 28);
-            cols.set_homogeneous(true);
+            let cols = if under { gtk::Box::new(gtk::Orientation::Vertical, 4) } else { gtk::Box::new(gtk::Orientation::Horizontal, 28) };
+            cols.set_homogeneous(!under);
             cols.set_hexpand(true);
             row_box.append(&cols);
             let prefix: isize = if initial {
@@ -1141,29 +1138,16 @@ impl Reader {
                 let size = (cfg.text_size * 6.4).round() as i32;
                 b.append(&crate::initial::ornate_initial(c, size, dark));
                 b.append(&l);
-                cols.append(&b);
+                cols.append(&if under { named(&m.abbreviation(), b.upcast()) } else { b.upcast() });
             } else {
-                cols.append(&l);
+                cols.append(&if under { named(&m.abbreviation(), l.clone().upcast()) } else { l.clone().upcast() });
             }
-            if let Some(p) = &par {
-                let pm = p
-                    .verse_spans(&book, chapter, v)
-                    .map(|s| {
-                        spans_to_markup(
-                            &s,
-                            &Style {
-                                red_letters: cfg.red_letters,
-                                highlight: None,
-                                dark,
-                                ranges: &[],
-                                module: &p.name,
-                            },
-                        )
-                        .0
-                    })
-                    .unwrap_or_default();
-                let l2 = self.verse_label(&format!("{num}{pm}"), v);
-                cols.append(&l2);
+            for p in &others {
+                let spans = p.verse_spans(&book, chapter, v).unwrap_or_default();
+                let marks = self.marks_in(&m, &base_plain, p, &spans, dark);
+                let words = spans_to_markup(&spans, &Style { red_letters: cfg.red_letters, highlight: None, dark, ranges: &marks, module: &p.name }).0;
+                let l2 = self.verse_label(&if under { words } else { format!("{num}{words}") }, v);
+                cols.append(&if under { named(&p.abbreviation(), l2.upcast()) } else { l2.upcast() });
             }
             let has_note = notes
                 .notes
@@ -1211,7 +1195,7 @@ impl Reader {
             let marks = self.footnotes(&book, chapter, v).len();
             if marks > 0 {
                 said.push(crate::i18n::t(if marks == 1 { "Has a footnote, in its menu" } else { "Has footnotes, in its menu" }));
-                if par.is_none() {
+                if others.is_empty() {
                     row.update_property(&[gtk::accessible::Property::Label(&heard)]);
                 }
             }
@@ -3156,6 +3140,7 @@ impl Reader {
             glib::idle_add_local_once(move || {
                 if let Some(r) = w.upgrade() {
                     r.fit_width();
+                    r.besides_fit();
                 }
             });
         };

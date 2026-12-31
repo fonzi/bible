@@ -58,6 +58,7 @@ flowchart TB
       versemap["versemap (verse map page, from its menu)"]
       wordstudy["wordstudy (Word study)"]
       journey["journey (Places in Order)"]
+      atlas["atlas (Map: through time, and following someone)"]
       fathers["fathers (church fathers and Quran reader)"]
       fasting["fasting (Fasting)"]
       prefs["prefs (Preferences)"]
@@ -71,7 +72,7 @@ flowchart TB
     direction LR
     render; i18n; loader; config; log; theme; trail
     wiki; article; shelf; jobs; statusbar; pets; stories; authors; characters; familytree; accent; gallery; hexbox; lang; history; fathers_data; crossrefs_data; versemap_data
-    audio; mpris; sounds; map; xrefflow
+    audio; mpris; sounds; map; placed; xrefflow
     splash; searchprovider; export; present; initial; update; suggest; sections; colours; note_format; fresh; clock; carry; state; sync; golden; speech; tabs; studies; translations; report
   end
   Helpers --> core["bible-core: references, calendars, plans"]

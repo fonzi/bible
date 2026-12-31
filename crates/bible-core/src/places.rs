@@ -28,6 +28,14 @@ pub struct Place {
 }
 
 impl Place {
+    /// Its name as the app speaks: "Jerusalén".
+    pub fn said(&self) -> &str {
+        if !crate::refs::in_spanish() {
+            return &self.name;
+        }
+        crate::names_es::of(crate::names_es::PLACES, &self.name).unwrap_or(&self.name)
+    }
+
     /// The first verse that names it.
     pub fn first(&self) -> Option<crate::Ref> {
         let at = |r: &crate::Ref| crate::v11n::kjv().books.iter().position(|b| b.osis == r.book);
@@ -53,6 +61,11 @@ impl Places {
             let (Ok(lat), Ok(lon)) = (c[1].parse(), c[2].parse()) else {
                 continue;
             };
+            // where the source doesn't know, it says 0, 14: that's a spot in
+            // the Congo, and Gerasa was drawn there
+            if (lat, lon) == (0.0, 14.0) {
+                continue;
+            }
             let refs: Vec<String> = c[3]
                 .split(' ')
                 .filter(|s| !s.is_empty())
@@ -167,6 +180,14 @@ pub fn geography() -> &'static [Shape] {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Following Paul on the map showed Trogyllium in the middle of Africa.
+    #[test]
+    fn a_place_no_one_can_find_isnt_drawn_somewhere() {
+        assert!(places().find("Trogyllium").is_empty() && places().find("Miletus").len() == 1);
+        let far: Vec<_> = places().list.iter().filter(|p| !(5.0..50.0).contains(&p.lat) || !(-12.0..80.0).contains(&p.lon)).map(|p| &p.name).collect();
+        assert!(far.is_empty(), "{far:?}");
+    }
 
     #[test]
     fn a_place_says_where_its_named_first_and_nothing_an_ai_wrote() {

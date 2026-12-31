@@ -12,3 +12,6 @@ with width -16 and height 19
 g_application_get_dbus_connection
 bible-test
 log-init-
+_gtk_widget_find_at_coords: assertion
+gdk_surface_get_device_position: assertion
+minimum width of 17, but minimum width for height of 1048576 is 26

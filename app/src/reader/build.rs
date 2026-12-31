@@ -14,6 +14,8 @@ pub(super) struct Text {
     pub scroller: gtk::ScrolledWindow,
     pub empty_btn: gtk::Button,
     pub content_stack: gtk::Stack,
+    pub beside_bar: gtk::Box,
+    pub beside_clamp: adw::Clamp,
 }
 
 pub(super) fn text(player: &crate::audio::Player) -> Text {
@@ -74,9 +76,16 @@ pub(super) fn text(player: &crate::audio::Player) -> Text {
     empty.set_child(Some(&empty_btn));
     let content_stack = gtk::Stack::new();
     content_stack.set_transition_type(gtk::StackTransitionType::Crossfade);
-    content_stack.add_named(&scroller, Some("text"));
+    // the versions' headings, over the text and not of it: they stay
+    let beside_bar = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    beside_bar.add_css_class("beside-bar");
+    let beside_clamp = adw::Clamp::builder().maximum_size(1200).tightening_threshold(600).child(&beside_bar).margin_start(24).margin_end(24).visible(false).build();
+    let with_head = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    with_head.append(&beside_clamp);
+    with_head.append(&scroller);
+    content_stack.add_named(&with_head, Some("text"));
     content_stack.add_named(&empty, Some("empty"));
-    Text { list, clamp, tip_label, tip_btn, tip_close, tip, scroller, empty_btn, content_stack }
+    Text { list, clamp, tip_label, tip_btn, tip_close, tip, scroller, empty_btn, content_stack, beside_bar, beside_clamp }
 }
 
 /// The book in what's typed so far: "psalm 23" is "psalm", "1 cor 13:4" is
@@ -200,7 +209,6 @@ pub(super) struct Header {
     pub par_toggle: gtk::ToggleButton,
     pub par_dd: gtk::DropDown,
     #[cfg_attr(not(test), allow(dead_code))]
-    pub par_btn: gtk::MenuButton,
     pub il_toggle: gtk::ToggleButton,
     /// what the plus opens
     pub plus_box: gtk::Box,
@@ -218,7 +226,7 @@ pub(super) struct Header {
 /// It drives `version_dd`, which holds the list and the choice. The first
 /// version and the side-by-side one use the same picker, so they look and
 /// read the same.
-fn version_picker(version_dd: &gtk::DropDown, version_notes: &Rc<RefCell<Vec<String>>>, what: &'static str) -> gtk::MenuButton {
+pub(super) fn version_picker(version_dd: &gtk::DropDown, version_notes: &Rc<RefCell<Vec<String>>>, what: &'static str) -> gtk::MenuButton {
     let version_btn = gtk::MenuButton::new();
     version_btn.set_always_show_arrow(true);
     version_btn.set_tooltip_text(Some(crate::i18n::t(what).as_str()));
@@ -391,12 +399,10 @@ pub(super) fn header(ctx: &Rc<Ctx>) -> Header {
     par_toggle.set_icon_name("view-dual-symbolic");
     par_toggle.add_css_class("flat");
     tip(par_toggle.upcast_ref(), "Side by side", "Read a second Bible next to this one, verse by verse");
-    // the side-by-side version: the same picker as the first; par_dd holds
+    // the version beside it is picked over its own column; par_dd holds
     // its list and choice, and its visibility shows or hides the button
     let par_dd = gtk::DropDown::from_strings(&[]);
     par_dd.set_visible(false);
-    let par_btn = version_picker(&par_dd, &version_notes, "Second version");
-    par_dd.bind_property("visible", &par_btn, "visible").sync_create().build();
     let il_toggle = gtk::ToggleButton::new();
     // Greek alpha and Hebrew aleph, the first letters of the two originals,
     // in the scripture serif; the font list lives in CSS, since Pango
@@ -406,8 +412,6 @@ pub(super) fn header(ctx: &Rc<Ctx>) -> Header {
     il_toggle.set_child(Some(&il_aa));
     il_toggle.add_css_class("flat");
     tip(il_toggle.upcast_ref(), "Original", "The Greek or Hebrew under the text, word by word");
-    // the second version's picker sits with the first, where you choose what you read
-    title_box.append(&par_btn);
     title_box.append(&plus);
     // right to left: the drawer, the chapter's actions, then what goes over
     // the text
@@ -479,7 +483,7 @@ pub(super) fn header(ctx: &Rc<Ctx>) -> Header {
     header.pack_end(&par_toggle);
     let player = crate::audio::Player::new(ctx);
 
-    Header { header, prev, next, passage_btn, passage_popover, version_dd, version_notes, title_box, verse_btn, verse_flow, verse_pop, panel_toggle, par_toggle, par_dd, par_btn, il_toggle, plus_box, listen_toggle, present_b, arcs_b, export_b, copy_ch_b, more_pop, player }
+    Header { header, prev, next, passage_btn, passage_popover, version_dd, version_notes, title_box, verse_btn, verse_flow, verse_pop, panel_toggle, par_toggle, par_dd, il_toggle, plus_box, listen_toggle, present_b, arcs_b, export_b, copy_ch_b, more_pop, player }
 }
 
 /// The study panel beside the text (Commentary, Notes, Map), the word details under the Original pane, and the split view that holds them.
@@ -1062,21 +1066,6 @@ mod tests {
             assert_eq!(h.verse_btn.popover().as_ref(), Some(&h.verse_pop));
             assert!(h.panel_toggle.is_active(), "the study panel starts open");
             assert!(!h.il_toggle.is_active(), "Original starts closed");
-            assert!(!h.par_dd.is_visible() && !h.par_btn.is_visible(), "the side-by-side picker shows only when asked");
-            // both pickers are the same widget, showing a label the same way
-            h.version_dd.set_model(Some(&gtk::StringList::new(&["KJV (Authorized)", "ASV"])));
-            h.par_dd.set_model(Some(&gtk::StringList::new(&["KJV (Authorized)", "ASV"])));
-            h.version_dd.set_selected(0);
-            h.par_dd.set_selected(1);
-            h.par_dd.set_visible(true);
-            assert!(h.par_btn.is_visible());
-            let label = |b: &gtk::MenuButton| b.child().and_downcast::<gtk::Label>().map(|l| (l.text().to_string(), l.max_width_chars(), l.ellipsize()));
-            assert!(h.par_btn.next_sibling().is_some_and(|w| w.widget_name() == "new-menu"), "the second picker beside the first, then the plus");
-            let first = h.par_btn.prev_sibling().and_downcast::<gtk::MenuButton>().expect("the version picker");
-            let (a, b) = (label(&first).unwrap(), label(&h.par_btn).unwrap());
-            assert_eq!((a.0.as_str(), b.0.as_str()), ("KJV (Authorized)", "ASV"));
-            assert_eq!((a.1, a.2), (b.1, b.2), "same width and shortening");
-            assert!(h.par_btn.popover().is_some() && h.par_btn.tooltip_text().is_some_and(|t| t.ends_with(": ASV")));
             for b in [&h.present_b, &h.arcs_b, &h.export_b, &h.copy_ch_b] {
                 assert!(b.child().is_some(), "every More item has a label");
             }

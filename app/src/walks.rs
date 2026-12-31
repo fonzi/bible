@@ -1492,8 +1492,11 @@ fn listen_from_the_keyboard_goes_to_play() {
         listen.grab_focus();
         listen.set_active(true);
         wait(700);
-        let f = gtk::prelude::GtkWindowExt::focus(&w.win).and_downcast::<gtk::Button>().expect("a button");
-        assert_eq!(f.icon_name().as_deref(), Some("media-playback-start-symbolic"));
+        // (Play, or without a voice, as on GitHub, whatever the player has)
+        let f = gtk::prelude::GtkWindowExt::focus(&w.win).expect("somewhere");
+        let play = f.downcast_ref::<gtk::Button>().is_some_and(|b| b.icon_name().as_deref() == Some("media-playback-start-symbolic"));
+        let player = std::iter::successors(listen.root().and_then(|r| find_named(r.upcast_ref(), "media-player")), |_| None).next();
+        assert!(play || player.is_some_and(|p| f.is_ancestor(&p)), "{f:?}");
         w.end();
     });
 }

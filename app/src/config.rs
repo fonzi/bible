@@ -139,6 +139,10 @@ pub struct Config {
     pub parallel: String,
     /// a second Bible shown beside it (each tab keeps its own)
     pub side_by_side: bool,
+    /// and more after it, how they stand, and whether what differs is marked
+    pub beside_more: Vec<String>,
+    pub beside_under: bool,
+    pub beside_marks: bool,
     pub commentary: String,
     /// headings folded, or opened, other than they start: "family", "easton"
     pub folds: Vec<String>,
@@ -179,6 +183,8 @@ pub struct Config {
     pub fathers_place: std::collections::BTreeMap<String, usize>,
     /// Places in Order: each book's chapters and the stops ticked in it
     pub journeys: std::collections::BTreeMap<String, Kept>,
+    /// the stops you ticked for someone followed on the map
+    pub ways: std::collections::BTreeMap<String, Vec<String>>,
     /// the devotional picked in the first setup, till it's here: its title
     pub devotional_wanted: String,
     /// bookmarks, plan and place are kept in the notes folder too, for your
@@ -254,6 +260,7 @@ impl Default for Config {
             accent: "system".into(),
             fathers_place: Default::default(),
             journeys: Default::default(),
+            ways: Default::default(),
             verse: 0,
             check_updates: true,
             offline: false,
@@ -273,6 +280,9 @@ impl Default for Config {
             bible: String::new(),
             parallel: String::new(),
             side_by_side: false,
+            beside_more: vec![],
+            beside_under: false,
+            beside_marks: false,
             commentary: String::new(),
             folds: vec![],
             book: "John".into(),
@@ -340,7 +350,7 @@ const fn today_card(id: &'static str, name: &'static str, about: &'static str) -
 }
 
 pub const TODAY_CARDS: [TodayCard; 9] = [
-    today_card("year", "Church year", "The day, its liturgical colour, and the feasts coming up"),
+    today_card("year", "Church year", "The day, its colour in church, and the feasts coming up"),
     today_card("reading", "Pick up where you left off", "The passage you were reading"),
     today_card("happening", "What’s happening", "When and where your chapter takes place"),
     today_card("passage", "Passage of the day", "From your own Bible, nothing to download"),

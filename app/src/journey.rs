@@ -7,6 +7,7 @@ use crate::config::Kept;
 use crate::ctx::{page, Ctx, Section};
 use crate::i18n::t;
 use crate::map::{MapView, Route};
+use crate::placed::{place_in, same};
 use adw::prelude::*;
 use bible_core::places::{places, Place};
 use bible_core::{v11n, Ref};
@@ -34,63 +35,6 @@ fn read_key(s: &str) -> Option<(u16, u16, String)> {
     let (at, name) = s.split_once(' ')?;
     let (c, v) = at.split_once(':')?;
     Some((c.parse().ok()?, v.parse().ok()?, name.to_string()))
-}
-
-fn same(a: &Place, b: &Place) -> bool {
-    a.lat == b.lat && a.lon == b.lon && a.name == b.name
-}
-
-/// Where a verse names a place, though it may spell it another way
-/// ("Zeboim" for Zeboiim) or name it more shortly ("the river of Egypt" for
-/// the Brook of Egypt): the word most like it. Past the end when none is.
-fn place_in(words: &str, name: &str) -> usize {
-    let lower = words.to_lowercase();
-    // (a letter's small form can take more room: then only as written)
-    let text = if lower.len() == words.len() { lower.as_str() } else { words };
-    let letter = |c: Option<char>| c.is_some_and(char::is_alphanumeric);
-    let whole = |n: &str| text.match_indices(n).map(|(i, _)| i).find(|i| !letter(text[..*i].chars().next_back()) && !letter(text[i + n.len()..].chars().next()));
-    let name = name.to_lowercase();
-    if let Some(i) = whole(&name) {
-        return i;
-    }
-    if let Some(i) = ALSO.iter().filter(|(n, _)| *n == name).find_map(|(_, other)| whole(other)) {
-        return i;
-    }
-    let small = |s: &str| s.chars().filter(|c| c.is_alphabetic()).flat_map(char::to_lowercase).collect::<Vec<char>>();
-    // its own words, not "of" or "gate"
-    let wants: Vec<Vec<char>> = name.split([' ', '-']).filter(|w| w.len() > 3 && !["gate", "valley", "brook", "river", "house", "great", "sea", "city", "land"].contains(w)).map(small).collect();
-    let mut best = (usize::MAX, usize::MAX);
-    let mut at = 0;
-    for w in words.split_inclusive(char::is_whitespace) {
-        // names are capitalized: "and" is no one's spelling of Ain
-        if w.trim_start_matches(|c: char| !c.is_alphabetic()).starts_with(char::is_uppercase) {
-            // "Beer-sheba" for Beersheba, and "Kirjath" of Kirjath-arba
-            for word in std::iter::once(small(w)).chain(w.split('-').map(small)) {
-                for want in &wants {
-                    // "the Canaanites" for Canaan
-                    let d = if word.starts_with(want) { 0 } else { apart(want, &word) };
-                    if d < best.0 && d * 3 <= want.len() {
-                        best = (d, at);
-                    }
-                }
-            }
-        }
-        at += w.len();
-    }
-    best.1
-}
-
-/// How many letters to change, add or leave out to make one word the other.
-fn apart(a: &[char], b: &[char]) -> usize {
-    let mut row: Vec<usize> = (0..=b.len()).collect();
-    for (i, x) in a.iter().enumerate() {
-        let mut last = std::mem::replace(&mut row[0], i + 1);
-        for (j, y) in b.iter().enumerate() {
-            let here = (last + usize::from(x != y)).min(row[j] + 1).min(row[j + 1] + 1);
-            last = std::mem::replace(&mut row[j + 1], here);
-        }
-    }
-    row[b.len()]
 }
 
 /// The places named from one chapter to another, in the text's order. A
@@ -134,65 +78,6 @@ pub fn numbers(stops: &[Stop], on: impl Fn(usize) -> bool) -> Vec<Option<usize>>
         })
         .collect()
 }
-
-/// Places the King James or the World English Bible calls by another name
-/// altogether ("the south" for the Negeb), to find them in the verse.
-const ALSO: &[(&str, &str)] = &[
-    ("lod", "lydda"),
-    ("negeb", "south"),
-    ("cush", "ethiopia"),
-    ("cush", "ethiopian"),
-    ("cush", "ethiopians"),
-    ("euphrates", "river"),
-    ("arabah", "plain"),
-    ("arabah", "plains"),
-    ("shephelah", "vale"),
-    ("shephelah", "valley"),
-    ("shephelah", "low plains"),
-    ("shephelah", "low country"),
-    ("shephelah", "lowland"),
-    ("shephelah", "plain"),
-    ("nile", "river"),
-    ("nile", "rivers"),
-    ("media", "medes"),
-    ("tyre", "tyrus"),
-    ("rome", "roman"),
-    ("rome", "romans"),
-    ("memphis", "noph"),
-    ("memphis", "moph"),
-    ("sidon", "zidon"),
-    ("sidon", "zidonians"),
-    ("greece", "javan"),
-    ("greece", "grecia"),
-    ("hor mount", "mount hor"),
-    ("ai", "hai"),
-    ("ai", "aiath"),
-    ("assyria", "asshur"),
-    ("babylon", "babel"),
-    ("babylon", "shinar"),
-    ("caphtor", "cretes"),
-    ("caphtor", "cretans"),
-    ("cyprus", "chittim"),
-    ("cyprus", "kittim"),
-    ("kanah", "cana"),
-    ("thebes", "no"),
-    ("gaza", "azzah"),
-    ("libya", "lubims"),
-    ("libya", "lubim"),
-    ("libya", "phut"),
-    ("judea", "judah"),
-    ("judea", "jews"),
-    ("salt valley", "valley of salt"),
-    ("sinai", "horeb"),
-    ("fountain gate", "gate of the fountain"),
-    ("socoh", "shochoh"),
-    ("dan", "danites"),
-    ("gath", "gittites"),
-    ("gath", "gittite"),
-    ("chaldea", "chaldeans"),
-    ("ammon", "rabbah"),
-    ("three taverns", "the three taverns"),
-];
 
 pub struct Journey {
     ctx: Rc<Ctx>,
@@ -525,8 +410,8 @@ impl Journey {
         for (i, s) in stops.iter().enumerate() {
             let at = format!("{}:{}", s.chapter, s.verse);
             let tick = gtk::CheckButton::builder().active(self.is_on(i)).valign(gtk::Align::Center).build();
-            tick.set_tooltip_text(Some(&format!("{} {}, {at}", t("Join"), s.place.name)));
-            tick.update_property(&[gtk::accessible::Property::Label(&format!("{} {}, {at}", t("Join"), s.place.name))]);
+            tick.set_tooltip_text(Some(&format!("{} {}, {at}", t("Join"), s.place.said())));
+            tick.update_property(&[gtk::accessible::Property::Label(&format!("{} {}, {at}", t("Join"), s.place.said()))]);
             let (w, key) = (self.me.borrow().clone(), s.key());
             tick.connect_toggled(move |b| {
                 let Some(j) = w.upgrade().filter(|j| !j.filling.get()) else { return };
@@ -542,7 +427,7 @@ impl Journey {
             });
             let number = gtk::Label::builder().xalign(1.0).width_chars(2).css_classes(["dim-label", "numeric"]).build();
             number.set_widget_name("stop-number");
-            let name = gtk::Label::builder().label(&s.place.name).xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).build();
+            let name = gtk::Label::builder().label(s.place.said()).xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).build();
             let names = gtk::Box::new(gtk::Orientation::Vertical, 0);
             names.set_hexpand(true);
             names.set_valign(gtk::Align::Center);
@@ -554,7 +439,7 @@ impl Journey {
             b.append(&names);
             b.append(&verse);
             let row = gtk::ListBoxRow::builder().child(&b).build();
-            row.update_property(&[gtk::accessible::Property::Label(&format!("{}, {at}", s.place.name))]);
+            row.update_property(&[gtk::accessible::Property::Label(&format!("{}, {at}", s.place.said()))]);
             self.list.append(&row);
         }
         if stops.is_empty() {
@@ -645,7 +530,7 @@ impl Journey {
         }
         let (pins, of) = self.pins();
         let at = self.at.get();
-        let mut route = Route { numbers: vec![vec![]; pins.len()], legs: vec![], picked: of.get(at).copied() };
+        let mut route = Route { numbers: vec![vec![]; pins.len()], legs: vec![], picked: of.get(at).copied(), ..Default::default() };
         let mut last: Option<(usize, usize)> = None;
         for (i, n) in num.iter().enumerate() {
             let Some(n) = *n else { continue };
@@ -666,8 +551,8 @@ impl Journey {
         match stops.get(at) {
             Some(s) => {
                 self.place.set_text(&match num[at] {
-                    Some(n) => format!("{n}. {}", s.place.name),
-                    None => s.place.name.clone(),
+                    Some(n) => format!("{n}. {}", s.place.said()),
+                    None => s.place.said().to_string(),
                 });
                 let r = Ref::new(&self.book.borrow(), s.chapter, s.verse);
                 self.verse.set_label(&r.to_string());

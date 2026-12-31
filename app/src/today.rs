@@ -260,7 +260,7 @@ impl Today {
             }
         }
         // events on the timeline that point into this chapter
-        let events: Vec<&str> = tl
+        let events: Vec<String> = tl
             .events
             .iter()
             .filter(|e| {
@@ -277,7 +277,7 @@ impl Today {
                     }
                 })
             })
-            .map(|e| e.title.as_str())
+            .map(|e| t(&e.title))
             .take(3)
             .collect();
         if !events.is_empty() {
@@ -628,7 +628,7 @@ impl Section for Today {
         sw.set_valign(gtk::Align::Fill);
         let txt = gtk::Box::new(gtk::Orientation::Vertical, 2);
         txt.append(&label(
-            &format!("{} · {} {}", crate::i18n::church(&d.season), t("liturgical colour"), t(d.colour.name())),
+            &format!("{} · {} {}", crate::i18n::church(&d.season), t("colour of the day:"), t(d.colour.name())),
             &["caption-heading", "dim-label"],
         ));
         txt.append(&label(&crate::i18n::church(&d.title), &["title-2", "serif"]));

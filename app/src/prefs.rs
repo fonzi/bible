@@ -223,7 +223,7 @@ impl Prefs {
         g.add(&apocrypha);
         opens.add(&switch(
             ctx,
-            &crate::i18n::t("Splash screen"),
+            &crate::i18n::t("Opening picture"),
             &crate::i18n::t("A short animation while the Bible opens"),
             cfg.splash,
             Box::new(|c, v| c.config.borrow_mut().splash = v),
@@ -231,7 +231,7 @@ impl Prefs {
         opens.add(&switch(
             ctx,
             &crate::i18n::t("A greeting at Christmas"),
-            &crate::i18n::t("On Christmas Eve and Christmas Day in your church calendar, the star over Bethlehem once as Bible opens, splash screen or not"),
+            &crate::i18n::t("On Christmas Eve and Christmas Day in your church calendar, the star over Bethlehem once as Bible opens, opening picture or not"),
             cfg.feast_greeting,
             Box::new(|c, v| c.config.borrow_mut().feast_greeting = v),
         ));
@@ -350,7 +350,7 @@ impl Prefs {
         ));
         let pal = adw::ExpanderRow::builder()
             .title(crate::i18n::t("Highlight colours"))
-            .subtitle(crate::i18n::t("Name each one, change its hex code, or add your own"))
+            .subtitle(crate::i18n::t("Name each one, change its colour, or add your own"))
             .build();
         palette_rows(ctx, &pal);
         g.add(&pal);
@@ -1229,7 +1229,7 @@ mod tests {
             for r in ["Style", "Accent colour", "Colours", "Classic typography"] {
                 assert!(in_group(&look, "Colour", r), "{r}");
             }
-            assert!(in_group(&look, "When it opens", "Splash screen"));
+            assert!(in_group(&look, "When it opens", "Opening picture"));
             assert!(in_group(&look, "When it opens", "Startup sound"));
             assert!(in_group(&look, "While it works", "Loading animation"));
             assert!(in_group(&page("notes"), "", "Notes folder") && in_group(&page("notes"), "", "Highlight colours"));
@@ -1487,7 +1487,7 @@ mod tests {
     #[test]
     fn the_preview_galleries_fit_a_narrow_dialog() {
         gtk_test(|| {
-            let g = crate::gallery::gallery("Splash style", "Click one", crate::splash::STYLES.iter().map(|s| (s.0, s.1)).collect(), "", |id| crate::splash::thumbnail(id, 132, 92).upcast(), |_| {});
+            let g = crate::gallery::gallery("The opening picture", "Click one", crate::splash::STYLES.iter().map(|s| (s.0, s.1)).collect(), "", |id| crate::splash::thumbnail(id, 132, 92).upcast(), |_| {});
             let (min, _, _, _) = g.measure(gtk::Orientation::Horizontal, -1);
             // the dialog's content is about 600 px at most and can be narrower;
             // the tiles wrap rather than push the page wider

@@ -36,7 +36,7 @@ impl Reader {
     pub(super) fn changed_study(&self) -> Option<Study> {
         let mut s = self.current_study()?;
         let t = self.tabs_now();
-        let what = |t: &[Tab]| t.iter().map(|t| (t.book.clone(), t.chapter, t.bible.clone(), t.side_by_side.then(|| t.parallel.clone()), t.commentary.clone())).collect::<Vec<_>>();
+        let what = |t: &[Tab]| t.iter().map(|t| (t.book.clone(), t.chapter, t.bible.clone(), t.side_by_side.then(|| (t.parallel.clone(), t.more.clone())), t.commentary.clone())).collect::<Vec<_>>();
         if what(&s.tabs) == what(&t.items) {
             return None;
         }

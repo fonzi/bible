@@ -1088,6 +1088,110 @@
    "then": [
     "person 5"
    ]
+  },
+  {
+   "name": "map",
+   "state": {
+    "page": "atlas"
+   }
+  },
+  {
+   "name": "map-find",
+   "state": {
+    "page": "atlas"
+   },
+   "then": [
+    "menu atlas-find"
+   ]
+  },
+  {
+   "name": "map-paul",
+   "state": {
+    "page": "atlas"
+   },
+   "then": [
+    "menu atlas-find",
+    "press Paul"
+   ]
+  },
+  {
+   "name": "map-council",
+   "state": {
+    "page": "atlas"
+   },
+   "then": [
+    "press atlas-next",
+    "press atlas-next",
+    "press atlas-next"
+   ]
+  },
+  {
+   "name": "beside-marks",
+   "state": {
+    "page": "bible",
+    "settings": {
+     "parallel": "engWEB2015eb",
+     "side_by_side": true,
+     "beside_marks": true
+    }
+   }
+  },
+  {
+   "name": "beside-under",
+   "state": {
+    "page": "bible",
+    "settings": {
+     "parallel": "engWEB2015eb",
+     "side_by_side": true,
+     "beside_marks": true,
+     "beside_under": true
+    }
+   }
+  },
+  {
+   "name": "beside-menu",
+   "state": {
+    "page": "bible",
+    "settings": {
+     "parallel": "engWEB2015eb",
+     "side_by_side": true
+    }
+   },
+   "then": [
+    "menu beside-plus"
+   ]
+  },
+  {
+   "name": "es-map",
+   "state": {
+    "page": "atlas",
+    "settings": {
+     "language": "es"
+    }
+   }
+  },
+  {
+   "name": "es-map-pablo",
+   "state": {
+    "page": "atlas",
+    "settings": {
+     "language": "es"
+    }
+   },
+   "then": [
+    "menu atlas-find",
+    "press Pablo"
+   ]
+  },
+  {
+   "name": "map-narrow",
+   "state": {
+    "page": "atlas"
+   },
+   "size": [
+    700,
+    800
+   ]
   }
  ]
 }

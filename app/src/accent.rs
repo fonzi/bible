@@ -115,7 +115,7 @@ fn keep(ctx: &Rc<Ctx>, choice: &str) {
 pub fn row(ctx: &Rc<Ctx>) -> adw::ActionRow {
     let row = adw::ActionRow::builder()
         .title(t("Accent colour"))
-        .subtitle(t("The church year follows the liturgical colour of the day: violet in Advent and Lent, white at feasts, green in Ordinary Time, red at Pentecost"))
+        .subtitle(t("The church year follows the church’s colour of the day: violet in Advent and Lent, white at feasts, green in Ordinary Time, red at Pentecost"))
         .subtitle_lines(0)
         .build();
     let face = gtk::Box::new(gtk::Orientation::Horizontal, 8);

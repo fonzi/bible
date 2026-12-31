@@ -345,8 +345,13 @@ pub fn speak(lang: &str) {
     }
 }
 
+/// Whether Spanish is spoken.
+pub(crate) fn in_spanish() -> bool {
+    LOCAL.get().is_some()
+}
+
 /// The letters without their accents: "Génesis" typed in a hurry.
-fn plain(s: &str) -> String {
+pub(crate) fn plain(s: &str) -> String {
     s.chars()
         .map(|c| match c {
             'á' => 'a',

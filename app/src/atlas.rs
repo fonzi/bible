@@ -1,0 +1,1099 @@
+//! The map through time: what the timeline says happened, year after year,
+//! with the places its verses name; or one person, followed through the
+//! places named with them. Being named with a place isn't being there, so
+//! only the stops where the text says they went are joined, and the rest
+//! wait for your tick.
+
+use crate::ctx::{page, Ctx, Section};
+use crate::i18n::{t, with, years};
+use crate::map::{MapView, Route};
+use crate::placed::{place_in, same};
+use adw::prelude::*;
+use bible_core::people::{people, Kind};
+use bible_core::places::{places, Place};
+use bible_core::refs::parse_osis;
+use bible_core::timeline::{ref_label, span, timeline, Event};
+use bible_core::{v11n, Ref};
+use gtk::glib;
+use std::cell::{Cell, RefCell};
+use std::rc::{Rc, Weak};
+
+/// The years shown: Abraham to the last of the New Testament.
+const FROM: i32 = -2200;
+const TO: i32 = 110;
+/// How long each event stays when it plays.
+const HOLD: std::time::Duration = std::time::Duration::from_millis(3800);
+/// More rows than this and the list is slow, and no one reads it.
+const MOST: usize = 400;
+
+/// Where the text says someone went, by the verse that says so, for the few
+/// whose way it tells: (the person, their stops). Everyone else's you tick.
+type Way = (&'static str, &'static [(&'static str, &'static str)]);
+const WAYS: &[Way] = &[
+    ("Abraham@Gen.11.26", &[
+        ("Gen.11.31", "Ur"), ("Gen.11.31", "Haran"), ("Gen.12.6", "Shechem"), ("Gen.12.8", "Bethel"), ("Gen.12.10", "Egypt"), ("Gen.13.3", "Bethel"), ("Gen.13.18", "Hebron"),
+        ("Gen.14.15", "Hobah"), ("Gen.18.1", "Mamre"), ("Gen.20.1", "Gerar"), ("Gen.21.33", "Beersheba"), ("Gen.22.2", "Moriah Mount"), ("Gen.22.19", "Beersheba"), ("Gen.23.2", "Hebron"),
+    ]),
+    ("Israel@Gen.25.26", &[
+        ("Gen.28.10", "Beersheba"), ("Gen.28.19", "Bethel"), ("Gen.29.4", "Haran"), ("Gen.31.25", "Gilead"), ("Gen.32.2", "Mahanaim"), ("Gen.32.22", "Jabbok"), ("Gen.32.30", "Peniel"),
+        ("Gen.33.17", "Succoth"), ("Gen.33.18", "Shechem"), ("Gen.35.6", "Bethel"), ("Gen.35.21", "Tower of Eder"), ("Gen.35.27", "Hebron"), ("Gen.46.1", "Beersheba"), ("Gen.46.28", "Goshen"),
+    ]),
+    // the camps of Numbers 33, "under the hand of Moses and Aaron"
+    ("Moses@Exo.2.10", &[
+        ("Exod.2.15", "Midian"), ("Exod.3.1", "Sinai"), ("Exod.4.20", "Egypt"), ("Num.33.3", "Rameses"), ("Num.33.5", "Succoth"), ("Num.33.6", "Etham"), ("Num.33.7", "Migdol"),
+        ("Num.33.8", "Marah"), ("Num.33.9", "Elim"), ("Num.33.10", "Red Sea"), ("Num.33.11", "Sin"), ("Num.33.12", "Dophkah"), ("Num.33.13", "Alush"), ("Num.33.14", "Rephidim"),
+        ("Num.33.16", "Kibroth-hattaavah"), ("Num.33.17", "Hazeroth"), ("Num.33.18", "Rithmah"), ("Num.33.19", "Rimmon-perez"), ("Num.33.20", "Libnah"),
+        ("Num.33.21", "Rissah"), ("Num.33.22", "Kehelathah"), ("Num.33.23", "Shepher Mount"), ("Num.33.24", "Haradah"), ("Num.33.25", "Makheloth"), ("Num.33.26", "Tahath"), ("Num.33.27", "Terah"),
+        ("Num.33.28", "Mithkah"), ("Num.33.29", "Hashmonah"), ("Num.33.30", "Moseroth"), ("Num.33.31", "Bene-jaakan"), ("Num.33.32", "Hor-haggidgad"), ("Num.33.33", "Jotbathah"),
+        ("Num.33.34", "Abronah"), ("Num.33.35", "Ezion-geber"), ("Num.33.36", "Kadesh"), ("Num.33.37", "Hor Mount"), ("Num.33.41", "Zalmonah"), ("Num.33.42", "Punon"), ("Num.33.43", "Oboth"),
+        ("Num.33.44", "Iye-abarim"), ("Num.33.45", "Dibon"), ("Num.33.46", "Diblathaim"), ("Num.33.47", "Nebo Mount"),
+    ]),
+    ("Elijah@1Ki.17.1", &[
+        ("1Kgs.17.5", "Cherith"), ("1Kgs.17.10", "Zarephath"), ("1Kgs.18.42", "Carmel Mount"), ("1Kgs.18.46", "Jezreel"), ("1Kgs.19.3", "Beersheba"), ("1Kgs.19.8", "Sinai"),
+        ("2Kgs.2.1", "Gilgal"), ("2Kgs.2.2", "Bethel"), ("2Kgs.2.4", "Jericho"), ("2Kgs.2.7", "Jordan"),
+    ]),
+    ("Paul@Act.7.58", &[
+        ("Acts.9.8", "Damascus"), ("Acts.9.26", "Jerusalem"), ("Acts.9.30", "Caesarea"), ("Acts.9.30", "Tarsus"), ("Acts.11.26", "Antioch"), ("Acts.12.25", "Jerusalem"),
+        ("Acts.13.1", "Antioch"), ("Acts.13.4", "Seleucia"), ("Acts.13.5", "Salamis"), ("Acts.13.6", "Paphos"), ("Acts.13.13", "Perga"), ("Acts.13.14", "Antioch"), ("Acts.13.51", "Iconium"),
+        ("Acts.14.8", "Lystra"), ("Acts.14.20", "Derbe"), ("Acts.14.21", "Lystra"), ("Acts.14.21", "Iconium"), ("Acts.14.21", "Antioch"), ("Acts.14.25", "Perga"), ("Acts.14.25", "Attalia"),
+        ("Acts.14.26", "Antioch"), ("Acts.15.4", "Jerusalem"), ("Acts.15.35", "Antioch"),
+        ("Acts.16.1", "Derbe"), ("Acts.16.1", "Lystra"), ("Acts.16.8", "Troas"), ("Acts.16.11", "Samothrace"), ("Acts.16.11", "Neapolis"), ("Acts.16.12", "Philippi"), ("Acts.17.1", "Amphipolis"),
+        ("Acts.17.1", "Apollonia"), ("Acts.17.1", "Thessalonica"), ("Acts.17.10", "Berea"), ("Acts.17.15", "Athens"), ("Acts.18.1", "Corinth"), ("Acts.18.18", "Cenchreae"), ("Acts.18.19", "Ephesus"),
+        ("Acts.18.22", "Caesarea"), ("Acts.18.22", "Antioch"),
+        ("Acts.19.1", "Ephesus"), ("Acts.20.2", "Greece"), ("Acts.20.6", "Philippi"), ("Acts.20.6", "Troas"), ("Acts.20.14", "Assos"), ("Acts.20.14", "Mitylene"), ("Acts.20.15", "Samos"),
+        ("Acts.20.15", "Miletus"), ("Acts.21.1", "Cos"), ("Acts.21.1", "Rhodes"), ("Acts.21.1", "Patara"), ("Acts.21.3", "Tyre"), ("Acts.21.7", "Acco"), ("Acts.21.8", "Caesarea"),
+        ("Acts.21.17", "Jerusalem"), ("Acts.23.31", "Antipatris"), ("Acts.23.33", "Caesarea"),
+        ("Acts.27.3", "Sidon"), ("Acts.27.5", "Myra"), ("Acts.27.8", "Fair Havens"), ("Acts.28.1", "Malta"), ("Acts.28.12", "Syracuse"), ("Acts.28.13", "Rhegium"), ("Acts.28.13", "Puteoli"),
+        ("Acts.28.16", "Rome"),
+    ]),
+];
+/// Offered before you type, with those above.
+const KNOWN: &[&str] = &["Joshua@Exo.17.9", "David@Rut.4.17", "Jesus@Isa.7.14", "Peter@Mat.4.18"];
+
+/// A place where a verse names it with someone.
+#[derive(Clone)]
+struct Stop {
+    place: &'static Place,
+    at: Ref,
+    /// the text says they went there
+    went: bool,
+}
+
+impl Stop {
+    fn key(&self) -> String {
+        format!("{} {}", self.at.uri().trim_start_matches("bible://"), self.place.name)
+    }
+}
+
+/// The places a verse names.
+fn named_in(r: &Ref) -> Vec<&'static Place> {
+    places().in_chapter(&r.book, r.chapter).into_iter().filter(|(_, vs)| vs.contains(&r.verse)).map(|(p, _)| p).collect()
+}
+
+/// Every place named with someone, in the Bible's order, and those where the
+/// text says they went. `text` is a verse's words, for the order within it.
+fn stops_of(who: usize, text: impl Fn(&Ref) -> Option<String>) -> Vec<Stop> {
+    let p = &people().list[who];
+    let way = WAYS.iter().find(|w| w.0 == p.id).map(|w| w.1).unwrap_or_default();
+    let book = |r: &Ref| v11n::kjv().books.iter().position(|b| b.osis == r.book).unwrap_or(usize::MAX);
+    // after Genesis "Israel" is the nation
+    let man = |r: &Ref| p.id != "Israel@Gen.25.26" || r.book == "Gen";
+    let mut verses: Vec<Ref> = p.refs.iter().filter_map(|r| parse_osis(r)).filter(man).chain(way.iter().filter_map(|w| parse_osis(w.0))).collect();
+    verses.sort_by_key(|r| (book(r), r.chapter, r.verse));
+    verses.dedup_by(|a, b| a.book == b.book && a.chapter == b.chapter && a.verse == b.verse);
+    let mut out: Vec<Stop> = vec![];
+    for r in verses {
+        let osis = format!("{}.{}.{}", r.book, r.chapter, r.verse);
+        let mut here = named_in(&r);
+        let order = |p: &Place| way.iter().position(|w| w.0 == osis && w.1 == p.name);
+        if here.len() > 1 {
+            let words = text(&r).unwrap_or_default();
+            // (where they went in the order they went, among the rest)
+            here.sort_by_key(|p| (order(p).is_none(), order(p).unwrap_or(0), place_in(&words, &p.name)));
+        }
+        for place in here {
+            let went = order(place).is_some();
+            match out.last_mut() {
+                // named again before another is: one stop
+                Some(l) if same(l.place, place) => {
+                    if went && !l.went {
+                        l.went = true;
+                        l.at = r.clone();
+                    }
+                }
+                _ => out.push(Stop { place, at: r.clone(), went }),
+            }
+        }
+    }
+    out
+}
+
+/// The events of the Bible's own history, in order.
+fn events() -> Vec<&'static Event> {
+    let mut v: Vec<&Event> = timeline().events.iter().filter(|e| e.lane == "bible" && (FROM..=TO).contains(&e.start)).collect();
+    v.sort_by_key(|e| (e.start, e.end()));
+    v
+}
+
+/// What else was so in an event's first year: who ruled, who prophesied.
+fn meanwhile(e: &Event) -> Vec<&'static Event> {
+    ["powers", "rulers", "united", "israel", "judah", "prophets"]
+        .iter()
+        .flat_map(|lane| timeline().events.iter().filter(move |x| x.lane == *lane && x.end() > x.start && (x.start..=x.end()).contains(&e.start)).take(2))
+        .take(6)
+        .collect()
+}
+
+/// The places an event's verses name, the most named first.
+fn places_of(e: &Event) -> Vec<&'static Place> {
+    let mut found: Vec<(&'static Place, usize)> = vec![];
+    for r in &e.refs {
+        let (a, b) = r.split_once('-').unwrap_or((r, r));
+        let (Some(a), Some(b)) = (parse_osis(a), parse_osis(b)) else { continue };
+        for c in a.chapter..=b.chapter {
+            for (p, vs) in places().in_chapter(&a.book, c) {
+                let n = vs.iter().filter(|v| (c > a.chapter || **v >= a.verse) && (c < b.chapter || b.verse == 0 || **v <= b.verse)).count();
+                if n == 0 {
+                    continue;
+                }
+                match found.iter_mut().find(|f| same(f.0, p)) {
+                    Some(f) => f.1 += n,
+                    None => found.push((p, n)),
+                }
+            }
+        }
+    }
+    found.sort_by_key(|f| std::cmp::Reverse(f.1));
+    found.into_iter().map(|f| f.0).take(12).collect()
+}
+
+/// What's looked at.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Look {
+    Year,
+    Who(usize),
+    At(usize),
+}
+
+pub struct Atlas {
+    ctx: Rc<Ctx>,
+    root: adw::ToolbarView,
+    title: adw::WindowTitle,
+    split: gtk::Box,
+    side: gtk::Box,
+    map: Rc<MapView>,
+    find: gtk::MenuButton,
+    stop: gtk::Button,
+    /// under the map: the years, or the verse of the stop picked
+    under: gtk::Stack,
+    line: gtk::DrawingArea,
+    play: gtk::Button,
+    year: gtk::Label,
+    place: gtk::Label,
+    verse: gtk::Button,
+    words: gtk::Label,
+    goes: gtk::Button,
+    prev: gtk::Button,
+    next: gtk::Button,
+    look: Cell<Look>,
+    /// which event
+    now: Cell<usize>,
+    /// where the marker is, on its way to the event's year
+    marker: Cell<f64>,
+    playing: Cell<u32>,
+    plays: Cell<bool>,
+    stops: RefCell<Vec<Stop>>,
+    ticked: RefCell<Vec<String>>,
+    at: Cell<usize>,
+    list: gtk::ListBox,
+    count: gtk::Label,
+    filled: Cell<bool>,
+    filling: Cell<bool>,
+    me: RefCell<Weak<Atlas>>,
+}
+
+fn quiet(s: &str) -> gtk::Label {
+    gtk::Label::builder().label(s).wrap(true).xalign(0.0).max_width_chars(1).hexpand(true).css_classes(["dim-label", "caption"]).build()
+}
+
+fn head(s: &str) -> gtk::Label {
+    gtk::Label::builder().label(s).wrap(true).xalign(0.0).css_classes(["heading"]).build()
+}
+
+fn margins(w: &impl IsA<gtk::Widget>, n: i32) {
+    w.set_margin_start(n);
+    w.set_margin_end(n);
+    w.set_margin_top(n);
+    w.set_margin_bottom(n);
+}
+
+impl Atlas {
+    pub fn new(ctx: &Rc<Ctx>) -> Rc<Atlas> {
+        let split = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        let (root, hb) = page(ctx, "Map", "", &split);
+        let title = adw::WindowTitle::new(&t("Map"), "");
+        hb.set_title_widget(Some(&title));
+        let find = gtk::MenuButton::builder().tooltip_text(t("Follow someone, or find a place")).build();
+        find.set_widget_name("atlas-find");
+        let b = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        b.append(&gtk::Image::from_icon_name("system-search-symbolic"));
+        b.append(&gtk::Label::new(Some(&t("Follow Someone"))));
+        find.set_child(Some(&b));
+        hb.pack_start(&find);
+        let stop = gtk::Button::builder().label(t("Back to the Years")).css_classes(["flat"]).visible(false).build();
+        stop.set_widget_name("atlas-years");
+        hb.pack_start(&stop);
+
+        // the years
+        let play = gtk::Button::builder().icon_name("media-playback-start-symbolic").css_classes(["circular", "suggested-action"]).valign(gtk::Align::Center).build();
+        play.set_widget_name("atlas-play");
+        let back = gtk::Button::builder().icon_name("go-previous-symbolic").css_classes(["flat", "circular"]).valign(gtk::Align::Center).tooltip_text(t("What happened before")).build();
+        let on = gtk::Button::builder().icon_name("go-next-symbolic").css_classes(["flat", "circular"]).valign(gtk::Align::Center).tooltip_text(t("What happened next")).build();
+        on.set_widget_name("atlas-next");
+        let year = gtk::Label::builder().css_classes(["title-3", "numeric"]).xalign(0.0).width_chars(12).build();
+        year.set_widget_name("atlas-year");
+        let line = gtk::DrawingArea::builder().hexpand(true).content_height(58).accessible_role(gtk::AccessibleRole::Img).build();
+        let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 4);
+        for b in [&back, &play, &on] {
+            buttons.append(b);
+        }
+        let first = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+        first.append(&buttons);
+        first.append(&year);
+        let bar = gtk::Box::new(gtk::Orientation::Vertical, 4);
+        margins(&bar, 10);
+        bar.append(&first);
+        bar.append(&line);
+
+        // a stop's verse
+        let place = gtk::Label::builder().xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["heading"]).build();
+        let verse = gtk::Button::builder().css_classes(["flat"]).build();
+        let gap = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        gap.set_hexpand(true);
+        let prev = gtk::Button::builder().label(t("Previous")).tooltip_text(t("The stop before")).build();
+        let next = gtk::Button::builder().label(t("Next")).tooltip_text(t("The stop after")).build();
+        next.set_widget_name("atlas-stop-next");
+        let top = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        top.append(&place);
+        top.append(&verse);
+        top.append(&gap);
+        let goes = gtk::Button::builder().icon_name("media-playback-start-symbolic").css_classes(["circular", "suggested-action"]).valign(gtk::Align::Center).build();
+        goes.set_widget_name("atlas-goes");
+        top.append(&goes);
+        top.append(&prev);
+        top.append(&next);
+        let words = gtk::Label::builder().xalign(0.0).yalign(0.0).wrap(true).css_classes(["scripture-snippet", "journey-text"]).build();
+        let card = gtk::Box::new(gtk::Orientation::Vertical, 4);
+        margins(&card, 10);
+        card.append(&top);
+        card.append(&gtk::ScrolledWindow::builder().child(&words).hscrollbar_policy(gtk::PolicyType::Never).height_request(66).build());
+        let under = gtk::Stack::new();
+        under.add_named(&bar, Some("years"));
+        under.add_named(&card, Some("stop"));
+
+        let side = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        side.set_size_request(310, -1);
+        side.set_hexpand(false);
+        let list = gtk::ListBox::new();
+        list.add_css_class("navigation-sidebar");
+        list.set_widget_name("atlas-stops");
+        list.update_property(&[gtk::accessible::Property::Label(&t("Places, in the order the text names them"))]);
+
+        let a = Rc::new_cyclic(|me: &Weak<Atlas>| {
+            let w = me.clone();
+            let (map, frame) = MapView::alone(ctx, move |pin| {
+                if let Some(a) = w.upgrade() {
+                    a.pin_picked(pin);
+                }
+            });
+            frame.set_hexpand(true);
+            let left = gtk::Box::new(gtk::Orientation::Vertical, 0);
+            left.append(&frame);
+            left.append(&under);
+            left.append(&gtk::Label::builder().label(bible_core::places::CREDIT).wrap(true).xalign(0.0).margin_start(12).margin_end(12).margin_bottom(6).css_classes(["dim-label", "caption"]).build());
+            split.append(&left);
+            split.append(&gtk::Separator::new(gtk::Orientation::Vertical));
+            split.append(&side);
+            Atlas {
+                ctx: ctx.clone(),
+                root,
+                title,
+                split,
+                side,
+                map,
+                find,
+                stop,
+                under,
+                line,
+                play,
+                year,
+                place,
+                verse,
+                words,
+                goes,
+                prev,
+                next,
+                look: Cell::new(Look::Year),
+                now: Cell::new(0),
+                marker: Cell::new(FROM as f64),
+                playing: Cell::new(0),
+                plays: Cell::new(false),
+                stops: RefCell::default(),
+                ticked: RefCell::default(),
+                at: Cell::new(0),
+                list,
+                count: gtk::Label::builder().xalign(0.0).wrap(true).css_classes(["heading"]).build(),
+                filled: Cell::new(false),
+                filling: Cell::new(false),
+                me: RefCell::new(me.clone()),
+            }
+        });
+        a.wire(&back, &on);
+        a.find.set_popover(Some(&a.finder()));
+        a
+    }
+
+    fn wire(self: &Rc<Self>, back: &gtk::Button, on: &gtk::Button) {
+        let w = Rc::downgrade(self);
+        self.line.set_draw_func(move |area, cr, wd, ht| {
+            if let Some(a) = w.upgrade() {
+                a.draw_line(area, cr, wd as f64, ht as f64);
+            }
+        });
+        // a click on the years goes to what happened nearest
+        let click = gtk::GestureClick::new();
+        let w = Rc::downgrade(self);
+        click.connect_released(move |_, _, x, _| {
+            let Some(a) = w.upgrade() else { return };
+            let y = FROM as f64 + (x - 8.0) / (a.line.width() as f64 - 16.0).max(1.0) * (TO - FROM) as f64;
+            let ev = events();
+            let near = (0..ev.len()).min_by(|i, j| (ev[*i].start as f64 - y).abs().total_cmp(&(ev[*j].start as f64 - y).abs()));
+            if let Some(i) = near {
+                a.pause();
+                a.go_to(i, false);
+            }
+        });
+        self.line.add_controller(click);
+        self.line.set_cursor_from_name(Some("pointer"));
+        for (b, d) in [(back, -1i32), (on, 1)] {
+            let w = Rc::downgrade(self);
+            b.connect_clicked(move |_| {
+                if let Some(a) = w.upgrade() {
+                    a.pause();
+                    let n = events().len() as i32;
+                    a.go_to((a.now.get() as i32 + d).rem_euclid(n) as usize, false);
+                }
+            });
+        }
+        for b in [&self.play, &self.goes] {
+            let w = Rc::downgrade(self);
+            b.connect_clicked(move |_| {
+                let Some(a) = w.upgrade() else { return };
+                if a.plays.get() {
+                    a.pause();
+                } else {
+                    a.start();
+                }
+            });
+        }
+        let w = Rc::downgrade(self);
+        self.stop.connect_clicked(move |_| {
+            if let Some(a) = w.upgrade() {
+                a.show_years();
+            }
+        });
+        for (b, step) in [(&self.prev, -1i32), (&self.next, 1)] {
+            let w = Rc::downgrade(self);
+            b.connect_clicked(move |_| {
+                let Some(a) = w.upgrade() else { return };
+                a.pause();
+                if let Some(i) = a.beside(step) {
+                    a.pick(i);
+                }
+            });
+        }
+        let w = Rc::downgrade(self);
+        self.list.connect_row_selected(move |_, row| {
+            if let (Some(a), Some(row)) = (w.upgrade().filter(|a| !a.filling.get()), row) {
+                a.at.set(row.index() as usize);
+                a.show_stop(false);
+            }
+        });
+        let w = Rc::downgrade(self);
+        self.verse.connect_clicked(move |_| {
+            let Some(a) = w.upgrade() else { return };
+            let to = a.stops.borrow().get(a.at.get()).map(|s| s.at.clone());
+            if let Some(r) = to {
+                a.ctx.open_ref(&r);
+            }
+        });
+        let l = self.line.clone();
+        adw::StyleManager::default().connect_dark_notify(move |_| l.queue_draw());
+        self.play_says(false);
+    }
+
+    /// The menu to find someone, or a place.
+    fn finder(self: &Rc<Self>) -> gtk::Popover {
+        let col = gtk::Box::new(gtk::Orientation::Vertical, 8);
+        col.set_size_request(300, -1);
+        let entry = gtk::SearchEntry::builder().placeholder_text(t("Any name: a person or a place")).build();
+        entry.set_widget_name("atlas-entry");
+        let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["navigation-sidebar"]).build();
+        list.set_widget_name("atlas-found");
+        col.append(&entry);
+        col.append(&gtk::ScrolledWindow::builder().child(&list).hscrollbar_policy(gtk::PolicyType::Never).propagate_natural_height(true).max_content_height(380).build());
+        let pop = gtk::Popover::builder().child(&col).build();
+        let found: Rc<RefCell<Vec<Look>>> = Rc::default();
+        let fill = {
+            let (list, found) = (list.clone(), found.clone());
+            move |typed: &str| {
+                while let Some(c) = list.first_child() {
+                    list.remove(&c);
+                }
+                let q = typed.trim().to_lowercase();
+                let all = people();
+                let who: Vec<usize> = if q.is_empty() {
+                    WAYS.iter().map(|w| w.0).chain(KNOWN.iter().copied()).filter_map(|id| all.find(id)).collect()
+                } else {
+                    all.search(&q).into_iter().filter(|i| all.list[*i].kind == Kind::Person && !all.list[*i].people).take(8).collect()
+                };
+                let mut at: Vec<usize> = if q.is_empty() { vec![] } else { (0..places().list.len()).filter(|i| [places().list[*i].said(), &places().list[*i].name].iter().any(|n| n.to_lowercase().starts_with(&q))).collect() };
+                at.sort_by_key(|i| std::cmp::Reverse(places().list[*i].refs.len()));
+                at.truncate(5);
+                let mut f = found.borrow_mut();
+                f.clear();
+                for l in who.into_iter().map(Look::Who).chain(at.into_iter().map(Look::At)) {
+                    let (icon, name, note) = match l {
+                        Look::Who(i) => ("avatar-default-symbolic", all.list[i].name.clone(), crate::characters::who(&all.list[i])),
+                        Look::At(i) => ("mark-location-symbolic", places().list[i].said().to_string(), t("Place")),
+                        Look::Year => continue,
+                    };
+                    let row = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+                    row.append(&gtk::Image::from_icon_name(icon));
+                    row.append(&gtk::Label::builder().label(&name).xalign(0.0).hexpand(true).build());
+                    row.append(&gtk::Label::builder().label(&note).css_classes(["dim-label", "caption"]).ellipsize(gtk::pango::EllipsizeMode::End).max_width_chars(24).build());
+                    let row = gtk::ListBoxRow::builder().child(&row).build();
+                    row.update_property(&[gtk::accessible::Property::Label(&format!("{name}, {note}"))]);
+                    list.append(&row);
+                    f.push(l);
+                }
+                if f.is_empty() {
+                    let none = gtk::ListBoxRow::builder().child(&gtk::Label::builder().label(t("No one and no place by that name")).css_classes(["dim-label"]).build()).activatable(false).build();
+                    list.append(&none);
+                }
+            }
+        };
+        let f = fill.clone();
+        entry.connect_search_changed(move |e| f(&e.text()));
+        let l = list.clone();
+        entry.connect_activate(move |_| {
+            if let Some(r) = l.row_at_index(0).filter(|r| r.is_activatable()) {
+                r.emit_activate();
+            }
+        });
+        let (w, p, fo) = (Rc::downgrade(self), pop.downgrade(), found.clone());
+        list.connect_row_activated(move |_, row| {
+            let look = fo.borrow().get(row.index() as usize).copied();
+            if let Some(p) = p.upgrade() {
+                p.popdown();
+            }
+            if let (Some(a), Some(l)) = (w.upgrade(), look) {
+                match l {
+                    Look::Who(i) => a.follow(i),
+                    Look::At(i) => a.show_place(i),
+                    Look::Year => {}
+                }
+            }
+        });
+        let e = entry.clone();
+        pop.connect_show(move |_| {
+            e.set_text("");
+            fill("");
+            e.grab_focus();
+        });
+        pop
+    }
+
+    fn clear_side(&self) {
+        while let Some(c) = self.side.first_child() {
+            self.side.remove(&c);
+        }
+        // (the list is used again: it's let go of by what scrolled it)
+        if let Some(s) = self.list.ancestor(gtk::ScrolledWindow::static_type()).and_downcast::<gtk::ScrolledWindow>() {
+            s.set_child(None::<&gtk::Widget>);
+        }
+        if self.count.parent().is_some() {
+            self.count.unparent();
+        }
+    }
+
+    // ---- year after year ----
+
+    fn show_years(&self) {
+        self.look.set(Look::Year);
+        self.stop.set_visible(false);
+        self.under.set_visible(true);
+        self.under.set_visible_child_name("years");
+        self.go_to(self.now.get(), false);
+    }
+
+    fn play_says(&self, on: bool) {
+        self.play.set_icon_name(if on { "media-playback-pause-symbolic" } else { "media-playback-start-symbolic" });
+        self.play.set_tooltip_text(Some(&t(if on { "Pause" } else { "Play the years, stopping at what happened" })));
+        self.goes.set_icon_name(if on { "media-playback-pause-symbolic" } else { "media-playback-start-symbolic" });
+        self.goes.set_tooltip_text(Some(&t(if on { "Pause" } else { "Play the way, from stop to stop" })));
+    }
+
+    fn start(&self) {
+        self.plays.set(true);
+        self.play_says(true);
+        let turn = self.playing.get() + 1;
+        self.playing.set(turn);
+        // at the end, from the beginning again
+        if !self.can_go_on() {
+            self.go_on(true);
+        }
+        let look = self.look.get();
+        let w = self.me.borrow().clone();
+        // a stop is a name and a verse; an event has more to read
+        let hold = if look == Look::Year { HOLD } else { HOLD * 2 / 3 };
+        glib::timeout_add_local(hold, move || {
+            let Some(a) = w.upgrade().filter(|a| a.plays.get() && a.playing.get() == turn && a.look.get() == look) else { return glib::ControlFlow::Break };
+            // (another page is in front: it waits for you)
+            if !a.root.is_mapped() {
+                a.pause();
+                return glib::ControlFlow::Break;
+            }
+            a.go_on(false);
+            if !a.can_go_on() {
+                a.pause();
+                return glib::ControlFlow::Break;
+            }
+            glib::ControlFlow::Continue
+        });
+    }
+
+    fn can_go_on(&self) -> bool {
+        match self.look.get() {
+            Look::Year => self.now.get() + 1 < events().len(),
+            _ => self.beside(1).is_some(),
+        }
+    }
+
+    /// The next event or stop, or the first.
+    fn go_on(&self, first: bool) {
+        if self.look.get() == Look::Year {
+            return self.go_to(if first { 0 } else { self.now.get() + 1 }, true);
+        }
+        let to = if first {
+            let n = self.stops.borrow().len();
+            (0..n).find(|i| self.is_on(*i)).or((n > 0).then_some(0))
+        } else {
+            self.beside(1)
+        };
+        if let Some(i) = to {
+            self.pick(i);
+        }
+    }
+
+    /// To a stop: its row picked and in sight, whoever has the keyboard.
+    fn pick(&self, i: usize) {
+        let Some(row) = self.list.row_at_index(i as i32) else { return };
+        self.list.select_row(Some(&row));
+        let adj = self.list.ancestor(gtk::ScrolledWindow::static_type()).and_downcast::<gtk::ScrolledWindow>().map(|s| s.vadjustment());
+        if let (Some(adj), Some(p)) = (adj, row.compute_point(&self.list, &gtk::graphene::Point::new(0.0, 0.0))) {
+            let (top, tall) = (p.y() as f64, row.height() as f64);
+            if top < adj.value() || top + tall > adj.value() + adj.page_size() {
+                adj.set_value(top - adj.page_size() / 3.0);
+            }
+        }
+    }
+
+    fn pause(&self) {
+        self.plays.set(false);
+        self.play_says(false);
+    }
+
+    /// To an event: the marker runs there, the map shows its places.
+    fn go_to(&self, i: usize, playing: bool) {
+        let ev = events();
+        let i = i.min(ev.len() - 1);
+        self.now.set(i);
+        let e = ev[i];
+        let when = years(&span(e.start, e.end(), e.approx));
+        self.year.set_text(&when);
+        let title = t(&e.title);
+        self.title.set_subtitle(&format!("{title}, {when}"));
+        self.line.update_property(&[gtk::accessible::Property::Label(&format!("{title}, {when}"))]);
+        let there = places_of(e);
+        let route = Route { numbers: vec![vec![]; there.len()], legs: vec![], picked: None, ..Default::default() };
+        self.map.set_route(&there, route, true);
+        self.clear_side();
+        let col = gtk::Box::new(gtk::Orientation::Vertical, 8);
+        margins(&col, 14);
+        let name = gtk::Label::builder().label(&title).wrap(true).xalign(0.0).css_classes(["title-3"]).build();
+        name.set_widget_name("atlas-event");
+        col.append(&name);
+        col.append(&gtk::Label::builder().label(format!("{when}{}", timeline().era_at(e.start).map(|x| format!(" · {}", t(&x.title))).unwrap_or_default())).wrap(true).xalign(0.0).css_classes(["dim-label"]).build());
+        if !e.summary.is_empty() {
+            col.append(&gtk::Label::builder().label(t(&e.summary)).wrap(true).xalign(0.0).build());
+        }
+        if let Some(n) = &e.note {
+            col.append(&quiet(&t(n)));
+        }
+        for r in &e.refs {
+            let Some((r, label)) = ref_label(r) else { continue };
+            let b = gtk::Button::builder().label(&label).css_classes(["flat", "accent"]).halign(gtk::Align::Start).tooltip_text(format!("{} {label}", t("Read"))).build();
+            let ctx = self.ctx.clone();
+            b.connect_clicked(move |_| ctx.open_ref(&r));
+            col.append(&b);
+        }
+        col.append(&quiet(&if there.is_empty() { t("These verses name no place on the map.") } else { t("On the map: the places these verses name.") }));
+        let also = meanwhile(e);
+        if !also.is_empty() {
+            let h = head(&t("Meanwhile"));
+            h.set_margin_top(8);
+            col.append(&h);
+            for x in also {
+                col.append(&gtk::Label::builder().label(format!("{}, {}", t(&x.title), years(&span(x.start, x.end(), x.approx)))).wrap(true).xalign(0.0).build());
+            }
+        }
+        let more = gtk::Button::builder().label(t("Open the Timeline")).css_classes(["flat"]).halign(gtk::Align::Start).build();
+        let (ctx, a, b) = (self.ctx.clone(), e.start, e.end());
+        more.connect_clicked(move |_| ctx.open_time(a, b, &title));
+        col.append(&more);
+        self.side.append(&gtk::ScrolledWindow::builder().child(&col).hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).build());
+        // the marker, sliding if things may move
+        let to = e.start as f64;
+        let moves = gtk::Settings::default().is_some_and(|g| g.is_gtk_enable_animations()) && !crate::clock::is_still() && self.line.is_mapped();
+        if !moves {
+            self.marker.set(to);
+            return self.line.queue_draw();
+        }
+        let w = self.me.borrow().clone();
+        let goes = adw::CallbackAnimationTarget::new(move |v| {
+            if let Some(a) = w.upgrade() {
+                a.marker.set(v);
+                a.line.queue_draw();
+            }
+        });
+        adw::TimedAnimation::builder().widget(&self.line).value_from(self.marker.get()).value_to(to).duration(if playing { 900 } else { 300 }).target(&goes).build().play();
+    }
+
+    /// The eras in their colours, a dot for each event, and the year.
+    fn draw_line(&self, area: &gtk::DrawingArea, cr: &gtk::cairo::Context, w: f64, _h: f64) {
+        let dark = adw::StyleManager::default().is_dark();
+        let x = |y: f64| 8.0 + (y - FROM as f64) / (TO - FROM) as f64 * (w - 16.0);
+        let ink = if dark { (0.93, 0.93, 0.93) } else { (0.18, 0.18, 0.18) };
+        const TINTS: [(u32, u32); 7] = [(0xd9c6ea, 0x5b4773), (0xf6d9b8, 0x7a5a33), (0xf3e3a5, 0x6f6126), (0xf0c3bd, 0x7d443d), (0xc9e2c0, 0x466a3a), (0xc5e7ef, 0x35626d), (0xdfe08d, 0x62631f)];
+        let rgb = |c: u32| (((c >> 16) & 255) as f64 / 255.0, ((c >> 8) & 255) as f64 / 255.0, (c & 255) as f64 / 255.0);
+        let pl = area.create_pango_layout(None);
+        pl.set_font_description(Some(&gtk::pango::FontDescription::from_string("Sans 8.5")));
+        for (i, e) in timeline().eras.iter().filter(|e| e.start < TO).enumerate() {
+            let (a, b) = (x(e.start.max(FROM) as f64), x(e.end.min(TO) as f64));
+            let c = TINTS[i % TINTS.len()];
+            let (r, g, bl) = rgb(if dark { c.1 } else { c.0 });
+            cr.set_source_rgb(r, g, bl);
+            cr.rectangle(a, 6.0, (b - a).max(1.0), 18.0);
+            cr.fill().ok();
+            pl.set_text(&t(&e.title));
+            let (tw, th) = pl.pixel_size();
+            if (tw as f64) < b - a - 6.0 {
+                cr.set_source_rgb(ink.0, ink.1, ink.2);
+                cr.move_to((a + b - tw as f64) / 2.0, 15.0 - th as f64 / 2.0);
+                pangocairo::functions::show_layout(cr, &pl);
+            }
+        }
+        let (r, g, b) = rgb(if dark { 0x78aeed } else { 0x1a5fb4 });
+        cr.set_source_rgb(r, g, b);
+        for e in events() {
+            cr.arc(x(e.start as f64), 32.0, 2.6, 0.0, std::f64::consts::TAU);
+            cr.fill().ok();
+        }
+        let m = x(self.marker.get());
+        cr.set_line_width(2.0);
+        cr.move_to(m, 2.0);
+        cr.line_to(m, 38.0);
+        cr.stroke().ok();
+        cr.arc(m, 15.0, 6.5, 0.0, std::f64::consts::TAU);
+        cr.set_source_rgb(1.0, 1.0, 1.0);
+        cr.fill_preserve().ok();
+        cr.set_source_rgb(r, g, b);
+        cr.stroke().ok();
+        cr.set_source_rgba(ink.0, ink.1, ink.2, 0.8);
+        for y in [-2000, -1500, -1000, -500] {
+            pl.set_text(&years(&bible_core::timeline::year(y, false)));
+            let (tw, _) = pl.pixel_size();
+            cr.move_to(x(y as f64) - tw as f64 / 2.0, 41.0);
+            pangocairo::functions::show_layout(cr, &pl);
+        }
+    }
+
+    // ---- someone ----
+
+    fn text(&self, r: &Ref) -> Option<String> {
+        self.ctx.bible()?.verse_plain(&r.book, r.chapter, r.verse).map(|t| t.trim().to_string())
+    }
+
+    /// Someone's places, in the order of the text.
+    fn follow(&self, who: usize) {
+        self.pause();
+        self.look.set(Look::Who(who));
+        let p = &people().list[who];
+        let mut stops = stops_of(who, |r| self.text(r));
+        let all = stops.len();
+        // (where they went is never what's left out)
+        let mut room = MOST.saturating_sub(stops.iter().filter(|s| s.went).count());
+        stops.retain(|s| {
+            let keep = s.went || room > 0;
+            if !s.went {
+                room = room.saturating_sub(1);
+            }
+            keep
+        });
+        let kept = self.ctx.config.borrow().ways.get(&p.id).cloned();
+        *self.ticked.borrow_mut() = kept.unwrap_or_else(|| stops.iter().filter(|s| s.went).map(Stop::key).collect());
+        let told = stops.iter().any(|s| s.went);
+        self.at.set(stops.iter().position(|s| s.went).unwrap_or(0));
+        *self.stops.borrow_mut() = stops;
+        self.title.set_subtitle(&p.name);
+        self.stop.set_visible(true);
+        self.under.set_visible(true);
+        self.under.set_visible_child_name("stop");
+        self.clear_side();
+        let top = gtk::Box::new(gtk::Orientation::Vertical, 6);
+        margins(&top, 12);
+        top.append(&gtk::Label::builder().label(&p.name).xalign(0.0).wrap(true).css_classes(["title-3"]).build());
+        top.append(&self.count);
+        top.append(&quiet(&if told {
+            with("Ticked and joined: where the text says {name} went. The others are only named with them. The lines aren’t roads.", &[("name", &p.name)])
+        } else {
+            t("Each place is in a verse that names them, which may speak of a place they aren’t in: tick where they went, to join it. The lines aren’t roads.")
+        }));
+        if all > MOST {
+            top.append(&quiet(&with("The first {n} of {all}", &[("n", &MOST.to_string()), ("all", &all.to_string())])));
+        }
+        let more = gtk::Button::builder().label(with("Who is {}", &[]).replace("{}", &p.name)).css_classes(["flat"]).halign(gtk::Align::Start).build();
+        let ctx = self.ctx.clone();
+        more.connect_clicked(move |_| ctx.open_character(who));
+        top.append(&more);
+        self.side.append(&top);
+        self.side.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+        self.side.append(&gtk::ScrolledWindow::builder().child(&self.list).hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).build());
+        self.fill();
+        self.show_stop(true);
+    }
+
+    fn is_on(&self, i: usize) -> bool {
+        self.stops.borrow().get(i).is_some_and(|s| self.ticked.borrow().contains(&s.key()))
+    }
+
+    fn fill(&self) {
+        self.filling.set(true);
+        while let Some(c) = self.list.first_child() {
+            self.list.remove(&c);
+        }
+        for (i, s) in self.stops.borrow().iter().enumerate() {
+            let at = s.at.to_string();
+            let said = format!("{} {}, {at}", t("Join"), s.place.said());
+            let tick = gtk::CheckButton::builder().active(self.ticked.borrow().contains(&s.key())).valign(gtk::Align::Center).tooltip_text(&said).build();
+            tick.update_property(&[gtk::accessible::Property::Label(&said)]);
+            let (w, key) = (self.me.borrow().clone(), s.key());
+            tick.connect_toggled(move |b| {
+                let Some(a) = w.upgrade().filter(|a| !a.filling.get()) else { return };
+                {
+                    let mut on = a.ticked.borrow_mut();
+                    on.retain(|k| *k != key);
+                    if b.is_active() {
+                        on.push(key.clone());
+                    }
+                }
+                if let Look::Who(who) = a.look.get() {
+                    a.ctx.config.borrow_mut().ways.insert(people().list[who].id.clone(), a.ticked.borrow().clone());
+                    a.ctx.save_config();
+                }
+                a.at.set(i);
+                a.list.select_row(a.list.row_at_index(i as i32).as_ref());
+                a.show_stop(false);
+            });
+            let b = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+            // (the two sizes of letter share no height by themselves)
+            b.set_size_request(-1, 26);
+            b.append(&tick);
+            b.append(&gtk::Label::builder().label(s.place.said()).xalign(0.0).hexpand(true).ellipsize(gtk::pango::EllipsizeMode::End).build());
+            b.append(&gtk::Label::builder().label(&at).css_classes(["dim-label", "numeric", "caption"]).build());
+            let row = gtk::ListBoxRow::builder().child(&b).build();
+            row.update_property(&[gtk::accessible::Property::Label(&format!("{}, {at}", s.place.said()))]);
+            self.list.append(&row);
+        }
+        if self.stops.borrow().is_empty() {
+            let none = gtk::Label::builder().label(t("No verse names them with a place.")).wrap(true).margin_top(12).margin_bottom(12).css_classes(["dim-label"]).build();
+            self.list.append(&gtk::ListBoxRow::builder().child(&none).selectable(false).activatable(false).build());
+        } else {
+            self.list.select_row(self.list.row_at_index(self.at.get() as i32).as_ref());
+        }
+        self.filling.set(false);
+    }
+
+    /// The next stop joined, or the next of all while none is.
+    fn beside(&self, step: i32) -> Option<usize> {
+        let n = self.stops.borrow().len();
+        let any = (0..n).any(|i| self.is_on(i));
+        let ok = |i: &usize| !any || self.is_on(*i);
+        let at = self.at.get();
+        if step < 0 {
+            (0..at.min(n)).rev().find(ok)
+        } else {
+            (at + 1..n).find(ok)
+        }
+    }
+
+    fn pins(&self) -> (Vec<&'static Place>, Vec<usize>) {
+        let mut pins: Vec<&'static Place> = vec![];
+        let of = self.stops.borrow().iter().map(|s| pins.iter().position(|p| same(p, s.place)).unwrap_or_else(|| {
+            pins.push(s.place);
+            pins.len() - 1
+        })).collect();
+        (pins, of)
+    }
+
+    fn pin_picked(&self, pin: usize) {
+        match self.look.get() {
+            Look::Who(_) => {
+                let (_, of) = self.pins();
+                let n = of.len();
+                let there: Vec<usize> = (1..=n).map(|d| (self.at.get() + d) % n).filter(|i| of[*i] == pin).collect();
+                if let Some(i) = there.iter().find(|i| self.is_on(**i)).or(there.first()) {
+                    self.pick(*i);
+                }
+            }
+            Look::Year => {
+                self.pause();
+                let ev = events();
+                if let Some(p) = places_of(ev[self.now.get()]).get(pin) {
+                    if let Some(i) = places().list.iter().position(|x| same(x, p)) {
+                        self.show_place(i);
+                    }
+                }
+            }
+            Look::At(_) => {}
+        }
+    }
+
+    fn show_stop(&self, fit: bool) {
+        let stops = self.stops.borrow().clone();
+        let (pins, of) = self.pins();
+        let at = self.at.get();
+        let mut route = Route { numbers: vec![vec![]; pins.len()], legs: vec![], picked: of.get(at).copied(), plain: true, ..Default::default() };
+        let (mut n, mut last) = (0, None::<usize>);
+        for i in 0..stops.len() {
+            if !self.is_on(i) {
+                continue;
+            }
+            if let Some(l) = last.filter(|l| of[*l] != of[i]) {
+                if i > at {
+                    route.ahead.push((of[l], of[i]));
+                } else {
+                    route.legs.push((of[l], of[i], i == at));
+                }
+            }
+            if last.is_none_or(|l| of[l] != of[i]) {
+                n += 1;
+                route.numbers[of[i]].push(n);
+            }
+            last = Some(i);
+        }
+        route.legs.sort_by_key(|l| l.2);
+        self.map.set_route(&pins, route, fit);
+        if let Some(p) = of.get(at) {
+            self.map.bring_in(*p);
+        }
+        self.count.set_text(&match n {
+            0 => with("{n} places named with them", &[("n", &pins.len().to_string())]),
+            n => with("{n} stops joined, of {all} places named", &[("n", &n.to_string()), ("all", &pins.len().to_string())]),
+        });
+        if let Some(s) = stops.get(at) {
+            self.place.set_text(s.place.said());
+            self.verse.set_label(&s.at.to_string());
+            self.verse.set_tooltip_text(Some(&format!("{} {}", t("Read"), s.at)));
+            self.words.set_text(&self.text(&s.at).unwrap_or_default());
+        } else {
+            self.place.set_text("");
+            self.words.set_text("");
+        }
+        self.verse.set_visible(at < stops.len());
+        self.prev.set_sensitive(self.beside(-1).is_some());
+        self.next.set_sensitive(self.beside(1).is_some());
+        self.goes.set_sensitive(n > 1 || self.beside(1).is_some());
+    }
+
+    // ---- a place ----
+
+    /// One place, and every verse that names it.
+    fn show_place(&self, i: usize) {
+        self.pause();
+        self.look.set(Look::At(i));
+        let p = &places().list[i];
+        self.title.set_subtitle(p.said());
+        self.stop.set_visible(true);
+        self.under.set_visible(false);
+        self.map.set_route(&[p], Route { numbers: vec![vec![]], legs: vec![], picked: Some(0), ..Default::default() }, true);
+        self.clear_side();
+        let col = gtk::Box::new(gtk::Orientation::Vertical, 6);
+        margins(&col, 14);
+        col.append(&gtk::Label::builder().label(p.said()).xalign(0.0).wrap(true).css_classes(["title-3"]).build());
+        col.append(&quiet(&t("Named in {} verses of the Bible").replace("{}", &p.refs.len().to_string())));
+        let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["navigation-sidebar"]).build();
+        list.set_widget_name("atlas-verses");
+        let verses: Vec<Ref> = p.refs.iter().filter_map(|r| parse_osis(r)).take(120).collect();
+        for r in &verses {
+            let row = gtk::ListBoxRow::builder().child(&gtk::Label::builder().label(r.to_string()).xalign(0.0).build()).build();
+            list.append(&row);
+        }
+        let ctx = self.ctx.clone();
+        let (n, all) = (verses.len(), p.refs.len());
+        list.connect_row_activated(move |_, row| {
+            if let Some(r) = verses.get(row.index() as usize) {
+                ctx.open_ref(r);
+            }
+        });
+        if n < all {
+            col.append(&quiet(&with("The first {n} of {all}", &[("n", &n.to_string()), ("all", &all.to_string())])));
+        }
+        self.side.append(&col);
+        self.side.append(&gtk::ScrolledWindow::builder().child(&list).hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).build());
+    }
+}
+
+impl Section for Atlas {
+    fn id(&self) -> &'static str {
+        "atlas"
+    }
+    fn title(&self) -> &'static str {
+        crate::i18n::ts("Map")
+    }
+    fn icon(&self) -> &'static str {
+        "mark-location-symbolic"
+    }
+    fn widget(&self) -> gtk::Widget {
+        self.root.clone().upcast()
+    }
+    fn shown(&self) {
+        if !self.filled.replace(true) {
+            // where the Call of Abraham is
+            self.show_years();
+        } else if let Look::Who(_) = self.look.get() {
+            // the verse in the Bible you read now
+            self.show_stop(false);
+        }
+    }
+    fn set_narrow(&self, on: bool) {
+        self.split.set_orientation(if on { gtk::Orientation::Vertical } else { gtk::Orientation::Horizontal });
+        self.side.set_size_request(if on { -1 } else { 310 }, if on { 150 } else { -1 });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testutil::{ctx_with_books, find_named, gtk_test, in_window, pump};
+
+    fn wait(ms: u64) {
+        let t = std::time::Instant::now();
+        while t.elapsed() < std::time::Duration::from_millis(ms) {
+            pump();
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+    }
+
+    /// Nothing invented: each stop is a place its verse names, and the
+    /// person is one the data knows.
+    #[test]
+    fn every_stop_of_a_way_is_named_in_its_verse() {
+        for (id, way) in WAYS {
+            let who = people().find(id).unwrap_or_else(|| panic!("{id}"));
+            for (at, name) in *way {
+                let r = parse_osis(at).unwrap();
+                assert!(named_in(&r).iter().any(|p| p.name == *name), "{id}: {at} doesn't name {name}: {:?}", named_in(&r).iter().map(|p| &p.name).collect::<Vec<_>>());
+            }
+            // all of them are in what's shown, in their order
+            let went: Vec<String> = stops_of(who, |_| None).into_iter().filter(|s| s.went).map(|s| s.place.name.clone()).collect();
+            let mut want: Vec<String> = way.iter().map(|w| w.1.to_string()).collect();
+            want.dedup();
+            let mut had = went.clone();
+            had.dedup();
+            assert_eq!(had, want, "{id}");
+        }
+        for id in KNOWN {
+            assert!(people().find(id).is_some(), "{id}");
+        }
+    }
+
+    /// The two Antiochs are two places.
+    #[test]
+    fn pauls_antioch_in_pisidia_isnt_the_one_in_syria() {
+        let s = stops_of(people().find("Paul@Act.7.58").unwrap(), |_| None);
+        let at = |v: u16, c: u16| s.iter().find(|s| s.went && s.at.chapter == c && s.at.verse == v && s.place.name == "Antioch").unwrap().place.lon;
+        assert!((at(1, 13) - at(14, 13)).abs() > 2.0);
+        assert!(s.iter().any(|s| !s.went), "and the places only named are there, not joined");
+    }
+
+    #[test]
+    fn every_event_is_in_the_years_and_says_its_places() {
+        let ev = events();
+        assert!(ev.len() > 25 && ev.windows(2).all(|p| p[0].start <= p[1].start));
+        let of = |t: &str| places_of(ev.iter().find(|e| e.title == t).unwrap()).iter().map(|p| p.name.clone()).collect::<Vec<_>>();
+        assert!(of("Council of Jerusalem").contains(&"Jerusalem".to_string()));
+        assert!(of("Paul's conversion").iter().any(|p| p == "Damascus"));
+        assert!(meanwhile(ev.iter().find(|e| e.title == "Council of Jerusalem").unwrap()).iter().any(|e| e.title.contains("Claudius")));
+    }
+
+    #[test]
+    fn the_years_play_and_someone_is_followed() {
+        gtk_test(|| {
+            let c = ctx_with_books();
+            let a = Atlas::new(&c);
+            let win = in_window(&a.root);
+            win.set_default_size(1100, 760);
+            a.shown();
+            wait(200);
+            let root: gtk::Widget = a.root.clone().upcast();
+            let event = || find_named(&root, "atlas-event").and_downcast::<gtk::Label>().unwrap().text().to_string();
+            assert_eq!(event(), "Call of Abraham");
+            find_named(&root, "atlas-next").and_downcast::<gtk::Button>().unwrap().emit_clicked();
+            assert_eq!(event(), "Jacob's family settles in Egypt");
+            a.play.emit_clicked();
+            assert!(a.plays.get());
+            wait(HOLD.as_millis() as u64 + 700);
+            assert_eq!(event(), "The Exodus", "it goes on by itself");
+            // Paul: joined where he went, and a stop's verse under the map
+            a.follow(people().find("Paul@Act.7.58").unwrap());
+            wait(300);
+            assert!(!a.plays.get() && a.stop.is_visible());
+            assert_eq!(a.place.text(), "Damascus");
+            assert!(a.words.text().contains("Damascus"));
+            a.next.emit_clicked();
+            assert_eq!(a.place.text(), "Jerusalem");
+            assert!(a.count.text().contains("stops joined"));
+            a.goes.emit_clicked();
+            wait(HOLD.as_millis() as u64 * 2 / 3 + 500);
+            assert_eq!(a.place.text(), "Caesarea", "it plays from stop to stop");
+            // someone whose way isn't told: nothing's joined
+            a.follow(people().find("David@Rut.4.17").unwrap());
+            wait(200);
+            assert!(a.ticked.borrow().is_empty() && a.stops.borrow().len() > 50);
+            // your ticks are kept
+            let row = a.list.row_at_index(0).unwrap();
+            crate::testutil::descendants(row.upcast_ref()).into_iter().find_map(|w| w.downcast::<gtk::CheckButton>().ok()).unwrap().set_active(true);
+            assert_eq!(c.config.borrow().ways["David@Rut.4.17"].len(), 1);
+            // a place, and back to the years
+            a.show_place(places().list.iter().position(|p| p.name == "Corinth").unwrap());
+            wait(200);
+            assert!(find_named(&root, "atlas-verses").is_some());
+            a.stop.emit_clicked();
+            assert_eq!(event(), "The Exodus");
+            c.config.borrow_mut().ways.clear();
+            win.close();
+        });
+    }
+}

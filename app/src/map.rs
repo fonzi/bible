@@ -31,6 +31,10 @@ pub struct Route {
     pub legs: Vec<(usize, usize, bool)>,
     /// the pin of the stop picked
     pub picked: Option<usize>,
+    /// legs still to come, drawn faintly
+    pub ahead: Vec<(usize, usize)>,
+    /// the names alone: a long way's numbers lie on one another
+    pub plain: bool,
 }
 
 pub struct MapView {
@@ -411,12 +415,17 @@ impl MapView {
 
     fn fit(&self) {
         let pins = self.pins.borrow();
+        // a way's own stops, where there are some: what's only named with it
+        // may be on the other side of the sea
+        let route = self.route.borrow();
+        let stop = |i: usize| route.as_ref().is_some_and(|r| r.numbers.get(i).is_some_and(|n| !n.is_empty()));
+        let some = route.as_ref().is_some_and(|r| r.plain) && (0..pins.len()).filter(|i| stop(*i)).count() > 1;
         let (mut x0, mut y0, mut x1, mut y1) = if pins.is_empty() {
             HOME
         } else {
             (f64::MAX, f64::MAX, f64::MIN, f64::MIN)
         };
-        for p in pins.iter() {
+        for (_, p) in pins.iter().enumerate().filter(|(i, _)| !some || stop(*i)) {
             x0 = x0.min(p.place.lon);
             x1 = x1.max(p.place.lon);
             y0 = y0.min(p.place.lat);
@@ -513,6 +522,14 @@ impl MapView {
 
         let pins = self.pins.borrow();
         let route = self.route.borrow().clone();
+        for (from, to) in route.iter().flat_map(|r| r.ahead.iter()) {
+            let (Some(a), Some(b)) = (pins.get(*from), pins.get(*to)) else { continue };
+            let (a, b) = (self.project(a.place.lon, a.place.lat, w, h), self.project(b.place.lon, b.place.lat, w, h));
+            cr.push_group();
+            draw_leg(cr, a, b, false, dark);
+            cr.pop_group_to_source().ok();
+            cr.paint_with_alpha(0.3).ok();
+        }
         for (from, to, picked) in route.iter().flat_map(|r| r.legs.iter()) {
             let (Some(a), Some(b)) = (pins.get(*from), pins.get(*to)) else { continue };
             let (a, b) = (self.project(a.place.lon, a.place.lat, w, h), self.project(b.place.lon, b.place.lat, w, h));
@@ -538,7 +555,7 @@ impl MapView {
             if x < 0.0 || y < 0.0 || x > w || y > h {
                 continue;
             }
-            pl.set_text(&p.name);
+            pl.set_text(p.said());
             let (tw, th) = pl.pixel_size();
             let rect = (x + 5.0, y - th as f64 / 2.0, tw as f64, th as f64);
             if !free(&taken, rect) {
@@ -597,8 +614,8 @@ impl MapView {
                 std::f64::consts::TAU,
             );
             cr.fill().ok();
-            let numbers = numbers.map(|n| n.iter().map(|n| n.to_string()).collect::<Vec<_>>().join(", ")).unwrap_or_default();
-            pl.set_text(format!("{} {numbers}", p.place.name).trim_end());
+            let numbers = numbers.filter(|_| !route.as_ref().is_some_and(|r| r.plain)).map(|n| n.iter().map(|n| n.to_string()).collect::<Vec<_>>().join(", ")).unwrap_or_default();
+            pl.set_text(format!("{} {numbers}", p.place.said()).trim_end());
             let (tw, th) = pl.pixel_size();
             let (tw, th) = (tw as f64, th as f64);
             // try right, left, above, below
@@ -675,7 +692,7 @@ impl MapView {
             let vs: Vec<String> = p.verses.iter().map(|v| v.to_string()).collect();
             let sub = format!("v. {}", vs.join(", "));
             let row = adw::ActionRow::builder()
-                .title(glib::markup_escape_text(&p.place.name).as_str())
+                .title(glib::markup_escape_text(p.place.said()).as_str())
                 .subtitle(glib::markup_escape_text(&sub).as_str())
                 .subtitle_lines(2)
                 .activatable(true)
@@ -732,7 +749,7 @@ impl MapView {
         b.set_margin_start(6);
         b.set_margin_end(6);
         b.set_size_request(240, -1);
-        let t = gtk::Label::new(Some(&p.place.name));
+        let t = gtk::Label::new(Some(p.place.said()));
         t.add_css_class("heading");
         t.set_xalign(0.0);
         b.append(&t);

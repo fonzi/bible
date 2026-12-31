@@ -260,7 +260,7 @@ impl TimelineView {
             let e = &timeline::timeline().events[h.idx];
             tip.set_markup(Some(&format!(
                 "<b>{}</b>\n{}",
-                glib::markup_escape_text(&e.title),
+                glib::markup_escape_text(&crate::i18n::t(&e.title)),
                 said(e.start, e.end(), e.approx)
             )));
             true
@@ -434,7 +434,7 @@ impl TimelineView {
                 let e = &tl.events[i];
                 let x0 = self.x_of(e.start);
                 let x1 = self.x_of(e.end()).max(x0 + 6.0);
-                pl.set_text(&e.title);
+                pl.set_text(&crate::i18n::t(&e.title));
                 let tw = pl.pixel_size().0 as f64 + 12.0;
                 let is_span = e.end.is_some() && x1 - x0 > 8.0;
                 // text goes inside a wide bar, otherwise after it
@@ -624,7 +624,7 @@ impl TimelineView {
             let (r, g, b) = crate::colours::lane(&e.lane);
             let selected = self.selected.get() == Some(*i);
             let by = y + (ROW_H - BAR_H) / 2.0;
-            pl.set_text(&e.title);
+            pl.set_text(&crate::i18n::t(&e.title));
             let (tw, th) = pl.pixel_size();
             let ty = by + (BAR_H - th as f64) / 2.0;
             if *is_span {
@@ -737,7 +737,7 @@ impl TimelineView {
         kicker.set_xalign(0.0);
         kicker.add_css_class("caption-heading");
         kicker.add_css_class("dim-label");
-        let title = gtk::Label::new(Some(&e.title));
+        let title = gtk::Label::new(Some(&crate::i18n::t(&e.title)));
         title.set_xalign(0.0);
         title.set_wrap(true);
         title.add_css_class("title-2");
@@ -748,13 +748,13 @@ impl TimelineView {
         self.detail.append(&title);
         self.detail.append(&date);
         if let Some(era) = tl.era_at(e.start) {
-            let l = gtk::Label::new(Some(&format!("Period: {}", era.title)));
+            let l = gtk::Label::new(Some(&format!("{} {}", crate::i18n::t("Period:"), crate::i18n::t(&era.title))));
             l.set_xalign(0.0);
             l.add_css_class("dim-label");
             self.detail.append(&l);
         }
         if !e.summary.is_empty() {
-            let s = gtk::Label::new(Some(&e.summary));
+            let s = gtk::Label::new(Some(&crate::i18n::t(&e.summary)));
             s.set_xalign(0.0);
             s.set_wrap(true);
             s.set_margin_top(6);
@@ -858,9 +858,9 @@ impl TimelineView {
             }
             self.detail.append(&folding(&self.ctx, "time-around", "document-open-recent-symbolic", &t("At the same time"), "", &list, false));
         }
-        let mut src = lane.map(|l| l.source.clone()).unwrap_or_default();
+        let mut src = lane.map(|l| crate::i18n::t(&l.source)).unwrap_or_default();
         if let Some(n) = &e.note {
-            src = format!("{n} {src}");
+            src = format!("{} {src}", crate::i18n::t(n));
         }
         if !src.is_empty() {
             let l = gtk::Label::new(Some(&src));

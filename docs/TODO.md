@@ -29,7 +29,11 @@ Last release: 0.25.0. What's done is in CHANGELOG.md (by release, and under
 The owner, 30 December 2026: the list, then QA, then the simulated users; **no
 release until he has seen it** and says so. (0.25.1's fixes go in it too.)
 
-- **More side by side** (the owner; to be mocked first).
+- ~~More side by side~~ and ~~the map through time~~: done, 31 December.
+- **The big library jumps** (gtk4 0.11, libadwaita 0.9, gstreamer 0.25, cairo
+  0.22, ureq 3): a release of their own, after 0.26.
+- When 0.26 goes out: the website and README get the map and side by side, with
+  pictures.
 - **"Follow my reading" goes** (the owner: "don't think it works, we can remove
   it"): the side panel stays on the verse you click.
 - **The computer's voices, each once** in Preferences (the owner: "a bunch of

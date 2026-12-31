@@ -24,6 +24,7 @@ impl Reader {
             bible: c.bible.clone(),
             parallel: c.parallel.clone(),
             side_by_side: self.par_toggle.is_active(),
+            more: c.beside_more.clone(),
             commentary: c.commentary.clone(),
             trail: self.ctx.trail.borrow().items().iter().map(osis).collect(),
             beside: self.tabs.try_borrow().ok().and_then(|t| t.items.get(t.active).map(|t| t.beside)).unwrap_or(false),
@@ -122,6 +123,7 @@ impl Reader {
                 c.bible = tab.bible.clone();
             }
             c.parallel = tab.parallel.clone();
+            c.beside_more = tab.more.clone();
             if !tab.commentary.is_empty() {
                 c.commentary = tab.commentary.clone();
             }

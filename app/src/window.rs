@@ -3,7 +3,7 @@
 use crate::ctx::{Ctx, Section};
 use crate::{
     about, bookmarks, books, children, crossrefs, fathers, fasting, library, notes_view, plans, prefs, reader, search, studies_view,
-    timeline, today, versemap, wordstudy, journey,
+    timeline, today, versemap, wordstudy, journey, atlas,
 };
 use adw::prelude::*;
 use gtk::gdk;
@@ -356,6 +356,7 @@ pub fn build(app: &adw::Application, present: bool) -> Rc<Ctx> {
         plans::PlansView::new(&ctx),
         children::Children::new(&ctx),
         timeline::TimelineView::new(&ctx),
+        atlas::Atlas::new(&ctx),
         crossrefs::CrossRefs::new(&ctx),
         search::Search::new(&ctx),
         studies_view::StudiesView::new(&ctx),
@@ -763,6 +764,7 @@ mod tests {
             books::Books::new(ctx),
             plans::PlansView::new(ctx),
             timeline::TimelineView::new(ctx),
+            atlas::Atlas::new(ctx),
             crossrefs::CrossRefs::new(ctx),
             search::Search::new(ctx),
             studies_view::StudiesView::new(ctx),
@@ -841,7 +843,7 @@ mod tests {
             win.present();
             let split = crate::testutil::descendants(win.upcast_ref()).into_iter().find_map(|w| w.downcast::<adw::OverlaySplitView>().ok()).unwrap();
             let mut bad = vec![];
-            for id in ["today", "bible", "crossrefs", "versemap", "library", "books", "studies", "notes", "timeline", "fasting", "search", "bookmarks", "plans", "fathers", "wordstudy", "journey"] {
+            for id in ["today", "bible", "crossrefs", "versemap", "library", "books", "studies", "notes", "timeline", "fasting", "search", "bookmarks", "plans", "fathers", "wordstudy", "journey", "atlas"] {
                 if id == "crossrefs" {
                     ctx.show_xref_view(None);
                 } else {
@@ -887,7 +889,7 @@ mod tests {
             let (min, _, _, _) = split.measure(gtk::Orientation::Horizontal, -1);
             assert!(min <= win.width(), "the window's content needs {min} px, has {}", win.width());
             // each page, shown in turn, fits too
-            for id in ["today", "bible", "crossrefs", "versemap", "library", "books", "studies", "notes", "timeline", "fasting", "search", "bookmarks", "plans", "fathers"] {
+            for id in ["today", "bible", "crossrefs", "versemap", "library", "books", "studies", "notes", "timeline", "fasting", "search", "bookmarks", "plans", "fathers", "atlas"] {
                 if id == "crossrefs" {
                     ctx.show_xref_view(None); // the drawing; the entry itself opens the verse map
                 } else {

@@ -65,7 +65,7 @@ impl HexBox {
 
     fn make(name: &str, ask: bool, picked: impl Fn(&str) + 'static) -> (gtk::Box, Rc<HexBox>) {
         let root = gtk::Box::new(gtk::Orientation::Vertical, 6);
-        let l = gtk::Label::builder().label(t("Your own (hex code)")).xalign(0.0).css_classes(["caption", "dim-label"]).build();
+        let l = gtk::Label::builder().label(t("Your own (its code, like #3584e4)")).xalign(0.0).css_classes(["caption", "dim-label"]).build();
         root.append(&l);
         let line = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         let code = gtk::Entry::builder().placeholder_text("#0F8B8D").max_length(9).width_chars(10).hexpand(true).css_classes(["monospace"]).build();

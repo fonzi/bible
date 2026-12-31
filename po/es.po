@@ -237,11 +237,11 @@ msgstr "Se muestra mientras la aplicación trabaja, por ejemplo al dibujar o des
 msgid "Small hints about things you can do"
 msgstr "Pequeñas pistas sobre lo que puedes hacer"
 
-msgid "Splash screen"
-msgstr "Pantalla de bienvenida"
+msgid "Opening picture"
+msgstr "Imagen de inicio"
 
-msgid "Splash style"
-msgstr "Estilo de bienvenida"
+msgid "The opening picture"
+msgstr "La imagen de inicio"
 
 msgid "Spurgeon’s Morning and Evening, Daily Light on the Daily Path and others are free in Downloads. It opens to today’s entry each day. You can turn this card off in Preferences."
 msgstr "«Mañana y tarde» de Spurgeon, «Luz diaria para el camino diario» y otros están gratis en Descargas. Cada día se abre en la lectura de hoy. Puedes quitar esta tarjeta en Preferencias."
@@ -352,7 +352,7 @@ msgstr "Azul"
 msgid "Accent colour"
 msgstr "Color de acento"
 
-msgid "The church year follows the liturgical colour of the day: violet in Advent and Lent, white at feasts, green in Ordinary Time, red at Pentecost"
+msgid "The church year follows the church’s colour of the day: violet in Advent and Lent, white at feasts, green in Ordinary Time, red at Pentecost"
 msgstr "El año litúrgico sigue el color del día: morado en Adviento y Cuaresma, blanco en las fiestas, verde en el Tiempo Ordinario, rojo en Pentecostés"
 
 msgid "A .zip with mods.d and modules folders"
@@ -1144,8 +1144,8 @@ msgstr "Tu Biblia"
 msgid "Your Bible is still downloading. It opens by itself when it’s here."
 msgstr "Tu Biblia aún se está descargando. Se abre sola cuando llegue."
 
-msgid "Your own (hex code)"
-msgstr "El tuyo (código hexadecimal)"
+msgid "Your own (its code, like #3584e4)"
+msgstr "El tuyo (su código, como #3584e4)"
 
 msgid "Your own colour"
 msgstr "Tu propio color"
@@ -1237,7 +1237,7 @@ msgstr "Los versículos resaltados con él conservan el color"
 msgid "Add a colour of your own"
 msgstr "Añadir un color tuyo"
 
-msgid "Name each one, change its hex code, or add your own"
+msgid "Name each one, change its colour, or add your own"
 msgstr "Ponles nombre, cambia su código hexadecimal o añade el tuyo"
 
 msgid "What you download works offline."
@@ -2735,7 +2735,7 @@ msgstr "Solo en las versiones que incluyen estos libros. Cambia los libros que a
 msgid "A greeting at Christmas"
 msgstr "Un saludo en Navidad"
 
-msgid "On Christmas Eve and Christmas Day in your church calendar, the star over Bethlehem once as Bible opens, splash screen or not"
+msgid "On Christmas Eve and Christmas Day in your church calendar, the star over Bethlehem once as Bible opens, opening picture or not"
 msgstr "En Nochebuena y Navidad según el calendario de tu iglesia, la estrella sobre Belén una vez al abrir Bible, haya o no pantalla de bienvenida"
 
 msgid "Colours"
@@ -3725,8 +3725,8 @@ msgstr "Pasaje para {}"
 msgid "Coming up in church history"
 msgstr "Próximamente en la historia de la Iglesia"
 
-msgid "liturgical colour"
-msgstr "color litúrgico"
+msgid "colour of the day:"
+msgstr "color del día:"
 
 msgid "calendar · change it in Preferences"
 msgstr "calendario · cámbialo en Preferencias"
@@ -4691,7 +4691,7 @@ msgstr "Un punto por cada referencia cruzada: el origen en horizontal, el destin
 msgid "Church year"
 msgstr "Año litúrgico"
 
-msgid "The day, its liturgical colour, and the feasts coming up"
+msgid "The day, its colour in church, and the feasts coming up"
 msgstr "El día, su color litúrgico y las próximas fiestas"
 
 msgid "The passage you were reading"
@@ -4945,3 +4945,1635 @@ msgstr "griego"
 
 msgid "Hebrew"
 msgstr "hebreo"
+
+msgid "versions"
+msgstr "versiones"
+
+msgid "More versions, and how they stand"
+msgstr "Más versiones, y cómo se colocan"
+
+msgid "No {book} in it"
+msgstr "No tiene {book}"
+
+msgid "Beside the {bible}"
+msgstr "Junto a la {bible}"
+
+msgid "One under another"
+msgstr "Una debajo de otra"
+
+msgid "Mark what differs"
+msgstr "Marcar lo que difiere"
+
+msgid "In versions of the same language as the first"
+msgstr "En las versiones del mismo idioma que la primera"
+
+msgid "Follow someone, or find a place"
+msgstr "Sigue a alguien o busca un lugar"
+
+msgid "Follow Someone"
+msgstr "Seguir a alguien"
+
+msgid "Back to the Years"
+msgstr "Volver a los años"
+
+msgid "What happened before"
+msgstr "Lo que pasó antes"
+
+msgid "What happened next"
+msgstr "Lo que pasó después"
+
+msgid "Any name: a person or a place"
+msgstr "Cualquier nombre: una persona o un lugar"
+
+msgid "No one and no place by that name"
+msgstr "Nadie ni ningún lugar con ese nombre"
+
+msgid "Place"
+msgstr "Lugar"
+
+msgid "Play the years, stopping at what happened"
+msgstr "Recorrer los años, parando en lo que pasó"
+
+msgid "These verses name no place on the map."
+msgstr "Estos versículos no nombran ningún lugar del mapa."
+
+msgid "On the map: the places these verses name."
+msgstr "En el mapa: los lugares que nombran estos versículos."
+
+msgid "Meanwhile"
+msgstr "Mientras tanto"
+
+msgid "Open the Timeline"
+msgstr "Abrir la línea de tiempo"
+
+msgid "Each place is in a verse that names them, which may speak of a place they aren’t in: tick where they went, to join it. The lines aren’t roads."
+msgstr "Cada lugar está en un versículo que nombra a la persona, y puede hablar de un lugar donde no está: marca adónde fue para unirlo. Las líneas no son caminos."
+
+msgid "Ticked and joined: where the text says {name} went. The others are only named with them. The lines aren’t roads."
+msgstr "Marcados y unidos: adonde el texto dice que fue {name}. Los demás solo se nombran junto con la persona. Las líneas no son caminos."
+
+msgid "The first {n} of {all}"
+msgstr "Los primeros {n} de {all}"
+
+msgid "No verse names them with a place."
+msgstr "Ningún versículo nombra a la persona junto con un lugar."
+
+msgid "{n} places named with them"
+msgstr "{n} lugares nombrados con la persona"
+
+msgid "{n} stops joined, of {all} places named"
+msgstr "{n} paradas unidas, de {all} lugares nombrados"
+
+msgid "Play the way, from stop to stop"
+msgstr "Recorrer el camino, de parada en parada"
+
+msgid "Traditional chronology (early Exodus, from 1 Kings 6:1). Many scholars prefer later dates for the patriarchs and the Exodus."
+msgstr "Cronología tradicional (Éxodo temprano, según 1 Reyes 6:1). Muchos estudiosos prefieren fechas posteriores para los patriarcas y el Éxodo."
+
+msgid "Approximate; Saul's reign length is uncertain (Acts 13:21)."
+msgstr "Aproximado; la duración del reinado de Saúl es incierta (Hechos 13:21)."
+
+msgid "Reign dates after Edwin R. Thiele, The Mysterious Numbers of the Hebrew Kings. Other systems differ by a few years; overlaps are co-regencies."
+msgstr "Fechas de los reinados según Edwin R. Thiele, The Mysterious Numbers of the Hebrew Kings. Otros sistemas difieren en unos años; donde se superponen, son corregencias."
+
+msgid "Reign dates after Edwin R. Thiele. Overlaps are co-regencies."
+msgstr "Fechas de los reinados según Edwin R. Thiele. Donde se superponen, son corregencias."
+
+msgid "Approximate periods of ministry from the books' headings."
+msgstr "Periodos aproximados de ministerio según los encabezados de los libros."
+
+msgid "Standard ancient Near Eastern chronology (middle chronology for Mesopotamia)."
+msgstr "Cronología habitual del antiguo Oriente Próximo (cronología media para Mesopotamia)."
+
+msgid "Reign dates as usually given in histories of the ancient world."
+msgstr "Fechas de los reinados como suelen darlas las historias del mundo antiguo."
+
+msgid "Approximate where marked."
+msgstr "Aproximado donde se indica."
+
+msgid "Dates as commonly given in histories of the church."
+msgstr "Fechas como suelen darlas las historias de la iglesia."
+
+msgid "Dates as commonly given in histories of Islam (Common Era); the Prophet’s birth and first revelation by Muslim tradition."
+msgstr "Fechas como suelen darlas las historias del islam (era común); el nacimiento del Profeta y la primera revelación, según la tradición musulmana."
+
+msgid "Call of Abraham"
+msgstr "Llamamiento de Abraham"
+
+msgid "Abram leaves Harran for Canaan at God's call, with the promise of land, offspring and blessing for all nations."
+msgstr "Abram sale de Harán hacia Canaán por el llamado de Dios, con la promesa de tierra, descendencia y bendición para todas las naciones."
+
+msgid "Traditional chronology; many scholars place the patriarchs a few centuries later."
+msgstr "Cronología tradicional; muchos estudiosos sitúan a los patriarcas unos siglos después."
+
+msgid "Jacob's family settles in Egypt"
+msgstr "La familia de Jacob se establece en Egipto"
+
+msgid "Joseph, now a ruler in Egypt, brings Jacob and his sons to Goshen during the famine."
+msgstr "José, ya gobernante en Egipto, lleva a Jacob y a sus hijos a Gosén durante el hambre."
+
+msgid "The Exodus"
+msgstr "El Éxodo"
+
+msgid "Moses leads Israel out of Egypt; Passover, the crossing of the sea and the covenant at Sinai."
+msgstr "Moisés saca a Israel de Egipto; la Pascua, el cruce del mar y el pacto en el Sinaí."
+
+msgid "Early date from 1 Kings 6:1. Many scholars prefer a 13th-century date (c. 1260 BC)."
+msgstr "Fecha temprana según 1 Reyes 6:1. Muchos estudiosos prefieren el siglo XIII (c. 1260 a. C.)."
+
+msgid "Entry into Canaan"
+msgstr "Entrada en Canaán"
+
+msgid "After forty years in the wilderness, Israel crosses the Jordan under Joshua."
+msgstr "Después de cuarenta años en el desierto, Israel cruza el Jordán con Josué."
+
+msgid "Period of the judges"
+msgstr "Periodo de los jueces"
+
+msgid "Cycles of unfaithfulness, oppression and deliverance under leaders such as Deborah, Gideon and Samson."
+msgstr "Ciclos de infidelidad, opresión y liberación con líderes como Débora, Gedeón y Sansón."
+
+msgid "Solomon's temple dedicated"
+msgstr "Dedicación del templo de Salomón"
+
+msgid "Built over seven years and dedicated with Solomon's prayer."
+msgstr "Construido en siete años y dedicado con la oración de Salomón."
+
+msgid "The kingdom divides"
+msgstr "El reino se divide"
+
+msgid "The northern tribes reject Rehoboam and follow Jeroboam: Israel in the north, Judah in the south."
+msgstr "Las tribus del norte rechazan a Roboam y siguen a Jeroboam: Israel al norte, Judá al sur."
+
+msgid "Fall of Samaria"
+msgstr "Caída de Samaria"
+
+msgid "Assyria takes Samaria and deports the northern kingdom."
+msgstr "Asiria toma Samaria y deporta al reino del norte."
+
+msgid "Sennacherib besieges Jerusalem"
+msgstr "Senaquerib sitia Jerusalén"
+
+msgid "Assyria ravages Judah's towns, but Jerusalem is spared in Hezekiah's reign. Sennacherib's own annals also record the campaign."
+msgstr "Asiria arrasa las ciudades de Judá, pero Jerusalén se salva en el reinado de Ezequías. Los anales del propio Senaquerib también registran la campaña."
+
+msgid "Josiah's reform"
+msgstr "Reforma de Josías"
+
+msgid "The Book of the Law is found in the temple; Josiah renews the covenant and removes idols."
+msgstr "Se halla en el templo el Libro de la Ley; Josías renueva el pacto y quita los ídolos."
+
+msgid "First deportation to Babylon"
+msgstr "Primera deportación a Babilonia"
+
+msgid "Nebuchadnezzar takes Daniel and other young nobles to Babylon."
+msgstr "Nabucodonosor lleva a Daniel y a otros jóvenes nobles a Babilonia."
+
+msgid "Jehoiachin taken to Babylon"
+msgstr "Joaquín es llevado a Babilonia"
+
+msgid "Nebuchadnezzar takes the king, the court and Ezekiel into exile and sets up Zedekiah."
+msgstr "Nabucodonosor lleva al exilio al rey, a la corte y a Ezequiel, y pone a Sedequías."
+
+msgid "Jerusalem and the temple destroyed"
+msgstr "Destrucción de Jerusalén y del templo"
+
+msgid "After a long siege Babylon burns the temple and deports much of Judah."
+msgstr "Tras un largo sitio, Babilonia quema el templo y deporta a gran parte de Judá."
+
+msgid "Some date it to 587 BC."
+msgstr "Algunos lo fechan en 587 a. C."
+
+msgid "Cyrus's decree and first return"
+msgstr "Decreto de Ciro y primer regreso"
+
+msgid "Cyrus allows the exiles to go home and rebuild the temple; Zerubbabel leads the first return."
+msgstr "Ciro permite a los exiliados volver a su tierra y reconstruir el templo; Zorobabel dirige el primer regreso."
+
+msgid "Second temple completed"
+msgstr "Se termina el segundo templo"
+
+msgid "Finished in the sixth year of Darius after encouragement from Haggai and Zechariah."
+msgstr "Terminado en el sexto año de Darío, con el ánimo de Hageo y Zacarías."
+
+msgid "Esther in Susa"
+msgstr "Ester en Susa"
+
+msgid "A Jewish queen of Persia saves her people from Haman's plot; the origin of Purim."
+msgstr "Una reina judía de Persia salva a su pueblo del complot de Amán; el origen de Purim."
+
+msgid "Ezra returns to Jerusalem"
+msgstr "Esdras regresa a Jerusalén"
+
+msgid "Ezra the scribe brings a second group and teaches the Law."
+msgstr "Esdras el escriba trae un segundo grupo y enseña la Ley."
+
+msgid "Nehemiah rebuilds the walls"
+msgstr "Nehemías reconstruye los muros"
+
+msgid "Jerusalem's walls are rebuilt in fifty-two days despite opposition."
+msgstr "Los muros de Jerusalén se reconstruyen en cincuenta y dos días a pesar de la oposición."
+
+msgid "Maccabean revolt"
+msgstr "Revuelta de los Macabeos"
+
+msgid "Judas Maccabeus leads the revolt against Antiochus IV; the temple is cleansed and rededicated, remembered at Hanukkah."
+msgstr "Judas Macabeo dirige la revuelta contra Antíoco IV; el templo se purifica y se vuelve a dedicar, lo que se recuerda en Janucá."
+
+msgid "Herod begins rebuilding the temple"
+msgstr "Herodes empieza a reconstruir el templo"
+
+msgid "A vast expansion of the second temple that was still under way in Jesus' day."
+msgstr "Una gran ampliación del segundo templo, que seguía en obras en tiempos de Jesús."
+
+msgid "Birth of Jesus"
+msgstr "Nacimiento de Jesús"
+
+msgid "Born in Bethlehem in the days of Herod the Great, who died in 4 BC."
+msgstr "Nace en Belén en días de Herodes el Grande, que murió en 4 a. C."
+
+msgid "Usually dated 6–4 BC."
+msgstr "Suele fecharse en 6–4 a. C."
+
+msgid "Ministry of Jesus"
+msgstr "Ministerio de Jesús"
+
+msgid "Baptism by John, teaching and healing in Galilee and Judea, and the journey to Jerusalem."
+msgstr "Bautismo por Juan, enseñanza y sanidades en Galilea y Judea, y el viaje a Jerusalén."
+
+msgid "Often dated AD 27–30 or 29–33."
+msgstr "Suele fecharse en 27–30 o 29–33 d. C."
+
+msgid "Crucifixion and resurrection"
+msgstr "Crucifixión y resurrección"
+
+msgid "Jesus is crucified under Pontius Pilate at Passover and rises on the third day."
+msgstr "Jesús es crucificado bajo Poncio Pilato en la Pascua y resucita al tercer día."
+
+msgid "AD 30 or 33."
+msgstr "30 o 33 d. C."
+
+msgid "The Holy Spirit is poured out; Peter preaches and about three thousand are baptised."
+msgstr "El Espíritu Santo es derramado; Pedro predica y unas tres mil personas son bautizadas."
+
+msgid "Paul's conversion"
+msgstr "Conversión de Pablo"
+
+msgid "On the road to Damascus, the persecutor Saul meets the risen Jesus."
+msgstr "En el camino a Damasco, Saulo el perseguidor se encuentra con Jesús resucitado."
+
+msgid "Council of Jerusalem"
+msgstr "Concilio de Jerusalén"
+
+msgid "The apostles and elders agree that Gentile believers need not be circumcised."
+msgstr "Los apóstoles y los ancianos acuerdan que los creyentes gentiles no necesitan circuncidarse."
+
+msgid "Paul's missionary journeys"
+msgstr "Viajes misioneros de Pablo"
+
+msgid "Churches founded across Galatia, Macedonia, Greece and Asia."
+msgstr "Se fundan iglesias en Galacia, Macedonia, Grecia y Asia."
+
+msgid "Paul in Rome"
+msgstr "Pablo en Roma"
+
+msgid "Under house arrest, Paul preaches freely for two years."
+msgstr "Bajo arresto domiciliario, Pablo predica con libertad durante dos años."
+
+msgid "Revelation written"
+msgstr "Se escribe el Apocalipsis"
+
+msgid "John's visions on Patmos, traditionally dated to the end of Domitian's reign."
+msgstr "Las visiones de Juan en Patmos, fechadas tradicionalmente al final del reinado de Domiciano."
+
+msgid "Some date it to the late 60s."
+msgstr "Algunos lo fechan a finales de los años 60."
+
+msgid "Saul"
+msgstr "Saúl"
+
+msgid "King over all Israel."
+msgstr "Rey de todo Israel."
+
+msgid "Solomon"
+msgstr "Salomón"
+
+msgid "King of Israel (the northern kingdom)."
+msgstr "Rey de Israel (el reino del norte)."
+
+msgid "Baasha"
+msgstr "Baasa"
+
+msgid "Elah"
+msgstr "Ela"
+
+msgid "Ahab"
+msgstr "Acab"
+
+msgid "Ahaziah"
+msgstr "Ocozías"
+
+msgid "Joram"
+msgstr "Joram"
+
+msgid "Jehu"
+msgstr "Jehú"
+
+msgid "Jehoahaz"
+msgstr "Joacaz"
+
+msgid "Jehoash"
+msgstr "Joás"
+
+msgid "Zechariah"
+msgstr "Zacarías"
+
+msgid "Shallum"
+msgstr "Salum"
+
+msgid "Menahem"
+msgstr "Manahem"
+
+msgid "Pekahiah"
+msgstr "Pekaía"
+
+msgid "Pekah"
+msgstr "Peka"
+
+msgid "Hoshea"
+msgstr "Oseas"
+
+msgid "Rehoboam"
+msgstr "Roboam"
+
+msgid "King of Judah (the southern kingdom)."
+msgstr "Rey de Judá (el reino del sur)."
+
+msgid "Abijah"
+msgstr "Abías"
+
+msgid "Jehoshaphat"
+msgstr "Josafat"
+
+msgid "Athaliah"
+msgstr "Atalía"
+
+msgid "Joash"
+msgstr "Joás"
+
+msgid "Amaziah"
+msgstr "Amasías"
+
+msgid "Uzziah"
+msgstr "Uzías"
+
+msgid "Ahaz"
+msgstr "Acaz"
+
+msgid "Hezekiah"
+msgstr "Ezequías"
+
+msgid "Manasseh"
+msgstr "Manasés"
+
+msgid "Amon"
+msgstr "Amón"
+
+msgid "Josiah"
+msgstr "Josías"
+
+msgid "Jehoiakim"
+msgstr "Joacim"
+
+msgid "Jehoiachin"
+msgstr "Joaquín"
+
+msgid "Zedekiah"
+msgstr "Sedequías"
+
+msgid "Last of the judges; anoints Saul and David."
+msgstr "El último de los jueces; unge a Saúl y a David."
+
+msgid "Nathan"
+msgstr "Natán"
+
+msgid "Confronts David after Bathsheba."
+msgstr "Confronta a David después de lo de Betsabé."
+
+msgid "Elijah"
+msgstr "Elías"
+
+msgid "Challenges Ahab and the prophets of Baal on Carmel."
+msgstr "Desafía a Acab y a los profetas de Baal en el Carmelo."
+
+msgid "Elisha"
+msgstr "Eliseo"
+
+msgid "Succeeds Elijah; many miracles in Israel."
+msgstr "Sucede a Elías; muchos milagros en Israel."
+
+msgid "Jonah"
+msgstr "Jonás"
+
+msgid "Sent to preach to Nineveh."
+msgstr "Enviado a predicar a Nínive."
+
+msgid "Amos"
+msgstr "Amós"
+
+msgid "A shepherd from Tekoa denounces injustice in Israel."
+msgstr "Un pastor de Tecoa denuncia la injusticia en Israel."
+
+msgid "Hosea"
+msgstr "Oseas"
+
+msgid "Pictures God's faithful love through his own marriage."
+msgstr "Muestra el amor fiel de Dios por medio de su propio matrimonio."
+
+msgid "Isaiah"
+msgstr "Isaías"
+
+msgid "Prophet in Jerusalem under Uzziah, Jotham, Ahaz and Hezekiah."
+msgstr "Profeta en Jerusalén en tiempos de Uzías, Jotam, Acaz y Ezequías."
+
+msgid "Micah"
+msgstr "Miqueas"
+
+msgid "Foretells a ruler from Bethlehem."
+msgstr "Anuncia un gobernante que saldrá de Belén."
+
+msgid "Nahum"
+msgstr "Nahúm"
+
+msgid "Announces Nineveh's fall."
+msgstr "Anuncia la caída de Nínive."
+
+msgid "Zephaniah"
+msgstr "Sofonías"
+
+msgid "Prophesies in Josiah's day."
+msgstr "Profetiza en días de Josías."
+
+msgid "Jeremiah"
+msgstr "Jeremías"
+
+msgid "Warns Judah for forty years and promises a new covenant."
+msgstr "Advierte a Judá durante cuarenta años y promete un nuevo pacto."
+
+msgid "Habakkuk"
+msgstr "Habacuc"
+
+msgid "Asks how God can use Babylon; 'the righteous shall live by faith'."
+msgstr "Pregunta cómo puede Dios usar a Babilonia; «el justo por su fe vivirá»."
+
+msgid "Serves in the Babylonian and Persian courts."
+msgstr "Sirve en las cortes de Babilonia y de Persia."
+
+msgid "Ezekiel"
+msgstr "Ezequiel"
+
+msgid "Visions among the exiles by the Chebar canal."
+msgstr "Visiones entre los exiliados junto al río Quebar."
+
+msgid "Haggai"
+msgstr "Hageo"
+
+msgid "Urges the returned exiles to rebuild the temple."
+msgstr "Anima a los exiliados que volvieron a reconstruir el templo."
+
+msgid "Visions of restoration and a coming king."
+msgstr "Visiones de restauración y de un rey que viene."
+
+msgid "Malachi"
+msgstr "Malaquías"
+
+msgid "The last Old Testament prophet."
+msgstr "El último profeta del Antiguo Testamento."
+
+msgid "John the Baptist"
+msgstr "Juan el Bautista"
+
+msgid "Preaches repentance and baptises Jesus."
+msgstr "Predica el arrepentimiento y bautiza a Jesús."
+
+msgid "Egypt: Middle Kingdom"
+msgstr "Egipto: Imperio Medio"
+
+msgid "A reunited Egypt; trade and building at home and abroad."
+msgstr "Un Egipto reunificado; comercio y construcción dentro y fuera del país."
+
+msgid "Old Babylonian kingdom"
+msgstr "Reino paleobabilónico"
+
+msgid "Amorite dynasty of Babylon; Hammurabi unifies Mesopotamia."
+msgstr "Dinastía amorrea de Babilonia; Hammurabi unifica Mesopotamia."
+
+msgid "Hittite empire"
+msgstr "Imperio hitita"
+
+msgid "Anatolian power that rivalled Egypt; fought at Kadesh in 1274 BC."
+msgstr "Potencia de Anatolia rival de Egipto; combatió en Qadesh en 1274 a. C."
+
+msgid "Egypt: New Kingdom"
+msgstr "Egipto: Imperio Nuevo"
+
+msgid "Egypt's imperial age: Thutmose III, Akhenaten, Ramesses II."
+msgstr "La época imperial de Egipto: Tutmosis III, Akenatón, Ramsés II."
+
+msgid "Philistine city-states"
+msgstr "Ciudades-estado filisteas"
+
+msgid "Sea Peoples settled on the coast: Gaza, Ashkelon, Ashdod, Ekron, Gath."
+msgstr "Pueblos del Mar asentados en la costa: Gaza, Ascalón, Asdod, Ecrón, Gat."
+
+msgid "Aramean kingdom of Damascus"
+msgstr "Reino arameo de Damasco"
+
+msgid "Israel's frequent northern rival until Assyria took Damascus."
+msgstr "Rival frecuente de Israel en el norte hasta que Asiria tomó Damasco."
+
+msgid "Neo-Assyrian empire"
+msgstr "Imperio neoasirio"
+
+msgid "Dominates the Near East; destroys Samaria and besieges Jerusalem."
+msgstr "Domina el Oriente Próximo; destruye Samaria y sitia Jerusalén."
+
+msgid "Neo-Babylonian empire"
+msgstr "Imperio neobabilónico"
+
+msgid "Nebuchadnezzar's Babylon conquers Judah."
+msgstr "La Babilonia de Nabucodonosor conquista Judá."
+
+msgid "Persian (Achaemenid) empire"
+msgstr "Imperio persa (aqueménida)"
+
+msgid "From Cyrus to Darius III; allows the exiles to return."
+msgstr "De Ciro a Darío III; permite el regreso de los exiliados."
+
+msgid "Alexander the Great"
+msgstr "Alejandro Magno"
+
+msgid "Conquers Persia, Egypt and the east; Greek language and culture spread."
+msgstr "Conquista Persia, Egipto y el oriente; se extienden la lengua y la cultura griegas."
+
+msgid "Ptolemaic rule over Judea"
+msgstr "Dominio ptolemaico sobre Judea"
+
+msgid "Judea governed from Alexandria; the Septuagint is translated there."
+msgstr "Judea gobernada desde Alejandría; allí se traduce la Septuaginta."
+
+msgid "Seleucid rule over Judea"
+msgstr "Dominio seléucida sobre Judea"
+
+msgid "Ruled from Antioch; Antiochus IV bans Jewish practice."
+msgstr "Gobernada desde Antioquía; Antíoco IV prohíbe la práctica judía."
+
+msgid "Hasmonean kingdom"
+msgstr "Reino asmoneo"
+
+msgid "Independent Jewish state under the Maccabees' heirs."
+msgstr "Estado judío independiente bajo los herederos de los Macabeos."
+
+msgid "Roman Republic in the east"
+msgstr "La República romana en oriente"
+
+msgid "Pompey takes Jerusalem in 63 BC."
+msgstr "Pompeyo toma Jerusalén en 63 a. C."
+
+msgid "Herod the Great"
+msgstr "Herodes el Grande"
+
+msgid "Rome's client king of Judea; massive building projects."
+msgstr "Rey de Judea vasallo de Roma; enormes obras de construcción."
+
+msgid "Roman Empire"
+msgstr "Imperio romano"
+
+msgid "From Augustus to the fall of the West."
+msgstr "De Augusto a la caída de Occidente."
+
+msgid "Byzantine (Eastern Roman) empire"
+msgstr "Imperio bizantino (romano de Oriente)"
+
+msgid "Rome's eastern half, ruled from Constantinople."
+msgstr "La mitad oriental de Roma, gobernada desde Constantinopla."
+
+msgid "Islamic caliphates"
+msgstr "Califatos islámicos"
+
+msgid "Rapid expansion across the Near East, North Africa and Spain."
+msgstr "Rápida expansión por el Oriente Próximo, el norte de África y España."
+
+msgid "Ottoman empire"
+msgstr "Imperio otomano"
+
+msgid "Rules the Holy Land from 1517 to 1917."
+msgstr "Gobierna Tierra Santa de 1517 a 1917."
+
+msgid "King of Babylon, known for his law code."
+msgstr "Rey de Babilonia, conocido por su código de leyes."
+
+msgid "Thutmose III"
+msgstr "Tutmosis III"
+
+msgid "Egypt's great warrior pharaoh; some link him with the oppression in Exodus."
+msgstr "El gran faraón guerrero de Egipto; algunos lo relacionan con la opresión del Éxodo."
+
+msgid "Ramesses II"
+msgstr "Ramsés II"
+
+msgid "Long-reigning pharaoh; often linked with the Exodus by those who hold a late date."
+msgstr "Faraón de largo reinado; suelen relacionarlo con el Éxodo quienes defienden una fecha tardía."
+
+msgid "Shishak (Shoshenq I)"
+msgstr "Sisac (Sheshonq I)"
+
+msgid "Pharaoh who raided Judah after Solomon."
+msgstr "Faraón que saqueó Judá después de Salomón."
+
+msgid "Tiglath-pileser III"
+msgstr "Tiglat-pileser III"
+
+msgid "Assyrian king who made Israel and Judah pay tribute."
+msgstr "Rey asirio que hizo pagar tributo a Israel y a Judá."
+
+msgid "Sargon II"
+msgstr "Sargón II"
+
+msgid "Completed the deportation of Israel."
+msgstr "Completó la deportación de Israel."
+
+msgid "Sennacherib"
+msgstr "Senaquerib"
+
+msgid "Besieged Jerusalem under Hezekiah."
+msgstr "Sitió Jerusalén en tiempos de Ezequías."
+
+msgid "Nebuchadnezzar II"
+msgstr "Nabucodonosor II"
+
+msgid "Captured Jerusalem and destroyed the temple."
+msgstr "Tomó Jerusalén y destruyó el templo."
+
+msgid "Cyrus the Great"
+msgstr "Ciro el Grande"
+
+msgid "Founder of the Persian empire; freed the exiles."
+msgstr "Fundador del Imperio persa; liberó a los exiliados."
+
+msgid "Darius I"
+msgstr "Darío I"
+
+msgid "Confirmed the temple decree."
+msgstr "Confirmó el decreto sobre el templo."
+
+msgid "Xerxes I (Ahasuerus)"
+msgstr "Jerjes I (Asuero)"
+
+msgid "The king of Esther."
+msgstr "El rey del libro de Ester."
+
+msgid "Artaxerxes I"
+msgstr "Artajerjes I"
+
+msgid "Sent Ezra and Nehemiah."
+msgstr "Envió a Esdras y a Nehemías."
+
+msgid "Antiochus IV Epiphanes"
+msgstr "Antíoco IV Epífanes"
+
+msgid "Desecrated the temple in 167 BC."
+msgstr "Profanó el templo en 167 a. C."
+
+msgid "Augustus"
+msgstr "Augusto"
+
+msgid "First Roman emperor; ordered the census of Luke 2."
+msgstr "Primer emperador romano; ordenó el censo de Lucas 2."
+
+msgid "Tiberius"
+msgstr "Tiberio"
+
+msgid "Emperor during Jesus' ministry."
+msgstr "Emperador durante el ministerio de Jesús."
+
+msgid "Pontius Pilate"
+msgstr "Poncio Pilato"
+
+msgid "Prefect of Judea who sentenced Jesus."
+msgstr "Prefecto de Judea que condenó a Jesús."
+
+msgid "Claudius"
+msgstr "Claudio"
+
+msgid "Expelled Jews from Rome."
+msgstr "Expulsó a los judíos de Roma."
+
+msgid "Nero"
+msgstr "Nerón"
+
+msgid "Persecuted Christians after the fire of AD 64; Paul and Peter martyred by tradition."
+msgstr "Persiguió a los cristianos tras el incendio del año 64; según la tradición, Pablo y Pedro fueron martirizados."
+
+msgid "Vespasian and Titus"
+msgstr "Vespasiano y Tito"
+
+msgid "Crushed the Jewish revolt and destroyed Jerusalem."
+msgstr "Aplastaron la revuelta judía y destruyeron Jerusalén."
+
+msgid "Domitian"
+msgstr "Domiciano"
+
+msgid "Emperor at the traditional date of Revelation."
+msgstr "Emperador en la fecha tradicional del Apocalipsis."
+
+msgid "Trajan"
+msgstr "Trajano"
+
+msgid "Corresponded with Pliny about Christians."
+msgstr "Se escribió con Plinio acerca de los cristianos."
+
+msgid "Diocletian"
+msgstr "Diocleciano"
+
+msgid "Launched the Great Persecution."
+msgstr "Inició la Gran Persecución."
+
+msgid "Constantine"
+msgstr "Constantino"
+
+msgid "First Christian emperor; called the Council of Nicaea."
+msgstr "Primer emperador cristiano; convocó el Concilio de Nicea."
+
+msgid "Theodosius I"
+msgstr "Teodosio I"
+
+msgid "Made Nicene Christianity the state religion."
+msgstr "Hizo del cristianismo niceno la religión del Estado."
+
+msgid "Justinian I"
+msgstr "Justiniano I"
+
+msgid "Built Hagia Sophia; codified Roman law."
+msgstr "Construyó Santa Sofía; codificó el derecho romano."
+
+msgid "Charlemagne"
+msgstr "Carlomagno"
+
+msgid "Crowned emperor in Rome in AD 800."
+msgstr "Coronado emperador en Roma en el año 800."
+
+msgid "Henry VIII"
+msgstr "Enrique VIII"
+
+msgid "Broke with Rome; head of the Church of England."
+msgstr "Rompió con Roma; cabeza de la Iglesia de Inglaterra."
+
+msgid "Charles V"
+msgstr "Carlos V"
+
+msgid "Holy Roman Emperor at the Diet of Worms."
+msgstr "Emperador del Sacro Imperio en la Dieta de Worms."
+
+msgid "Code of Hammurabi"
+msgstr "Código de Hammurabi"
+
+msgid "One of the oldest written law codes, carved on a basalt stele."
+msgstr "Uno de los códigos de leyes escritos más antiguos, grabado en una estela de basalto."
+
+msgid "Late Bronze Age collapse"
+msgstr "Colapso de la Edad del Bronce Final"
+
+msgid "Empires fall across the eastern Mediterranean; the Sea Peoples appear."
+msgstr "Caen imperios por todo el Mediterráneo oriental; aparecen los Pueblos del Mar."
+
+msgid "Phoenician alphabet"
+msgstr "Alfabeto fenicio"
+
+msgid "Ancestor of the Hebrew, Greek and Latin alphabets."
+msgstr "Antepasado de los alfabetos hebreo, griego y latino."
+
+msgid "First Olympic Games"
+msgstr "Primeros Juegos Olímpicos"
+
+msgid "Held at Olympia in Greece."
+msgstr "Celebrados en Olimpia, en Grecia."
+
+msgid "Founding of Rome"
+msgstr "Fundación de Roma"
+
+msgid "The traditional date."
+msgstr "La fecha tradicional."
+
+msgid "Homer's epics"
+msgstr "Los poemas de Homero"
+
+msgid "The Iliad and the Odyssey take written form."
+msgstr "La Ilíada y la Odisea toman forma escrita."
+
+msgid "Library of Ashurbanipal"
+msgstr "Biblioteca de Asurbanipal"
+
+msgid "Thousands of clay tablets at Nineveh, including the Gilgamesh epic."
+msgstr "Miles de tablillas de arcilla en Nínive, entre ellas el poema de Gilgamesh."
+
+msgid "Siddhartha Gautama (the Buddha)"
+msgstr "Siddhartha Gautama (Buda)"
+
+msgid "Traditional dates; many scholars place him about a century later."
+msgstr "Fechas tradicionales; muchos estudiosos lo sitúan cerca de un siglo después."
+
+msgid "Confucius"
+msgstr "Confucio"
+
+msgid "Chinese teacher whose sayings shaped East Asian thought."
+msgstr "Maestro chino cuyos dichos marcaron el pensamiento de Asia oriental."
+
+msgid "Roman Republic founded"
+msgstr "Fundación de la República romana"
+
+msgid "Rome expels its last king."
+msgstr "Roma expulsa a su último rey."
+
+msgid "Parthenon built"
+msgstr "Construcción del Partenón"
+
+msgid "The temple of Athena on the Athenian Acropolis."
+msgstr "El templo de Atenea en la Acrópolis de Atenas."
+
+msgid "Death of Socrates"
+msgstr "Muerte de Sócrates"
+
+msgid "The Athenian philosopher is executed."
+msgstr "El filósofo ateniense es ejecutado."
+
+msgid "Septuagint begun"
+msgstr "Comienzo de la Septuaginta"
+
+msgid "The Hebrew Scriptures translated into Greek at Alexandria."
+msgstr "Las Escrituras hebreas traducidas al griego en Alejandría."
+
+msgid "Qin unifies China"
+msgstr "Qin unifica China"
+
+msgid "Qin Shi Huang becomes the first emperor of China."
+msgstr "Qin Shi Huang se convierte en el primer emperador de China."
+
+msgid "Dead Sea Scrolls copied"
+msgstr "Copia de los Rollos del mar Muerto"
+
+msgid "The Qumran scrolls, the oldest surviving Hebrew Bible manuscripts."
+msgstr "Los rollos de Qumrán, los manuscritos más antiguos que se conservan de la Biblia hebrea."
+
+msgid "Julius Caesar assassinated"
+msgstr "Asesinato de Julio César"
+
+msgid "The end of the Roman Republic draws near."
+msgstr "Se acerca el fin de la República romana."
+
+msgid "Great Fire of Rome"
+msgstr "Gran incendio de Roma"
+
+msgid "Nero blames the Christians."
+msgstr "Nerón culpa a los cristianos."
+
+msgid "Destruction of the Second Temple"
+msgstr "Destrucción del segundo templo"
+
+msgid "Roman legions under Titus destroy Jerusalem."
+msgstr "Las legiones romanas de Tito destruyen Jerusalén."
+
+msgid "Pompeii destroyed"
+msgstr "Destrucción de Pompeya"
+
+msgid "Vesuvius buries Pompeii and Herculaneum."
+msgstr "El Vesubio sepulta Pompeya y Herculano."
+
+msgid "Fall of the Western Roman Empire"
+msgstr "Caída del Imperio romano de Occidente"
+
+msgid "The last Western emperor is deposed."
+msgstr "El último emperador de Occidente es depuesto."
+
+msgid "Muhammad's Hijra"
+msgstr "La Hégira de Mahoma"
+
+msgid "Beginning of the Islamic calendar."
+msgstr "Comienzo del calendario islámico."
+
+msgid "Gutenberg's printed Bible"
+msgstr "La Biblia impresa de Gutenberg"
+
+msgid "Movable-type printing transforms the spread of books."
+msgstr "La imprenta de tipos móviles transforma la difusión de los libros."
+
+msgid "Fall of Constantinople"
+msgstr "Caída de Constantinopla"
+
+msgid "The Ottomans take the Byzantine capital."
+msgstr "Los otomanos toman la capital bizantina."
+
+msgid "Columbus reaches the Americas"
+msgstr "Colón llega a América"
+
+msgid "The first of four voyages."
+msgstr "El primero de cuatro viajes."
+
+msgid "Clement of Rome writes to Corinth"
+msgstr "Clemente de Roma escribe a Corinto"
+
+msgid "One of the earliest Christian writings outside the New Testament."
+msgstr "Uno de los escritos cristianos más antiguos fuera del Nuevo Testamento."
+
+msgid "Ignatius of Antioch martyred"
+msgstr "Martirio de Ignacio de Antioquía"
+
+msgid "Writes seven letters on his way to death in Rome."
+msgstr "Escribe siete cartas de camino a su muerte en Roma."
+
+msgid "Polycarp martyred"
+msgstr "Martirio de Policarpo"
+
+msgid "Bishop of Smyrna and a disciple of John."
+msgstr "Obispo de Esmirna y discípulo de Juan."
+
+msgid "Justin Martyr's First Apology"
+msgstr "Primera Apología de Justino Mártir"
+
+msgid "Describes Christian worship and defends the faith to the emperor."
+msgstr "Describe el culto cristiano y defiende la fe ante el emperador."
+
+msgid "Irenaeus, Against Heresies"
+msgstr "Ireneo, Contra las herejías"
+
+msgid "A refutation of Gnosticism that appeals to the apostolic tradition."
+msgstr "Una refutación del gnosticismo que apela a la tradición apostólica."
+
+msgid "Tertullian"
+msgstr "Tertuliano"
+
+msgid "First major Latin theologian; coins the term 'Trinity' (trinitas)."
+msgstr "Primer gran teólogo latino; acuña el término «Trinidad» (trinitas)."
+
+msgid "Origen"
+msgstr "Orígenes"
+
+msgid "Alexandrian scholar; the Hexapla and On First Principles."
+msgstr "Erudito de Alejandría; la Hexapla y Sobre los principios."
+
+msgid "Decian persecution"
+msgstr "Persecución de Decio"
+
+msgid "The first empire-wide persecution."
+msgstr "La primera persecución en todo el imperio."
+
+msgid "Great Persecution"
+msgstr "Gran Persecución"
+
+msgid "Diocletian orders churches and Scriptures destroyed."
+msgstr "Diocleciano ordena destruir iglesias y Escrituras."
+
+msgid "Edict of Milan"
+msgstr "Edicto de Milán"
+
+msgid "Constantine and Licinius grant religious toleration."
+msgstr "Constantino y Licinio conceden la tolerancia religiosa."
+
+msgid "Council of Nicaea"
+msgstr "Concilio de Nicea"
+
+msgid "Rejects Arianism; the first form of the Nicene Creed."
+msgstr "Rechaza el arrianismo; la primera forma del Credo niceno."
+
+msgid "Athanasius lists the 27 New Testament books"
+msgstr "Atanasio enumera los 27 libros del Nuevo Testamento"
+
+msgid "His Easter letter is the earliest list matching today's New Testament."
+msgstr "Su carta de Pascua es la lista más antigua que coincide con el Nuevo Testamento actual."
+
+msgid "Council of Constantinople"
+msgstr "Concilio de Constantinopla"
+
+msgid "Affirms the deity of the Holy Spirit; the Nicene Creed takes its familiar form."
+msgstr "Afirma la divinidad del Espíritu Santo; el Credo niceno toma su forma conocida."
+
+msgid "Jerome's Vulgate"
+msgstr "La Vulgata de Jerónimo"
+
+msgid "The Latin Bible used in the West for a thousand years."
+msgstr "La Biblia latina usada en Occidente durante mil años."
+
+msgid "Augustine of Hippo"
+msgstr "Agustín de Hipona"
+
+msgid "Confessions, City of God; deeply shapes Western theology."
+msgstr "Confesiones, La ciudad de Dios; marca profundamente la teología occidental."
+
+msgid "Council of Chalcedon"
+msgstr "Concilio de Calcedonia"
+
+msgid "Christ confessed as one person in two natures."
+msgstr "Cristo confesado como una persona en dos naturalezas."
+
+msgid "Rule of St Benedict"
+msgstr "Regla de san Benito"
+
+msgid "Foundation of Western monasticism."
+msgstr "Base del monacato occidental."
+
+msgid "East–West Schism"
+msgstr "Cisma entre Oriente y Occidente"
+
+msgid "Mutual excommunications divide Rome and Constantinople."
+msgstr "Las excomuniones mutuas separan Roma y Constantinopla."
+
+msgid "The Crusades"
+msgstr "Las Cruzadas"
+
+msgid "Military campaigns to the Holy Land."
+msgstr "Campañas militares a Tierra Santa."
+
+msgid "Thomas Aquinas, Summa Theologiae"
+msgstr "Tomás de Aquino, Suma teológica"
+
+msgid "Synthesis of Aristotle and Christian theology."
+msgstr "Síntesis de Aristóteles y la teología cristiana."
+
+msgid "Wycliffe Bible"
+msgstr "Biblia de Wycliffe"
+
+msgid "First complete English Bible, translated from the Vulgate."
+msgstr "Primera Biblia completa en inglés, traducida de la Vulgata."
+
+msgid "Jan Hus burned"
+msgstr "Jan Hus es quemado"
+
+msgid "Czech reformer condemned at the Council of Constance."
+msgstr "Reformador checo condenado en el Concilio de Constanza."
+
+msgid "Luther's Ninety-five Theses"
+msgstr "Las noventa y cinco tesis de Lutero"
+
+msgid "The start of the Protestant Reformation."
+msgstr "El comienzo de la Reforma protestante."
+
+msgid "Schleitheim Confession"
+msgstr "Confesión de Schleitheim"
+
+msgid "Early Anabaptist statement of faith."
+msgstr "Declaración de fe temprana de los anabautistas."
+
+msgid "Augsburg Confession"
+msgstr "Confesión de Augsburgo"
+
+msgid "The chief Lutheran confession."
+msgstr "La principal confesión luterana."
+
+msgid "Act of Supremacy"
+msgstr "Acta de Supremacía"
+
+msgid "Henry VIII becomes head of the Church of England."
+msgstr "Enrique VIII pasa a ser cabeza de la Iglesia de Inglaterra."
+
+msgid "Calvin's Institutes"
+msgstr "La Institución de Calvino"
+
+msgid "First edition of the Reformed classic."
+msgstr "Primera edición del clásico reformado."
+
+msgid "Council of Trent"
+msgstr "Concilio de Trento"
+
+msgid "The Catholic response to the Reformation."
+msgstr "La respuesta católica a la Reforma."
+
+msgid "Heidelberg Catechism"
+msgstr "Catecismo de Heidelberg"
+
+msgid "A widely used Reformed catechism."
+msgstr "Un catecismo reformado muy usado."
+
+msgid "First Baptist congregation"
+msgstr "Primera congregación bautista"
+
+msgid "John Smyth's English exiles in Amsterdam."
+msgstr "Los exiliados ingleses de John Smyth en Ámsterdam."
+
+msgid "King James Version"
+msgstr "Versión del rey Jacobo"
+
+msgid "The Authorized Version of the English Bible."
+msgstr "La versión autorizada de la Biblia en inglés."
+
+msgid "Synod of Dort"
+msgstr "Sínodo de Dort"
+
+msgid "Reformed response to the Remonstrants."
+msgstr "Respuesta reformada a los remonstrantes."
+
+msgid "Westminster Confession"
+msgstr "Confesión de Westminster"
+
+msgid "Confession of English and Scottish Presbyterianism."
+msgstr "Confesión del presbiterianismo inglés y escocés."
+
+msgid "First Great Awakening"
+msgstr "Primer Gran Despertar"
+
+msgid "Revivals under Edwards, Whitefield and the Wesleys."
+msgstr "Avivamientos con Edwards, Whitefield y los Wesley."
+
+msgid "Wesley's Aldersgate experience"
+msgstr "La experiencia de Wesley en Aldersgate"
+
+msgid "A turning point in the beginnings of Methodism."
+msgstr "Un momento decisivo en los comienzos del metodismo."
+
+msgid "Azusa Street revival"
+msgstr "Avivamiento de la calle Azusa"
+
+msgid "Los Angeles revival at the start of modern Pentecostalism."
+msgstr "Avivamiento de Los Ángeles al comienzo del pentecostalismo moderno."
+
+msgid "Second Vatican Council"
+msgstr "Concilio Vaticano II"
+
+msgid "Reforms in Catholic worship and relations with other churches."
+msgstr "Reformas en el culto católico y en las relaciones con otras iglesias."
+
+msgid "Birth of Muhammad"
+msgstr "Nacimiento de Mahoma"
+
+msgid "Born in Mecca, by Muslim tradition."
+msgstr "Nace en La Meca, según la tradición musulmana."
+
+msgid "First revelation"
+msgstr "Primera revelación"
+
+msgid "Muslims hold that the Quran began to be revealed to Muhammad in the cave of Hira."
+msgstr "Los musulmanes sostienen que el Corán empezó a ser revelado a Mahoma en la cueva de Hira."
+
+msgid "The Hijra"
+msgstr "La Hégira"
+
+msgid "Muhammad and his followers move from Mecca to Medina; year 1 of the Islamic calendar."
+msgstr "Mahoma y sus seguidores se trasladan de La Meca a Medina; año 1 del calendario islámico."
+
+msgid "Battle of Badr"
+msgstr "Batalla de Badr"
+
+msgid "First major battle between the Muslims of Medina and the Quraysh of Mecca."
+msgstr "Primera gran batalla entre los musulmanes de Medina y los Quraysh de La Meca."
+
+msgid "Conquest of Mecca"
+msgstr "Conquista de La Meca"
+
+msgid "Muhammad returns to Mecca; the Kaaba is cleared of idols."
+msgstr "Mahoma vuelve a La Meca; se quitan los ídolos de la Kaaba."
+
+msgid "Death of Muhammad"
+msgstr "Muerte de Mahoma"
+
+msgid "Dies in Medina."
+msgstr "Muere en Medina."
+
+msgid "Rashidun caliphate"
+msgstr "Califato ortodoxo"
+
+msgid "Abu Bakr, Umar, Uthman and Ali lead the Muslim community."
+msgstr "Abu Bakr, Umar, Uthmán y Alí dirigen la comunidad musulmana."
+
+msgid "Jerusalem surrenders to Umar"
+msgstr "Jerusalén se rinde a Umar"
+
+msgid "The city passes from Byzantine to Muslim rule."
+msgstr "La ciudad pasa del dominio bizantino al musulmán."
+
+msgid "Uthman’s copy of the Quran"
+msgstr "El Corán de Uthmán"
+
+msgid "Caliph Uthman has a standard text of the Quran copied and sent to the main cities."
+msgstr "El califa Uthmán hace copiar un texto oficial del Corán y lo envía a las ciudades principales."
+
+msgid "Umayyad caliphate"
+msgstr "Califato omeya"
+
+msgid "Ruled from Damascus; the empire reaches from Spain to Central Asia."
+msgstr "Gobernado desde Damasco; el imperio llega de España a Asia central."
+
+msgid "Battle of Karbala"
+msgstr "Batalla de Kerbala"
+
+msgid "Husayn, grandson of Muhammad, is killed; a defining moment for Shia Islam."
+msgstr "Husayn, nieto de Mahoma, muere en ella; un momento decisivo para el islam chií."
+
+msgid "Dome of the Rock"
+msgstr "Cúpula de la Roca"
+
+msgid "Built in Jerusalem on the Temple Mount."
+msgstr "Construida en Jerusalén, en el Monte del Templo."
+
+msgid "Abbasid caliphate"
+msgstr "Califato abasí"
+
+msgid "Ruled from Baghdad; a golden age of learning."
+msgstr "Gobernado desde Bagdad; una edad de oro del saber."
+
+msgid "Umayyad emirate of Córdoba"
+msgstr "Emirato omeya de Córdoba"
+
+msgid "Al-Andalus: Muslim rule in Spain, later a caliphate."
+msgstr "Al-Ándalus: el dominio musulmán en España, más tarde un califato."
+
+msgid "House of Wisdom, Baghdad"
+msgstr "Casa de la Sabiduría de Bagdad"
+
+msgid "Greek, Syriac and Persian works are translated into Arabic."
+msgstr "Se traducen al árabe obras griegas, siríacas y persas."
+
+msgid "Saladin retakes Jerusalem"
+msgstr "Saladino recupera Jerusalén"
+
+msgid "Ends the crusader kingdom’s rule of the city."
+msgstr "Pone fin al dominio del reino cruzado sobre la ciudad."
+
+msgid "Mongols sack Baghdad"
+msgstr "Los mongoles saquean Bagdad"
+
+msgid "End of the Abbasid caliphate in Baghdad."
+msgstr "Fin del califato abasí en Bagdad."
+
+msgid "Ottoman Empire"
+msgstr "Imperio otomano"
+
+msgid "From Anatolia to the Balkans, the Middle East and North Africa."
+msgstr "De Anatolia a los Balcanes, Oriente Próximo y el norte de África."
+
+msgid "Mehmed II takes the city; it becomes the Ottoman capital."
+msgstr "Mehmed II toma la ciudad, que pasa a ser la capital otomana."
+
+msgid "Fall of Granada"
+msgstr "Caída de Granada"
+
+msgid "End of Muslim rule in Spain."
+msgstr "Fin del dominio musulmán en España."
+
+msgid "Mughal Empire"
+msgstr "Imperio mogol"
+
+msgid "Muslim dynasty ruling much of the Indian subcontinent."
+msgstr "Dinastía musulmana que gobierna gran parte del subcontinente indio."
+
+msgid "Before 1200 BC"
+msgstr "Antes de 1200 a. C."
+
+msgid "The oldest layer by traditional dating: Job and the five books of Moses, and Joshua, from the time of the exodus and conquest."
+msgstr "La capa más antigua según la datación tradicional: Job, los cinco libros de Moisés y Josué, de la época del éxodo y la conquista."
+
+msgid "United kingdom, 1050–930 BC"
+msgstr "Reino unido, 1050–930 a. C."
+
+msgid "Written under Samuel, Saul, David and Solomon, when Israel was one kingdom: the Psalms, the wisdom books and the early histories."
+msgstr "Escritos en tiempos de Samuel, Saúl, David y Salomón, cuando Israel era un solo reino: los Salmos, los libros de sabiduría y las primeras historias."
+
+msgid "Divided kingdom, 930–586 BC"
+msgstr "Reino dividido, 930–586 a. C."
+
+msgid "After Solomon the kingdom split into Israel (north) and Judah (south). The prophets who warned both before Assyria and Babylon conquered them."
+msgstr "Después de Salomón el reino se dividió en Israel (norte) y Judá (sur). Los profetas que advirtieron a ambos antes de que Asiria y Babilonia los conquistaran."
+
+msgid "Exile, 586–538 BC"
+msgstr "Exilio, 586–538 a. C."
+
+msgid "Written after Babylon destroyed Jerusalem and the temple and took Judah’s leaders into exile."
+msgstr "Escritos después de que Babilonia destruyera Jerusalén y el templo y llevara al exilio a los líderes de Judá."
+
+msgid "Persian period, 538–400 BC"
+msgstr "Periodo persa, 538–400 a. C."
+
+msgid "Persia let the exiles return and rebuild the temple. The last books of the Old Testament were written then."
+msgstr "Persia permitió a los exiliados volver y reconstruir el templo. Entonces se escribieron los últimos libros del Antiguo Testamento."
+
+msgid "Roman era, AD 45–95"
+msgstr "Época romana, 45–95 d. C."
+
+msgid "The whole New Testament, written within about fifty years under Roman rule, in the order scholars traditionally date it: James and Galatians first, John’s writings last."
+msgstr "Todo el Nuevo Testamento, escrito en unos cincuenta años bajo el dominio romano, en el orden en que los estudiosos lo fechan tradicionalmente: Santiago y Gálatas primero, los escritos de Juan al final."
+
+msgid "Moses"
+msgstr "Moisés"
+
+msgid "Jewish and Christian tradition credits Moses with the Torah, the first five books."
+msgstr "La tradición judía y cristiana atribuye a Moisés la Torá, los cinco primeros libros."
+
+msgid "Joshua"
+msgstr "Josué"
+
+msgid "The Talmud (Bava Batra 15a) credits Joshua with the book named after him."
+msgstr "El Talmud (Bava Batra 15a) atribuye a Josué el libro que lleva su nombre."
+
+msgid "Samuel"
+msgstr "Samuel"
+
+msgid "The Talmud credits the prophet Samuel with Judges, Ruth and the first book of Samuel."
+msgstr "El Talmud atribuye al profeta Samuel los libros de Jueces, Rut y el primero de Samuel."
+
+msgid "Nathan and Gad"
+msgstr "Natán y Gad"
+
+msgid "1 Chronicles 29:29 says the prophets Nathan and Gad recorded David’s reign, so tradition credits them with finishing Samuel’s work."
+msgstr "1 Crónicas 29:29 dice que los profetas Natán y Gad registraron el reinado de David, y por eso la tradición les atribuye haber terminado la obra de Samuel."
+
+msgid "The Talmud credits Jeremiah with Kings and Lamentations as well as his own book."
+msgstr "El Talmud atribuye a Jeremías los libros de Reyes y Lamentaciones, además del suyo."
+
+msgid "Ezra"
+msgstr "Esdras"
+
+msgid "Tradition credits Ezra the scribe with Chronicles and the book of Ezra."
+msgstr "La tradición atribuye a Esdras el escriba las Crónicas y el libro de Esdras."
+
+msgid "Nehemiah"
+msgstr "Nehemías"
+
+msgid "Nehemiah’s memoir, written in the first person."
+msgstr "Las memorias de Nehemías, escritas en primera persona."
+
+msgid "David and others"
+msgstr "David y otros"
+
+msgid "About half the psalms are titled “of David”; others are by Asaph, the sons of Korah, Solomon, Moses, Heman, Ethan and unnamed writers."
+msgstr "Cerca de la mitad de los salmos llevan el título «de David»; otros son de Asaf, los hijos de Coré, Salomón, Moisés, Hemán, Etán y autores sin nombre."
+
+msgid "Proverbs, Ecclesiastes and the Song of Songs are linked to Solomon by their opening lines."
+msgstr "Proverbios, Eclesiastés y el Cantar de los Cantares se relacionan con Salomón por sus primeras líneas."
+
+msgid "Isaiah son of Amoz, prophet in Jerusalem in the 700s BC."
+msgstr "Isaías hijo de Amoz, profeta en Jerusalén en el siglo VIII a. C."
+
+msgid "A priest taken to Babylon in 597 BC, who prophesied among the exiles."
+msgstr "Un sacerdote llevado a Babilonia en 597 a. C., que profetizó entre los exiliados."
+
+msgid "Daniel"
+msgstr "Daniel"
+
+msgid "Daniel, a young noble taken to Babylon, who served its kings and then Persia’s."
+msgstr "Daniel, un joven noble llevado a Babilonia, que sirvió a sus reyes y después a los de Persia."
+
+msgid "The Twelve"
+msgstr "Los Doce"
+
+msgid "The twelve shorter prophetic books, Hosea to Malachi. In the Hebrew Bible they fit on one scroll and count as one book; “minor” refers to their length, not their importance."
+msgstr "Los doce libros proféticos más breves, de Oseas a Malaquías. En la Biblia hebrea caben en un rollo y cuentan como un solo libro; «menores» se refiere a su extensión, no a su importancia."
+
+msgid "Books whose writer isn’t named and on whom tradition doesn’t agree: Esther and Job."
+msgstr "Libros cuyo autor no se nombra y sobre los que la tradición no se pone de acuerdo: Ester y Job."
+
+msgid "Matthew"
+msgstr "Mateo"
+
+msgid "Matthew (Levi), the tax collector who became one of the Twelve apostles."
+msgstr "Mateo (Leví), el recaudador de impuestos que llegó a ser uno de los doce apóstoles."
+
+msgid "Mark"
+msgstr "Marcos"
+
+msgid "John Mark, who early writers say set down Peter’s preaching in Rome."
+msgstr "Juan Marcos, de quien los primeros escritores dicen que puso por escrito la predicación de Pedro en Roma."
+
+msgid "Peter"
+msgstr "Pedro"
+
+msgid "Simon Peter, leader of the Twelve apostles."
+msgstr "Simón Pedro, líder de los doce apóstoles."
+
+msgid "Luke"
+msgstr "Lucas"
+
+msgid "Luke the physician, Paul’s companion, wrote both his gospel and its sequel, Acts, for a man named Theophilus."
+msgstr "Lucas el médico, compañero de Pablo, escribió su evangelio y su continuación, Hechos, para un hombre llamado Teófilo."
+
+msgid "John"
+msgstr "Juan"
+
+msgid "John son of Zebedee, the “beloved disciple”, traditionally wrote the fourth gospel, three letters and Revelation."
+msgstr "Juan hijo de Zebedeo, el «discípulo amado», escribió según la tradición el cuarto evangelio, tres cartas y el Apocalipsis."
+
+msgid "Paul"
+msgstr "Pablo"
+
+msgid "Paul (Saul of Tarsus), the Pharisee who became the apostle to the Gentiles. Thirteen letters carry his name."
+msgstr "Pablo (Saulo de Tarso), el fariseo que llegó a ser apóstol de los gentiles. Trece cartas llevan su nombre."
+
+msgid "Hebrews (unknown)"
+msgstr "Hebreos (desconocido)"
+
+msgid "Long counted with Paul’s letters, but it names no author; Origen said only God knows who wrote it. Apollos and Barnabas are other guesses."
+msgstr "Contada durante mucho tiempo entre las cartas de Pablo, pero no nombra a ningún autor; Orígenes dijo que solo Dios sabe quién la escribió. Apolos y Bernabé son otras conjeturas."
+
+msgid "James"
+msgstr "Santiago"
+
+msgid "James, the brother of Jesus and leader of the church in Jerusalem."
+msgstr "Santiago, el hermano de Jesús y líder de la iglesia de Jerusalén."
+
+msgid "Jude"
+msgstr "Judas"
+
+msgid "Jude (Judas), another brother of Jesus and of James."
+msgstr "Judas, otro hermano de Jesús y de Santiago."
+
+msgid "Biblical Hebrew, the language of ancient Israel, written right to left in consonants only; the vowel marks were added in the Middle Ages."
+msgstr "El hebreo bíblico, la lengua del antiguo Israel, escrito de derecha a izquierda y solo con consonantes; los signos de las vocales se añadieron en la Edad Media."
+
+msgid "Hebrew and Aramaic"
+msgstr "Hebreo y arameo"
+
+msgid "Mostly Hebrew, but Ezra 4:8–6:18 and 7:12–26 and Daniel 2:4–7:28 are in Aramaic, the shared language of the Babylonian and Persian empires. (Jeremiah 10:11 is a single Aramaic verse.)"
+msgstr "Sobre todo hebreo, pero Esdras 4:8–6:18 y 7:12–26 y Daniel 2:4–7:28 están en arameo, la lengua común de los imperios babilónico y persa. (Jeremías 10:11 es un solo versículo en arameo.)"
+
+msgid "Koine Greek"
+msgstr "Griego koiné"
+
+msgid "The everyday “common” Greek spoken around the eastern Mediterranean after Alexander the Great, the language the whole New Testament was written in."
+msgstr "El griego «común» de todos los días que se hablaba en el Mediterráneo oriental después de Alejandro Magno, la lengua en que se escribió todo el Nuevo Testamento."
+
+msgid "Ancient Near East"
+msgstr "Antiguo Oriente Próximo"
+
+msgid "The world of the patriarchs, between Mesopotamia, Canaan and Egypt, before Israel was a nation."
+msgstr "El mundo de los patriarcas, entre Mesopotamia, Canaán y Egipto, antes de que Israel fuera una nación."
+
+msgid "Israel’s slavery in Egypt, the exodus and forty years in the Sinai desert."
+msgstr "La esclavitud de Israel en Egipto, el éxodo y los cuarenta años en el desierto del Sinaí."
+
+msgid "Israel among the Canaanites"
+msgstr "Israel entre los cananeos"
+
+msgid "Settling the land among Canaanite peoples and the Philistines, up to the kingdom of David and Solomon."
+msgstr "El asentamiento en la tierra entre los pueblos cananeos y los filisteos, hasta el reino de David y Salomón."
+
+msgid "Israel and Judah under Assyria"
+msgstr "Israel y Judá bajo Asiria"
+
+msgid "The divided kingdoms in the shadow of the Assyrian empire, which destroyed Israel in 722 BC."
+msgstr "Los reinos divididos a la sombra del Imperio asirio, que destruyó Israel en 722 a. C."
+
+msgid "Judah under Babylon"
+msgstr "Judá bajo Babilonia"
+
+msgid "Judah’s last years as Babylon rose, and the fall of Jerusalem in 586 BC."
+msgstr "Los últimos años de Judá mientras Babilonia crecía, y la caída de Jerusalén en 586 a. C."
+
+msgid "Exiles in Babylon and Persia"
+msgstr "Exiliados en Babilonia y Persia"
+
+msgid "Jews living as a minority in the courts and cities of Babylon and Persia."
+msgstr "Judíos que viven como minoría en las cortes y ciudades de Babilonia y Persia."
+
+msgid "Persian Judea"
+msgstr "La Judea persa"
+
+msgid "The return from exile to a small Persian province and the rebuilding of Jerusalem."
+msgstr "El regreso del exilio a una pequeña provincia persa y la reconstrucción de Jerusalén."
+
+msgid "Roman Judea and Galilee"
+msgstr "La Judea y la Galilea romanas"
+
+msgid "The Jewish homeland under Rome and the Herods: the setting of Jesus’ life, and letters to Jewish Christians."
+msgstr "La tierra de los judíos bajo Roma y los Herodes: el escenario de la vida de Jesús, y de cartas a cristianos judíos."
+
+msgid "The Greco-Roman world"
+msgstr "El mundo grecorromano"
+
+msgid "The cities of the Roman Empire, from Jerusalem to Rome, where the church spread among Jews and Gentiles."
+msgstr "Las ciudades del Imperio romano, de Jerusalén a Roma, donde la iglesia se extendió entre judíos y gentiles."
+
+msgid "Torah: God’s instruction to Israel, with the story of how it was given. In Literary form, chapters that are mainly commandments and regulations."
+msgstr "La Torá: la instrucción de Dios a Israel, con la historia de cómo se dio. En Forma literaria, los capítulos que son sobre todo mandamientos y normas."
+
+msgid "Israel’s story from the conquest of Canaan to the return from exile."
+msgstr "La historia de Israel desde la conquista de Canaán hasta el regreso del exilio."
+
+msgid "Poetry and wisdom"
+msgstr "Poesía y sabiduría"
+
+msgid "Hebrew poetry, built on parallel lines, and wisdom: how to live well and why the righteous suffer."
+msgstr "Poesía hebrea, construida con líneas paralelas, y sabiduría: cómo vivir bien y por qué sufren los justos."
+
+msgid "Major prophets"
+msgstr "Profetas mayores"
+
+msgid "The long prophetic books (plus Lamentations, traditionally by Jeremiah)."
+msgstr "Los libros proféticos largos (más Lamentaciones, tradicionalmente de Jeremías)."
+
+msgid "Minor prophets"
+msgstr "Profetas menores"
+
+msgid "The twelve shorter prophetic books; “minor” means short, not less important."
+msgstr "Los doce libros proféticos más breves; «menores» significa cortos, no menos importantes."
+
+msgid "Apocalyptic"
+msgstr "Apocalíptica"
+
+msgid "Visions of the end of history in vivid symbols: beasts, numbers, heavenly courts."
+msgstr "Visiones del fin de la historia con símbolos vívidos: bestias, números, cortes celestiales."
+
+msgid "Four accounts of the life, death and resurrection of Jesus."
+msgstr "Cuatro relatos de la vida, muerte y resurrección de Jesús."
+
+msgid "Acts: how the church spread from Jerusalem to Rome."
+msgstr "Hechos: cómo se extendió la iglesia de Jerusalén a Roma."
+
+msgid "Paul’s letters"
+msgstr "Cartas de Pablo"
+
+msgid "Letters from Paul to churches and friends, ordered in the Bible longest first."
+msgstr "Cartas de Pablo a iglesias y amigos, ordenadas en la Biblia de la más larga a la más corta."
+
+msgid "General letters"
+msgstr "Cartas generales"
+
+msgid "Letters to the wider church by Peter, John, James, Jude and the author of Hebrews."
+msgstr "Cartas a toda la iglesia de Pedro, Juan, Santiago, Judas y el autor de Hebreos."
+
+msgid "Torah"
+msgstr "Torá"
+
+msgid "Torah means “instruction”: the five books of Moses."
+msgstr "Torá significa «instrucción»: los cinco libros de Moisés."
+
+msgid "Nevi’im (Prophets)"
+msgstr "Nevi’im (Profetas)"
+
+msgid "The Former Prophets (Joshua to Kings) and the Latter Prophets (Isaiah, Jeremiah, Ezekiel and the Twelve)."
+msgstr "Los Profetas Anteriores (de Josué a Reyes) y los Posteriores (Isaías, Jeremías, Ezequiel y los Doce)."
+
+msgid "Ketuvim (Writings)"
+msgstr "Ketuvim (Escritos)"
+
+msgid "Psalms, wisdom, the five festival scrolls (Song, Ruth, Lamentations, Ecclesiastes, Esther), Daniel, Ezra–Nehemiah and Chronicles."
+msgstr "Salmos, sabiduría, los cinco rollos de las fiestas (Cantares, Rut, Lamentaciones, Eclesiastés, Ester), Daniel, Esdras–Nehemías y Crónicas."
+
+msgid "The 27 books of the New Testament in their usual order."
+msgstr "Los 27 libros del Nuevo Testamento en su orden habitual."
+
+msgid "Songs and poems"
+msgstr "Cantos y poemas"
+
+msgid "Psalms and hymns, laments and love poems, plus songs inside the stories: Moses and Miriam at the sea, Deborah, Hannah, Mary’s Magnificat, the hymns of Revelation."
+msgstr "Salmos e himnos, lamentos y poemas de amor, más los cantos dentro de las historias: Moisés y Miriam junto al mar, Débora, Ana, el Magníficat de María, los himnos del Apocalipsis."
+
+msgid "Parables"
+msgstr "Parábolas"
+
+msgid "Chapters with parables: short stories that make one sharp point, like the Good Samaritan, the Prodigal Son and the Sower, and earlier ones told by Jotham, Nathan and Ezekiel."
+msgstr "Capítulos con parábolas: historias breves que dejan una enseñanza clara, como el buen samaritano, el hijo pródigo y el sembrador, y otras anteriores contadas por Jotam, Natán y Ezequiel."
+
+msgid "Prayers"
+msgstr "Oraciones"
+
+msgid "Chapters built around a long prayer, like Solomon at the temple, Daniel’s confession and Jesus’ prayer in John 17."
+msgstr "Capítulos centrados en una oración larga, como la de Salomón en el templo, la confesión de Daniel y la oración de Jesús en Juan 17."
+
+msgid "Sermons and speeches"
+msgstr "Sermones y discursos"
+
+msgid "Long addresses: Moses in Deuteronomy, the Sermon on the Mount, Jesus’ farewell discourse, Peter, Stephen and Paul in Acts."
+msgstr "Discursos largos: Moisés en Deuteronomio, el Sermón del Monte, la despedida de Jesús, y Pedro, Esteban y Pablo en Hechos."
+
+msgid "Wisdom sayings"
+msgstr "Dichos de sabiduría"
+
+msgid "Proverbs and the reflections of Ecclesiastes."
+msgstr "Proverbios y las reflexiones de Eclesiastés."
+
+msgid "Prophecy"
+msgstr "Profecía"
+
+msgid "Prophets’ oracles: warnings, calls to return and promises of restoration."
+msgstr "Oráculos de los profetas: advertencias, llamados a volver y promesas de restauración."
+
+msgid "Visions"
+msgstr "Visiones"
+
+msgid "Dreams and visions: Isaiah in the temple, Ezekiel’s wheels and dry bones, Daniel’s beasts, Zechariah’s night visions, Revelation."
+msgstr "Sueños y visiones: Isaías en el templo, las ruedas y los huesos secos de Ezequiel, las bestias de Daniel, las visiones nocturnas de Zacarías, el Apocalipsis."
+
+msgid "Genealogies"
+msgstr "Genealogías"
+
+msgid "Family trees, from Adam to Noah to the lists of returning exiles and the ancestry of Jesus."
+msgstr "Árboles de familia, de Adán a Noé, las listas de los exiliados que volvieron y la ascendencia de Jesús."
+
+msgid "Letters written to churches and to people."
+msgstr "Cartas escritas a iglesias y a personas."
+
+msgid "Narrative"
+msgstr "Narrativa"
+
+msgid "Stories: everything else told as events, from creation to Paul in Rome."
+msgstr "Historias: todo lo demás que se cuenta como sucesos, desde la creación hasta Pablo en Roma."
+
+msgid "Period:"
+msgstr "Periodo:"

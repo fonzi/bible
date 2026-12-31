@@ -415,10 +415,10 @@ fn known_by(i: usize, same: &[usize]) -> Who {
     let p = &people().list[i];
     let mine = verses(i);
     Who {
-        names: std::iter::once(p.name.clone()).chain(p.also.iter().cloned()).collect(),
+        names: std::iter::once(p.english.clone()).chain(p.also.iter().filter(|a| **a != p.english).cloned()).collect(),
         book: p.first().map(|r| r.english_name()).unwrap_or_default(),
         whose: {
-            let to = |ties: &[Tie], what: &str| ties.iter().find(|t| !t.ancestor && !people().list[t.who].unnamed()).map(|t| format!("{what} of {}", people().list[t.who].name));
+            let to = |ties: &[Tie], what: &str| ties.iter().find(|t| !t.ancestor && !people().list[t.who].unnamed()).map(|t| format!("{what} of {}", people().list[t.who].english));
             to(&p.parents, if p.woman { "daughter" } else { "son" }).or_else(|| to(&p.mates, if p.woman { "wife" } else { "husband" })).or_else(|| to(&p.children, if p.woman { "mother" } else { "father" })).unwrap_or_default()
         },
         others: same.iter().map(|o| verses(*o).difference(&mine).cloned().collect()).collect(),
@@ -708,9 +708,9 @@ fn dictionary(ctx: &Rc<Ctx>, p: &Person, shared: bool, narrow: bool) -> gtk::Box
     b.set_widget_name("character-dictionary");
     let plain: Vec<_> = ctx.lib().of_kind(bible_sword::Kind::Lexicon).into_iter().filter(|m| m.strongs_lang().is_none() && m.is_readable()).collect();
     let entry = plain.iter().find_map(|m| {
-        let (key, raw) = m.ld()?.get(&p.name)?;
+        let (key, raw) = m.ld()?.get(&p.english)?;
         let text = bible_sword::markup::plain(m.source_type(), &raw).split_whitespace().collect::<Vec<_>>().join(" ");
-        (key.trim().eq_ignore_ascii_case(&p.name) && !text.is_empty()).then(|| (m.clone(), key, text))
+        (key.trim().eq_ignore_ascii_case(&p.english) && !text.is_empty()).then(|| (m.clone(), key, text))
     });
     if let Some((m, key, text)) = entry {
         let inside = body();

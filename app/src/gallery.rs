@@ -11,7 +11,7 @@ use std::rc::Rc;
 pub fn splashes(ctx: &Rc<Ctx>, picked: impl Fn() + 'static) -> adw::PreferencesRow {
     let (c, now) = (ctx.clone(), ctx.config.borrow().splash_style.clone());
     let row = gallery(
-        &t("Splash style"),
+        &t("The opening picture"),
         &t("Pick one to see it full size"),
         crate::splash::STYLES.iter().map(|s| (s.0, s.1)).collect(),
         &now,

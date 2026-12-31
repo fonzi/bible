@@ -37,6 +37,9 @@ pub struct Person {
     /// "Ruth@Rut.1.4": TIPNR's name for them, and never another's
     pub id: String,
     pub name: String,
+    /// their name in English, whatever the app speaks: the encyclopedias'
+    /// and the dictionaries'
+    pub english: String,
     /// other names the text calls them by
     pub also: Vec<String>,
     pub kind: Kind,
@@ -117,10 +120,13 @@ impl People {
             }
             let flags: u8 = c[15].parse().unwrap_or(0);
             let role = c[5].to_string();
+            let spanish = crate::refs::in_spanish().then(|| crate::names_es::of(crate::names_es::PEOPLE, c[1])).flatten();
             list.push(Person {
                 id: c[0].into(),
-                name: c[1].into(),
-                also: c[2].split(", ").filter(|s| !s.is_empty()).map(String::from).collect(),
+                name: spanish.unwrap_or(c[1]).into(),
+                english: c[1].into(),
+                // (found by the English one too: an English Bible has it)
+                also: c[2].split(", ").chain(spanish.map(|_| c[1])).filter(|s| !s.is_empty()).map(String::from).collect(),
                 kind: match c[3] {
                     "a" => Kind::Angel,
                     "d" => Kind::Demon,
@@ -266,13 +272,13 @@ impl People {
     /// Those whose name, or another name of theirs, has these words: names
     /// that start with it first, then the most mentioned.
     pub fn search(&self, words: &str) -> Vec<usize> {
-        let q = words.trim().to_lowercase();
+        let q = crate::refs::plain(&words.trim().to_lowercase());
         if q.is_empty() {
             return vec![];
         }
         let rank = |p: &Person| {
-            let n = p.name.to_lowercase();
-            let also = |f: &dyn Fn(&str) -> bool| p.also.iter().any(|a| f(&a.to_lowercase()));
+            let n = crate::refs::plain(&p.name.to_lowercase());
+            let also = |f: &dyn Fn(&str) -> bool| p.also.iter().any(|a| f(&crate::refs::plain(&a.to_lowercase())));
             if n == q {
                 Some(0)
             } else if also(&|a| a == q) {

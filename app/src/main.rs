@@ -75,6 +75,8 @@ mod article;
 mod authors;
 mod wordstudy;
 mod journey;
+mod atlas;
+mod placed;
 mod xrefflow;
 #[cfg(test)]
 mod architecture;

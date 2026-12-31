@@ -401,6 +401,7 @@ impl Player {
             .child(&bar)
             .transition_type(gtk::RevealerTransitionType::Crossfade)
             .build();
+        root.set_widget_name("media-player");
 
         // the listen-along tip
         let tip_label = gtk::Label::new(None);
@@ -634,7 +635,10 @@ impl Player {
 
     /// The keyboard goes to Play: opened by a key, nothing said where it was.
     pub fn focus_play(&self) {
-        self.play.grab_focus();
+        // (off without a voice and a recording: then to what it has)
+        if !self.play.grab_focus() {
+            self.root.child_focus(gtk::DirectionType::TabForward);
+        }
     }
 
     fn way(&self) -> crate::speech::Way {

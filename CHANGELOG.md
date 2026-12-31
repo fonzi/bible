@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- **More versions side by side.** Up to six at once: each column has its own
+  picker and a cross, and the plus adds one more. They can also stand one under
+  another, as they do by themselves when there's little room. "Mark what
+  differs" marks the words that aren't the first version's, in versions of the
+  same language. Tabs and studies keep them.
+- **A map through time**, under Explore. Press Play and the years go by, from
+  Abraham to Revelation, stopping at what happened, with the places its verses
+  name and who ruled meanwhile.
+- **Follow someone on the map**: Paul, Abraham, Jacob, Moses and Elijah are
+  joined up where the text says they went, stop by stop, each with its verse.
+  For anyone else, the places named with them are listed and you tick where they
+  went. Play goes from stop to stop.
+- Places whose location nobody knows were drawn in the middle of Africa, Gerasa
+  among them. They're no longer drawn.
 - **A note you write while the chapter is read aloud stays on its verse.** It
   could be saved on the verse being read instead.
 - **Reading aloud and the Orca screen reader get along.** What Orca says no
@@ -49,8 +63,8 @@
 - **Much more is in Spanish**: the books of the Bible (Juan 3:16, typed or
   read), dates, the church's year and its fasts, reading plans, the first
   screens, reading aloud, the cross-reference drawings, and some 700 other
-  words and lines. Your notes' files keep their names. Articles, timeline
-  events and people's names are still in English.
+  words and lines, the whole timeline, and the names of the best-known people
+  and places. Your notes' files keep their names. Articles are still in English.
 - In Spanish, Today was wider than a 1280-pixel window, and Remove in Downloads
   removed at once instead of asking.
 - When your desktop goes dark with a chapter open, the words of Christ take their
@@ -76,6 +90,8 @@
   no longer lists "me" as a way of putting "believe".
 - When two copies of a note clash, the other one says when it was written.
 - Today quotes your note on the verse where you left, when there is one.
+- Plainer words: "opening picture" for the splash screen, and no more "hex code"
+  or "liturgical colour".
 
 ## 0.25.0
 
