@@ -1,0 +1,30 @@
+name: Downloads
+# Every file the app offers to download is still there: Bible sources, STEP,
+# church fathers, audio, and each article we name on Wikipedia and Wikisource.
+# Once a week, slowly and one at a time: it's other people's sites.
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  CARGO_PROFILE_TEST_DEBUG: 0
+jobs:
+  links:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      RUSTFLAGS: -C link-arg=-fuse-ld=mold
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/linux-deps
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: linux
+          save-if: false
+      - name: Download links still work
+        run: cargo test --workspace --no-fail-fast -- --ignored download_urls --test-threads=1 --nocapture

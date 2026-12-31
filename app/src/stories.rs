@@ -140,7 +140,7 @@ fn unpack(zip: &[u8]) -> Result<Vec<(usize, String)>, String> {
     let mut out = vec![];
     for i in 0..ar.len() {
         let mut f = ar.by_index(i).map_err(|e| e.to_string())?;
-        let name = f.name().to_string();
+        let name = f.name().map_err(|e| e.to_string())?.into_owned();
         let Some(n) = name.rsplit_once("content/").and_then(|(_, f)| f.strip_suffix(".md")).and_then(|n| n.parse::<usize>().ok()) else { continue };
         if !(1..=TITLES.len()).contains(&n) {
             continue;

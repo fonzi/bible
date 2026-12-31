@@ -65,11 +65,14 @@ pub fn find(home: &Path) -> Vec<Found> {
 }
 
 /// BibleTime starts its file with a <!DOCTYPE>.
-const XML: roxmltree::ParsingOptions = roxmltree::ParsingOptions { allow_dtd: true, nodes_limit: 2_000_000 };
+/// (nothing outside the file is ever read: there's no resolver)
+fn xml<'a>() -> roxmltree::ParsingOptions<'a> {
+    roxmltree::ParsingOptions { allow_dtd: true, nodes_limit: 2_000_000, entity_resolver: None }
+}
 
 fn studypad_folder(settings: &Path) -> Option<PathBuf> {
     let text = std::fs::read_to_string(settings).ok()?;
-    let doc = roxmltree::Document::parse_with_options(&text, XML).ok()?;
+    let doc = roxmltree::Document::parse_with_options(&text, xml()).ok()?;
     let dir = doc.descendants().find(|n| n.has_tag_name("studypad"))?.children().find(|n| n.has_tag_name("directory"))?.text()?.trim().to_string();
     let p = PathBuf::from(dir);
     p.is_dir().then_some(p)
@@ -166,7 +169,7 @@ fn commentary(m: &bible_sword::Module) -> Vec<VerseNote> {
 /// note ("user content") has nothing to bring over and is left out.
 fn annotations(settings: &Path) -> Result<Vec<VerseNote>> {
     let text = std::fs::read_to_string(settings)?;
-    let doc = roxmltree::Document::parse_with_options(&text, XML).map_err(|_| Error::Unknown)?;
+    let doc = roxmltree::Document::parse_with_options(&text, xml()).map_err(|_| Error::Unknown)?;
     if !doc.root_element().has_tag_name("Xiphos") {
         return Err(Error::Unknown);
     }
@@ -190,7 +193,7 @@ type Folder = (String, Vec<(String, String)>);
 /// The bookmarks, by folder.
 fn bookmarks(path: &Path) -> Result<Vec<Folder>> {
     let text = std::fs::read_to_string(path)?;
-    let doc = roxmltree::Document::parse_with_options(&text, XML).map_err(|_| Error::Unknown)?;
+    let doc = roxmltree::Document::parse_with_options(&text, xml()).map_err(|_| Error::Unknown)?;
     if !doc.root_element().has_tag_name("SwordBookmarks") {
         return Err(Error::Unknown);
     }

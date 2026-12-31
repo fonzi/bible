@@ -29,7 +29,7 @@ jobs:
       # mold links several times faster than the default linker
       RUSTFLAGS: -C link-arg=-fuse-ld=mold
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/linux-deps
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -41,12 +41,6 @@ jobs:
         run: cargo clippy --workspace --all-targets
       - name: Tests
         run: xvfb-run -a cargo test --workspace
-      # every file we offer to download is still there (Bible sources, STEP,
-      # church fathers, audio, Wikipedia)
-      - name: Download links still work
-        # a site that's down warns instead of blocking; read the log
-        continue-on-error: true
-        run: cargo test --workspace -- --ignored download_urls
       - name: The window opens with the splash screen on
         run: |
           cargo build
@@ -66,7 +60,7 @@ jobs:
     env:
       COVERAGE_FLOOR: 60
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/linux-deps
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
@@ -81,7 +75,7 @@ jobs:
             --exclude-files 'target/*' --out Xml --out Stdout --timeout 1200 \
             --fail-under "$COVERAGE_FLOOR" 2>&1 | grep -iE "^\|\| |coverage, |error|FAILED|panicked|timed out"
           test "${PIPESTATUS[0]}" -eq 0
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: coverage

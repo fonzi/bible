@@ -22,6 +22,9 @@
   picked for the rest. Changing readers and then picking a verse starts there.
 - The count of cross-references no longer follows you into the Bible.
 - The children's stories keep what you searched for when you go back.
+- **The Flatpak is on GNOME 51**: 48 is no longer looked after. Some 40 of the
+  libraries inside the app are newer, among them those with known security
+  faults (none that the app's own use of them ran into).
 
 ## 0.25.0
 

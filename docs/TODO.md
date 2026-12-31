@@ -19,8 +19,22 @@ Last release: 0.25.0. What's done is in CHANGELOG.md (by release, and under
 - **GTK's own warnings in the test log**: `gtk_list_box_row_grab_focus`,
   `gtk_root_get_focus` and `gtk_widget_measure` are ours to find; then any new
   one fails the tests. Tests that fail something on purpose say so in the log.
+- **Reading aloud "can get really messy"** (the owner): a bug hunt of that
+  module by itself, and a look at how it's used, with Orca and without.
+- **A right click on the little friend**: another one, or none.
+- **The easy Bible under Stories for children** in Downloads, too.
 
 ## Then: 0.26
+
+The owner, 30 December 2026: the list, then QA, then the simulated users; **no
+release until he has seen it** and says so. (0.25.1's fixes go in it too.)
+
+- **More side by side** (the owner; to be mocked first).
+- **"Follow my reading" goes** (the owner: "don't think it works, we can remove
+  it"): the side panel stays on the verse you click.
+- **The computer's voices, each once** in Preferences (the owner: "a bunch of
+  duplicates"), your language's first.
+- **More Spanish.**
 
 - **One file that says how the app stands.** The owner: "settings kept as json
   so we can launch apps quickly in that setting, compare screenshots, and

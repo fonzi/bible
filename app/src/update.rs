@@ -69,7 +69,13 @@ fn parse_release(bytes: &[u8]) -> Result<Release, String> {
 fn sha256(file: &std::path::Path) -> std::io::Result<String> {
     use sha2::Digest;
     let mut h = sha2::Sha256::new();
-    std::io::copy(&mut std::fs::File::open(file)?, &mut h)?;
+    let (mut f, mut part) = (std::fs::File::open(file)?, vec![0u8; 64 << 10]);
+    loop {
+        match std::io::Read::read(&mut f, &mut part)? {
+            0 => break,
+            n => h.update(&part[..n]),
+        }
+    }
     Ok(h.finalize().iter().map(|b| format!("{b:02x}")).collect())
 }
 

@@ -22,7 +22,7 @@ jobs:
     steps:
       - name: Tools for the checkout and the release
         run: pacman -Syu --noconfirm --needed git github-cli
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Is this version released yet?
         id: v
         env:
@@ -35,6 +35,14 @@ jobs:
           else
             echo "v$ver isn't released yet: the release workflow builds its package"
           fi
+      # Arch's packages, downloaded once a week
+      - id: week
+        run: echo "week=$(date +%G-%V)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v6
+        with:
+          path: /var/cache/pacman/pkg
+          key: pacman-${{ steps.week.outputs.week }}
+          restore-keys: pacman-
       - name: Build, install and start it
         if: steps.v.outputs.released == 'true'
         run: bash packaging/arch/ci-build.sh tag
