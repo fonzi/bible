@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bible: what’s new</title>
+<meta name="description" content="What’s new in Bible 0.25: stories and an easy Bible for children, little friends, find in the chapter, words told as you point at them, and one place for every download.">
+<link rel="icon" href="icon.svg">
+<style>
+:root{
+  --paper:#f7f3ea;--ink:#211d17;--muted:#6b6458;--rule:#ddd4c3;--gold:#9a6412;--panel:#efe8da;
+  --serif:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,serif;
+  --sans:"Cantarell","Inter",system-ui,-apple-system,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root{--paper:#1b1916;--ink:#ece6da;--muted:#a69e90;--rule:#3a352d;--gold:#e0ab55;--panel:#24211c}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:17px/1.65 var(--sans)}
+a{color:var(--gold)}
+.wrap{max-width:1120px;margin:0 auto;padding:0 28px}
+nav{display:flex;align-items:center;gap:10px;padding:22px 0;font-weight:600}
+nav img{width:30px;height:30px}
+nav .links{margin-left:auto;display:flex;gap:22px;font-weight:500;font-size:15px}
+nav .links a{color:var(--ink);text-decoration:none}
+nav .links a:hover{color:var(--gold)}
+.hero{padding:48px 0 72px}
+.hero .intro{max-width:62rem}
+.hero h1{font:400 clamp(40px,6vw,68px)/1.05 var(--serif);margin:0 0 20px;letter-spacing:-.5px}
+.hero h1 em{color:var(--gold);font-style:italic}
+.hero .lede{font-size:20px;color:var(--muted);margin:0 0 28px;max-width:34em}
+.hero .note{margin:16px 0 0}
+.hero picture{margin-top:52px}
+.actions{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+.btn{display:inline-block;background:var(--ink);color:var(--paper);padding:13px 24px;border-radius:8px;text-decoration:none;font-weight:600}
+.btn:hover{background:var(--gold);color:#fff}
+.quiet{color:var(--ink);font-weight:500}
+.note{font-size:14px;color:var(--muted);margin-top:14px}
+.shot{width:100%;height:auto;display:block;border-radius:10px;border:1px solid var(--rule);box-shadow:0 18px 50px -20px rgba(40,30,10,.45)}
+.verse{border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);padding:44px 0;text-align:center}
+.verse blockquote{margin:0 auto;max-width:40em;font:italic 400 26px/1.45 var(--serif)}
+.verse cite{display:block;margin-top:10px;font:600 13px/1 var(--sans);letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-style:normal}
+.feature{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:56px;align-items:center;padding:72px 0;border-bottom:1px solid var(--rule)}
+.feature.flip{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr)}
+.feature.flip .text{order:2}
+.feature h2{font:400 36px/1.15 var(--serif);margin:0 0 14px}
+.feature p{margin:0 0 12px;color:var(--muted)}
+.kicker{font:600 12px/1 var(--sans);letter-spacing:.14em;text-transform:uppercase;color:var(--gold);margin-bottom:12px}
+.why{padding:72px 0 56px;border-bottom:1px solid var(--rule);max-width:720px}
+.why h2{font:400 36px/1.15 var(--serif);margin:0 0 20px}
+.why p{font-size:18px;line-height:1.6;margin:0 0 14px}
+.modes{padding:72px 0;border-bottom:1px solid var(--rule)}
+.modes h2{font:400 36px/1.15 var(--serif);margin:0 0 28px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+.pair figure{margin:0}
+.pair figcaption{text-align:center;color:var(--muted);font-size:14px;margin-top:10px}
+picture{display:block}
+.more{padding:72px 0;border-bottom:1px solid var(--rule)}
+.more h2{font:400 36px/1.15 var(--serif);margin:0 0 28px}
+.more dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:22px 48px;margin:0}
+.more dt{font-weight:600}
+.more dd{margin:2px 0 0;color:var(--muted);font-size:16px}
+.install{padding:72px 0}
+.install h2{font:400 36px/1.15 var(--serif);margin:0 0 14px}
+pre{background:var(--panel);border:1px solid var(--rule);border-radius:8px;padding:16px 18px;overflow-x:auto;font-size:15px;margin:18px 0}
+footer{border-top:1px solid var(--rule);padding:32px 0 48px;color:var(--muted);font-size:14px}
+@media (max-width:860px){
+  .feature,.feature.flip{grid-template-columns:1fr;gap:28px}
+  .hero{padding:24px 0 48px}
+  .hero picture{margin-top:36px}
+  .feature.flip .text{order:0}
+  nav{flex-wrap:wrap}
+  nav .links{margin-left:0;width:100%;flex-wrap:wrap;gap:6px 18px}
+  .pair{grid-template-columns:1fr}
+}
+/* Import's two pages open under it: by pointing, by Tab, or on touch */
+nav .menu{position:relative}
+nav .menu ul{position:absolute;top:100%;left:-14px;z-index:5;margin:0;padding:8px;list-style:none;min-width:250px;background:var(--panel);border:1px solid var(--rule);border-radius:10px;box-shadow:0 18px 40px -18px rgba(40,30,10,.5);visibility:hidden;opacity:0;transition:opacity .12s}
+nav .menu:hover ul,nav .menu:focus-within ul{visibility:visible;opacity:1}
+nav .menu.shut ul{visibility:hidden;opacity:0}
+nav .menu li a{display:block;padding:9px 12px;border-radius:6px}
+nav .menu li a:hover{background:var(--paper)}
+nav .menu li small{display:block;color:var(--muted);font-weight:400;font-size:14px}
+@media (prefers-reduced-motion:reduce){nav .menu ul{transition:none}}
+@media (max-width:860px){nav .links{position:relative}nav .menu{position:static}nav .menu ul{left:0;max-width:calc(100vw - 56px)}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<nav><a href="index.html" style="display:flex;align-items:center;gap:10px;color:inherit;text-decoration:none"><img src="icon.svg" alt="">Bible</a>
+<span class="links"><a href="index.html#features">Features</a><span class="menu"><a href="import.html">Import</a><ul><li><a href="e-sword.html">From e-Sword<small>Also theWord and MySword</small></a></li><li><a href="xiphos.html">From Xiphos<small>Also BibleTime</small></a></li></ul></span><a href="index.html#install">Install</a><a href="for-kids.html">For kids</a><a href="whats-new.html">What’s new</a><a href="docs.html">For developers</a><a href="https://github.com/fonzi/bible">GitHub</a></span>
+</nav>
+<section class="why">
+<div class="kicker">What’s new</div>
+<h2>Bible 0.25</h2>
+<p>The largest version yet: a page for children, six little friends, and a thin bar at the bottom that finds, tells and downloads while you read on.</p>
+<p>Free, for Linux. <a href="https://github.com/fonzi/bible/releases/latest">Download it</a>, or read the <a href="https://github.com/fonzi/bible/blob/main/CHANGELOG.md">full list of changes</a>.</p>
+</section>
+<section class="feature">
+<div class="text">
+<div class="kicker">For children</div>
+<h2>Stories, and a Bible of their own</h2>
+<p><a href="https://www.openbiblestories.org">Open Bible Stories</a>, by unfoldingWord: fifty of them, from the Creation to Jesus’ return, a picture and a few large words at a time. Press “Read it to me” and a real reader does, while the pages turn.</p>
+<p>Beside them, the Bible in Basic English: the whole Bible in about a thousand easy words. The end of each story opens its passage there.</p>
+<p>It’s off until you switch it on, in Preferences. <a href="for-kids.html">More for kids</a>.</p>
+</div>
+<picture>
+<source srcset="screenshots/kids-dark.png" media="(prefers-color-scheme: dark)">
+<img class="shot" src="screenshots/kids-light.png" width="1280" height="820" alt="The story of the Flood at the page where Noah lets the raven go, its picture large above a few big words, and the app’s own raven in the corner" loading="lazy">
+</picture>
+</section>
+
+<section class="why" style="max-width:none">
+<div class="kicker">A little friend</div>
+<h2>Pick him up</h2>
+<p style="max-width:720px">Six animals from the Bible can live on top of the app: a lamb, a dove, a raven, a donkey, a lion and a great fish. Drag one and it goes the way it would, as fast as you drag it. The lamb walks, the raven flies, the donkey digs its feet in. Double-click it and it tells where in the Bible to find it. Left alone it has a snack, lies down and sleeps.</p>
+<p>This is the raven that brought Elijah his bread (1 Kings 17:6). Drag him.</p>
+<span data-friend="raven"></span>
+</section>
+<section class="feature">
+<div class="text">
+<div class="kicker">Reading</div>
+<h2>Find a word without leaving the page</h2>
+<p>Ctrl+F while you read opens a small box in the bar at the bottom. It marks the word in the text and goes from verse to verse; one click widens it to the whole Bible.</p>
+</div>
+<picture>
+<source srcset="screenshots/find-dark.png" media="(prefers-color-scheme: dark)">
+<img class="shot" src="screenshots/find-light.png" width="1280" height="820" alt="John 3 with every “born” marked, and the bar at the bottom saying 2 of 6 verses in John 3, whole Bible 288" loading="lazy">
+</picture>
+</section>
+
+<section class="feature flip">
+<div class="text">
+<div class="kicker">Reading</div>
+<h2>Point at a word, and it tells you</h2>
+<p>The Greek or Hebrew behind it and what that means, who someone is, where a place is, or a footnote’s words. In John 3:8 the “wind” that blows where it listeth is <em>pneuma</em>: spirit, or breath.</p>
+<p>Where a word could be one of two, it says nothing rather than guess. Click the word for more: who it is, its word study, a search for it.</p>
+</div>
+<picture>
+<source srcset="screenshots/word-bar-dark.png" media="(prefers-color-scheme: dark)">
+<img class="shot" src="screenshots/word-bar-light.png" width="1280" height="820" alt="The pointer on the word wind in John 3:8, and the bar at the bottom: pneuma, G4151, spirit or breath" loading="lazy">
+</picture>
+</section>
+
+<section class="feature">
+<div class="text">
+<div class="kicker">Everywhere</div>
+<h2>One long page of settings is now seven short ones</h2>
+<p>General, Look, Reading, Notes, Today, Downloads and Help, with a search that looks in all of them.</p>
+</div>
+<picture>
+<source srcset="screenshots/prefs-dark.png" media="(prefers-color-scheme: dark)">
+<img class="shot" src="screenshots/prefs-light.png" width="1280" height="820" alt="Preferences, with the switches for children and the six animals to choose from" loading="lazy">
+</picture>
+</section>
+
+<section class="more">
+<h2>And the rest</h2>
+<dl>
+<div><dt>Downloads in one place</dt><dd>A thin bar shows what’s coming on every page, how far it is, and a way to stop it. “Download All” heads every list, with how much room it takes and how much you have.</dd></div>
+<div><dt>Everything you have, listed</dt><dd>The articles from Wikipedia and the Britannica of 1911 too, with a way to get them again if they’ve changed.</dd></div>
+<div><dt>Lines you can press</dt><dd>On the family tree, a line between two people opens what one is to the other and every verse that names them both.</dd></div>
+<div><dt>God on the tree</dt><dd>Joined to everyone he’s named with, his verses counted from the tagged Hebrew and Greek.</dd></div>
+<div><dt>Introductions that fold</dt><dd>Each book’s introduction in parts: the app’s own, Wikipedia, the Britannica and your commentaries.</dd></div>
+<div><dt>Read aloud, everywhere</dt><dd>It works in the Flatpak now, and goes on while you look at something else.</dd></div>
+<div><dt>A real reader or your computer’s voice</dt><dd>One switch at the top of the player, and it goes on from about the same place.</dd></div>
+<div><dt>The Britannica in more places</dt><dd>Beside Wikipedia on the timeline and the church fathers, with its own pictures.</dd></div>
+<div><dt>Cross-references for every Bible</dt><dd>One with only a few of its own shows the built-in ones too, and the bar at the bottom says how many there are and whose.</dd></div>
+</dl>
+</section>
+</div>
+
+<footer><div class="wrap">
+Free software under the <a href="https://github.com/fonzi/bible/blob/main/LICENSE">GPL-3.0-or-later</a>. Data from STEP Bible (Tyndale House), OpenBible.info, Open Bible Stories (unfoldingWord; pictures © Sweet Publishing; CC BY-SA 4.0), Wikipedia and Wikimedia Commons, Natural Earth, <a href="https://crosswire.org/">CrossWire</a> and <a href="https://ebible.org/">eBible.org</a>. Full credits are on the About page in the app.
+</div></footer>
+<script>
+// Escape closes the menu under Import
+document.addEventListener("keydown", function (e) {
+  var m = document.querySelector("nav .menu");
+  if (e.key === "Escape") m.classList.add("shut");
+});
+["mouseleave", "focusout"].forEach(function (t) {
+  document.querySelector("nav .menu").addEventListener(t, function () { this.classList.remove("shut"); });
+});
+</script>
+<script src="friend.js" defer></script>
+</body>
+</html>

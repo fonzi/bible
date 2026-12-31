@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bible: for kids</title>
+<meta name="description" content="Bible for kids: fifty stories with pictures, read to you, a Bible in easy words and large letters, and six animals to play with. Free, and it works offline.">
+<link rel="icon" href="icon.svg">
+<style>
+:root{
+  --paper:#f7f3ea;--ink:#211d17;--muted:#6b6458;--rule:#ddd4c3;--gold:#9a6412;--panel:#efe8da;
+  --serif:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,serif;
+  --sans:"Cantarell","Inter",system-ui,-apple-system,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root{--paper:#1b1916;--ink:#ece6da;--muted:#a69e90;--rule:#3a352d;--gold:#e0ab55;--panel:#24211c}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:17px/1.65 var(--sans)}
+a{color:var(--gold)}
+.wrap{max-width:1120px;margin:0 auto;padding:0 28px}
+nav{display:flex;align-items:center;gap:10px;padding:22px 0;font-weight:600}
+nav img{width:30px;height:30px}
+nav .links{margin-left:auto;display:flex;gap:22px;font-weight:500;font-size:15px}
+nav .links a{color:var(--ink);text-decoration:none}
+nav .links a:hover{color:var(--gold)}
+.hero{padding:48px 0 72px}
+.hero .intro{max-width:62rem}
+.hero h1{font:400 clamp(40px,6vw,68px)/1.05 var(--serif);margin:0 0 20px;letter-spacing:-.5px}
+.hero h1 em{color:var(--gold);font-style:italic}
+.hero .lede{font-size:20px;color:var(--muted);margin:0 0 28px;max-width:34em}
+.hero .note{margin:16px 0 0}
+.hero picture{margin-top:52px}
+.actions{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+.btn{display:inline-block;background:var(--ink);color:var(--paper);padding:13px 24px;border-radius:8px;text-decoration:none;font-weight:600}
+.btn:hover{background:var(--gold);color:#fff}
+.quiet{color:var(--ink);font-weight:500}
+.note{font-size:14px;color:var(--muted);margin-top:14px}
+.shot{width:100%;height:auto;display:block;border-radius:10px;border:1px solid var(--rule);box-shadow:0 18px 50px -20px rgba(40,30,10,.45)}
+.verse{border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);padding:44px 0;text-align:center}
+.verse blockquote{margin:0 auto;max-width:40em;font:italic 400 26px/1.45 var(--serif)}
+.verse cite{display:block;margin-top:10px;font:600 13px/1 var(--sans);letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-style:normal}
+.feature{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:56px;align-items:center;padding:72px 0;border-bottom:1px solid var(--rule)}
+.feature.flip{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr)}
+.feature.flip .text{order:2}
+.feature h2{font:400 36px/1.15 var(--serif);margin:0 0 14px}
+.feature p{margin:0 0 12px;color:var(--muted)}
+.kicker{font:600 12px/1 var(--sans);letter-spacing:.14em;text-transform:uppercase;color:var(--gold);margin-bottom:12px}
+.why{padding:72px 0 56px;border-bottom:1px solid var(--rule);max-width:720px}
+.why h2{font:400 36px/1.15 var(--serif);margin:0 0 20px}
+.why p{font-size:18px;line-height:1.6;margin:0 0 14px}
+.modes{padding:72px 0;border-bottom:1px solid var(--rule)}
+.modes h2{font:400 36px/1.15 var(--serif);margin:0 0 28px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+.pair figure{margin:0}
+.pair figcaption{text-align:center;color:var(--muted);font-size:14px;margin-top:10px}
+picture{display:block}
+.more{padding:72px 0;border-bottom:1px solid var(--rule)}
+.more h2{font:400 36px/1.15 var(--serif);margin:0 0 28px}
+.more dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:22px 48px;margin:0}
+.more dt{font-weight:600}
+.more dd{margin:2px 0 0;color:var(--muted);font-size:16px}
+.install{padding:72px 0}
+.install h2{font:400 36px/1.15 var(--serif);margin:0 0 14px}
+pre{background:var(--panel);border:1px solid var(--rule);border-radius:8px;padding:16px 18px;overflow-x:auto;font-size:15px;margin:18px 0}
+footer{border-top:1px solid var(--rule);padding:32px 0 48px;color:var(--muted);font-size:14px}
+@media (max-width:860px){
+  .feature,.feature.flip{grid-template-columns:1fr;gap:28px}
+  .hero{padding:24px 0 48px}
+  .hero picture{margin-top:36px}
+  .feature.flip .text{order:0}
+  nav{flex-wrap:wrap}
+  nav .links{margin-left:0;width:100%;flex-wrap:wrap;gap:6px 18px}
+  .pair{grid-template-columns:1fr}
+}
+/* Import's two pages open under it: by pointing, by Tab, or on touch */
+nav .menu{position:relative}
+nav .menu ul{position:absolute;top:100%;left:-14px;z-index:5;margin:0;padding:8px;list-style:none;min-width:250px;background:var(--panel);border:1px solid var(--rule);border-radius:10px;box-shadow:0 18px 40px -18px rgba(40,30,10,.5);visibility:hidden;opacity:0;transition:opacity .12s}
+nav .menu:hover ul,nav .menu:focus-within ul{visibility:visible;opacity:1}
+nav .menu.shut ul{visibility:hidden;opacity:0}
+nav .menu li a{display:block;padding:9px 12px;border-radius:6px}
+nav .menu li a:hover{background:var(--paper)}
+nav .menu li small{display:block;color:var(--muted);font-weight:400;font-size:14px}
+@media (prefers-reduced-motion:reduce){nav .menu ul{transition:none}}
+@media (max-width:860px){nav .links{position:relative}nav .menu{position:static}nav .menu ul{left:0;max-width:calc(100vw - 56px)}}
+.zoo{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:44px 32px;padding:20px 0 72px;border-bottom:1px solid var(--rule);margin:0;list-style:none}
+.zoo li{display:flex;flex-direction:column;align-items:center;text-align:center;gap:4px}
+.zoo b{font:400 26px/1.2 var(--serif);margin-top:8px}
+.zoo small{color:var(--muted);font-size:15px}
+.hi{padding:56px 0 28px;text-align:center}
+.hi h1{font:400 clamp(38px,6vw,60px)/1.1 var(--serif);margin:0 0 14px}
+.hi p{font-size:20px;margin:0 auto;max-width:34em}
+</style>
+</head>
+<body>
+<div class="wrap">
+<nav><a href="index.html" style="display:flex;align-items:center;gap:10px;color:inherit;text-decoration:none"><img src="icon.svg" alt="">Bible</a>
+<span class="links"><a href="index.html#features">Features</a><span class="menu"><a href="import.html">Import</a><ul><li><a href="e-sword.html">From e-Sword<small>Also theWord and MySword</small></a></li><li><a href="xiphos.html">From Xiphos<small>Also BibleTime</small></a></li></ul></span><a href="index.html#install">Install</a><a href="for-kids.html">For kids</a><a href="whats-new.html">What’s new</a><a href="docs.html">For developers</a><a href="https://github.com/fonzi/bible">GitHub</a></span>
+</nav>
+<section class="hi">
+<h1>Pick one up!</h1>
+<p>Drag them slow. Drag them fast. Click them. Leave one alone, and see what it does.</p>
+</section>
+<ul class="zoo">
+<li><span data-friend="lamb"></span><b>Lamb</b><span>Walks</span><small>David rescued one from a lion<br>1 Samuel 17:34–35</small></li>
+<li><span data-friend="dove"></span><b>Dove</b><span>Flies, quick and light</span><small>She brought Noah an olive leaf<br>Genesis 8:11</small></li>
+<li><span data-friend="raven"></span><b>Raven</b><span>Flies, slow and wide</span><small>Ravens brought Elijah his bread<br>1 Kings 17:6</small></li>
+<li><span data-friend="donkey"></span><b>Donkey</b><span>Doesn’t want to go</span><small>She spoke to Balaam<br>Numbers 22:28</small></li>
+<li><span data-friend="lion"></span><b>Lion</b><span>Runs</span><small>The lions did Daniel no harm<br>Daniel 6:22</small></li>
+<li><span data-friend="fish"></span><b>Great fish</b><span>Swims</span><small>Jonah spent three days inside<br>Jonah 1:17</small></li>
+</ul>
+
+<section class="feature">
+<div class="text">
+<div class="kicker">Stories</div>
+<h2>Fifty stories, with pictures</h2>
+<p>From the Creation to Jesus’ return: a big picture, and a few big words. Turn the page yourself, or press “Read it to me” and listen.</p>
+<p>They’re the <a href="https://www.openbiblestories.org">Open Bible Stories</a>, by unfoldingWord, read by Steve Lossing.</p>
+</div>
+<picture>
+<source srcset="screenshots/kids-dark.png" media="(prefers-color-scheme: dark)">
+<img class="shot" src="screenshots/kids-light.png" width="1280" height="820" alt="The story of the Flood at the page where Noah lets the raven go, its picture large above a few big words, and the app’s own raven in the corner">
+</picture>
+</section>
+
+<section class="why">
+<div class="kicker">A Bible to read</div>
+<h2>The whole Bible, in easy words</h2>
+<p>The Bible in Basic English uses only about a thousand words. In the app it’s in large letters, with nothing round it. Each story opens its own place in it.</p>
+</section>
+
+<section class="why" style="border-bottom:0">
+<div class="kicker">For parents</div>
+<h2>How to turn it on</h2>
+<p>In the app, open Preferences. Under “For children” there are two switches: one adds the stories and the easy Bible to the sidebar, the other lets an animal live on top of the app.</p>
+<p>It’s free, with no account, no adverts and nothing to buy. The stories and the Bible download once (about 32 MB) and then work offline. A story’s recording downloads the first time it’s played. For now they’re in English.</p>
+<div class="actions"><a class="btn" href="https://github.com/fonzi/bible/releases/latest">Download for Linux</a><a class="quiet" href="index.html">More about the app</a></div>
+</section>
+</div>
+
+<footer><div class="wrap">
+Free software under the <a href="https://github.com/fonzi/bible/blob/main/LICENSE">GPL-3.0-or-later</a>. Data from STEP Bible (Tyndale House), OpenBible.info, Open Bible Stories (unfoldingWord; pictures © Sweet Publishing; CC BY-SA 4.0), Wikipedia and Wikimedia Commons, Natural Earth, <a href="https://crosswire.org/">CrossWire</a> and <a href="https://ebible.org/">eBible.org</a>. Full credits are on the About page in the app.
+</div></footer>
+<script>
+// Escape closes the menu under Import
+document.addEventListener("keydown", function (e) {
+  var m = document.querySelector("nav .menu");
+  if (e.key === "Escape") m.classList.add("shut");
+});
+["mouseleave", "focusout"].forEach(function (t) {
+  document.querySelector("nav .menu").addEventListener(t, function () { this.classList.remove("shut"); });
+});
+</script>
+<script src="friend.js" defer></script>
+</body>
+</html>

@@ -27,9 +27,27 @@ offline, two side by side. Beside the text: a commentary, your notes and a
 map of the chapter's places, and the Greek or Hebrew word by word from STEP
 Bible, with grammar in plain English.
 
+Point at a word and the bar along the bottom says what's behind it: the Greek
+or Hebrew and what that means, who someone is, or where a place is. Click it
+for its word study. Ctrl+F finds a word in the chapter, and one more click
+widens it to the whole Bible.
+
 | Light | Dark |
 |---|---|
 | ![Colossians 1 beside the World English Bible, with a commentary, light](website/screenshots/reader-light.png) | ![Colossians 1 beside the World English Bible, with a commentary, dark](website/screenshots/reader-dark.png) |
+
+| Light | Dark |
+|---|---|
+| ![Pointing at a word: the bar tells the Greek behind it, light](website/screenshots/word-bar-light.png) | ![Pointing at a word: the bar tells the Greek behind it, dark](website/screenshots/word-bar-dark.png) |
+| ![Find in the chapter, in the bar along the bottom, light](website/screenshots/find-light.png) | ![Find in the chapter, in the bar along the bottom, dark](website/screenshots/find-dark.png) |
+
+Everyone the Bible names has a page: their family, every verse that names
+them, and a family tree from Adam to Jesus, counted from STEP Bible's tagged
+text. Wikipedia and the Encyclopædia Britannica of 1911 have their say on the
+books, the people, the church fathers and the timeline, saved to read offline.
+
+Have any version read aloud by your computer's voice, or by a real reader in
+the Berean Standard Bible, with one switch between them.
 
 Keep your tabs as a study, with a name and a colour, and open them all again
 as you left them.
@@ -52,7 +70,8 @@ church fathers.
 
 OpenBible.info's 343,000 cross-references as a rainbow of arcs, a circle or
 a matrix. Type a passage to see its links, or a word to see every verse that
-has it and how they connect.
+has it and how they connect. The bar along the bottom keeps count of what
+you're looking at, and whose references they are.
 
 | Light | Dark |
 |---|---|
@@ -79,13 +98,28 @@ the patriarchs to the apostles.
 | ![The fasting calendar, light](website/screenshots/fasting-light.png) | ![The fasting calendar, dark](website/screenshots/fasting-dark.png) |
 | ![The timeline, light](website/screenshots/timeline-light.png) | ![The timeline, dark](website/screenshots/timeline-dark.png) |
 
+## For children
+
+A page of their own, off until you switch it on in Preferences: Open Bible
+Stories, fifty stories with a picture and a few words at a time, read aloud by
+a real reader; and a Bible in about a thousand easy words and large letters.
+And, if you like, a little friend: a lamb, a dove, a raven, a donkey, a lion or
+a great fish that lives on top of the app, can be dragged about, and eats and
+sleeps when it's left alone.
+
+| Light | Dark |
+|---|---|
+| ![A story for children, with the raven, light](website/screenshots/kids-light.png) | ![A story for children, with the raven, dark](website/screenshots/kids-dark.png) |
+
 ## And the rest
 
 Notes as plain Markdown files you own (Obsidian-compatible), highlights in
 six named colours, bookmarks, export, chapter audio for the Berean Standard
 Bible, GNOME Shell search, presentation mode and classic printed-Bible
-typography. Downloads lists what you have first, and everything can stay
-offline.
+typography. Browse in Downloads lists all there is to have, by kind, with how
+large it is and how much room there is; any download can be stopped, and a bar
+along the bottom shows how it's going, whatever page you're on. Bring your
+notes over from e-Sword, theWord, MySword, Xiphos or BibleTime.
 
 | Light | Dark |
 |---|---|
@@ -161,10 +195,11 @@ flowchart LR
     au["OpenBible.com<br/>Berean Standard Bible audio"]
     wp["Wikipedia<br/>en.wikipedia.org<br/>Articles on books, people and history"]
     ws["Wikisource<br/>en.wikisource.org<br/>Britannica, 1911"]
+    obs["unfoldingWord<br/>door43.org, raw.githubusercontent.com<br/>Stories for children, and their recordings"]
   end
   gh["GitHub<br/>api.github.com<br/>update check (not in the Flatpak)"]
   app --> cw & eb & xi
-  app --> step & ccel & tz & au & wp & ws
+  app --> step & ccel & tz & au & wp & ws & obs
   app -.-> gh
 ```
 
@@ -181,6 +216,21 @@ cargo build --release
 xvfb-run -a cargo test --workspace   # widget tests need a display
 ```
 
+The app is one crate on top of four that know nothing of GTK:
+
+```mermaid
+flowchart TD
+  app["bible-app<br/>the window and its pages (GTK 4, libadwaita)"]
+  sword["bible-sword<br/>SWORD modules: read, search, download"]
+  step["bible-step<br/>STEP Bible's Greek and Hebrew"]
+  import["bible-import<br/>notes from e-Sword, theWord,<br/>MySword, Xiphos and BibleTime"]
+  core["bible-core<br/>references, people, places, timeline,<br/>church calendars, reading plans"]
+  app --> sword & step & import & core
+  step --> sword & core
+  import --> sword & core
+  sword --> core
+```
+
 How the code is laid out, and the architecture its tests enforce, are in
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
@@ -193,7 +243,9 @@ that an AI wrote.
 
 - OpenBible.info: cross-references, and where places are, CC BY 4.0
 - Wikipedia: book introductions and articles, CC BY-SA 4.0
-- Encyclopædia Britannica, 1911, from Wikisource: articles on people, public domain
+- Encyclopædia Britannica, 1911, from Wikisource: articles and pictures, public domain
+- unfoldingWord's Open Bible Stories: words, pictures (© Sweet Publishing) and
+  recordings, CC BY-SA 4.0
 - CrossWire Bible Society and eBible.org: Bibles, commentaries and books,
   each under its own licence
 - Christian Classics Ethereal Library: the church fathers, public domain
