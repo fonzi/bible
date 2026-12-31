@@ -54,6 +54,15 @@ them (say who someone was, be findable, keep their place). Ask what decides
 the score, and work on that before the list of bugs. They also tried a debug
 build, ten times slower than what people get: give them the release build.
 
+**Before 0.26** (31 December; five, each new): *seven years old* 6, a
+*first-timer* 8, a *Spanish catechist* 5, a *pastor* with two computers 8,
+*can't see* 7. Syncing by a folder worked for the pastor without help. The
+catechist found a thing said wrongly that no test of ours knew to ask: what
+the rule does on its exceptions (a solemnity on a Friday). *Can't see* found
+three keys that worked and said nothing: a key is checked by what's heard after
+it. Bugs 401 to 411. Put off: plainer words for "splash", "hex code" and
+"liturgical colour".
+
 **How the next ones are asked** (the owner, 29 December): "they're supposed to
 just explore and give feedback". No errands: who they are, and nothing about
 what to do. Not the same model that wrote the app. A critique is then sorted:

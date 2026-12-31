@@ -590,6 +590,8 @@ impl Player {
         let w = self.me.borrow().clone();
         // a voice that "reads" every verse in a blink said nothing at all
         let (began, least) = (std::time::Instant::now(), std::time::Duration::from_millis(80 * verses.len() as u64));
+        // (before it begins: a voice that can't, says so at once)
+        self.set_playing_icon(true);
         self.speaker.speak(verses, way, move |v| {
             let Some(p) = w.upgrade() else { return };
             let failed = v == crate::speech::FAILED;
@@ -615,7 +617,7 @@ impl Player {
             } else if v > 0 {
                 format!("Reading {chapter}:{v}")
             } else {
-                format!("{} {chapter}", bible_core::Ref::new(&book, chapter, 0).book_name())
+                bible_core::Ref::new(&book, chapter, 0).to_string()
             });
             if let Some(f) = p.on_verse.borrow().as_ref() {
                 f(v);
@@ -628,7 +630,11 @@ impl Player {
                 }
             }
         });
-        self.set_playing_icon(true);
+    }
+
+    /// The keyboard goes to Play: opened by a key, nothing said where it was.
+    pub fn focus_play(&self) {
+        self.play.grab_focus();
     }
 
     fn way(&self) -> crate::speech::Way {
@@ -806,7 +812,7 @@ impl Player {
     /// What's being read aloud, or paused, for the bar at the bottom.
     pub fn now(&self) -> Option<crate::statusbar::Now> {
         let (_, book, chapter, _) = self.current.borrow().clone();
-        let title = format!("{} {chapter}", bible_core::Ref::new(&book, 1, 0).book_name());
+        let title = bible_core::Ref::new(&book, chapter, 0).to_string();
         if self.speaker.is_speaking() {
             return Some(crate::statusbar::Now { title, who: crate::i18n::t("read aloud"), playing: true, far: None });
         }
@@ -1094,7 +1100,7 @@ impl Player {
         let (_, book, chapter, _) = self.current.borrow().clone();
         let src = self.source();
         crate::mpris::set_track(crate::mpris::Track {
-            title: format!("{} {chapter}", bible_core::Ref::new(&book, chapter, 0).book_name()),
+            title: bible_core::Ref::new(&book, chapter, 0).to_string(),
             artist: src.narrator.to_string(),
             album: src.title.to_string(),
             length: 0,

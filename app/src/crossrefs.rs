@@ -1154,8 +1154,8 @@ impl CrossRefs {
             };
             let n = x.refs_of(i, v).len();
             let place = match v {
-                Some(v) => format!("{} {c}:{v}", Ref::new(b, 1, 0).book_name()),
-                None => format!("{} {c}", Ref::new(b, 1, 0).book_name()),
+                Some(v) => format!("{} {c}:{v}", Ref::new(b, 1, 0).named()),
+                None => format!("{} {c}", Ref::new(b, 1, 0).named()),
             };
             tip.set_text(Some(&format!(
                 "{place} · {n} cross-references\nClick to show them, double-click to read"
@@ -2564,8 +2564,8 @@ impl CrossRefs {
         let name = |ch: u16, v: Option<u16>| {
             chs.get(ch as usize)
                 .map(|(b, c, _)| match v {
-                    Some(v) => format!("{} {c}:{v}", Ref::new(b, 1, 0).book_name()),
-                    None => format!("{} {c}", Ref::new(b, 1, 0).book_name()),
+                    Some(v) => format!("{} {c}:{v}", Ref::new(b, 1, 0).named()),
+                    None => format!("{} {c}", Ref::new(b, 1, 0).named()),
                 })
                 .unwrap_or_default()
         };

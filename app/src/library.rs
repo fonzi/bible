@@ -424,7 +424,7 @@ impl LibraryView {
 
         // legal notice
         let legal_label = gtk::Label::new(None);
-        legal_label.set_markup("<b>Before you download:</b> in some countries owning or reading religious texts is restricted or illegal. Please take precautions. Everything here works offline once installed. You can turn this notice off in Preferences.");
+        legal_label.set_markup(&format!("<b>{}</b> {}", crate::i18n::t("Before you download:"), crate::i18n::t("in some countries owning or reading religious texts is restricted or illegal. Please take precautions. Everything here works offline once installed. You can turn this notice off in Preferences.")));
         legal_label.set_wrap(true);
         legal_label.set_xalign(0.0);
         legal_label.set_hexpand(true);

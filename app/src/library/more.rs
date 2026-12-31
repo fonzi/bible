@@ -71,7 +71,7 @@ fn chapter_item(src: &'static bible_core::audio::AudioSource, b: &str, c: u16, u
     let (book, url) = (b.to_string(), url.to_string());
     Item {
         key: format!("audio:{}:{b}:{c}", src.id),
-        name: format!("{} {c}", bible_core::Ref::new(b, c, 0).book_name()),
+        name: format!("{} {c}", bible_core::Ref::new(b, c, 0).named()),
         bytes: None,
         ask: Some(url.clone()),
         wait: 0,

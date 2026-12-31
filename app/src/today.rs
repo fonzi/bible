@@ -327,7 +327,7 @@ impl Today {
         }
         let c = card();
         c.add_css_class("passage-card");
-        let name = Ref::new(&book, chapter, 0).book_name();
+        let name = Ref::new(&book, chapter, 0).named();
         let r = if v1 > v0 {
             format!("{name} {chapter}:{v0}–{v1}")
         } else {
@@ -370,7 +370,7 @@ impl Today {
         use bible_core::fasting::{self, Kind as F};
         let c = card();
         c.append(&label(
-            &format!("Fasting · {} practice", fasting::family(trad)),
+            &format!("{} · {}", t("Fasting"), t(&format!("{} practice", fasting::family(trad)))),
             &["caption-heading", "dim-label"],
         ));
         match fasting::fast_day(now, trad) {
@@ -680,13 +680,11 @@ impl Section for Today {
             ));
             c.append(&label(&r.to_string(), &["title-3", "serif"]));
             let notes = self.ctx.notes().load(&cfg.book, cfg.chapter.max(1));
-            if let Some((v, n)) = notes.notes.iter().next().map(|(v, n)| (v, crate::note_format::plain_words(n))) {
+            // (the one on the verse you left at, or the first)
+            if let Some((v, n)) = notes.notes.get_key_value(&cfg.verse).or_else(|| notes.notes.iter().next()).map(|(v, n)| (v, crate::note_format::plain_words(n))) {
                 let first: String = n.chars().take(90).collect();
                 c.append(&label(
-                    &format!(
-                        "Your note on verse {v}: “{first}{}”",
-                        if n.chars().count() > 90 { "…" } else { "" }
-                    ),
+                    &crate::i18n::with("Your note on verse {v}: “{note}”", &[("v", &v.to_string()), ("note", &format!("{first}{}", if n.chars().count() > 90 { "…" } else { "" }))]),
                     &["dim-label"],
                 ));
             }
@@ -892,13 +890,14 @@ impl Section for Today {
         foot.set_halign(gtk::Align::Center);
         foot.set_margin_top(6);
         let summary = format!(
-            "{} {} · {} {} · {} more{}",
+            "{} {} · {} {} · {} {}{}",
             bibles.len(),
-            if bibles.len() == 1 { "Bible" } else { "Bibles" },
+            t(if bibles.len() == 1 { "Bible" } else { "Bibles" }),
             coms,
-            if coms == 1 { "commentary" } else { "commentaries" },
+            t(if coms == 1 { "commentary" } else { "commentaries" }),
             lib.modules.len().saturating_sub(bibles.len() + coms),
-            if il.is_empty() { String::new() } else { format!(" · interlinear: {}", il.join(" and ")) }
+            t("more"),
+            if il.is_empty() { String::new() } else { format!(" · {}: {}", t("interlinear"), il.iter().map(|x| t(x)).collect::<Vec<_>>().join(" + ")) }
         );
         let l = label(&summary, &["caption", "dim-label"]);
         l.set_wrap(false);

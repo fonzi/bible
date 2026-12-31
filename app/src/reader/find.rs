@@ -250,7 +250,7 @@ impl Reader {
         let (here, all, sel) = (f.here.borrow(), f.all.borrow(), self.state.borrow().sel);
         let (name, chapter) = {
             let st = self.state.borrow();
-            (Ref::new(&st.book, 1, 0).book_name(), st.chapter)
+            (Ref::new(&st.book, 1, 0).named(), st.chapter)
         };
         let words = f.words();
         let whole = f.whole.get();

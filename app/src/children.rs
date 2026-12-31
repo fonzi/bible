@@ -676,7 +676,7 @@ impl Children {
 
     fn fill_bible(self: &Rc<Self>) {
         let (book, ch) = self.place();
-        let name = |b: &str, c: u16| format!("{} {c}", Ref::new(b, 1, 0).book_name());
+        let name = |b: &str, c: u16| format!("{} {c}", Ref::new(b, 1, 0).named());
         self.title.set_title(&name(&book, ch));
         self.title.set_subtitle(&t("The Bible in Basic English"));
         clear(&self.verses);

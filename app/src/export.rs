@@ -8,7 +8,7 @@ use bible_sword::Module;
 pub fn chapter_markdown(ctx: &Ctx, m: &Module, book: &str, chapter: u16) -> String {
     let notes = ctx.notes().load(book, chapter);
     let cfg = ctx.config.borrow();
-    let name = bible_core::Ref::new(book, chapter, 0).book_name();
+    let name = bible_core::Ref::new(book, chapter, 0).named();
     let mut out = format!(
         "# {name} {chapter}\n\n*{}* · exported {}\n\n",
         m.description(),
@@ -52,7 +52,7 @@ pub fn chapter_markdown(ctx: &Ctx, m: &Module, book: &str, chapter: u16) -> Stri
 /// Save to "<notes>/Exports/John 3 (WEB).md" and offer to open it.
 pub fn export_chapter(ctx: &std::rc::Rc<Ctx>, m: &Module, book: &str, chapter: u16) {
     let md = chapter_markdown(ctx, m, book, chapter);
-    let name = bible_core::Ref::new(book, chapter, 0).book_name();
+    let name = bible_core::Ref::new(book, chapter, 0).named();
     let dir = ctx.config.borrow().notes_dir.join("Exports");
     let path = dir.join(format!("{name} {chapter} ({}).md", m.abbreviation()));
     match std::fs::create_dir_all(&dir).and_then(|_| std::fs::write(&path, md)) {

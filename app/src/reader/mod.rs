@@ -957,7 +957,7 @@ impl Reader {
         let book_name = m
             .versification()
             .book(&book)
-            .map(|b| Ref::new(&b.osis, 1, 0).book_name())
+            .map(|b| Ref::new(&b.osis, 1, 0).named())
             .unwrap_or_else(|| book.clone());
         *self.passage_names.borrow_mut() = (format!("{book_name} {chapter}"), format!("{book} {chapter}"));
         self.show_passage_name();
@@ -978,7 +978,7 @@ impl Reader {
         let hbox = gtk::Box::new(gtk::Orientation::Vertical, 2);
         if cfg.vintage {
             // a printed page: running head between rules, "CHAP. I." and a fleuron
-            let head = gtk::Label::new(Some(&book_name));
+            let head = gtk::Label::new(Some(&Ref::new(&book, 1, 0).book_name()));
             head.add_css_class("running-head");
             hbox.append(&head);
             let chap = gtk::Label::new(Some(&format!("Chap. {}.", roman(chapter))));
@@ -999,7 +999,7 @@ impl Reader {
         if let Some((start, end)) = tl.when(&book, chapter) {
             let era = tl
                 .era_at(start)
-                .map(|e| format!(" · {}", e.title))
+                .map(|e| format!(" · {}", crate::i18n::t(&e.title)))
                 .unwrap_or_default();
             let when = crate::i18n::years(&bible_core::timeline::span(start, end, true));
             let btn = gtk::Button::new();
@@ -1681,6 +1681,10 @@ impl Reader {
         // a footnote or a link in it needs reaching
         let links = l.label().contains("<a ");
         l.set_focusable(links);
+        if links {
+            // (reached for its links alone: its verse was said a second time)
+            l.update_property(&[gtk::accessible::Property::Label(&format!("{} {v}", crate::i18n::t("Footnotes in verse")))]);
+        }
         // (and nothing for Tab to try: a label it can't enter still says it
         // went in, and Tab stayed on the verse for ever)
         l.set_can_focus(links);
@@ -1891,7 +1895,8 @@ impl Reader {
             b.add_css_class(&format!("swatch-{}", c.id));
             b.set_size_request(28, 28);
             b.set_valign(gtk::Align::Center);
-            b.set_tooltip_text(Some(&format!("{} “{}”", crate::i18n::t("Highlight as"), c.name)));
+            // (word for word its name, or a screen reader says both)
+            b.set_tooltip_text(Some(&format!("{} {}", crate::i18n::t("Highlight as"), c.name)));
             b.update_property(&[gtk::accessible::Property::Label(&format!("{} {}", crate::i18n::t("Highlight as"), c.name))]);
             let me = self.clone();
             let p = pop.clone();
@@ -1983,7 +1988,7 @@ impl Reader {
             col.set_widget_name("word-asks");
             let list = &bible_core::people::people().list;
             for (i, name) in named_in(&bk, ch, v, Some(&word)).into_iter().filter(|(i, n)| *n == word || list[*i].also.contains(&word)) {
-                let b = gtk::Button::builder().label(format!("{} {name}", crate::i18n::t("Who is"))).css_classes(["flat"]).build();
+                let b = gtk::Button::builder().label(crate::i18n::t("Who is {}").replace("{}", &name)).css_classes(["flat"]).build();
                 b.child().and_downcast::<gtk::Label>().inspect(|l| l.set_xalign(0.0));
                 let (c, p) = (self.ctx.clone(), pop.clone());
                 b.connect_clicked(move |_| {
@@ -2212,9 +2217,10 @@ impl Reader {
             if current.as_deref() == Some(c.id.as_str()) {
                 b.add_css_class("swatch-current");
             }
-            b.set_tooltip_text(Some(&c.name));
             let on = current.as_deref() == Some(c.id.as_str());
-            b.update_property(&[gtk::accessible::Property::Label(&format!("{} {}", crate::i18n::t(if on { "Highlighted as" } else { "Highlight as" }), c.name))]);
+            let said = format!("{} {}", crate::i18n::t(if on { "Highlighted as" } else { "Highlight as" }), c.name);
+            b.set_tooltip_text(Some(&said));
+            b.update_property(&[gtk::accessible::Property::Label(&said)]);
             let me = self.clone();
             let p = pop.clone();
             let id = c.id.clone();
@@ -2325,7 +2331,7 @@ impl Reader {
                 for (i, name) in three {
                     let (i, c, p) = (*i, self.ctx.clone(), pop.clone());
                     let b = gtk::Button::builder().child(&adw::ButtonContent::builder().icon_name("avatar-default-symbolic").label(name).build()).css_classes(["flat", "who-chip"]).build();
-                    b.set_tooltip_text(Some(&format!("{} {name}", crate::i18n::t("Who is"))));
+                    b.set_tooltip_text(Some(&crate::i18n::t("Who is {}").replace("{}", &name)));
                     b.connect_clicked(move |_| {
                         p.popdown();
                         let c = c.clone();
@@ -2435,7 +2441,7 @@ impl Reader {
         }
         // who the verse names, the one pressed first: this Ruth, not another
         for (i, name) in named_in(&book, chapter, v, word.as_deref()) {
-            let b = item(format!("{} {name}", crate::i18n::t("Who is")));
+            let b = item(crate::i18n::t("Who is {}").replace("{}", &name));
             b.set_widget_name("menu-character");
             let (c, p) = (self.ctx.clone(), pop.clone());
             b.connect_clicked(move |_| {
@@ -2776,9 +2782,11 @@ impl Reader {
         self.com_ref.set_text(&head);
         self.com_text.set_markup(&text);
         let missing = sel > 0 && crate::sections::no_part_on(&self.com_text.text(), sel);
+        // the same part given to several verses, and not to this one, ends there
+        let ends = missing && c.commentary_for(&book, chapter, sel).is_some_and(|(at, s)| at > 1 && at < sel && c.commentary_for(&book, chapter, at - 1).is_some_and(|(b, t)| b == at - 1 && format!("{s:?}") == format!("{t:?}")));
         let whose = self.ctx.plain_name(&c.name);
         self.panel_stack.note("commentary", &whose);
-        self.com_none.set_text(&format!("{whose} {} {sel}. {}", crate::i18n::t("has no part of its own on verse"), crate::i18n::t("This is the part before it, which may go on to it.")));
+        self.com_none.set_text(&format!("{whose} {} {sel}. {}", crate::i18n::t("has no part of its own on verse"), crate::i18n::t(if ends { "This is the part before it, on other verses." } else { "This is the part before it, which may go on to it." })));
         self.com_none.set_visible(missing);
         let whole = self.com_text.text();
         self.com_text.update_property(&[gtk::accessible::Property::Label(crate::sections::words_on(&whole, sel.max(1)))]);

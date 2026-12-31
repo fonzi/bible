@@ -134,6 +134,20 @@ impl Reader {
             if held.intersects(gtk::gdk::ModifierType::ALT_MASK | gtk::gdk::ModifierType::CONTROL_MASK) {
                 return glib::Propagation::Proceed;
             }
+            // the first verse and the last, not the heading over them or the
+            // button under them, which said nothing of where you were
+            if [Key::Home, Key::End].contains(&k) {
+                if let Some(r) = w.upgrade().filter(|r| r.list.focus_child().is_some()) {
+                    let mut rows = std::iter::successors(r.list.first_child(), |c| c.next_sibling()).filter(|c| c.widget_name().parse::<u16>().is_ok());
+                    if let Some(row) = if k == Key::Home { rows.next() } else { rows.last() } {
+                        r.user_scrolled.set(false);
+                        r.flick.set(None);
+                        row.grab_focus();
+                        r.arrived();
+                        return glib::Propagation::Stop;
+                    }
+                }
+            }
             // from verse to verse with the arrows: the verse you come to is
             // the one you're on, whatever the page does to show it
             if [Key::Down, Key::Up].contains(&k) {

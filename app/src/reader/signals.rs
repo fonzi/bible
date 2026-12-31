@@ -415,6 +415,10 @@ fn menus(r: &Rc<Reader>, ctx: &Rc<Ctx>, c: &Controls) {
         r.listen_toggle.connect_toggled(move |t| {
             if t.is_active() {
                 pl.show();
+                if t.has_focus() {
+                    let pl = pl.clone();
+                    glib::timeout_add_local_once(std::time::Duration::from_millis(150), move || pl.focus_play());
+                }
             } else if pl.is_shown() {
                 pl.hide();
             }
@@ -520,7 +524,7 @@ fn menus(r: &Rc<Reader>, ctx: &Rc<Ctx>, c: &Controls) {
                         let st = r.state.borrow();
                         (st.book.clone(), st.chapter.max(1))
                     };
-                    let name = Ref::new(&bk, c, 0).book_name();
+                    let name = Ref::new(&bk, c, 0).named();
                     let mut text = format!("{name} {c} ({})\n\n", m.abbreviation());
                     for (v, _) in m.chapter(&bk, c) {
                         if let Some(t) = m.verse_plain(&bk, c, v) {

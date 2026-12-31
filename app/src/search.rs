@@ -195,6 +195,13 @@ fn pager() -> (gtk::Box, gtk::Button, gtk::Label, gtk::Button) {
     (row, prev, label, next)
 }
 
+/// Whether what's typed is a passage and nothing else: "2 Kings 5", not
+/// "verses about 5".
+fn whole_ref(q: &str) -> bool {
+    let q = q.trim().trim_end_matches(|c: char| c.is_ascii_digit() || " :.,-–".contains(c));
+    bible_core::refs::canonical_book(q.trim()).is_some()
+}
+
 impl Search {
     pub fn new(ctx: &Rc<Ctx>) -> Rc<Search> {
         let entry = gtk::SearchEntry::new();
@@ -360,14 +367,12 @@ impl Search {
             return;
         }
         // a typed reference jumps straight there
-        if let Some(r) = bible_core::refs::find_refs(&q)
-            .into_iter()
-            .next()
-            .filter(|f| f.start == 0 && f.end >= q.trim().len())
-        {
+        // ("Mt 5" and "Juan 3, 16" too; "grace" and "John" are words)
+        let number = q.trim().ends_with(|c: char| c.is_ascii_digit()) && !is_strong(q.trim());
+        if let Some(r) = bible_core::refs::parse(&q).filter(|_| number && whole_ref(&q)) {
             // in the Bible chosen here, or the first that has the book
             let lib = self.ctx.lib();
-            let has = |n: &String| lib.get(n).is_some_and(|m| m.books().contains(&r.r.book));
+            let has = |n: &String| lib.get(n).is_some_and(|m| m.books().contains(&r.book));
             let names = self.names.borrow().clone();
             let here = names.get(self.dd.selected() as usize).cloned();
             let bible = here.filter(|n| has(n)).or_else(|| names.iter().find(|n| has(n)).cloned()).unwrap_or_default();
@@ -382,8 +387,8 @@ impl Search {
                 self.results.remove(&c);
             }
             self.results.set_visible(false);
-            self.status.set_text(&format!("{} {}", crate::i18n::t("Opened in the Bible:"), r.r));
-            self.ctx.open_ref_in(&r.r, &bible);
+            self.status.set_text(&format!("{} {}", crate::i18n::t("Opened in the Bible:"), r));
+            self.ctx.open_ref_in(&r, &bible);
             return;
         }
         let Some(name) = self
@@ -567,7 +572,11 @@ impl Search {
         let fits = |name: &str| !strong || lib.get(name).is_some_and(|m| crate::translations::has_strongs(&m));
         if none && found.is_empty() {
             for (i, name) in self.names.borrow().iter().enumerate().filter(|(i, n)| *i != here && fits(n)).take(6) {
-                let b = gtk::Button::with_label(&format!("{} {}", crate::i18n::t("Look in the"), self.ctx.plain_name(name)));
+                // two editions of one Bible: which, by the letters
+                let plain = self.ctx.plain_name(name);
+                let twice = self.names.borrow().iter().filter(|n| self.ctx.plain_name(n) == plain).count() > 1;
+                let which = if twice { format!(" ({name})") } else { String::new() };
+                let b = gtk::Button::with_label(&format!("{} {plain}{which}", crate::i18n::t("Look in the")));
                 b.add_css_class("pill");
                 let dd = self.dd.clone();
                 b.connect_clicked(move |_| dd.set_selected(i as u32)); // and it searches

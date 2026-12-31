@@ -998,13 +998,13 @@ pub fn download_error(e: &str) -> String {
     }
     let code = l.split("status code ").nth(1).and_then(|r| r.get(..3)).and_then(|c| c.parse::<u16>().ok());
     match code {
-        Some(404 | 410) => "It isn’t there any more. Refresh the catalogue, or try another source.".into(),
-        Some(_) => "The site turned the download down. Try again later.".into(),
+        Some(404 | 410) => crate::i18n::t("It isn’t there any more. Refresh the catalogue, or try another source."),
+        Some(_) => crate::i18n::t("The site turned the download down. Try again later."),
         None if ["dns", "proxy", "connect", "network", "timed out", "timeout", "unreachable", "resolve", "tls", "transport"].iter().any(|w| l.contains(w)) => {
-            "You’re not connected to the internet, or the site can’t be reached. Try again when you’re online.".into()
+            crate::i18n::t("You’re not connected to the internet, or the site can’t be reached. Try again when you’re online.")
         }
-        None if l.contains("://") => "The download didn’t work. Try again later.".into(),
-        None => format!("The download didn’t work: {e}"),
+        None if l.contains("://") => crate::i18n::t("The download didn’t work. Try again later."),
+        None => format!("{} {e}", crate::i18n::t("The download didn’t work:")),
     }
 }
 

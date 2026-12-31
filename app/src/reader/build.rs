@@ -324,6 +324,7 @@ pub(super) fn header(ctx: &Rc<Ctx>) -> Header {
     passage_btn.set_widget_name("passage-btn");
     passage_btn.set_always_show_arrow(true);
     let passage_popover = gtk::Popover::new();
+    passage_popover.update_property(&[gtk::accessible::Property::Label(&crate::i18n::t("Go to a passage"))]);
     passage_btn.set_popover(Some(&passage_popover));
     let version_dd = gtk::DropDown::from_strings(&[]);
     // full name and coverage shown under each short name in the menu

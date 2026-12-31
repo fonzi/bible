@@ -16,7 +16,7 @@ pub const PLANS: &[Plan] = &[
     Plan { id: "nt-90", title: "New Testament in 90 days", description: "Matthew to Revelation, about three chapters a day." },
     Plan { id: "gospels-30", title: "The Gospels in 30 days", description: "Matthew, Mark, Luke and John, three chapters a day." },
     Plan { id: "john-21", title: "The Gospel of John in three weeks", description: "One chapter a day, about ten minutes." },
-    Plan { id: "psalms-proverbs", title: "Psalms and Proverbs in a month", description: "A chapter of Proverbs and five psalms each day for 31 days." },
+    Plan { id: "psalms-proverbs", title: "Psalms and Proverbs in a month", description: "A chapter of Proverbs and four or five psalms each day for 31 days." },
 ];
 
 pub fn plan(id: &str) -> Option<&'static Plan> {

@@ -2115,7 +2115,7 @@ msgid "Word study:"
 msgstr "Estudio de la palabra:"
 
 msgid "Search the Bible for"
-msgstr "Buscar en la Biblia"
+msgstr "Buscar en la Biblia:"
 
 msgid "The bar at the bottom"
 msgstr "La barra de abajo"
@@ -3057,7 +3057,7 @@ msgid "Keyboard Shortcuts"
 msgstr "Atajos de teclado"
 
 msgid "Guide Me"
-msgstr "Guíame"
+msgstr "Visita guiada"
 
 msgid "Main Menu"
 msgstr "Menú principal"
@@ -4655,8 +4655,8 @@ msgstr "Un capítulo al día, unos diez minutos."
 msgid "Psalms and Proverbs in a month"
 msgstr "Salmos y Proverbios en un mes"
 
-msgid "A chapter of Proverbs and five psalms each day for 31 days."
-msgstr "Un capítulo de Proverbios y cinco salmos cada día durante 31 días."
+msgid "A chapter of Proverbs and four or five psalms each day for 31 days."
+msgstr "Un capítulo de Proverbios y cuatro o cinco salmos cada día durante 31 días."
 
 msgid "Placing them on {} once. This takes a moment and is remembered afterwards."
 msgstr "Colocándolas en {} una sola vez. Tarda un momento y después se recuerda."
@@ -4888,3 +4888,60 @@ msgstr "Encima de los versículos"
 
 msgid "The file’s own fields"
 msgstr "Los campos propios del archivo"
+
+msgid "Footnotes in verse"
+msgstr "Notas al pie del versículo"
+
+msgid "This is the part before it, on other verses."
+msgstr "Esta es la parte anterior, sobre otros versículos."
+
+msgid "Who is {}"
+msgstr "¿Quién es {}?"
+
+msgid "The download didn’t work. Try again later."
+msgstr "La descarga no funcionó. Inténtalo más tarde."
+
+msgid "The download didn’t work:"
+msgstr "La descarga no funcionó:"
+
+msgid "Before you download:"
+msgstr "Antes de descargar:"
+
+msgid "in some countries owning or reading religious texts is restricted or illegal. Please take precautions. Everything here works offline once installed. You can turn this notice off in Preferences."
+msgstr "en algunos países, tener o leer textos religiosos está restringido o es ilegal. Toma precauciones. Todo lo de aquí funciona sin conexión una vez instalado. Puedes desactivar este aviso en Preferencias."
+
+msgid "Fasting"
+msgstr "Ayuno"
+
+msgid "Catholic practice"
+msgstr "Práctica católica"
+
+msgid "Orthodox practice"
+msgstr "Práctica ortodoxa"
+
+msgid "Anglican practice"
+msgstr "Práctica anglicana"
+
+msgid "Your note on verse {v}: “{note}”"
+msgstr "Tu nota sobre el versículo {v}: «{note}»"
+
+msgid "commentary"
+msgstr "comentario"
+
+msgid "commentaries"
+msgstr "comentarios"
+
+msgid "A phrase"
+msgstr "Una frase"
+
+msgid "A word"
+msgstr "Una palabra"
+
+msgid "interlinear"
+msgstr "interlineal"
+
+msgid "Greek"
+msgstr "griego"
+
+msgid "Hebrew"
+msgstr "hebreo"

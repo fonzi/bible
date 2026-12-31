@@ -65,6 +65,17 @@
 - **The Flatpak is on GNOME 51**: 48 is no longer looked after. Some 40 of the
   libraries inside the app are newer, among them those with known security
   faults (none that the app's own use of them ran into).
+- **In the Catholic calendar, a solemnity on a Friday is no longer marked as a
+  day of abstinence**: 1 January, St Joseph, the Sacred Heart, Christmas and the
+  rest.
+- "Mt 5" typed in Search opens Matthew 5. In Spanish, "Juan 3, 16" is
+  understood, and one psalm is "Salmo 23".
+- With the keyboard, Home and End go to the first verse and the last, and
+  Listen takes you to Play. A verse with footnotes isn't read out twice.
+- Commentary that ends before your verse says it's on other verses. Word study
+  no longer lists "me" as a way of putting "believe".
+- When two copies of a note clash, the other one says when it was written.
+- Today quotes your note on the verse where you left, when there is one.
 
 ## 0.25.0
 

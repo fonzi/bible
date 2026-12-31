@@ -520,7 +520,7 @@ fn the_panel_says_whose_words_and_when_no_part_is_on_the_verse() {
         r.open(&Ref::new("John", 3, 5));
         let named = (note(&r), r.com_none.get_visible());
         clean(&c);
-        assert_eq!(none, (full.clone(), true, format!("{full} has no part of its own on verse 16. This is the part before it, which may go on to it.")));
+        assert_eq!(none, (full.clone(), true, format!("{full} has no part of its own on verse 16. This is the part before it, on other verses.")));
         assert_eq!(named, (full, false));
     });
 }
@@ -870,11 +870,14 @@ fn tabs_pressed_quickly_keep_their_verses() {
         // (a busy computer takes its time to lay it out; there, it stays)
         let y = || r.row_for(12).and_then(|w| w.compute_point(&r.scroller, &gtk::graphene::Point::new(0.0, 0.0))).map_or(-1.0, |p| p.y());
         let seen = |y: f32| y > 0.0 && y < r.scroller.height() as f32 - 20.0;
-        let start = std::time::Instant::now();
-        while !seen(y()) && start.elapsed().as_secs() < 8 {
+        // (in sight, and still so a second later: one layout alone can take
+        // longer than that when three other programs want the processor)
+        let (start, mut stayed) = (std::time::Instant::now(), 0);
+        while stayed < 10 && start.elapsed().as_secs() < 30 {
             wait(100);
+            stayed = if seen(y()) { stayed + 1 } else { 0 };
         }
-        wait(700);
+        assert!(stayed >= 10, "verse 12 stays in sight: {}", y());
         assert_eq!((r.state.borrow().chapter, r.state.borrow().sel), (19, 12));
         assert!(seen(y()), "verse 12 in sight: {}", y());
         win.close();

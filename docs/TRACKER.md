@@ -437,6 +437,17 @@ once its test is in the app's own suite.
 | 398 | A licence that names only CrossWire passed as free to pass on | QA, 0.26 | medium |
 | 399 | In Spanish, Wikipedia was asked with the Spanish book name | QA, 0.26 | low |
 | 400 | A place months old was offered as newer | QA, 0.26 | low |
+| 401 | In the Catholic fasting calendar, a solemnity on a Friday was a day of abstinence | catechist, 0.26 | high |
+| 402 | Concise commentary “may go on to” a verse its own heading leaves out | pastor, 0.26 | medium |
+| 403 | Word study gave “me” as a way of putting “believe” | pastor, 0.26 | medium |
+| 404 | “Mt 5” wasn't understood in Search, nor “Juan 3, 16” in Spanish | catechist, 0.26 | high |
+| 405 | “Salmos 23” for one psalm, and English left on Today, Downloads and the reader in Spanish | catechist, 0.26 | medium |
+| 406 | Home and End went to the heading and the button under the chapter, unsaid | can't see, 0.26 | high |
+| 407 | Listen from the keyboard stayed on its button, the player open and unsaid | can't see, 0.26 | high |
+| 408 | Tab in a verse with footnotes said the whole verse again | can't see, 0.26 | medium |
+| 409 | A highlight's name was said twice | can't see, 0.26 | low |
+| 410 | Today quoted the chapter's first note, not the one where you left | pastor, 0.26 | low |
+| 411 | Psalms and Proverbs in a month said five psalms every day; some days have four | first-timer, 0.26 | low |
 
 ## Open
 

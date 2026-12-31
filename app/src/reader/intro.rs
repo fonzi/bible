@@ -76,7 +76,7 @@ impl Reader {
             {
                 let era = bible_core::timeline::timeline()
                     .era_at(s)
-                    .map(|x| format!(" · {}", x.title))
+                    .map(|x| format!(" · {}", t(&x.title)))
                     .unwrap_or_default();
                 own.append(&heading(&t("On the timeline")));
                 own.append(&para(&format!("{}{era}", crate::i18n::years(&bible_core::timeline::span(s, e, true)))));

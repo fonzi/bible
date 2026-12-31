@@ -99,7 +99,7 @@ fn build(ctx: &Rc<Ctx>, m: Arc<bible_sword::Module>, book: &str, chapter: u16, v
     if let Some(parent) = ctx.window.get() {
         win.set_application(parent.application().as_ref());
     }
-    let name = Ref::new(book, chapter, 0).book_name();
+    let name = Ref::new(book, chapter, 0).named();
     let abbr = m.abbreviation();
     let show = {
         let (text, reference, idx) = (text.clone(), reference.clone(), idx.clone());

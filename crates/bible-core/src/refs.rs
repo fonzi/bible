@@ -33,6 +33,11 @@ impl Ref {
         }
     }
 
+    /// The book as it's said with a chapter: one of the Psalms is a "Salmo".
+    pub fn named(&self) -> String {
+        if self.book == "Ps" && LOCAL.get().is_some() { "Salmo".into() } else { self.book_name() }
+    }
+
     /// The book in English: what the notes' files are called, whatever the
     /// language, so a folder stays one folder.
     pub fn english_name(&self) -> String {
@@ -67,7 +72,7 @@ impl Ref {
 
 impl fmt::Display for Ref {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{} {}", self.book_name(), self.chapter)?;
+        write!(f, "{} {}", self.named(), self.chapter)?;
         if self.verse > 0 {
             write!(f, ":{}", self.verse)?;
             if self.verse_end > self.verse {
@@ -428,9 +433,19 @@ pub fn find_refs(text: &str) -> Vec<Found> {
     out
 }
 
+/// "Juan 3, 16-18" as "Juan 3:16-18"; None if it isn't written so.
+fn with_comma(t: &str) -> Option<String> {
+    static RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"^(.*\p{L}\.?\s*\d{1,3}),\s*(\d{1,3}(?:\s*[-–]\s*\d{1,3})?)$").unwrap());
+    let c = RE.captures(t)?;
+    Some(format!("{}:{}", &c[1], &c[2]))
+}
+
 /// Parse a typed reference ("john 3:16", "Ps 23"). Used by the "go to" box.
 pub fn parse(text: &str) -> Option<Ref> {
     let t = text.trim();
+    // "Juan 3, 16", as Spanish writes it
+    let comma = LOCAL.get().and_then(|_| with_comma(t));
+    let t = comma.as_deref().unwrap_or(t);
     let mut cap = String::new();
     for (i, ch) in t.char_indices() {
         if i == 0
@@ -479,6 +494,9 @@ mod tests {
                 }
             }
         }
+        assert_eq!(with_comma("Juan 3, 16").as_deref(), Some("Juan 3:16"));
+        assert_eq!(with_comma("1 Cor 13,4-7").as_deref(), Some("1 Cor 13:4-7"));
+        assert_eq!(with_comma("faith, hope"), None);
         // and what's found in a text may have an accent
         assert!(REF_RE.is_match("véase Génesis 1:3"));
         assert_eq!(find_refs("see Rom. 5:8 and 1 Jn 4:9").len(), 2);

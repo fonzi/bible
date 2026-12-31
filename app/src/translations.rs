@@ -62,6 +62,8 @@ pub fn puts(m: &Module, strong: &str) -> Vec<Put> {
     let mut by: BTreeMap<String, Vec<At>> = BTreeMap::new();
     // the small words of a verse that has the word itself too
     let mut pieces: Vec<(String, At)> = vec![];
+    // small words standing alone, and what they may be the end of
+    let mut behind: BTreeMap<(String, u16, u16, String), String> = BTreeMap::new();
     for (bi, b) in m.versification().books.iter().enumerate() {
         // Greek words are in the New Testament, Hebrew in the Old
         let slot = m.versification().slot(bi, 1, 1).map(|s| s.testament);
@@ -71,13 +73,27 @@ pub fn puts(m: &Module, strong: &str) -> Vec<Put> {
         for c in 1..=b.chapters() {
             for v in 1..=b.verse_count(c) {
                 let Some(raw) = m.raw_entry(&b.osis, c, v).filter(|r| r.contains(&digits)) else { continue };
-                let hits: Vec<(String, bool)> = m
-                    .render(&raw)
-                    .iter()
-                    .filter(|s| s.strong.as_deref().is_some_and(|x| x.split(|c: char| !c.is_ascii_alphanumeric()).filter_map(number).any(|n| n == want)))
-                    .map(|s| tidy(&s.text))
-                    .filter(|(w, _)| !w.is_empty())
-                    .collect();
+                let spans = m.render(&raw);
+                let mut hits: Vec<(String, bool)> = vec![];
+                for (i, s) in spans.iter().enumerate() {
+                    if !s.strong.as_deref().is_some_and(|x| x.split(|c: char| !c.is_ascii_alphanumeric()).filter_map(number).any(|n| n == want)) {
+                        continue;
+                    }
+                    let (w, small) = tidy(&s.text);
+                    if w.is_empty() {
+                        continue;
+                    }
+                    if small {
+                        // some mark only the last word of several: "is
+                        // committed unto me"
+                        let from = spans[..i].iter().rposition(|p| p.strong.is_some()).map_or(0, |k| k + 1);
+                        let whole: String = spans[from..=i].iter().map(|p| p.text.as_str()).collect();
+                        if let (whole, false) = tidy(&whole) {
+                            behind.insert((b.osis.clone(), c, v, w.clone()), whole);
+                        }
+                    }
+                    hits.push((w, small));
+                }
                 // "the same love" is one word in two pieces: "the" isn't another
                 let real = hits.iter().any(|h| !h.1);
                 for (w, small) in hits {
@@ -100,6 +116,14 @@ pub fn puts(m: &Module, strong: &str) -> Vec<Put> {
         for u in by.values_mut() {
             let order = |at: &At| (m.versification().books.iter().position(|b| b.osis == at.0), at.1, at.2);
             u.sort_by_key(order);
+        }
+    } else {
+        let alone: Vec<String> = by.keys().filter(|w| w.split(' ').all(|w| SMALL.contains(&w))).cloned().collect();
+        for w in alone {
+            for at in by.remove(&w).unwrap_or_default() {
+                let whole = behind.get(&(at.0.clone(), at.1, at.2, w.clone())).cloned().unwrap_or_else(|| w.clone());
+                by.entry(whole).or_default().push(at);
+            }
         }
     }
     let mut out: Vec<Put> = by.into_iter().map(|(word, uses)| Put { word, uses }).collect();
@@ -154,6 +178,20 @@ pub fn marked(m: &Module, at: &At, strong: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A simulated pastor: "me" was given as a way of putting "believe". Two
+    /// verses mark only the end of "is committed unto me".
+    #[test]
+    fn a_small_word_at_the_end_of_several_stands_for_them_all() {
+        let lib = Library::scan();
+        let Some(m) = lib.get("engKJV2006eb") else { return };
+        let all = puts(&m, "G4100");
+        assert!(!all.iter().any(|p| p.word == "me"), "{:?}", all.iter().map(|p| &p.word).collect::<Vec<_>>());
+        let of = all.iter().find(|p| p.uses.contains(&("Gal".into(), 2, 7))).expect("Galatians 2:7");
+        assert_eq!(of.word, "committed");
+        // "I" is what "I" is
+        assert_eq!(puts(&m, "G1473")[0].word.split(' ').count(), 1);
+    }
 
     #[test]
     fn words_are_counted_without_the_small_ones_round_them() {

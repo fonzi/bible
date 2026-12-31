@@ -65,6 +65,17 @@ fn lent_west(date: NaiveDate) -> (i64, NaiveDate) {
     ((date - easter).num_days(), easter)
 }
 
+/// The days whose rank lifts the Friday abstinence (Code of Canon Law, canon
+/// 1251): the solemnities of the General Roman Calendar that can fall on a
+/// Friday, and the week of Easter. `off`: days since Easter.
+fn solemnity(date: NaiveDate, off: i64) -> bool {
+    let fixed = [(1, 1), (1, 6), (3, 19), (3, 25), (6, 24), (6, 29), (8, 15), (11, 1), (12, 8), (12, 25)];
+    // St Joseph and the Annunciation move out of Holy Week
+    let holy = (-7..0).contains(&off);
+    // the Sacred Heart: the Friday after the second Sunday after Pentecost
+    (0..=6).contains(&off) || off == 68 || !holy && fixed.contains(&(date.month(), date.day()))
+}
+
 fn catholic(date: NaiveDate) -> Option<FastDay> {
     let (off, _) = lent_west(date);
     match off {
@@ -82,16 +93,12 @@ fn catholic(date: NaiveDate) -> Option<FastDay> {
                 "Fast and abstinence: one full meal, two smaller meals, no meat.",
             )
         }
-        -45..=-3 if date.weekday() == Weekday::Fri => {
+        -45..=-3 if date.weekday() == Weekday::Fri && !solemnity(date, off) => {
             return day(Kind::Abstinence, "Friday of Lent", "Abstinence from meat.")
         }
         _ => {}
     }
-    // Christmas and solemnities on a Friday lift the Friday penance
-    if date.weekday() == Weekday::Fri
-        && !(date.month() == 12 && date.day() == 25)
-        && !(0..=6).contains(&off)
-    {
+    if date.weekday() == Weekday::Fri && !solemnity(date, off) {
         return day(
             Kind::Abstinence,
             "Friday penance",
@@ -324,6 +331,18 @@ mod tests {
 
     fn ymd(y: i32, m: u32, d: u32) -> NaiveDate {
         NaiveDate::from_ymd_opt(y, m, d).unwrap()
+    }
+
+    /// A simulated catechist: Friday 1 January 2027 was marked as abstinence.
+    #[test]
+    fn a_solemnity_on_a_friday_has_no_abstinence() {
+        let on = |y, m, d| fast_day(NaiveDate::from_ymd_opt(y, m, d).unwrap(), Tradition::Catholic).map(|f| f.title);
+        assert_eq!(on(2027, 1, 1), None, "Mary, Mother of God");
+        assert_eq!(on(2027, 1, 8).as_deref(), Some("Friday penance"));
+        assert_eq!(on(2021, 3, 19), None, "St Joseph, in Lent");
+        assert_eq!(on(2016, 3, 25).as_deref(), Some("Good Friday"), "the Annunciation moved");
+        assert_eq!(on(2026, 6, 12), None, "the Sacred Heart: Easter was 5 April");
+        assert_eq!(on(2028, 12, 8), None, "the Immaculate Conception");
     }
 
     #[test]

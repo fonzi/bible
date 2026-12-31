@@ -691,6 +691,8 @@ fn the_commentary_opens_at_your_verse_or_says_there_is_no_part_on_it() {
         let said = find_named(&w.page(), "commentary-none").and_downcast::<gtk::Label>().expect("the note over the commentary");
         assert!(said.is_mapped(), "John 3:16 has no part of its own");
         assert!(said.text().contains("verse 16") && !said.layout().is_ellipsized(), "{}", said.text());
+        // a simulated pastor: it's on verses 1 to 8, and doesn't go on to 16
+        assert!(said.text().contains("on other verses"), "{}", said.text());
         w.look("John 3:16");
         let scroll = text.ancestor(gtk::ScrolledWindow::static_type()).and_downcast::<gtk::ScrolledWindow>().unwrap();
         // the first line of the text that's in sight
@@ -1455,4 +1457,72 @@ fn no_page_is_wider_than_its_window() {
             w.end();
         }
     });
+}
+
+/// A simulated user who can't see: Home and End landed on the heading and
+/// the button under the chapter, and said nothing. And Tab in a verse with
+/// footnotes said the whole verse again.
+#[test]
+fn home_and_end_are_the_first_verse_and_the_last() {
+    gtk_test(|| {
+        let Some(w) = Walk::start("homeend", 1280) else { return };
+        w.ctx.move_to(&Ref::new("John", 3, 16));
+        wait(1200);
+        w.ctx.focus_text();
+        wait(100);
+        let at = || gtk::prelude::GtkWindowExt::focus(&w.win).map(|f| f.widget_name().to_string()).unwrap_or_default();
+        for (key, verse) in [(gtk::gdk::Key::End, "36"), (gtk::gdk::Key::Home, "1"), (gtk::gdk::Key::End, "36")] {
+            press_key(&w, key);
+            wait(400);
+            assert_eq!(at(), verse, "{key:?}");
+        }
+        w.end();
+    });
+}
+
+/// The same user: Listen from the keyboard left her on a button that said
+/// nothing, with the player open under the text.
+#[test]
+fn listen_from_the_keyboard_goes_to_play() {
+    gtk_test(|| {
+        let Some(w) = Walk::start("listenkey", 1280) else { return };
+        w.ctx.move_to(&Ref::new("John", 3, 16));
+        wait(800);
+        let listen = descendants(&w.page()).into_iter().filter_map(|x| x.downcast::<gtk::ToggleButton>().ok()).find(|b| b.icon_name().as_deref() == Some("audio-headphones-symbolic")).expect("Listen");
+        listen.grab_focus();
+        listen.set_active(true);
+        wait(700);
+        let f = gtk::prelude::GtkWindowExt::focus(&w.win).and_downcast::<gtk::Button>().expect("a button");
+        assert_eq!(f.icon_name().as_deref(), Some("media-playback-start-symbolic"));
+        w.end();
+    });
+}
+
+/// A simulated catechist typed "Mt 5" in Search, and was told of no verse.
+#[test]
+fn a_chapter_by_its_short_name_opens_from_search() {
+    gtk_test(|| {
+        let Some(w) = Walk::start("mt5", 1280) else { return };
+        w.search("Mt 5");
+        wait(900);
+        let c = w.ctx.config.borrow();
+        assert_eq!((c.book.as_str(), c.chapter), ("Matt", 5));
+        drop(c);
+        w.end();
+    });
+}
+
+/// A key given to whatever listens for keys round the one with the keyboard.
+fn press_key(w: &Walk, key: gtk::gdk::Key) {
+    let mut at = gtk::prelude::GtkWindowExt::focus(&w.win);
+    while let Some(x) = at {
+        for c in x.observe_controllers().iter::<gtk::glib::Object>().flatten() {
+            if let Some(k) = c.downcast_ref::<gtk::EventControllerKey>() {
+                if k.emit_by_name("key-pressed", &[&gtk::glib::translate::IntoGlib::into_glib(key), &0u32, &gtk::gdk::ModifierType::empty()]) {
+                    return;
+                }
+            }
+        }
+        at = x.parent();
+    }
 }

@@ -398,7 +398,9 @@ impl NotesView {
             grid.attach(&l, col, row, wide, 1);
         };
         put(&t("In your notes"), "heading", 0, 0, 1);
-        put(&t("The other copy"), "heading", 1, 0, 1);
+        // when it was written: which computer that was, you know
+        let when = std::fs::metadata(&copy).and_then(|m| m.modified()).ok().filter(|_| !crate::clock::is_still()).map(chrono::DateTime::<chrono::Local>::from).map(|d| format!(" · {}, {}", crate::i18n::date(d.date_naive(), crate::i18n::Date::MonthDay), d.format("%H:%M")));
+        put(&format!("{}{}", t("The other copy"), when.unwrap_or_default()), "heading", 1, 0, 1);
         if texts.is_empty() {
             put(&t("The notes are the same. Only highlights differ."), "dim-label", 0, 1, 2);
         }
