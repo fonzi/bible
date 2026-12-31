@@ -5,7 +5,7 @@ use adw::prelude::*;
 use bible_core::v11n;
 use gtk::{gio, glib};
 use std::cell::{Cell, RefCell};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 pub struct NotesView {
@@ -22,6 +22,8 @@ pub struct NotesView {
     side_sep: gtk::Separator,
     /// the sidebar button in the main header, for when the list is hidden
     main_sb: gtk::Button,
+    /// "John 03 was changed on two computers"
+    clash: adw::Banner,
     /// styles the editor as you type, and its formatting bar
     bar: Rc<crate::note_format::Bar>,
     files_btn: gtk::Button,
@@ -63,6 +65,43 @@ fn links_markup(line: &str) -> String {
         }
     }
     if crate::render::markup_ok(&out) { out } else { esc(line) }
+}
+
+/// The chapter a file is of: the app names them "John 03.md", in "43 John".
+fn chapter_of(p: &Path) -> Option<bible_core::Ref> {
+    let text = bible_core::notes::read_text(p).ok()??;
+    let field = |k: &str| text.lines().take(12).find_map(|l| l.strip_prefix(k)).map(|v| v.trim().to_string());
+    Some(bible_core::Ref::new(&field("book:")?, field("chapter:")?.parse().ok()?, 0))
+}
+
+/// "John 3", or the name of a page of your own.
+fn called(p: &Path) -> String {
+    chapter_of(p).map(|r| r.to_string()).unwrap_or_else(|| p.file_stem().unwrap_or_default().to_string_lossy().into_owned())
+}
+
+/// Does what was picked with a file changed on two computers.
+fn settle(root: &Path, (of, copy): (&Path, &Path), chapter: Option<&bible_core::Ref>, links: bool, how: &str) -> std::io::Result<()> {
+    use bible_core::notes;
+    match (how, chapter) {
+        ("mine", _) => {}
+        ("theirs", _) => {
+            // the one it takes the place of is put aside too
+            let text = notes::read_text(copy)?.unwrap_or_default();
+            crate::sync::set_aside(root, of)?;
+            notes::write_text(of, &text)?;
+        }
+        (_, Some(r)) => {
+            let n = notes::both(&notes::read_chapter(of, r.chapter)?, &notes::read_chapter(copy, r.chapter)?);
+            notes::write_chapter(of, &r.book, r.chapter, &n, links)?;
+        }
+        // a page of your own: each stays, under a name of its own
+        _ => {
+            let stem = of.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+            let to = (1..).map(|i| of.with_file_name(if i == 1 { format!("{stem}, other copy.md") } else { format!("{stem}, other copy {i}.md") })).find(|p| !p.exists());
+            return to.map_or(Ok(()), |to| std::fs::rename(copy, to));
+        }
+    }
+    crate::sync::set_aside(root, copy)
 }
 
 impl NotesView {
@@ -143,6 +182,9 @@ impl NotesView {
         main_header.pack_end(&text_btn);
         let main = adw::ToolbarView::new();
         main.add_top_bar(&main_header);
+        let clash = adw::Banner::builder().button_label(crate::i18n::t("Look at Both")).build();
+        clash.set_widget_name("notes-clash");
+        main.add_top_bar(&clash);
         main.set_content(Some(&stack));
         main.set_hexpand(true);
 
@@ -166,6 +208,7 @@ impl NotesView {
             side,
             side_sep,
             main_sb,
+            clash,
             bar,
             files_btn,
             chapter,
@@ -183,6 +226,12 @@ impl NotesView {
                 if let Some(p) = p {
                     n.open_file(&p);
                 }
+            }
+        });
+        let w = Rc::downgrade(&n);
+        n.clash.connect_button_clicked(move |_| {
+            if let Some(n) = w.upgrade() {
+                n.look_at_both();
             }
         });
         let w = Rc::downgrade(&n);
@@ -304,6 +353,85 @@ impl NotesView {
             _ => self.show_read(),
         }
         self.loading.set(false);
+    }
+
+    /// The files changed on two computers at once, said over the page.
+    fn show_clash(&self) {
+        let all = crate::sync::copies(&self.ctx.config.borrow().notes_dir);
+        if let Some((of, _)) = all.first() {
+            let name = called(of);
+            self.clash.set_title(&glib::markup_escape_text(&crate::i18n::t("{} was changed on two computers").replace("{}", &name)));
+        }
+        self.clash.set_revealed(!all.is_empty());
+    }
+
+    /// Both copies of a file, side by side, and what to do with them. None is
+    /// ever picked without asking, or thrown away.
+    fn look_at_both(self: &Rc<Self>) {
+        use bible_core::notes;
+        let t = crate::i18n::t;
+        let root = self.ctx.config.borrow().notes_dir.clone();
+        let Some((of, copy)) = crate::sync::copies(&root).into_iter().next() else {
+            return self.show_clash();
+        };
+        // what's typed here goes in first
+        if !self.save_now() {
+            return;
+        }
+        let name = called(&of);
+        let chapter = chapter_of(&of);
+        let texts: Vec<(String, String, String)> = match &chapter {
+            Some(r) => {
+                let (a, b) = (notes::read_chapter(&of, r.chapter).unwrap_or_default(), notes::read_chapter(&copy, r.chapter).unwrap_or_default());
+                let verses: std::collections::BTreeSet<u16> = a.notes.keys().chain(b.notes.keys()).copied().collect();
+                let of = |n: &notes::ChapterNotes, v: &u16| n.notes.get(v).map(|x| x.trim().to_string()).unwrap_or_default();
+                verses.iter().map(|v| (bible_core::Ref::new(&r.book, r.chapter, *v).to_string(), of(&a, v), of(&b, v))).filter(|(_, a, b)| a != b).collect()
+            }
+            None => vec![(name.clone(), notes::read_text(&of).ok().flatten().unwrap_or_default(), notes::read_text(&copy).ok().flatten().unwrap_or_default())],
+        };
+        let grid = gtk::Grid::builder().column_spacing(18).row_spacing(10).column_homogeneous(true).build();
+        let put = |s: &str, css: &str, col: i32, row: i32, wide: i32| {
+            let l = gtk::Label::builder().label(s).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).xalign(0.0).yalign(0.0).selectable(true).css_classes([css]).build();
+            grid.attach(&l, col, row, wide, 1);
+        };
+        put(&t("In your notes"), "heading", 0, 0, 1);
+        put(&t("The other copy"), "heading", 1, 0, 1);
+        if texts.is_empty() {
+            put(&t("The notes are the same. Only highlights differ."), "dim-label", 0, 1, 2);
+        }
+        for (i, (at, a, b)) in texts.iter().enumerate() {
+            let row = 1 + 2 * i as i32;
+            put(at, "caption-heading", 0, row, 2);
+            for (col, x) in [(0, a), (1, b)] {
+                put(&if x.is_empty() { t("Nothing here") } else { x.lines().map(crate::note_format::plain_words).collect::<Vec<_>>().join("\n") }, if x.is_empty() { "dim-label" } else { "body" }, col, row + 1, 1);
+            }
+        }
+        let sc = gtk::ScrolledWindow::builder().child(&grid).hscrollbar_policy(gtk::PolicyType::Never).propagate_natural_height(true).max_content_height(380).width_request(560).build();
+        let d = adw::AlertDialog::new(
+            Some(&crate::i18n::t("{} was changed on two computers").replace("{}", &name)),
+            Some(&t("Whatever you choose, the other copy is put in Sync, Set aside, in your notes folder.")),
+        );
+        d.set_extra_child(Some(&sc));
+        d.add_responses(&[("later", &t("Not Now")), ("theirs", &t("Use the Other")), ("mine", &t("Keep Mine")), ("both", &t("Keep Both"))]);
+        d.set_response_appearance("both", adw::ResponseAppearance::Suggested);
+        d.set_default_response(Some("both"));
+        d.set_close_response("later");
+        let w = Rc::downgrade(self);
+        d.connect_response(None, move |_, r| {
+            let Some(n) = w.upgrade().filter(|_| r != "later") else { return };
+            if let Err(e) = settle(&root, (&of, &copy), chapter.as_ref(), n.ctx.config.borrow().obsidian_links, r) {
+                n.ctx.toast(&format!("{} {e}", t("That couldn’t be done:")));
+            }
+            n.refresh_after_clash(&of);
+        });
+        d.present(Some(&self.root));
+    }
+
+    fn refresh_after_clash(&self, of: &Path) {
+        *self.current.borrow_mut() = None;
+        self.ctx.refresh_all();
+        self.open_file(&of.to_path_buf());
+        self.show_clash();
     }
 
     /// A file that can't be opened says so, and is never written to.
@@ -577,7 +705,10 @@ impl Section for NotesView {
     }
     fn refresh(&self) {
         self.save_now();
-        let files = self.ctx.notes().all_files();
+        self.show_clash();
+        // (a copy of a file that was changed elsewhere is in the banner)
+        let copies: Vec<PathBuf> = crate::sync::copies(&self.ctx.config.borrow().notes_dir).into_iter().map(|c| c.1).collect();
+        let files: Vec<PathBuf> = self.ctx.notes().all_files().into_iter().filter(|f| !copies.contains(f)).collect();
         while let Some(c) = self.list.first_child() {
             self.list.remove(&c);
         }
@@ -637,6 +768,45 @@ impl Section for NotesView {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Sync: a chapter changed on two computers has both, side by side, and
+    /// nothing of either is lost whatever you pick.
+    #[test]
+    fn a_chapter_changed_on_two_computers_keeps_both() {
+        crate::testutil::gtk_test(|| {
+            let ctx = crate::testutil::ctx();
+            let dir = std::env::temp_dir().join(format!("bible-clash-{}", std::process::id()));
+            for (pick, want, not) in [("both", vec!["from the desk", "from the laptop"], ""), ("mine", vec!["from the desk"], "laptop"), ("theirs", vec!["from the laptop"], "desk")] {
+                let _ = std::fs::remove_dir_all(&dir);
+                let was = std::mem::replace(&mut ctx.config.borrow_mut().notes_dir, dir.clone());
+                let of = dir.join("Bible/43 John/John 03.md");
+                let copy = dir.join("Bible/43 John/John 03.sync-conflict-20261231-101500-ABCDEF7.md");
+                std::fs::create_dir_all(of.parent().unwrap()).unwrap();
+                std::fs::write(&of, "---\nbook: John\nchapter: 3\n---\n\n## 3:16\nfrom the desk\n").unwrap();
+                std::fs::write(&copy, "---\nbook: John\nchapter: 3\n---\n\n## 3:16\nfrom the laptop\n").unwrap();
+                let n = NotesView::new(&ctx);
+                let win = crate::testutil::in_window(&n.root);
+                n.refresh();
+                assert!(n.clash.is_revealed() && n.clash.title().contains("John 3 "), "{}", n.clash.title());
+                assert_eq!(n.files.borrow().len(), 1, "the copy isn't a note of its own");
+                n.look_at_both();
+                crate::testutil::pump();
+                let d = gtk::Window::list_toplevels().iter().flat_map(crate::testutil::descendants).find_map(|w| w.downcast::<adw::AlertDialog>().ok()).expect("both, side by side");
+                let said = crate::testutil::label_texts(d.upcast_ref());
+                assert!(said.iter().any(|l| l == "from the desk") && said.iter().any(|l| l == "from the laptop"), "{said:?}");
+                d.emit_by_name::<()>("response", &[&pick]);
+                crate::testutil::pump();
+                let now = std::fs::read_to_string(&of).unwrap();
+                assert!(want.iter().all(|w| now.contains(w)) && (not.is_empty() || !now.contains(not)), "{pick}: {now}");
+                assert!(!copy.exists() && !n.clash.is_revealed());
+                let aside = std::fs::read_dir(dir.join("Sync/Set aside")).unwrap().count();
+                assert_eq!(aside, if pick == "theirs" { 2 } else { 1 }, "{pick}: nothing's thrown away");
+                win.close();
+                ctx.config.borrow_mut().notes_dir = was;
+            }
+            let _ = std::fs::remove_dir_all(&dir);
+        });
+    }
 
     #[test]
     fn with_no_notes_the_page_is_one_column_and_says_notes_once() {

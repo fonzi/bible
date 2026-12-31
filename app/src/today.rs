@@ -706,6 +706,18 @@ impl Section for Today {
                 }
             });
             c.append(&b);
+            if let Some((name, r)) = crate::sync::further(&cfg) {
+                let b = gtk::Button::with_label(&crate::i18n::with("{place} · on {computer}", &[("place", &r.to_string()), ("computer", &name)]));
+                b.set_tooltip_text(Some(&t("Where you were reading on your other computer")));
+                b.set_widget_name("other-place");
+                b.add_css_class("flat");
+                b.set_halign(gtk::Align::Start);
+                let ctx = self.ctx.clone();
+                b.connect_clicked(move |_| {
+                    ctx.open_ref(&r);
+                });
+                c.append(&b);
+            }
             let story = cfg.shows("happening").then(|| self.story(&cfg.book, cfg.chapter.max(1))).flatten();
             if let Some(s) = &story {
                 self.hideable(s, "happening");

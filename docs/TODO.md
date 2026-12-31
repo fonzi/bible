@@ -335,10 +335,8 @@ tested or offered.
   about 10 verses). Their data (doi 10.7924/r4cr61n46): licence not checked.
 
 - **Sync and add-ons, before passage wallpapers** (the owner, 27 December).
-  Sync: between computers and, one day, an Android app. He uses Syncthing with
-  Obsidian, and Google Drive. First step: the notes folder is synced by
-  Syncthing as it is, so move bookmarks into it, notice a file changed
-  elsewhere, and show both copies of a conflict (never pick one silently).
+  Sync by the notes folder is done (`sync.rs`, 0.26): bookmarks, plan, place,
+  and both copies of a conflict. One day, an Android app that reads them too.
   Text size, colours and windows stay per device. Add-ons: packs of files
   only (themes for the map, plans, colours), none that run code.
 - **Add-on: sync with your own server** (asked for by the owner,

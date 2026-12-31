@@ -547,7 +547,13 @@ pub fn build(app: &adw::Application, present: bool) -> Rc<Ctx> {
     // back from another program (Obsidian, say): what it changed in the
     // notes shows
     let (secs, st) = (sections.clone(), stack.clone());
+    let c = ctx.clone();
     window.connect_is_active_notify(move |w| {
+        if !w.is_active() {
+            // (what's on the page first)
+            secs.iter().filter(|s| s.id() == "bible").for_each(|s| s.keep());
+        }
+        crate::sync::run(&c);
         let at = st.visible_child_name();
         if let Some(s) = secs.iter().find(|s| matches!(s.id(), "bible" | "notes") && Some(s.id()) == at.as_deref()) {
             if w.is_active() {

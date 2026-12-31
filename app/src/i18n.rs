@@ -243,7 +243,10 @@ mod tests {
                 continue;
             }
             let text = std::fs::read_to_string(&f).unwrap();
-            let text = text.split("#[cfg(test)]\nmod ").next().unwrap();
+            // (up to its tests: a module written here, not one in a file)
+            let text = text.replace("\r\n", "\n");
+            let tests = text.match_indices("#[cfg(test)]\nmod ").find(|(i, _)| text[*i..].lines().nth(1).is_some_and(|l| l.ends_with('{')));
+            let text = &text[..tests.map_or(text.len(), |t| t.0)];
             for call in ["t(\"", "ts(\"", "with(\""] {
                 for (i, _) in text.match_indices(call) {
                     if text[..i].ends_with(|c: char| c.is_alphanumeric() || c == '_') {

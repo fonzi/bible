@@ -181,6 +181,12 @@ pub struct Config {
     pub journeys: std::collections::BTreeMap<String, Kept>,
     /// the devotional picked in the first setup, till it's here: its title
     pub devotional_wanted: String,
+    /// bookmarks, plan and place are kept in the notes folder too, for your
+    /// other computers (`sync.rs`)
+    #[serde(default = "yes")]
+    pub sync: bool,
+    /// what this computer's file is called there
+    pub computer: String,
     /// bookmarked verses, "John.3.16", with their tags
     pub bookmarks: Vec<Bookmark>,
 }
@@ -281,6 +287,8 @@ impl Default for Config {
             startup_sound: "off".into(),
             defaults_version: DEFAULTS_VERSION,
             bookmarks: vec![],
+            sync: true,
+            computer: String::new(),
             devotional: String::new(),
             devotional_wanted: String::new(),
         }

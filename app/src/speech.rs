@@ -72,7 +72,7 @@ fn has_program() -> bool {
 
 /// Whether the desktop can read aloud here.
 pub fn available() -> bool {
-    has_program() || socket().exists()
+    has_program() || socket().exists() || crate::clock::is_still()
 }
 
 /// `bible-app --say …` speaks as `spd-say …` does.
@@ -306,6 +306,9 @@ pub fn parse_voices(text: &str) -> Vec<Voice> {
 
 /// The voices this computer has.
 pub fn voices() -> Vec<Voice> {
+    if crate::clock::is_still() {
+        return vec![]; // whose computer it is makes no difference
+    }
     match program().arg("-L").output() {
         Ok(o) if o.status.success() => parse_voices(&String::from_utf8_lossy(&o.stdout)),
         _ => vec![],

@@ -2680,7 +2680,9 @@ impl CrossRefs {
         dark: bool,
         stale: &(dyn Fn() -> bool + Sync),
     ) -> Option<(i32, Vec<u8>)> {
-        let n = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1).clamp(1, 64);
+        // (each core's share is drawn over the others': how many there are shows,
+        // a little, so for the golden pictures it's always two)
+        let n = if crate::clock::is_still() { 2 } else { std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1).clamp(1, 64) };
         if n == 1 {
             return Self::paint_part(geo, links, vlinks, mode, v, wd, ht, dark, stale, (0, 1));
         }

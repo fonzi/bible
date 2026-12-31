@@ -415,6 +415,7 @@ impl Player {
         tip_close.add_css_class("flat");
         tip_close.add_css_class("circular");
         tip_close.set_tooltip_text(Some(&crate::i18n::t("Dismiss")));
+        tip_close.set_valign(gtk::Align::Center);
         let tip_row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
         tip_row.add_css_class("tip-bar");
         tip_row.append(&gtk::Image::from_icon_name("audio-headphones-symbolic"));

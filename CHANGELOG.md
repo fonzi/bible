@@ -40,6 +40,12 @@
 - **A Bible without the internet**: the first screen can take one from a file or a
   USB stick, and goes on without downloading anything. To make that file, press
   the save button beside any free Bible or book in Downloads, Installed.
+- **The same on your other computers.** Share the notes folder with Syncthing,
+  Nextcloud or any program that keeps a folder alike: your bookmarks, reading
+  plan and where you were reading now travel in it, beside the notes and the
+  studies. Today offers the passage you reached elsewhere. A chapter changed on
+  two computers at once shows both copies, and neither is ever thrown away.
+  Nothing goes through us. (Preferences, Notes)
 - **Much more is in Spanish**: the books of the Bible (Juan 3:16, typed or
   read), dates, the church's year and its fasts, reading plans, the first
   screens, reading aloud, the cross-reference drawings, and some 700 other

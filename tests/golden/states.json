@@ -663,6 +663,49 @@
    ]
   },
   {
+   "name": "sync-today",
+   "state": {
+    "page": "today",
+    "settings": {
+     "computer": "desk-0001",
+     "reading_begun": true
+    }
+   },
+   "notes": {
+    "Sync/desk-0001.json": "{\"name\":\"desk\",\"place\":{\"osis\":\"John.3\",\"at\":1780900000}}",
+    "Sync/laptop-0002.json": "{\"name\": \"laptop\", \"place\": {\"osis\": \"John.5.24\", \"at\": 1781000000}, \"bookmarks\": {}}"
+   }
+  },
+  {
+   "name": "sync-prefs",
+   "state": {
+    "page": "bible",
+    "settings": {
+     "computer": "desk-0001"
+    }
+   },
+   "then": [
+    "prefs notes"
+   ],
+   "notes": {
+    "Sync/desk-0001.json": "{\"name\":\"desk\",\"place\":{\"osis\":\"John.3\",\"at\":1780900000}}",
+    "Sync/laptop-0002.json": "{\"name\": \"laptop\", \"place\": {\"osis\": \"John.5.24\", \"at\": 1781000000}, \"bookmarks\": {}}"
+   }
+  },
+  {
+   "name": "sync-both",
+   "state": {
+    "page": "notes"
+   },
+   "then": [
+    "press Look at Both"
+   ],
+   "notes": {
+    "Bible/43 John/John 03.md": "---\nbook: John\nchapter: 3\nhighlights:\n  - {verse: 16, color: promises}\n  - {verse: 17, color: christ}\n---\n\n## 3:16\nThe **gift** comes first. Compare [Eph 2:8](bible://Eph.2.8).\n\n## 3:18\n- who believes\n- who does not\n",
+    "Bible/43 John/John 03.sync-conflict-20260609-101500-ABCDEF7.md": "---\nbook: John\nchapter: 3\nhighlights:\n  - {verse: 16, color: promises}\n  - {verse: 17, color: christ}\n---\n\n## 3:16\nThe **gift** is his Son. Compare [Eph 2:8](bible://Eph.2.8).\n\n## 3:18\n- whoever believes\n- who does not\n"
+   }
+  },
+  {
    "name": "welcome",
    "state": {
     "page": "today"

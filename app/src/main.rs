@@ -31,6 +31,7 @@ mod map;
 mod mpris;
 mod fresh;
 mod state;
+mod sync;
 mod statusbar;
 mod stories;
 mod studies;

@@ -4813,3 +4813,69 @@ msgstr "d. C."
 
 msgid "BC | AD"
 msgstr "a. C. | d. C."
+
+msgid "Your other computers"
+msgstr "Tus otros ordenadores"
+
+msgid "Share the notes folder with Syncthing, Nextcloud or any program that keeps a folder the same, and choose it here on each computer. Your notes, highlights and studies are in it. Nothing goes through us."
+msgstr "Comparte la carpeta de notas con Syncthing, Nextcloud o cualquier programa que mantenga igual una carpeta, y elígela aquí en cada ordenador. Tus notas, resaltados y estudios están en ella. Nada pasa por nosotros."
+
+msgid "Bookmarks, reading plan and place too"
+msgstr "También los marcadores, el plan de lectura y tu lugar"
+
+msgid "Kept in the notes folder, in Sync. Colours and sizes stay with each computer"
+msgstr "Se guardan en la carpeta de notas, en Sync. Los colores y los tamaños se quedan en cada ordenador"
+
+msgid "{place} · on {computer}"
+msgstr "{place} · en {computer}"
+
+msgid "Where you were reading on your other computer"
+msgstr "Donde estabas leyendo en tu otro ordenador"
+
+msgid "Look at Both"
+msgstr "Ver las dos"
+
+msgid "{} was changed on two computers"
+msgstr "{} se cambió en dos ordenadores"
+
+msgid "In your notes"
+msgstr "En tus notas"
+
+msgid "The other copy"
+msgstr "La otra copia"
+
+msgid "The notes are the same. Only highlights differ."
+msgstr "Las notas son iguales. Solo difieren los resaltados."
+
+msgid "Nothing here"
+msgstr "Nada aquí"
+
+msgid "Whatever you choose, the other copy is put in Sync, Set aside, in your notes folder."
+msgstr "Elijas lo que elijas, la otra copia se guarda en Sync, Set aside, en tu carpeta de notas."
+
+msgid "Use the Other"
+msgstr "Usar la otra"
+
+msgid "Keep Mine"
+msgstr "Conservar la mía"
+
+msgid "Keep Both"
+msgstr "Conservar las dos"
+
+msgid "That couldn’t be done:"
+msgstr "No se pudo hacer:"
+
+msgid "Menu for"
+msgstr "Menú de"
+
+msgid "No original word found for"
+msgstr "No se encontró la palabra original de"
+
+msgid "Pick a verse to see its cross-references."
+msgstr "Elige un versículo para ver sus referencias cruzadas."
+
+msgid "No cross-references for"
+msgstr "No hay referencias cruzadas para"
+
+msgid "Show fewer"
+msgstr "Mostrar menos"

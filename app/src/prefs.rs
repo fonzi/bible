@@ -355,6 +355,7 @@ impl Prefs {
         palette_rows(ctx, &pal);
         g.add(&pal);
         p_notes.add(&g);
+        p_notes.add(&sync_group(ctx, &cfg));
 
         // Today
         p_today.add(&today_group(ctx, &cfg));
@@ -655,6 +656,38 @@ fn children_group(ctx: &Rc<Ctx>, cfg: &crate::config::Config) -> adw::Preference
     which.add_suffix(&row);
     friend.bind_property("active", &which, "sensitive").sync_create().build();
     g.add(&which);
+    g
+}
+
+/// Your other computers: what's the same on each, and which there are.
+fn sync_group(ctx: &Rc<Ctx>, cfg: &crate::config::Config) -> adw::PreferencesGroup {
+    let t = crate::i18n::t;
+    let g = adw::PreferencesGroup::builder()
+        .title(t("Your other computers"))
+        .description(t("Share the notes folder with Syncthing, Nextcloud or any program that keeps a folder the same, and choose it here on each computer. Your notes, highlights and studies are in it. Nothing goes through us."))
+        .build();
+    let on = switch(
+        ctx,
+        &t("Bookmarks, reading plan and place too"),
+        &t("Kept in the notes folder, in Sync. Colours and sizes stay with each computer"),
+        cfg.sync,
+        Box::new(|c, v| {
+            c.config.borrow_mut().sync = v;
+            if v {
+                crate::sync::run(c);
+            }
+        }),
+    );
+    on.set_widget_name("sync-on");
+    g.add(&on);
+    for o in crate::sync::others(cfg) {
+        let day = chrono::DateTime::from_timestamp(o.place.at, 0).filter(|_| o.place.at > 0).map(|d| crate::i18n::date(d.with_timezone(&chrono::Local).date_naive(), crate::i18n::Date::MonthDay));
+        let place = bible_core::refs::parse_osis(&o.place.osis).map(|r| r.to_string());
+        let says = [place, day].into_iter().flatten().collect::<Vec<_>>().join(" · ");
+        let row = adw::ActionRow::builder().title(gtk::glib::markup_escape_text(&o.name)).subtitle(gtk::glib::markup_escape_text(&says)).build();
+        row.add_prefix(&gtk::Image::from_icon_name("computer-symbolic"));
+        g.add(&row);
+    }
     g
 }
 

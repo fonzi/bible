@@ -150,6 +150,67 @@ impl NotesStore {
     }
 }
 
+/// The same chapter written on two computers before they'd heard of each other:
+/// nothing of either is lost. A verse with a note in both has one under the
+/// other; a highlight in both stays as it's here.
+pub fn both(here: &ChapterNotes, there: &ChapterNotes) -> ChapterNotes {
+    let mut n = here.clone();
+    let join = |a: &str, b: &str| match (a.trim(), b.trim()) {
+        (a, b) if a.contains(b) => a.to_string(),
+        (a, b) if b.contains(a) => b.to_string(),
+        (a, b) => format!("{a}\n\n{b}"),
+    };
+    for (v, t) in &there.notes {
+        let one = n.notes.get(v).map_or(t.clone(), |h| join(h, t));
+        n.notes.insert(*v, one);
+    }
+    for (v, c) in &there.highlights {
+        n.highlights.entry(*v).or_insert_with(|| c.clone());
+    }
+    for r in &there.ranges {
+        if !n.ranges.iter().any(|h| h.verse == r.verse && h.from < r.to && r.from < h.to) {
+            n.ranges.push(r.clone());
+        }
+    }
+    n.preamble = join(&here.preamble, &there.preamble);
+    for l in &there.front {
+        if !n.front.contains(l) {
+            n.front.push(l.clone());
+        }
+    }
+    n
+}
+
+/// The file a copy is of, if a syncing program made it when both had changed:
+/// "John 03.sync-conflict-20261231-101500-ABCDEF7.md" (Syncthing), "John 03
+/// (conflicted copy 2026-12-31).md" (Nextcloud, Dropbox), "John 03 (1).md"
+/// (Google Drive).
+pub fn copy_of(p: &Path) -> Option<PathBuf> {
+    let stem = p.file_name()?.to_str()?.strip_suffix(".md")?;
+    let of = match stem.split_once(".sync-conflict-") {
+        Some((of, _)) => of,
+        None => {
+            let (of, how) = stem.strip_suffix(')')?.rsplit_once(" (")?;
+            let numbered = !how.is_empty() && how.len() < 3 && how.chars().all(|c| c.is_ascii_digit());
+            if !numbered && !how.contains("conflicted copy") {
+                return None;
+            }
+            of
+        }
+    };
+    (!of.is_empty()).then(|| p.with_file_name(format!("{of}.md")))
+}
+
+/// Writes a chapter's notes to a file, as `NotesStore` does.
+pub fn write_chapter(p: &Path, book: &str, chapter: u16, n: &ChapterNotes, links: bool) -> io::Result<()> {
+    write_text(p, &render(book, chapter, n, links))
+}
+
+/// A chapter's notes from any file.
+pub fn read_chapter(p: &Path, chapter: u16) -> io::Result<ChapterNotes> {
+    Ok(read_text(p)?.map(|s| parse(&s, chapter)).unwrap_or_default())
+}
+
 /// A text file's words, or None if there's no such file.
 pub fn read_text(path: &Path) -> io::Result<Option<String>> {
     match fs::read_to_string(path) {
@@ -452,6 +513,38 @@ fn parse(src: &str, chapter: u16) -> ChapterNotes {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn two_copies_of_a_chapter_make_one_with_all_of_both() {
+        let mut a = ChapterNotes::default();
+        a.notes.insert(16, "from the desk".into());
+        a.notes.insert(17, "the same, and more".into());
+        a.highlights.insert(16, "promises".into());
+        let mut b = ChapterNotes::default();
+        b.notes.insert(16, "from the laptop".into());
+        b.notes.insert(17, "the same".into());
+        b.notes.insert(3, "only there".into());
+        b.highlights.insert(16, "sin".into());
+        b.highlights.insert(3, "christ".into());
+        let n = both(&a, &b);
+        assert_eq!(n.notes[&16], "from the desk\n\nfrom the laptop");
+        assert_eq!(n.notes[&17], "the same, and more");
+        assert_eq!(n.notes[&3], "only there");
+        assert_eq!((n.highlights[&16].as_str(), n.highlights[&3].as_str()), ("promises", "christ"));
+        assert_eq!(both(&a, &a), a, "the same twice is once");
+    }
+
+    #[test]
+    fn a_copy_is_known_by_what_the_syncing_programs_call_it() {
+        let of = |n: &str| copy_of(Path::new(n)).map(|p| p.display().to_string());
+        assert_eq!(of("x/John 03.sync-conflict-20261231-101500-ABCDEF7.md").as_deref(), Some("x/John 03.md"));
+        assert_eq!(of("x/John 03 (conflicted copy 2026-12-31 101500).md").as_deref(), Some("x/John 03.md"));
+        assert_eq!(of("x/John 03 (Alfonso's conflicted copy 2026-12-31).md").as_deref(), Some("x/John 03.md"));
+        assert_eq!(of("x/John 03 (1).md").as_deref(), Some("x/John 03.md"));
+        for own in ["John 03.md", "Grace (Romans).md", "Psalms (119).md", "1 (1).txt"] {
+            assert_eq!(of(own), None, "{own}");
+        }
+    }
 
     #[test]
     fn round_trip() {

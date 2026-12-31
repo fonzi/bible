@@ -26,7 +26,7 @@ App's issues on GitHub.
 | Notes out, in a format others read | AB 85; SS | done, Markdown files |
 | Search from one book to another | AB 84 | **not yet** |
 | Notes beside the text | AB 49 | done, the side panel |
-| Sync between devices | AB 46; SS; EZ | **not yet**: the notes folder can be shared by hand |
+| Sync between devices | AB 46; SS; EZ | yes, 0.26: by the notes folder, with Syncthing, Nextcloud or a drive |
 | Bring notes over from Xiphos | AB 39 | done, e-Sword and others too |
 | Daily devotionals | AB 38 | done |
 | A verse on the desktop (widget) | AB 35 | **not yet**: Today shows one |

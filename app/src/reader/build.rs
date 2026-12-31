@@ -41,6 +41,7 @@ pub(super) fn text(player: &crate::audio::Player) -> Text {
     tip_close.set_valign(gtk::Align::Center);
     tip_btn.set_valign(gtk::Align::Center);
     tip_close.set_tooltip_text(Some(crate::i18n::t("Dismiss").as_str()));
+    tip_close.set_valign(gtk::Align::Center);
     let tip_row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
     tip_row.add_css_class("tip-bar");
     tip_row.append(&gtk::Image::from_icon_name("dialog-information-symbolic"));
