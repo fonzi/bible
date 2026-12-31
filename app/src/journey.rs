@@ -710,7 +710,7 @@ impl Section for Journey {
     }
     fn set_narrow(&self, on: bool) {
         self.split.set_orientation(if on { gtk::Orientation::Vertical } else { gtk::Orientation::Horizontal });
-        self.side.set_size_request(if on { -1 } else { 330 }, if on { 170 } else { -1 });
+        self.side.set_size_request(if on { -1 } else { 330 }, if on { 150 } else { -1 });
         // a small window: a verse or two at a time, the rest scrolls
         self.words.set_height_request(if on { 48 } else { 84 });
     }
