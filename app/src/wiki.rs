@@ -1637,7 +1637,7 @@ pub mod finding_tests {
             println!("LOOKED {id} {title} -> {}: {mine} of theirs, {most} of others", j["parse"]["title"]);
             // (these four cite no verse in a way we read; each is on them)
             let seen = ["Jesse", "Rebecca", "Bartholomew the Apostle", "Omri"].contains(title);
-            if mine == 0 && !seen || mine < most || html.contains("dmbox-disambig") {
+            if !seen && (mine == 0 || mine < most) || html.contains("dmbox-disambig") {
                 wrong.push(format!("{id} {title} -> {}: {mine} of theirs, {most} of others", j["parse"]["title"]));
             }
         }
