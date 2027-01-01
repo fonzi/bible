@@ -197,6 +197,13 @@ pub fn church(s: &str) -> String {
     }
 }
 
+/// For tests of words kept in tables, which the search of the code for
+/// `t("…")` can't see.
+#[cfg(test)]
+pub fn in_spanish(key: &str) -> bool {
+    parse(CATALOGS[0].2).contains_key(key)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

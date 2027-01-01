@@ -1048,6 +1048,10 @@ impl LibraryView {
             btn.set_valign(gtk::Align::Center);
             row.add_suffix(&crate::jobs::strip(&format!("volume:{id}"), Some(&btn)));
             if installed {
+                let read = gtk::Button::builder().label(crate::i18n::t("Read")).tooltip_text(crate::i18n::t("Open it in the Reading room")).valign(gtk::Align::Center).build();
+                let c = self.ctx.clone();
+                read.connect_clicked(move |_| c.open_volume(id));
+                row.add_suffix(&read);
                 btn.add_css_class("flat");
             }
             let ctx = self.ctx.clone();

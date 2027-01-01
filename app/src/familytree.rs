@@ -22,9 +22,8 @@ const GX: f64 = 205.0;
 const GY: f64 = 21.0;
 /// The times at the top, which stay.
 const HEAD: f64 = 30.0;
-/// Columns before Adam, for God, the angels and demons: no one else, and not
-/// a time, so it has no name.
-const BEFORE: f64 = -12.0;
+/// Dots of room before the first name: "should not have any space before God".
+const ROOM: f64 = 16.0;
 const LEAST: f64 = 0.02;
 const MOST: f64 = 2.2;
 const LAYERS: [&str; 3] = ["Families not linked to Adam", "People without family", "Other gods"];
@@ -572,8 +571,19 @@ impl FamilyTree {
         self.fly(View { x: a * GX + tw / 2.0 - w / 2.0 / s, y: c * GY + th / 2.0 - (h + HEAD) / 2.0 / s, s }, fly);
     }
 
+    /// The first column there is: God's (no one is before him, nor a time, so
+    /// the columns to Adam have no name).
+    fn first(&self) -> f64 {
+        people().list.iter().filter(|p| self.shows(p)).map(|p| p.x).fold(0.0, f64::min)
+    }
+
+    /// The view, never with empty space before God, however it's moved.
+    fn kept(&self, v: View) -> View {
+        View { x: v.x.max(self.first() * GX - ROOM / v.s), ..v }
+    }
+
     fn look(&self, v: View) {
-        self.view.set(v);
+        self.view.set(self.kept(v));
         self.area.queue_draw();
     }
 
@@ -586,6 +596,7 @@ impl FamilyTree {
 
     fn fly(&self, to: View, fly: bool) {
         self.land();
+        let to = self.kept(to);
         if !fly || !self.area.is_mapped() {
             return self.look(to);
         }
@@ -729,7 +740,7 @@ impl FamilyTree {
         };
         let cols = &people().columns;
         // each era: its first column, the next one's, and its name
-        let eras: Vec<(f64, f64, String)> = std::iter::once((BEFORE, 0.0, String::new())).chain(ERAS.iter().enumerate().map(|(i, e)| (cols[i], cols[i + 1], t(e)))).collect();
+        let eras: Vec<(f64, f64, String)> = std::iter::once((self.first(), 0.0, String::new())).chain(ERAS.iter().enumerate().map(|(i, e)| (cols[i], cols[i + 1], t(e)))).collect();
         let edge = |c: f64| (c * GX - 12.0 - v.x) * v.s;
         for (a, b, _) in eras.iter().step_by(2) {
             set(ink, 0.035);
@@ -945,7 +956,7 @@ impl FamilyTree {
                 let y = ((self.spans[l].0 - 3.0 - self.above(l)) * GY - v.y) * v.s;
                 pl.set_text(&t(LAYER_HEADS[l - 1]));
                 let (tw, th) = pl.pixel_size();
-                let x = edge(BEFORE).max(14.0);
+                let x = edge(self.first()).max(14.0);
                 set(paper, 0.9);
                 cr.rectangle(x - 3.0, y - th as f64 / 2.0, tw as f64 + 6.0, th as f64);
                 let _ = cr.fill();
@@ -1041,6 +1052,26 @@ mod tests {
     }
 
     /// "Can't see": the tree said nothing to the keyboard.
+    /// The owner: "the family map should not have any space before God".
+    #[test]
+    fn nothing_is_before_god_however_it_s_moved() {
+        gtk_test(|| {
+            let (tree, _win) = page();
+            let god = people().list.iter().find(|p| p.kind == Kind::God).unwrap();
+            let room = |t: &FamilyTree| t.at(god).0;
+            let ok = |t: &FamilyTree, when: &str| assert!(room(t) <= ROOM + 0.5, "{when}: {} before him", room(t));
+            tree.fit(false);
+            ok(&tree, "whole");
+            let v = tree.view.get();
+            tree.look(View { x: v.x - 5000.0, ..v });
+            ok(&tree, "dragged past him");
+            for by in [0.3, 1.25, 2.0, 0.1] {
+                tree.zoom(by, Some((400.0, 300.0)));
+                ok(&tree, "zoomed");
+            }
+        });
+    }
+
     #[test]
     fn the_arrows_walk_the_family() {
         gtk_test(|| {

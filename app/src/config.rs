@@ -38,20 +38,15 @@ impl HighlightColour {
     }
 }
 
-/// Move highlight colours left at the pre-0.19 defaults to the current set.
-pub fn update_palette(palette: &mut [HighlightColour]) {
-    crate::colours::switch_palette(palette, false);
-}
-
 pub fn default_palette() -> Vec<HighlightColour> {
-    // chosen to stay apart for every kind of colour blindness (Okabe-Ito and
-    // Paul Tol's sets); Preferences can switch to the classic ones
+    // the bright ones (the owner, 1 January 2027: "a rainbow by default");
+    // Preferences has a set that stays apart for every kind of colour blindness
     // named for what they look like: what they stand for is yours to say
-    let names = crate::colours::NAMES.map(|n| n.0);
+    let names = crate::colours::NAMES.map(|n| n.1);
     crate::colours::HIGHLIGHTS
         .iter()
         .zip(names)
-        .map(|((id, hex, _), n)| HighlightColour { id: id.to_string(), name: n.to_string(), hex: hex.to_string() })
+        .map(|((id, _, hex), n)| HighlightColour { id: id.to_string(), name: n.to_string(), hex: hex.to_string() })
         .collect()
 }
 
@@ -133,7 +128,7 @@ pub struct Config {
     pub update_checked: String,
     pub sources: Vec<SourceCfg>,
     pub palette: Vec<HighlightColour>,
-    /// "safe" (easier to tell apart, the default) or "classic"
+    /// "classic" (the rainbow, the default) or "safe" (easier to tell apart)
     pub colour_set: String,
     pub bible: String,
     pub parallel: String,
@@ -177,6 +172,9 @@ pub struct Config {
     /// file without it predates them all
     #[serde(default)]
     pub defaults_version: u32,
+    /// what that was in the file just read: none for a new install
+    #[serde(skip)]
+    pub was_version: Option<u32>,
     /// the reading plan being followed
     pub plan: Option<bible_core::plans::PlanState>,
     /// the section last read in each church fathers volume
@@ -276,7 +274,7 @@ impl Default for Config {
                 })
                 .collect(),
             palette: default_palette(),
-            colour_set: crate::colours::SAFE.into(),
+            colour_set: crate::colours::CLASSIC_SET.into(),
             bible: String::new(),
             parallel: String::new(),
             side_by_side: false,
@@ -299,6 +297,7 @@ impl Default for Config {
             loader: "cross".into(),
             startup_sound: "off".into(),
             defaults_version: DEFAULTS_VERSION,
+            was_version: None,
             bookmarks: vec![],
             sync: true,
             computer: String::new(),
@@ -310,7 +309,7 @@ impl Default for Config {
     }
 }
 
-const DEFAULTS_VERSION: u32 = 3;
+const DEFAULTS_VERSION: u32 = 4;
 
 fn path() -> PathBuf {
     dirs::config_dir()
@@ -478,9 +477,13 @@ impl Config {
             // the legal notice is opt-out: earlier versions turned it off with one click
             c.legal_notice = true;
         }
-        if c.defaults_version < 2 {
-            update_palette(&mut c.palette);
+        if existed && c.defaults_version < 4 {
+            // the rainbow is how it comes; what 0.19 to 0.25 had is a switch in
+            // Preferences, and the page after an upgrade says so
+            c.colour_set = crate::colours::CLASSIC_SET.into();
+            crate::colours::switch_palette(&mut c.palette, true);
         }
+        c.was_version = existed.then_some(c.defaults_version);
         if had_panel {
             c.side_panel = true;
         }
@@ -637,7 +640,8 @@ mod tests {
 
     #[test]
     fn the_highlight_colours_stay_apart_for_every_kind_of_colour_blindness() {
-        let new: Vec<_> = super::default_palette().iter().map(|c| rgb_of(&c.hex)).collect();
+        // (those of the easier set, which is a switch in Preferences)
+        let new: Vec<_> = crate::colours::HIGHLIGHTS.iter().map(|(_, h, _)| rgb_of(h)).collect();
         let old: Vec<_> = crate::colours::HIGHLIGHTS.iter().map(|(_, _, h)| rgb_of(h)).collect();
         assert!(least_apart(&old) < 15.0, "the old colours ran together: {:.1}", least_apart(&old));
         assert!(least_apart(&new) >= 20.0, "every pair, as anyone sees them: {:.1}", least_apart(&new));
@@ -649,7 +653,7 @@ mod tests {
         p[0].hex = "#F5C211".into(); // the old promises colour
         p[2].hex = "#123456".into(); // chosen by hand
         p[3].hex = "#f5c211".into(); // the old promises colour, but for commands: chosen
-        super::update_palette(&mut p);
+        crate::colours::switch_palette(&mut p, false);
         assert_eq!(p[0].hex, "#f0e442");
         assert_eq!(p[2].hex, "#123456");
         assert_eq!(p[3].hex, "#f5c211");
@@ -760,5 +764,19 @@ mod tests {
         }
         assert_eq!(c.menu_palette().len(), usual + 6);
         assert_eq!(c.menu_palette().last().unwrap().hex, "#101018");
+    }
+
+    /// The owner: "a rainbow by default and the easy colors should be off".
+    #[test]
+    fn the_rainbow_is_how_it_comes_and_the_easier_set_a_choice() {
+        assert_eq!(Config::default().colour_set, "classic");
+        assert_eq!(Config::default().palette[0].hex, "#f5c211");
+        // someone on 0.25: the rainbow, once, and their own colour stays
+        let old = Config::from_text(Some(r##"{"defaults_version": 3, "colour_set": "safe", "palette": [{"id": "christ", "name": "Blue", "hex": "#0077bb"}, {"id": "sin", "name": "Mine", "hex": "#123456"}]}"##.into()));
+        assert_eq!((old.colour_set.as_str(), old.was_version), ("classic", Some(3)));
+        assert_eq!(old.palette.iter().map(|c| c.hex.as_str()).collect::<Vec<_>>(), ["#3584e4", "#123456"]);
+        // and who then picks the easier set keeps it
+        let kept = Config::from_text(Some(r#"{"defaults_version": 4, "colour_set": "safe"}"#.into()));
+        assert_eq!(kept.colour_set, "safe");
     }
 }

@@ -42,7 +42,7 @@ Install | open Bible for the first time | -
     More | ⋮ | more-menu
       Present full screen | Present full screen | present
       Greek and Hebrew | Greek and Hebrew under the text | interlinear
-    Places in Order | the map in the side panel | journey
+    The Map, This Chapter | Open on the Map, in the side panel | journey
   Reading room | the sidebar | books
     Characters | Characters | books-characters
       A person | a name | person
@@ -62,14 +62,22 @@ Install | open Bible for the first time | -
     Follow someone: find | Follow Someone | map-find
       Following Paul | a name | map-paul
     An event | next | map-council
-  Verse map | the sidebar | versemap
-    Rainbow | Verse map ▾ | links-rainbow
-    Circle | Verse map ▾ | links-circle
-    Matrix | Verse map ▾ | links-matrix
-    Ripples | Verse map ▾ | links-ripples
-    Sankey | Verse map ▾ | links-sankey
-    Hive | Verse map ▾ | links-hive
-    New theme | + | theme-new
+  Connections | the sidebar | connections
+    Verse map | Verse map | versemap
+      Columns | Columns | versemap-columns
+      Choosing a theme | Choose | versemap-themes
+      With a word shown | type | versemap-theme-on
+        New theme | + | theme-new
+    Rainbow | Rainbow | links-rainbow
+      Another drawing | its name, at the top | drawing-switch
+    Circle | Circle | links-circle
+    Matrix | Matrix | links-matrix
+    Ripples | Ripples | links-ripples
+      With a word shown | type and press Enter | links-ripples-word
+    Rivers | Rivers | links-sankey
+      With a word shown | type and press Enter | links-rivers-word
+    Hive | Hive | links-hive
+      With a word shown | type and press Enter | links-hive-word
   Search | the sidebar, or Ctrl+F | search
     Results | type and press Enter | search-results
     Nothing found | type and press Enter | search-none

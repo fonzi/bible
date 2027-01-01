@@ -6,7 +6,7 @@
 
 use crate::crossrefs_data::{chapters, load_or_compute, VLink};
 use crate::ctx::{page, Ctx, Section};
-use crate::versemap_data::{layout, layout_columns, links_between, links_of_range, locate, delete_theme, load_themes, mark_refs, save_theme, theme_refs, OwnTheme, topical_sources, Block, MAP_H, MAP_W};
+use crate::versemap_data::{layout, layout_columns, links_between, links_of_range, locate, mark_refs, Block, MAP_H, MAP_W};
 use adw::prelude::*;
 use gtk::{gio, glib};
 use std::cell::{Cell, RefCell};
@@ -66,65 +66,39 @@ struct Theme {
 }
 
 /// Each theme takes the next colour; the word search is amber.
+use crate::colours::group as group_colour;
 const WORD: usize = usize::MAX;
-/// The source a theme of the reader's own carries, so it never mixes with an index's topics.
-const OWN: &str = "own";
+/// The panel's list names so many verses, and counts the rest.
+const MOST_LINES: usize = 200;
+use crate::theme_picker::OWN;
 
-/// Topical indexes we can fetch from CrossWire with one click: (module, title).
-/// The topical index offered for download. (Torrey's was dropped: its
-/// entries don't carry references this app can place.)
-const TOPICAL: [(&str, &str); 1] = [("Nave", "Nave's Topical Bible")];
-
-/// The topical indexes still to offer for download, given the installed ones.
-fn indexes_to_offer(installed: &[String]) -> Vec<&'static str> {
-    TOPICAL.iter().map(|(n, _)| *n).filter(|n| !installed.iter().any(|i| i.eq_ignore_ascii_case(n))).collect()
+/// Where titles go over what they name: (x, width) in, (x, row) out, kept in
+/// from the edge, and a row up where one would touch the one before it.
+fn title_places(at: &[(f64, f64)], width: f64) -> Vec<(f64, usize)> {
+    let mut ends: Vec<f64> = vec![];
+    at.iter()
+        .map(|(x, w)| {
+            let x = x.min(width - w - 4.0);
+            let row = ends.iter().position(|e| x >= e + 8.0).unwrap_or(ends.len());
+            if row == ends.len() {
+                ends.push(x + w);
+            } else {
+                ends[row] = x + w;
+            }
+            (x, row)
+        })
+        .collect()
 }
 
-/// What the panel says about a source, in our own words.
-fn about_source(m: &bible_sword::Module) -> String {
-    let n = m.name.to_lowercase();
-    if n.contains("nave") {
-        "Compiled by Orville J. Nave, an army chaplain, and first published in 1896: about 20,000 topics and subtopics, each a list of the verses that speak to it. Public domain.".into()
-    } else {
-        m.description().to_string()
-    }
-}
-
-/// The Protestant canon's groups, for titles over the columns.
-/// What the new-theme dialog says under the verses box.
-fn own_count_text(n: usize) -> String {
-    match n {
-        0 => crate::i18n::t("No verses found yet. Write them like Ps 82:1 or John 3:16."),
-        1 => crate::i18n::t("1 verse found"),
-        n => format!("{n} {}", crate::i18n::t("verses found")),
-    }
-}
-
-/// The file name a shared theme is offered under.
-fn save_name(name: &str) -> String {
-    let stem: String = name.trim().chars().map(|c| if c.is_alphanumeric() { c.to_ascii_lowercase() } else { '-' }).collect();
-    let stem = stem.trim_matches('-');
-    format!("{}.json", if stem.is_empty() { "theme" } else { stem })
-}
-
-pub use crate::colours::group as group_colour;
 pub use crate::crossrefs_data::group_of;
-
-/// The key to the books' colours: each part of the Bible in its colour.
-fn groups_markup() -> String {
-    crate::colours::groups()
-        .iter()
-        .map(|(n, c)| format!("<span foreground=\"{}\">■</span> {}", crate::colours::css(*c), crate::i18n::t(n)))
-        .collect::<Vec<_>>()
-        .join("   ")
-}
 
 pub struct VerseMap {
     ctx: Rc<Ctx>,
     root: adw::ToolbarView,
     area: gtk::DrawingArea,
-    /// the key to the books' colours, under the map
-    groups_key: gtk::Label,
+    /// what the map is, its key and its controls
+    #[cfg(test)]
+    guide: Rc<crate::drawing_panel::Panel>,
     search: gtk::SearchEntry,
     info: gtk::Label,
     /// a hidden label styled with the accent colour, read when drawing
@@ -145,21 +119,6 @@ pub struct VerseMap {
     ver_dd: gtk::DropDown,
     ver_names: RefCell<Vec<String>>,
     ver_filling: Cell<bool>,
-    /// themes from topical indexes: the source menu, the topic list and its filter
-    theme_src: gtk::DropDown,
-    theme_srcs: RefCell<Vec<std::sync::Arc<bible_sword::Module>>>,
-    theme_find: gtk::SearchEntry,
-    /// every topic of the chosen source, built only as rows scroll into view
-    theme_list: gtk::ListView,
-    theme_model: gtk::StringList,
-    /// set while a row is being filled in, so its check box isn't taken as a click
-    binding_row: Cell<bool>,
-    theme_keys: RefCell<Vec<String>>,
-    theme_empty: gtk::Box,
-    /// the reader's own themes: saved lists of verses, shareable as .json
-    own_list: gtk::ListBox,
-    own: RefCell<Vec<OwnTheme>>,
-    own_status: gtk::Label,
     /// books as pages (blocks packed in rows) or as columns side by side
     columns: Cell<bool>,
     /// themes switched on, each with its own colour, and the word search's verses
@@ -173,18 +132,14 @@ pub struct VerseMap {
     /// while a theme is on, a click on a book only marks it
     lock_themes: Cell<bool>,
     /// what the header leaves out when the window is narrow
-    narrow_hide: [gtk::Widget; 3],
+    narrow_hide: [gtk::Widget; 1],
     /// with a theme or book showing, leave out the books it doesn't reach
     hide_unlinked: Cell<bool>,
     /// the zoom level and how to zoom, in the map's corner
     zoom_hint: gtk::Label,
-    /// a chip for each theme on the map
-    on_box: gtk::ListBox,
     /// the line you clicked: drawn in its own colour, the others stay
     picked_wire: Cell<Option<VLink>>,
     legend: gtk::Label,
-    about: gtk::Label,
-    dl_status: gtk::Label,
     me: RefCell<Weak<VerseMap>>,
     /// suggestions under the search box (kept alive here)
     suggest: RefCell<Option<Rc<crate::suggest::Suggest>>>,
@@ -195,6 +150,41 @@ pub struct VerseMap {
     settle: RefCell<Option<glib::SourceId>>,
     /// how many times the map has been drawn afresh (for tests)
     renders: Cell<u32>,
+    /// the themes: chosen, showing, and their lines (the panel turns to them)
+    picker: Rc<crate::theme_picker::ThemePicker>,
+    side: gtk::Stack,
+    turned: Cell<bool>,
+    lines: gtk::ListBox,
+}
+
+impl crate::theme_picker::Host for VerseMap {
+    fn shown(&self) -> Vec<crate::theme_picker::Shown> {
+        let mut all: Vec<_> = self.themes.borrow().iter().enumerate().map(|(i, t)| crate::theme_picker::Shown { key: t.key.clone(), source: t.source.clone(), verses: t.verses.len(), colour: crate::colours::themes()[i % 6] }).collect();
+        if !self.word.borrow().is_empty() {
+            all.push(crate::theme_picker::Shown { key: format!("“{}”", self.search.text().trim()), source: crate::theme_picker::WORD.into(), verses: self.word.borrow().len(), colour: crate::colours::WORD_DOT });
+        }
+        all
+    }
+
+    /// Each theme that shows takes its own colour.
+    fn show(&self, key: &str, source: &str, refs: Option<Vec<bible_core::Ref>>) {
+        if source == crate::theme_picker::WORD {
+            self.search.set_text("");
+            self.find();
+            return;
+        }
+        self.themes.borrow_mut().retain(|t| !(t.key == key && t.source == source));
+        if let Some(refs) = refs {
+            let verses = mark_refs(&self.chapters.borrow(), &refs);
+            self.themes.borrow_mut().push(Theme { key: key.into(), source: source.into(), verses });
+        }
+        self.recompute();
+    }
+
+    fn show_word(&self, word: &str) {
+        self.search.set_text(word);
+        self.find();
+    }
 }
 
 impl VerseMap {
@@ -227,72 +217,23 @@ impl VerseMap {
         row.append(&area_overlay);
         row.append(&side_slot);
         let legend = gtk::Label::builder().xalign(0.0).wrap(true).build();
-        let groups_key = gtk::Label::builder().xalign(0.0).wrap(true).css_classes(["caption"]).build();
-        groups_key.set_markup(&groups_markup());
+        let guide = crate::drawing_panel::Panel::new(ctx, "versemap");
         let body = gtk::Box::new(gtk::Orientation::Vertical, 6);
         body.append(&row);
         foot.prepend(&legend);
-        foot.prepend(&groups_key);
         body.append(&foot);
         body.append(&accent);
         let (root, hb) = page(ctx, "Verse map", "", &body);
-        // the views menu says where you are; the header needs the room
-        hb.set_title_widget(Some(&gtk::Box::new(gtk::Orientation::Horizontal, 0)));
+        // its name is the switch to every other drawing
+        hb.set_title_widget(Some(&crate::connections::switch(ctx, "versemap")));
         root.add_top_bar(&crate::ctx::heavy_drawing_banner(ctx));
         let search = gtk::SearchEntry::builder()
             .placeholder_text(crate::i18n::t("Highlight a word or phrase").as_str())
             .width_chars(9)
             .build();
-        let back = gtk::Button::from_icon_name("go-previous-symbolic");
-        back.set_tooltip_text(Some(crate::i18n::t("Back to the other cross-reference views").as_str()));
-        let c = ctx.clone();
-        back.connect_clicked(move |_| c.show_xref_view(None));
-        hb.pack_start(&back);
-        // the same views menu as the cross-reference page, on "Verse map"
-        let views = gtk::DropDown::from_strings(&crate::crossrefs_data::VIEWS);
-        views.set_selected(crate::crossrefs_data::VERSE_MAP);
-        views.set_tooltip_text(Some(crate::i18n::t("How to draw the cross-references").as_str()));
-        let c = ctx.clone();
-        views.connect_selected_notify(move |d| {
-            let v = d.selected();
-            if v == crate::crossrefs_data::VERSE_MAP {
-                return;
-            }
-            let (c, d) = (c.clone(), d.clone());
-            glib::idle_add_local_once(move || {
-                c.show_xref_view(Some(v));
-                d.set_selected(crate::crossrefs_data::VERSE_MAP);
-            });
-        });
         let ver_dd = gtk::DropDown::from_strings(&[]);
         ver_dd.set_tooltip_text(Some(crate::i18n::t("Bible version").as_str()));
-        hb.pack_start(&ver_dd);
-        hb.pack_start(&search);
-        // themes: pick a topical index and a topic
-        let theme_src = gtk::DropDown::from_strings(&[]);
-        let theme_find = gtk::SearchEntry::builder().placeholder_text(crate::i18n::t("Find a theme").as_str()).build();
-        let theme_model = gtk::StringList::new(&[]);
-        let theme_list = gtk::ListView::new(Some(gtk::NoSelection::new(Some(theme_model.clone()))), Some(gtk::SignalListItemFactory::new()));
-        theme_list.add_css_class("navigation-sidebar");
-        let theme_sc = gtk::ScrolledWindow::builder().child(&theme_list).min_content_height(320).hscrollbar_policy(gtk::PolicyType::Never).build();
-        // nothing to take themes from yet: offer the indexes we can fetch
-        let theme_empty = gtk::Box::new(gtk::Orientation::Vertical, 8);
-        let note = gtk::Label::builder().max_width_chars(30)
-            .label(crate::i18n::t("Themes come from topical indexes. Download one to start; they're free and public domain.").as_str())
-            .wrap(true)
-            .xalign(0.0)
-            .build();
-        note.set_widget_name("note");
-        theme_empty.append(&note);
-        let dl_status = gtk::Label::builder().max_width_chars(30).wrap(true).xalign(0.0).css_classes(["dim-label", "caption"]).build();
-        let mut dl_buttons = vec![];
-        for (name, title) in TOPICAL {
-            let b = gtk::Button::builder().label(format!("{} {title}", crate::i18n::t("Download"))).css_classes(["pill"]).name(name).build();
-            theme_empty.append(&crate::jobs::strip(&format!("module:{name}"), Some(&b)));
-            theme_empty.append(&b);
-            dl_buttons.push((b, name));
-        }
-        theme_empty.append(&dl_status);
+        hb.pack_start(&crate::connections::back(ctx));
         let bg_sw = gtk::Switch::builder().active(false).valign(gtk::Align::Center).build();
         let th_sw = gtk::Switch::builder().active(true).valign(gtk::Align::Center).build();
         let lock_sw = gtk::Switch::builder().active(true).valign(gtk::Align::Center).build();
@@ -303,81 +244,71 @@ impl VerseMap {
             r.append(sw);
             r
         };
-        let about = gtk::Label::builder().max_width_chars(30).wrap(true).xalign(0.0).css_classes(["caption"]).build();
-        let tbox = gtk::Box::new(gtk::Orientation::Vertical, 8);
-        tbox.set_margin_top(12);
-        tbox.set_margin_bottom(12);
-        tbox.set_margin_start(12);
-        tbox.set_margin_end(12);
-        let src_label = gtk::Label::builder().label(crate::i18n::t("Source").as_str()).xalign(0.0).css_classes(["dim-label", "caption"]).build();
-        theme_src.bind_property("visible", &src_label, "visible").sync_create().build();
-        theme_src.bind_property("visible", &theme_sc, "visible").sync_create().build();
-        theme_src.bind_property("visible", &theme_find, "visible").sync_create().build();
-        // what's on, at a glance: a chip per theme, with a × to switch it off
-        let on_box = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).visible(false).build();
-        let on_title = gtk::Label::builder().label(crate::i18n::t("On the map").as_str()).xalign(0.0).css_classes(["dim-label", "caption"]).build();
-        on_box.bind_property("visible", &on_title, "visible").sync_create().build();
-        tbox.append(&on_title);
-        tbox.append(&on_box);
-        for w in [src_label.upcast::<gtk::Widget>(), theme_src.clone().upcast(), theme_find.clone().upcast(), theme_sc.upcast(), theme_empty.clone().upcast()] {
-            tbox.append(&w);
-        }
-        tbox.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
-        let own_head = gtk::Box::new(gtk::Orientation::Horizontal, 4);
-        own_head.append(&gtk::Label::builder().label(crate::i18n::t("Your themes").as_str()).xalign(0.0).hexpand(true).css_classes(["heading"]).build());
-        let own_new = gtk::Button::builder().icon_name("list-add-symbolic").tooltip_text(crate::i18n::t("New theme").as_str()).css_classes(["flat"]).build();
-        let own_import = gtk::Button::builder().icon_name("document-open-symbolic").tooltip_text(crate::i18n::t("Import a theme").as_str()).css_classes(["flat"]).build();
-        own_head.append(&own_new);
-        own_head.append(&own_import);
-        let own_list = gtk::ListBox::new();
-        own_list.add_css_class("navigation-sidebar");
-        own_list.set_selection_mode(gtk::SelectionMode::None);
-        let own_status = gtk::Label::builder()
-            .max_width_chars(30)
-            .wrap(true)
-            .xalign(0.0)
-            .css_classes(["dim-label", "caption"])
-            .label(crate::i18n::t("Make your own list of verses, or import one someone sent you. Each is a .json file you can share.").as_str())
-            .build();
-        tbox.append(&own_head);
-        tbox.append(&own_list);
-        tbox.append(&own_status);
-        tbox.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
-        tbox.append(&switch_row(&crate::i18n::t("All cross-references, faintly"), &bg_sw));
-        tbox.append(&switch_row(&crate::i18n::t("Threads between theme verses"), &th_sw));
-        let lock_row = switch_row(&crate::i18n::t("Keep themes when clicking a book"), &lock_sw);
+        // what only means something while a theme shows
+        let while_on = gtk::Box::new(gtk::Orientation::Vertical, 8);
+        while_on.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+        while_on.append(&gtk::Label::builder().label(crate::i18n::t("While a theme shows")).xalign(0.0).css_classes(["heading", "dim-label"]).build());
+        while_on.append(&switch_row(&crate::i18n::t("Threads between its verses"), &th_sw));
+        let lock_row = switch_row(&crate::i18n::t("Keep it when I click a book"), &lock_sw);
         lock_row.set_tooltip_text(Some(crate::i18n::t("While a theme is on, clicking a book only marks it: it won't switch the theme off or connect the book to everything. Clicks happen easily while zooming.").as_str()));
-        lock_row.prepend(&gtk::Image::from_icon_name("changes-prevent-symbolic"));
-        tbox.append(&lock_row);
-        let hide_row = switch_row(&crate::i18n::t("Hide books with no links"), &hide_sw);
+        while_on.append(&lock_row);
+        let hide_row = switch_row(&crate::i18n::t("Hide books without it"), &hide_sw);
         hide_row.set_tooltip_text(Some(crate::i18n::t("While a theme or a book is showing, leave out the books it doesn't reach.").as_str()));
-        tbox.append(&hide_row);
-        tbox.append(&about);
-        let panel_sc = gtk::ScrolledWindow::builder()
-            .child(&tbox)
-            .width_request(300)
-            .hexpand(false)
-            .propagate_natural_width(false)
-            .hscrollbar_policy(gtk::PolicyType::Never)
-            .build();
-        let panel = gtk::Revealer::builder().transition_type(gtk::RevealerTransitionType::SlideLeft).child(&panel_sc).reveal_child(true).build();
+        while_on.append(&hide_row);
+        let picker = crate::theme_picker::ThemePicker::new(ctx);
+        // its verses, and what each is joined to
+        let lines = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["navigation-sidebar"]).build();
+        lines.set_widget_name("theme-lines");
+        let tbox = gtk::Box::new(gtk::Orientation::Vertical, 12);
+        crate::ctx::margins(&tbox, 18);
+        tbox.set_margin_top(6);
+        // (where the picker stands while the themes show)
+        let here = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        tbox.append(&here);
+        tbox.append(&while_on);
+        tbox.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+        tbox.append(&gtk::Label::builder().label(crate::i18n::t("Its verses and their lines")).xalign(0.0).css_classes(["heading", "dim-label"]).build());
+        tbox.append(&lines);
+        // the themes are the same panel turned, as it is for a picked verse
+        let side = gtk::Stack::builder().hexpand(false).width_request(340).build();
+        side.add_named(&guide.root, Some("about"));
+        let to_about = gtk::Button::builder().css_classes(["flat"]).halign(gtk::Align::Start).margin_top(6).margin_start(6).build();
+        to_about.set_widget_name("panel-to-about");
+        to_about.set_child(Some(&adw::ButtonContent::builder().icon_name("go-previous-symbolic").label(crate::i18n::t("About {name}").replace("{name}", &crate::i18n::t("Verse map"))).build()));
+        let themed = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        themed.append(&to_about);
+        themed.append(&gtk::ScrolledWindow::builder().child(&tbox).width_request(340).vexpand(true).propagate_natural_width(false).hscrollbar_policy(gtk::PolicyType::Never).build());
+        side.add_named(&themed, Some("themes"));
+        let there = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        there.append(&picker.root);
+        side.connect_visible_child_name_notify({
+            let (p, here, there) = (picker.root.clone(), here.clone(), there.clone());
+            move |s| {
+                // one picker, on whichever side of the panel shows
+                let to = if s.visible_child_name().as_deref() == Some("themes") { &here } else { &there };
+                if p.parent().as_ref() != Some(to.upcast_ref()) {
+                    p.unparent();
+                    to.append(&p);
+                }
+            }
+        });
+        {
+            let s = side.downgrade();
+            to_about.connect_clicked(move |_| {
+                if let Some(s) = s.upgrade() {
+                    s.set_visible_child_name("about");
+                }
+            });
+        }
+        let panel = gtk::Revealer::builder().transition_type(gtk::RevealerTransitionType::SlideLeft).child(&side).reveal_child(true).build();
         side_slot.append(&gtk::Separator::new(gtk::Orientation::Vertical));
         side_slot.append(&panel);
-        let themes_btn = gtk::ToggleButton::builder().label(crate::i18n::t("Themes").as_str()).active(true).build();
-        themes_btn.bind_property("active", &panel, "reveal-child").sync_create().build();
-        hb.pack_end(&themes_btn);
-        let zout = gtk::Button::from_icon_name("zoom-out-symbolic");
-        let zfit = gtk::Button::from_icon_name("zoom-fit-best-symbolic");
-        let zin = gtk::Button::from_icon_name("zoom-in-symbolic");
-        zout.set_tooltip_text(Some(&crate::i18n::t("Zoom out")));
-        zin.set_tooltip_text(Some(&crate::i18n::t("Zoom in")));
-        zfit.set_tooltip_text(Some(crate::i18n::t("Whole Bible").as_str()));
-        let zoom_box = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-        zoom_box.add_css_class("linked");
-        for b in [&zout, &zfit, &zin] {
-            zoom_box.append(b);
-        }
-        hb.pack_end(&zoom_box);
+        let help = gtk::ToggleButton::builder().name("versemap-help").icon_name("help-about-symbolic").tooltip_text(crate::i18n::t("What this drawing is, and how to change it")).active(true).build();
+        help.bind_property("active", &panel, "reveal-child").sync_create().build();
+        hb.pack_end(&help);
+        hb.pack_end(&search);
+        let (zoom_box, [zout, zfit, zin]) = crate::drawing_panel::zoom("Whole Bible");
+        area_overlay.add_overlay(&zoom_box);
 
         let pages_b = gtk::ToggleButton::builder().label(crate::i18n::t("Pages").as_str()).active(true).build();
         let cols_b = gtk::ToggleButton::builder().label(crate::i18n::t("Columns").as_str()).group(&pages_b).build();
@@ -385,14 +316,17 @@ impl VerseMap {
         lay_box.add_css_class("linked");
         lay_box.append(&pages_b);
         lay_box.append(&cols_b);
-        hb.pack_end(&lay_box);
-        let narrow_hide = [zoom_box.clone().upcast::<gtk::Widget>(), search.clone().upcast(), lay_box.clone().upcast()];
-        hb.pack_end(&views);
+        guide.row("The books", &lay_box);
+        guide.row("Words from", &ver_dd);
+        guide.change.append(&there);
+        guide.row("All cross-references, faintly", &bg_sw);
+        let narrow_hide = [search.clone().upcast::<gtk::Widget>()];
         let v = Rc::new(VerseMap {
             ctx: ctx.clone(),
             root,
             area,
-            groups_key: groups_key.clone(),
+            #[cfg(test)]
+            guide: guide.clone(),
             search,
             info,
             accent,
@@ -409,17 +343,6 @@ impl VerseMap {
             ver_dd: ver_dd.clone(),
             ver_names: RefCell::new(vec![]),
             ver_filling: Cell::new(false),
-            theme_src,
-            theme_srcs: RefCell::new(vec![]),
-            theme_find,
-            theme_list,
-            theme_model,
-            binding_row: Cell::new(false),
-            theme_keys: RefCell::new(vec![]),
-            theme_empty,
-            own_list,
-            own: RefCell::new(vec![]),
-            own_status,
             columns: Cell::new(false),
             themes: RefCell::new(vec![]),
             word: RefCell::new(HashSet::new()),
@@ -430,11 +353,12 @@ impl VerseMap {
             narrow_hide,
             hide_unlinked: Cell::new(false),
             zoom_hint: zoom_hint.clone(),
-            on_box,
             picked_wire: Cell::new(None),
             legend,
-            about,
-            dl_status,
+            picker: picker.clone(),
+            side: side.clone(),
+            turned: Cell::new(false),
+            lines,
             me: RefCell::new(Weak::new()),
             suggest: RefCell::default(),
             snap: RefCell::new(None),
@@ -444,28 +368,13 @@ impl VerseMap {
             renders: Cell::new(0),
         });
         *v.me.borrow_mut() = Rc::downgrade(&v);
-        v.wire_theme_rows();
         v.update_zoom_hint();
-        {
-            let w = Rc::downgrade(&v);
-            own_new.connect_clicked(move |b| {
-                if let Some(v) = w.upgrade() {
-                    v.new_theme_dialog(b.upcast_ref());
-                }
-            });
-            let w = Rc::downgrade(&v);
-            own_import.connect_clicked(move |b| {
-                if let Some(v) = w.upgrade() {
-                    v.import_dialog(b.upcast_ref());
-                }
-            });
-        }
-        v.fill_own();
+        let host: Rc<dyn crate::theme_picker::Host> = v.clone();
+        picker.set_host(Rc::downgrade(&host));
         // a new colour set from Preferences: draw again in it
         let w = Rc::downgrade(&v);
         ctx.on_colours(move || {
             if let Some(v) = w.upgrade() {
-                v.groups_key.set_markup(&groups_markup());
                 v.area.queue_draw();
             }
         });
@@ -527,18 +436,6 @@ impl VerseMap {
                 v.set_columns(b.is_active());
             }
         });
-        let w = Rc::downgrade(&v);
-        v.theme_src.connect_selected_notify(move |_| {
-            if let Some(v) = w.upgrade() {
-                v.fill_themes();
-            }
-        });
-        let w = Rc::downgrade(&v);
-        v.theme_find.connect_search_changed(move |_| {
-            if let Some(v) = w.upgrade() {
-                v.fill_themes();
-            }
-        });
         {
             let w = Rc::downgrade(&v);
             hide_sw.connect_active_notify(move |sw| {
@@ -564,15 +461,6 @@ impl VerseMap {
                 v.recompute();
             });
         }
-        for (b, name) in dl_buttons {
-            let w = Rc::downgrade(&v);
-            b.connect_clicked(move |b| {
-                if let Some(v) = w.upgrade() {
-                    b.set_sensitive(false);
-                    v.download_topical(name, b.clone());
-                }
-            });
-        }
         v.connect_input();
         v
     }
@@ -585,97 +473,6 @@ impl VerseMap {
         self.reset();
     }
 
-    /// The installed topical indexes in the source menu.
-    fn fill_sources(&self) {
-        let srcs = topical_sources(&self.ctx.lib());
-        let labels: Vec<String> = srcs.iter().map(|m| m.description().to_string()).collect();
-        let lab: Vec<&str> = labels.iter().map(|s| s.as_str()).collect();
-        self.theme_src.set_model(Some(&gtk::StringList::new(&lab)));
-        let none = srcs.is_empty();
-        // offer each index not yet installed, even once you have the other
-        let have: Vec<String> = srcs.iter().map(|m| m.name.clone()).collect();
-        let offer = indexes_to_offer(&have);
-        let mut missing = 0;
-        let mut c = self.theme_empty.first_child();
-        while let Some(w) = c {
-            if w.is::<gtk::Button>() {
-                let want = offer.contains(&w.widget_name().as_str());
-                w.set_visible(want);
-                missing += usize::from(want);
-            } else if w.widget_name() == "note" {
-                w.set_visible(none);
-            }
-            c = w.next_sibling();
-        }
-        *self.theme_srcs.borrow_mut() = srcs;
-        self.theme_empty.set_visible(none || missing > 0);
-        self.theme_src.set_visible(!none);
-        self.theme_find.set_visible(!none);
-        self.fill_themes();
-    }
-
-    /// The chosen source's topics, filtered by the search.
-    fn fill_themes(&self) {
-        let Some(m) = self.theme_srcs.borrow().get(self.theme_src.selected() as usize).cloned() else {
-            self.theme_model.splice(0, self.theme_model.n_items(), &[]);
-            self.theme_keys.borrow_mut().clear();
-            return;
-        };
-        let Some(ld) = m.ld() else { return };
-        let q = self.theme_find.text().to_lowercase();
-        // every topic, however many: the list builds only the rows on screen
-        let keys: Vec<String> = ld.keys().filter(|k| q.is_empty() || k.to_lowercase().contains(&q)).map(String::from).collect();
-        let refs: Vec<&str> = keys.iter().map(|k| k.as_str()).collect();
-        self.theme_model.splice(0, self.theme_model.n_items(), &refs);
-        self.about.set_markup(&format!("<b>{}</b>\n{}", glib::markup_escape_text(&m.description()), glib::markup_escape_text(&about_source(&m))));
-        *self.theme_keys.borrow_mut() = keys;
-    }
-
-    /// The topic rows: a check box each, ticked when that topic is on the map.
-    fn wire_theme_rows(&self) {
-        let Some(f) = self.theme_list.factory().and_downcast::<gtk::SignalListItemFactory>() else { return };
-        let w = self.me.borrow().clone();
-        f.connect_setup(move |_, item| {
-            let Some(item) = item.downcast_ref::<gtk::ListItem>() else { return };
-            let cb = gtk::CheckButton::new();
-            let w = w.clone();
-            cb.connect_toggled(move |cb| {
-                let Some(v) = w.upgrade() else { return };
-                if v.binding_row.get() {
-                    return;
-                }
-                v.toggle_theme(&cb.widget_name(), cb.is_active());
-            });
-            item.set_child(Some(&cb));
-        });
-        let w = self.me.borrow().clone();
-        f.connect_bind(move |_, item| {
-            let (Some(item), Some(v)) = (item.downcast_ref::<gtk::ListItem>(), w.upgrade()) else { return };
-            let (Some(cb), Some(key)) = (item.child().and_downcast::<gtk::CheckButton>(), item.item().and_downcast::<gtk::StringObject>()) else { return };
-            let key = key.string().to_string();
-            let source = v.theme_srcs.borrow().get(v.theme_src.selected() as usize).map(|m| m.description().to_string()).unwrap_or_default();
-            let on = v.themes.borrow().iter().any(|t| t.key == key && t.source == source);
-            v.binding_row.set(true);
-            cb.set_label(Some(&key));
-            cb.set_widget_name(&key);
-            cb.set_active(on);
-            v.binding_row.set(false);
-        });
-    }
-
-    /// Switch a topic on or off; each theme on takes its own colour.
-    fn toggle_theme(&self, key: &str, on: bool) {
-        let Some(m) = self.theme_srcs.borrow().get(self.theme_src.selected() as usize).cloned() else { return };
-        let source = m.description().to_string();
-        self.themes.borrow_mut().retain(|t| !(t.key == key && t.source == source));
-        if on {
-            let Some((_, raw)) = m.ld().and_then(|ld| ld.get(key)) else { return };
-            let verses = mark_refs(&self.chapters.borrow(), &theme_refs(&raw, m.source_type()));
-            self.themes.borrow_mut().push(Theme { key: key.to_string(), source, verses });
-        }
-        self.recompute();
-    }
-
     /// "100% · scroll to zoom in to the words", in the map's corner.
     fn update_zoom_hint(&self) {
         let pct = (self.zoom.get() * 100.0).round() as i64;
@@ -683,213 +480,39 @@ impl VerseMap {
         self.zoom_hint.set_text(&format!("{pct}% · {how}"));
     }
 
-    /// The chips for what's on: colour, name and count, and × to switch it off.
-    fn fill_on_box(&self) {
-        while let Some(c) = self.on_box.first_child() {
-            self.on_box.remove(&c);
+    /// The themes' verses in the panel, each with what it's joined to; a press
+    /// reads it there.
+    fn fill_lines(&self) {
+        while let Some(c) = self.lines.first_child() {
+            self.lines.remove(&c);
         }
-        let themes: Vec<(String, String, usize)> = self.themes.borrow().iter().map(|t| (t.key.clone(), t.source.clone(), t.verses.len())).collect();
-        for (i, (key, source, n)) in themes.iter().enumerate() {
-            let (r, g, b) = crate::colours::themes()[i % 6];
-            // a compact row: the colour, the whole name with its count, and ×
-            let chip = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-            chip.set_margin_start(8);
-            chip.set_margin_end(2);
-            let dot = gtk::Label::new(None);
-            dot.set_markup(&format!("<span foreground=\"#{:02x}{:02x}{:02x}\">●</span>", (r * 255.0) as u8, (g * 255.0) as u8, (b * 255.0) as u8));
-            let name = gtk::Label::builder().label(format!("{key} · {n}")).xalign(0.0).hexpand(true).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).max_width_chars(1).build();
-            if source == OWN {
-                name.set_tooltip_text(Some(crate::i18n::t("your list").as_str()));
+        let mut to: std::collections::BTreeMap<(u16, u16), Vec<(u16, u16)>> = self.marked.borrow().iter().map(|v| (*v, vec![])).collect();
+        for l in links_between(&self.links.borrow(), &self.marked.borrow()) {
+            to.entry((l[0], l[1])).or_default().push((l[2], l[3]));
+            to.entry((l[2], l[3])).or_default().push((l[0], l[1]));
+        }
+        for ((c, v), t) in to.iter().take(MOST_LINES) {
+            let b = gtk::Box::new(gtk::Orientation::Vertical, 2);
+            b.append(&gtk::Label::builder().label(self.ref_name(*c, *v)).xalign(0.0).css_classes(["heading"]).build());
+            if !t.is_empty() {
+                let some: Vec<String> = t.iter().take(4).map(|(c, v)| self.ref_name(*c, *v)).collect();
+                let more = if t.len() > 4 { format!(", +{}", t.len() - 4) } else { String::new() };
+                b.append(&gtk::Label::builder().label(format!("↔ {}{more}", some.join(", "))).xalign(0.0).wrap(true).max_width_chars(30).css_classes(["caption", "dim-label"]).build());
             }
-            let x = gtk::Button::builder().icon_name("window-close-symbolic").css_classes(["flat", "circular"]).tooltip_text(crate::i18n::t("Take off the map").as_str()).build();
-            chip.append(&dot);
-            chip.append(&name);
-            chip.append(&x);
-            let (w, key, source) = (self.me.borrow().clone(), key.clone(), source.clone());
-            x.connect_clicked(move |_| {
-                let (w, key, source) = (w.clone(), key.clone(), source.clone());
-                // the chips are rebuilt, so not from inside the button's own handler
-                glib::idle_add_local_once(move || {
+            self.lines.append(&b);
+            let Some(r) = self.chapters.borrow().get(*c as usize).map(|(b, n, _)| bible_core::Ref::new(b, *n, *v)) else { continue };
+            if let Some(row) = self.lines.last_child().and_downcast::<gtk::ListBoxRow>() {
+                let w = self.me.borrow().clone();
+                row.connect_activate(move |_| {
                     if let Some(v) = w.upgrade() {
-                        v.theme_off(&key, &source);
+                        v.ctx.open_ref(&r);
                     }
                 });
-            });
-            self.on_box.append(&chip);
-        }
-        self.on_box.set_visible(!themes.is_empty());
-    }
-
-    /// Switch one theme off, from wherever it came, and untick it in the lists.
-    fn theme_off(&self, key: &str, source: &str) {
-        self.themes.borrow_mut().retain(|t| !(t.key == key && t.source == source));
-        self.recompute();
-        self.fill_themes();
-        self.fill_own();
-    }
-
-    /// The reader's saved themes, each with a switch, share and delete.
-    fn fill_own(&self) {
-        while let Some(c) = self.own_list.first_child() {
-            self.own_list.remove(&c);
-        }
-        let own = load_themes();
-        for t in &own {
-            let row = gtk::Box::new(gtk::Orientation::Horizontal, 4);
-            let on = self.themes.borrow().iter().any(|x| x.key == t.name && x.source == OWN);
-            let cb = gtk::CheckButton::builder().label(format!("{} · {}", t.name, t.refs.len())).active(on).hexpand(true).build();
-            if !t.source.is_empty() {
-                cb.set_tooltip_text(Some(&t.source));
             }
-            let share = gtk::Button::builder().icon_name("document-save-as-symbolic").tooltip_text(crate::i18n::t("Save a copy to share").as_str()).css_classes(["flat"]).build();
-            let del = gtk::Button::builder().icon_name("user-trash-symbolic").tooltip_text(crate::i18n::t("Delete").as_str()).css_classes(["flat"]).build();
-            row.append(&cb);
-            row.append(&share);
-            row.append(&del);
-            let (w, th) = (self.me.borrow().clone(), t.clone());
-            cb.connect_toggled(move |cb| {
-                if let Some(v) = w.upgrade() {
-                    v.toggle_own(&th, cb.is_active());
-                }
-            });
-            let (w, th) = (self.me.borrow().clone(), t.clone());
-            share.connect_clicked(move |b| {
-                if let Some(v) = w.upgrade() {
-                    v.export_dialog(b.upcast_ref(), &th);
-                }
-            });
-            let (w, th) = (self.me.borrow().clone(), t.clone());
-            del.connect_clicked(move |_| {
-                let (w, th) = (w.clone(), th.clone());
-                // the list is rebuilt, so not from inside the button's own handler
-                glib::idle_add_local_once(move || {
-                    if let Some(v) = w.upgrade() {
-                        v.delete_own(&th);
-                    }
-                });
-            });
-            self.own_list.append(&row);
         }
-        self.own_list.set_visible(!own.is_empty());
-        *self.own.borrow_mut() = own;
-    }
-
-    /// Switch one of the reader's themes on or off on the map.
-    fn toggle_own(&self, t: &OwnTheme, on: bool) {
-        self.themes.borrow_mut().retain(|x| !(x.key == t.name && x.source == OWN));
-        if on {
-            let verses = mark_refs(&self.chapters.borrow(), &t.verses());
-            self.themes.borrow_mut().push(Theme { key: t.name.clone(), source: OWN.into(), verses });
+        if to.len() > MOST_LINES {
+            self.lines.append(&gtk::Label::builder().label(crate::i18n::t("and {n} more").replace("{n}", &(to.len() - MOST_LINES).to_string())).xalign(0.0).css_classes(["dim-label"]).build());
         }
-        self.recompute();
-    }
-
-    /// Save a theme (replacing one of the same name), list it and show it.
-    fn add_own(&self, t: OwnTheme) -> Result<(), String> {
-        if t.name.trim().is_empty() {
-            return Err(crate::i18n::t("Give the theme a name."));
-        }
-        if t.refs.is_empty() {
-            return Err(crate::i18n::t("No verses found. Write them like Ps 82:1 or John 3:16."));
-        }
-        save_theme(&t).map_err(|e| e.to_string())?;
-        self.toggle_own(&t, true);
-        self.fill_own();
-        self.own_status.set_text(&format!("{} · {}", t.name, crate::i18n::t("saved")));
-        Ok(())
-    }
-
-    /// Read a shared .json theme and add it.
-    fn import_file(&self, path: &std::path::Path) -> Result<OwnTheme, String> {
-        let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
-        let t = OwnTheme::from_json(&text)?;
-        self.add_own(t.clone())?;
-        Ok(t)
-    }
-
-    /// Take a theme off the map and out of the list.
-    fn delete_own(&self, t: &OwnTheme) {
-        let _ = delete_theme(t);
-        self.themes.borrow_mut().retain(|x| !(x.key == t.name && x.source == OWN));
-        self.fill_own();
-        self.recompute();
-    }
-
-    fn new_theme_dialog(&self, parent: &gtk::Widget) {
-        let name = gtk::Entry::builder().placeholder_text(crate::i18n::t("Divine council").as_str()).build();
-        let source = gtk::Entry::builder().placeholder_text(crate::i18n::t("Where it comes from (optional)").as_str()).build();
-        let refs = gtk::TextView::builder().wrap_mode(gtk::WrapMode::WordChar).monospace(true).top_margin(6).bottom_margin(6).left_margin(6).right_margin(6).build();
-        let refs_sc = gtk::ScrolledWindow::builder().child(&refs).min_content_height(120).css_classes(["card"]).build();
-        let count = gtk::Label::builder().xalign(0.0).css_classes(["dim-label", "caption"]).label(crate::i18n::t("Verses, like Ps 82:1, Deut 32:8-9").as_str()).build();
-        let body = gtk::Box::new(gtk::Orientation::Vertical, 8);
-        for w in [name.clone().upcast::<gtk::Widget>(), source.clone().upcast(), refs_sc.upcast(), count.clone().upcast()] {
-            body.append(&w);
-        }
-        let d = adw::AlertDialog::new(Some(crate::i18n::t("New theme").as_str()), None);
-        d.set_extra_child(Some(&body));
-        d.add_response("cancel", crate::i18n::t("Cancel").as_str());
-        d.add_response("add", crate::i18n::t("Add theme").as_str());
-        d.set_response_appearance("add", adw::ResponseAppearance::Suggested);
-        d.set_response_enabled("add", false);
-        let check = {
-            let (d, name, refs, count) = (d.clone(), name.clone(), refs.clone(), count.clone());
-            move || {
-                let b = refs.buffer();
-                let n = OwnTheme::parse_refs(&b.text(&b.start_iter(), &b.end_iter(), false)).len();
-                count.set_text(&own_count_text(n));
-                d.set_response_enabled("add", n > 0 && !name.text().trim().is_empty());
-            }
-        };
-        let c = check.clone();
-        refs.buffer().connect_changed(move |_| c());
-        name.connect_changed(move |_| check());
-        let w = self.me.borrow().clone();
-        d.connect_response(Some("add"), move |_, _| {
-            let Some(v) = w.upgrade() else { return };
-            let b = refs.buffer();
-            let t = OwnTheme { name: name.text().trim().to_string(), source: source.text().trim().to_string(), refs: OwnTheme::parse_refs(&b.text(&b.start_iter(), &b.end_iter(), false)) };
-            if let Err(e) = v.add_own(t) {
-                v.own_status.set_text(&e);
-            }
-        });
-        d.present(Some(parent));
-    }
-
-    fn json_filter() -> gio::ListStore {
-        let f = gtk::FileFilter::new();
-        f.set_name(Some(crate::i18n::t("Themes (.json)").as_str()));
-        f.add_pattern("*.json");
-        let l = gio::ListStore::new::<gtk::FileFilter>();
-        l.append(&f);
-        l
-    }
-
-    fn import_dialog(&self, parent: &gtk::Widget) {
-        let dlg = gtk::FileDialog::builder().title(crate::i18n::t("Import a theme").as_str()).filters(&Self::json_filter()).build();
-        let win = parent.root().and_downcast::<gtk::Window>();
-        let w = self.me.borrow().clone();
-        dlg.open(win.as_ref(), gio::Cancellable::NONE, move |r| {
-            let (Ok(f), Some(v)) = (r, w.upgrade()) else { return };
-            let Some(p) = f.path() else { return };
-            if let Err(e) = v.import_file(&p) {
-                v.own_status.set_text(&format!("{}: {e}", crate::i18n::t("Couldn't import")));
-            }
-        });
-    }
-
-    fn export_dialog(&self, parent: &gtk::Widget, t: &OwnTheme) {
-        let file = save_name(&t.name);
-        let dlg = gtk::FileDialog::builder().title(crate::i18n::t("Save a copy to share").as_str()).initial_name(file.as_str()).filters(&Self::json_filter()).build();
-        let win = parent.root().and_downcast::<gtk::Window>();
-        let (w, t) = (self.me.borrow().clone(), t.clone());
-        dlg.save(win.as_ref(), gio::Cancellable::NONE, move |r| {
-            let (Ok(f), Some(v)) = (r, w.upgrade()) else { return };
-            let Some(p) = f.path() else { return };
-            match std::fs::write(&p, t.to_json()) {
-                Ok(()) => v.own_status.set_text(&format!("{} {}", crate::i18n::t("Saved to"), p.display())),
-                Err(e) => v.own_status.set_text(&e.to_string()),
-            }
-        });
     }
 
     /// The marked verses (themes and the word search), their colours, the
@@ -928,35 +551,21 @@ impl VerseMap {
         }
         self.legend.set_markup(&parts.join("    "));
         self.legend.set_visible(!parts.is_empty());
-        self.fill_on_box();
+        // the panel turns to what shows, and back when nothing does
+        self.fill_lines();
+        self.picker.refresh();
+        let to = if self.marked.borrow().is_empty() { "about" } else { "themes" };
+        if (to == "themes") != self.turned.get() {
+            self.turned.set(to == "themes");
+            let s = self.side.downgrade();
+            self.picker.when_closed(move || {
+                if let Some(s) = s.upgrade() {
+                    s.set_visible_child_name(to);
+                }
+            });
+        }
         self.describe();
         self.redraw();
-    }
-
-    /// Fetch a topical index from CrossWire and install it, off the main thread.
-    fn download_topical(&self, name: &'static str, asked: gtk::Button) {
-        self.dl_status.set_text(&crate::i18n::t("Downloading…"));
-        let w = self.me.borrow().clone();
-        glib::spawn_future_local(async move {
-            let res = gio::spawn_blocking(move || crate::jobs::run(&format!("module:{name}"), name, "view-list-bullet-symbolic", None, || -> Result<(), String> {
-                let src = bible_sword::install::default_sources().into_iter().next().ok_or("no source")?;
-                let cat = bible_sword::install::fetch_catalogue(&src).map_err(|e| e.to_string())?;
-                let m = cat.iter().find(|m| m.name() == name).ok_or_else(|| format!("{name} isn't in the catalogue"))?;
-                bible_sword::install::install(m, |_, _| {}).map(|_| ()).map_err(|e| e.to_string())
-            }))
-            .await;
-            asked.set_sensitive(true); // to try again
-            let Some(v) = w.upgrade() else { return };
-            match res {
-                Ok(Ok(())) => {
-                    v.dl_status.set_text("");
-                    v.ctx.rescan();
-                    v.fill_sources();
-                }
-                Ok(Err(e)) => v.dl_status.set_text(&crate::ctx::download_error(&e.to_string())),
-                Err(_) => v.dl_status.set_text(&crate::i18n::t("Couldn't download.")),
-            }
-        });
     }
 
     /// The installed Bibles in the version menu, the reading one chosen.
@@ -1195,8 +804,6 @@ impl VerseMap {
         if !self.themes.borrow().is_empty() {
             self.themes.borrow_mut().clear();
             self.recompute();
-            self.fill_themes();
-            self.fill_own();
         }
         let own = |c: u16| (from..=to).contains(&c);
         let wires: Vec<VLink> = links_of_range(&self.links.borrow(), from, to).into_iter().filter(|l| !(own(l[0]) && own(l[2]))).collect();
@@ -1366,6 +973,20 @@ impl VerseMap {
         let marked = self.marked.borrow();
         let pango_ctx = pangocairo::functions::create_context(cr);
         let linked = self.linked_blocks();
+        // a light square behind each part of the Bible, in columns
+        if self.columns.get() {
+            let mut i = 0;
+            while i < blocks.len() {
+                let g = group_of(&blocks[i].book);
+                let end = blocks[i..].iter().position(|b| group_of(&b.book) != g).map_or(blocks.len(), |n| i + n);
+                let (a, z) = (&blocks[i], &blocks[end - 1]);
+                let tall = blocks[i..end].iter().map(|b| b.h).fold(0.0, f64::max);
+                cr.set_source_rgba(fg.red() as f64, fg.green() as f64, fg.blue() as f64, 0.06);
+                cr.rectangle(sx(a.x) - 1.0, sy(a.y) - 3.0, (z.x + z.w - a.x) * s + 2.0, tall * s + 34.0);
+                let _ = cr.fill();
+                i = end;
+            }
+        }
         for (bi, b) in blocks.iter().enumerate() {
             // only what's on screen
             if b.x > vx1 || b.x + b.w < vx0 || b.y > vy1 || b.y + b.h < vy0 {
@@ -1396,10 +1017,19 @@ impl VerseMap {
                 // narrow books: the short name runs up the block
                 cr.save().ok();
                 cr.set_source_rgba(fg.red() as f64, fg.green() as f64, fg.blue() as f64, 0.9);
-                cr.set_font_size((bw - 2.0).min(11.0));
-                cr.move_to(x + bw / 2.0 + (bw - 2.0).min(11.0) / 3.0, y + bh - 4.0);
-                cr.rotate(-std::f64::consts::FRAC_PI_2);
-                let _ = cr.show_text(&b.book);
+                let fs = (bw - 2.0).min(11.0);
+                cr.set_font_size(fs);
+                let long = cr.text_extents(&b.book).map(|e| e.width()).unwrap_or(0.0);
+                if long + 8.0 <= bh {
+                    cr.move_to(x + bw / 2.0 + fs / 3.0, y + bh - 4.0);
+                    cr.rotate(-std::f64::consts::FRAC_PI_2);
+                    let _ = cr.show_text(&b.book);
+                } else if self.columns.get() {
+                    // a column shorter than its name: under it, not out of its top
+                    cr.move_to(x + bw / 2.0 - fs / 3.0, y + bh + 4.0);
+                    cr.rotate(std::f64::consts::FRAC_PI_2);
+                    let _ = cr.show_text(&b.book);
+                }
                 cr.restore().ok();
             }
             // the text: grey lines from afar, the words when a cell is big enough
@@ -1459,18 +1089,28 @@ impl VerseMap {
             }
             let _ = cr.stroke();
         }
-        // group titles over the columns
+        // group titles over the columns, clear of each other: "Acts" and
+        // "Letters" ran together, and "Revelation" off the edge
         if self.columns.get() {
+            cr.set_source_rgba(fg.red() as f64, fg.green() as f64, fg.blue() as f64, 0.95);
+            cr.set_font_size(13.0);
+            let mut starts: Vec<(f64, String, f64)> = vec![];
             let mut last = "";
+            let mut y = 0.0;
             for b in blocks.iter() {
                 let g = group_of(&b.book);
                 if g != last && b.x >= vx0 - 50.0 && b.x <= vx1 {
-                    cr.set_source_rgba(fg.red() as f64, fg.green() as f64, fg.blue() as f64, 0.95);
-                    cr.set_font_size(13.0);
-                    cr.move_to(sx(b.x), sy(b.y) - 6.0);
-                    let _ = cr.show_text(g);
+                    let name = crate::i18n::t(g);
+                    let wide = cr.text_extents(&name).map(|e| e.width()).unwrap_or(60.0);
+                    starts.push((sx(b.x), name, wide));
+                    y = sy(b.y);
                 }
                 last = g;
+            }
+            let at: Vec<(f64, f64)> = starts.iter().map(|(x, _, w)| (*x, *w)).collect();
+            for ((x, row), (_, name, _)) in title_places(&at, w).into_iter().zip(&starts) {
+                cr.move_to(x, y - 6.0 - 16.0 * row as f64);
+                let _ = cr.show_text(name);
             }
         }
         // threads, in the accent colour
@@ -1526,8 +1166,10 @@ impl Section for VerseMap {
         "versemap"
     }
     fn set_narrow(&self, on: bool) {
-        // a narrow header: no search box, no zoom buttons (scroll and pinch
-        // still zoom, and the corner says so), no Pages/Columns switch
+        // a narrow header: no search box; the panel opens when asked for
+        if let Some(h) = crate::ctx::find_named(self.root.upcast_ref(), "versemap-help").and_downcast::<gtk::ToggleButton>() {
+            h.set_active(!on);
+        }
         for w in &self.narrow_hide {
             w.set_visible(!on);
         }
@@ -1543,7 +1185,7 @@ impl Section for VerseMap {
     }
     fn shown(&self) {
         self.fill_versions();
-        self.fill_sources();
+        self.picker.fill();
         self.load();
     }
     /// Opened from the cross-reference views' menu, not the sidebar.
@@ -1558,6 +1200,8 @@ impl Section for VerseMap {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::versemap_data::{load_themes, OwnTheme};
+    use crate::theme_picker::Host;
     use crate::testutil::{gtk_test, in_window, pump};
 
     fn map() -> Option<Rc<VerseMap>> {
@@ -1652,7 +1296,7 @@ mod tests {
         gtk_test(|| {
             let v = VerseMap::new(&crate::testutil::ctx());
             assert!(!v.in_sidebar());
-            assert!(crate::testutil::button(v.root.upcast_ref(), "Back to the other").is_some());
+            assert!(crate::testutil::find_named(v.root.upcast_ref(), "drawing-switch").is_some());
         });
     }
 
@@ -1676,11 +1320,11 @@ mod tests {
     fn without_a_topical_index_themes_point_to_downloads() {
         gtk_test(|| {
             let v = VerseMap::new(&crate::testutil::ctx());
-            v.fill_sources();
-            if v.theme_srcs.borrow().is_empty() {
-                assert!(v.theme_empty.is_visible());
-                assert!(crate::testutil::button(v.theme_empty.upcast_ref(), "Download Nave").is_some());
-                assert!(crate::testutil::button(v.theme_empty.upcast_ref(), "Download Torrey").is_none(), "Torrey's isn't offered");
+            v.picker.fill_sources();
+            if v.picker.srcs.borrow().is_empty() {
+                assert!(v.picker.empty.get_visible());
+                assert!(crate::testutil::button(v.picker.empty.upcast_ref(), "Download Nave").is_some());
+                assert!(crate::testutil::button(v.picker.empty.upcast_ref(), "Download Torrey").is_none(), "Torrey's isn't offered");
             }
         });
     }
@@ -1693,19 +1337,19 @@ mod tests {
             let v = VerseMap::new(&ctx);
             let (links, _) = load_or_compute(&m);
             v.set_data(chapters(&m), links);
-            v.fill_sources();
-            let i = v.theme_srcs.borrow().iter().position(|m| m.name == "TestNave").expect("the test index is offered");
-            v.theme_src.set_selected(i as u32);
-            v.theme_find.set_text("trin");
-            v.fill_themes();
-            assert_eq!(v.theme_keys.borrow().as_slice(), ["TRINITY"]);
-            v.toggle_theme("TRINITY", true);
+            v.picker.fill_sources();
+            let i = v.picker.srcs.borrow().iter().position(|m| m.name == "TestNave").expect("the test index is offered");
+            v.picker.src.set_selected(i as u32);
+            v.picker.find.set_text("trin");
+            v.picker.fill_topics();
+            assert_eq!(v.picker.keys.borrow().as_slice(), ["TRINITY"]);
+            v.picker.toggle_topic("TRINITY", true);
             assert_eq!(v.marked.borrow().len(), 3, "Gen 1:26, Matt 28:19, 2 Cor 13:14");
             assert!(v.legend.text().contains("TRINITY · 3"), "{}", v.legend.text());
             assert!(v.info.text().contains("Test Topical Bible"), "{}", v.info.text());
-            assert!(v.about.text().contains("Test Topical Bible"));
+            assert!(v.picker.about.text().contains("Test Topical Bible"));
             // a second theme takes the next colour
-            v.toggle_theme("ANGELS", true);
+            v.picker.toggle_topic("ANGELS", true);
             assert_eq!(v.themes.borrow().len(), 2);
             let colours: std::collections::BTreeSet<usize> = v.colour_of.borrow().values().copied().collect();
             assert_eq!(colours.len(), 2);
@@ -1713,12 +1357,25 @@ mod tests {
             v.threads_on.set(false);
             v.recompute();
             assert!(v.wires.borrow().is_empty());
-            v.toggle_theme("TRINITY", false);
+            v.picker.toggle_topic("TRINITY", false);
             assert_eq!(v.themes.borrow().len(), 1);
             v.bg_on.set(true);
             v.set_columns(true);
             paint(&v);
         });
+    }
+
+    /// The owner's picture: "ActsLetters", and "Revelation" cut at the edge.
+    #[test]
+    fn titles_over_the_columns_keep_apart_and_in() {
+        let at = [(0.0, 30.0), (100.0, 50.0), (140.0, 30.0), (160.0, 50.0), (380.0, 80.0)];
+        let p = title_places(&at, 400.0);
+        assert_eq!(p[4].0, 316.0, "kept in from the edge");
+        for (i, a) in p.iter().enumerate() {
+            for (j, b) in p.iter().enumerate().skip(i + 1) {
+                assert!(a.1 != b.1 || a.0 + at[i].1 < b.0, "{i} and {j}: {p:?}");
+            }
+        }
     }
 
     #[test]
@@ -1755,10 +1412,10 @@ mod tests {
             let ctx = crate::testutil::ctx();
             ctx.set_colour_set(crate::colours::SAFE);
             let v = VerseMap::new(&ctx);
-            let law = |v: &VerseMap| v.groups_key.text().contains("Law") && v.groups_key.label().contains(&crate::colours::css(crate::colours::group("Law")));
-            assert!(v.groups_key.label().contains("#e69f00"), "{}", v.groups_key.label());
+            let law = |v: &VerseMap| v.guide.parts.text().contains("Law") && v.guide.parts.label().contains(&crate::colours::css(crate::colours::group("Law")));
+            assert!(v.guide.parts.label().contains("#e69f00"), "{}", v.guide.parts.label());
             ctx.set_colour_set(crate::colours::CLASSIC_SET);
-            assert!(law(&v) && !v.groups_key.label().contains("#e69f00"), "redrawn in the classic set: {}", v.groups_key.label());
+            assert!(law(&v) && !v.guide.parts.label().contains("#e69f00"), "redrawn in the classic set: {}", v.guide.parts.label());
             ctx.set_colour_set(crate::colours::SAFE);
             assert!(law(&v));
         });
@@ -1811,9 +1468,9 @@ mod tests {
         gtk_test(|| {
             crate::versemap_data::fresh_themes("with_no_themes_of_your_own_the_panel_says_how_to_start");
             let v = VerseMap::new(&crate::testutil::ctx());
-            assert!(v.own.borrow().is_empty());
-            assert!(!v.own_list.is_visible());
-            assert!(v.own_status.text().contains(".json"));
+            assert!(v.picker.own.borrow().is_empty());
+            assert!(!v.picker.own_list.get_visible());
+            assert!(v.picker.said.text().contains(".json"));
         });
     }
 
@@ -1822,10 +1479,10 @@ mod tests {
         gtk_test(|| {
             crate::versemap_data::fresh_themes("a_theme_you_make_is_saved_listed_and_marked");
             let Some((_ctx, v)) = map_with_bible() else { return };
-            v.add_own(council()).expect("saved");
-            assert_eq!(v.own.borrow().len(), 1);
-            assert!(v.own_list.is_visible());
-            assert!(crate::testutil::has_text(v.own_list.upcast_ref(), "Divine council · 3"));
+            v.picker.add_own(council()).expect("saved");
+            assert_eq!(v.picker.own.borrow().len(), 1);
+            assert!(v.picker.own_list.get_visible());
+            assert!(crate::testutil::has_text(v.picker.own_list.upcast_ref(), "Divine council · 3"));
             assert_eq!(v.themes.borrow().len(), 1);
             assert_eq!(v.themes.borrow()[0].source, OWN);
             assert!(v.legend.text().contains("Divine council (your list)"), "{}", v.legend.text());
@@ -1833,7 +1490,7 @@ mod tests {
             // it's on disk, and comes back for a new map
             assert_eq!(load_themes(), vec![council()]);
             let again = VerseMap::new(&crate::testutil::ctx());
-            assert_eq!(again.own.borrow().len(), 1);
+            assert_eq!(again.picker.own.borrow().len(), 1);
             paint(&v);
         });
     }
@@ -1845,10 +1502,10 @@ mod tests {
             let v = VerseMap::new(&crate::testutil::ctx());
             let mut t = council();
             t.name = "  ".into();
-            assert!(v.add_own(t).is_err());
+            assert!(v.picker.add_own(t).is_err());
             let mut t = council();
             t.refs.clear();
-            assert!(v.add_own(t).unwrap_err().contains("No verses"));
+            assert!(v.picker.add_own(t).unwrap_err().contains("No verses"));
             assert!(load_themes().is_empty(), "nothing saved");
         });
     }
@@ -1858,11 +1515,11 @@ mod tests {
         gtk_test(|| {
             crate::versemap_data::fresh_themes("saving_under_the_same_name_replaces_the_theme");
             let v = VerseMap::new(&crate::testutil::ctx());
-            v.add_own(council()).unwrap();
+            v.picker.add_own(council()).unwrap();
             let mut t = council();
             t.refs = OwnTheme::parse_refs("Job 1:6");
-            v.add_own(t.clone()).unwrap();
-            assert_eq!(v.own.borrow().as_slice(), [t]);
+            v.picker.add_own(t.clone()).unwrap();
+            assert_eq!(v.picker.own.borrow().as_slice(), [t]);
             assert_eq!(v.themes.borrow().len(), 1, "the old list is off the map");
         });
     }
@@ -1873,12 +1530,12 @@ mod tests {
             crate::versemap_data::fresh_themes("own_themes_switch_off_and_on_without_touching_index_topics");
             let Some((_ctx, v)) = map_with_bible() else { return };
             v.themes.borrow_mut().push(Theme { key: "Divine council".into(), source: "Some index".into(), verses: HashSet::new() });
-            v.add_own(council()).unwrap();
+            v.picker.add_own(council()).unwrap();
             assert_eq!(v.themes.borrow().len(), 2);
-            v.toggle_own(&council(), false);
+            v.picker.toggle_own(&council(), false);
             assert_eq!(v.themes.borrow().len(), 1);
             assert_eq!(v.themes.borrow()[0].source, "Some index", "the index topic of the same name stays");
-            v.toggle_own(&council(), true);
+            v.picker.toggle_own(&council(), true);
             assert_eq!(v.themes.borrow().len(), 2);
         });
     }
@@ -1891,16 +1548,16 @@ mod tests {
             let dir = scratch("import");
             let good = dir.path().join("council.json");
             std::fs::write(&good, council().to_json()).unwrap();
-            assert_eq!(v.import_file(&good).unwrap(), council());
-            assert_eq!(v.own.borrow().len(), 1);
+            assert_eq!(v.picker.import_file(&good).unwrap(), council());
+            assert_eq!(v.picker.own.borrow().len(), 1);
             let bad = dir.path().join("bad.json");
             std::fs::write(&bad, "{ not json").unwrap();
-            assert!(v.import_file(&bad).is_err());
+            assert!(v.picker.import_file(&bad).is_err());
             let empty = dir.path().join("empty.json");
             std::fs::write(&empty, r#"{"name":"x","refs":["nowhere"]}"#).unwrap();
-            assert!(v.import_file(&empty).is_err());
-            assert!(v.import_file(&dir.path().join("missing.json")).is_err());
-            assert_eq!(v.own.borrow().len(), 1, "only the good one was added");
+            assert!(v.picker.import_file(&empty).is_err());
+            assert!(v.picker.import_file(&dir.path().join("missing.json")).is_err());
+            assert_eq!(v.picker.own.borrow().len(), 1, "only the good one was added");
         });
     }
 
@@ -1912,7 +1569,7 @@ mod tests {
             let dir = scratch("hand");
             let p = dir.path().join("hand.json");
             std::fs::write(&p, r#"{"name":"Sons of God","refs":["Gen.6.2","Job.1.6","Job.38.7"]}"#).unwrap();
-            let t = v.import_file(&p).unwrap();
+            let t = v.picker.import_file(&p).unwrap();
             assert_eq!(t.source, "", "source is optional");
             assert_eq!(t.refs.len(), 3);
         });
@@ -1923,9 +1580,9 @@ mod tests {
         gtk_test(|| {
             crate::versemap_data::fresh_themes("deleting_a_theme_takes_it_off_the_map_and_the_disk");
             let Some((_ctx, v)) = map_with_bible() else { return };
-            v.add_own(council()).unwrap();
-            v.delete_own(&council());
-            assert!(v.own.borrow().is_empty());
+            v.picker.add_own(council()).unwrap();
+            v.picker.delete_own(&council());
+            assert!(v.picker.own.borrow().is_empty());
             assert!(v.themes.borrow().is_empty());
             assert!(v.marked.borrow().is_empty());
             assert!(!v.legend.is_visible());
@@ -1939,45 +1596,27 @@ mod tests {
             crate::versemap_data::fresh_themes("the_dialogs_open_without_trouble");
             let v = VerseMap::new(&crate::testutil::ctx());
             let win = crate::testutil::in_window(&v.root);
-            v.new_theme_dialog(v.root.upcast_ref());
+            v.picker.new_theme_dialog(v.root.upcast_ref());
             crate::testutil::pump();
             win.close();
         });
     }
 
-    #[test]
-    fn the_dialog_counts_what_it_reads() {
-        assert!(own_count_text(0).contains("No verses"));
-        assert_eq!(own_count_text(1), "1 verse found");
-        assert_eq!(own_count_text(4), "4 verses found");
-    }
-
-    #[test]
-    fn shared_files_get_a_plain_name() {
-        assert_eq!(save_name("Divine council"), "divine-council.json");
-        assert_eq!(save_name("  "), "theme.json");
-        assert_eq!(save_name("Sons of God!"), "sons-of-god.json");
-    }
 
 
-    #[test]
-    fn naves_is_offered_until_installed() {
-        assert_eq!(indexes_to_offer(&[]), ["Nave"]);
-        assert_eq!(indexes_to_offer(&["Easton".into()]), ["Nave"]);
-        assert!(indexes_to_offer(&["nave".into()]).is_empty());
-    }
+
 
     #[test]
     fn the_panel_shows_a_button_for_each_index_not_installed() {
         gtk_test(|| {
             let v = VerseMap::new(&crate::testutil::ctx_with_books());
-            v.fill_sources();
+            v.picker.fill_sources();
             // the test library has its own topical index, but not Nave's
-            assert!(!v.theme_srcs.borrow().is_empty());
-            assert!(v.theme_empty.is_visible(), "Nave's is still offered");
-            let nave = crate::testutil::button(v.theme_empty.upcast_ref(), "Download Nave").expect("Nave's button");
-            assert!(nave.is_visible());
-            assert!(crate::testutil::button(v.theme_empty.upcast_ref(), "Download Torrey").is_none());
+            assert!(!v.picker.srcs.borrow().is_empty());
+            assert!(v.picker.empty.get_visible(), "Nave's is still offered");
+            let nave = crate::testutil::button(v.picker.empty.upcast_ref(), "Download Nave").expect("Nave's button");
+            assert!(nave.get_visible());
+            assert!(crate::testutil::button(v.picker.empty.upcast_ref(), "Download Torrey").is_none());
         });
     }
 
@@ -1990,29 +1629,13 @@ mod tests {
             let a = asked.clone();
             ctx.set_show_xref_view(move |v| a.borrow_mut().push(v));
             let v = VerseMap::new(&ctx);
-            let views: Vec<gtk::DropDown> = {
-                fn walk(w: &gtk::Widget, out: &mut Vec<gtk::DropDown>) {
-                    if let Ok(d) = w.clone().downcast::<gtk::DropDown>() {
-                        out.push(d);
-                    }
-                    let mut c = w.first_child();
-                    while let Some(x) = c {
-                        walk(&x, out);
-                        c = x.next_sibling();
-                    }
-                }
-                let mut out = vec![];
-                walk(v.root.upcast_ref(), &mut out);
-                out.into_iter().filter(|d| d.model().is_some_and(|m| m.n_items() == crate::crossrefs_data::VIEWS.len() as u32)).collect()
-            };
-            let views = views.first().expect("a views menu in the header").clone();
-            assert_eq!(views.selected(), crate::crossrefs_data::VERSE_MAP, "it says where you are");
-            views.set_selected(1);
+            let s = crate::testutil::find_named(v.root.upcast_ref(), "drawing-switch").and_downcast::<gtk::MenuButton>().expect("the switch in the header");
+            assert_eq!(s.label().as_deref(), Some("Verse map"), "it says where you are");
+            crate::testutil::find_named(s.popover().unwrap().upcast_ref(), "drawing-circle").and_downcast::<gtk::Button>().unwrap().emit_clicked();
             for _ in 0..5 {
                 crate::testutil::pump();
             }
             assert_eq!(asked.borrow().as_slice(), [Some(1)], "Circle asked for");
-            assert_eq!(views.selected(), crate::crossrefs_data::VERSE_MAP, "and the menu is back on Verse map");
         });
     }
 
@@ -2022,17 +1645,17 @@ mod tests {
         gtk_test(|| {
             let ctx = crate::testutil::ctx_with_books();
             let v = VerseMap::new(&ctx);
-            v.fill_sources();
-            let Some(m) = v.theme_srcs.borrow().first().cloned() else { return };
-            v.fill_themes();
+            v.picker.fill_sources();
+            let Some(m) = v.picker.srcs.borrow().first().cloned() else { return };
+            v.picker.fill_topics();
             let all = m.ld().map(|ld| ld.keys().count()).unwrap_or(0);
-            assert_eq!(v.theme_model.n_items() as usize, all, "all {all} topics");
-            assert_eq!(v.theme_keys.borrow().len(), all);
+            assert_eq!(v.picker.model.n_items() as usize, all, "all {all} topics");
+            assert_eq!(v.picker.keys.borrow().len(), all);
             // and the filter still narrows it
-            v.theme_find.set_text("trin");
-            v.fill_themes();
-            assert_eq!(v.theme_keys.borrow().as_slice(), ["TRINITY"]);
-            assert_eq!(v.theme_model.string(0).as_deref(), Some("TRINITY"));
+            v.picker.find.set_text("trin");
+            v.picker.fill_topics();
+            assert_eq!(v.picker.keys.borrow().as_slice(), ["TRINITY"]);
+            assert_eq!(v.picker.model.string(0).as_deref(), Some("TRINITY"));
             // ticking the row puts the topic on the map, and a rebuilt list keeps the tick
             if let Some(b) = ctx.bible() {
                 let (links, _) = load_or_compute(&b);
@@ -2045,7 +1668,7 @@ mod tests {
             let find = |v: &VerseMap| {
                 fn walk(w: &gtk::Widget) -> Option<gtk::CheckButton> {
                     if let Ok(c) = w.clone().downcast::<gtk::CheckButton>() {
-                        if c.label().as_deref() == Some("TRINITY") {
+                        if c.label().as_deref() == Some("Trinity") {
                             return Some(c);
                         }
                     }
@@ -2058,12 +1681,12 @@ mod tests {
                     }
                     None
                 }
-                walk(v.theme_list.upcast_ref())
+                walk(v.picker.list.upcast_ref())
             };
             let cb = find(&v).expect("the TRINITY row is built");
             cb.set_active(true);
             assert_eq!(v.themes.borrow().len(), 1, "on the map");
-            v.fill_themes();
+            v.picker.fill_topics();
             for _ in 0..20 {
                 crate::testutil::pump();
             }
@@ -2144,7 +1767,7 @@ mod tests {
         gtk_test(|| {
             crate::versemap_data::fresh_themes("picking_a_book_switches_the_themes_off");
             let Some(v) = map() else { return };
-            v.add_own(council()).unwrap();
+            v.picker.add_own(council()).unwrap();
             assert_eq!(v.themes.borrow().len(), 1);
             v.lock_themes.set(false);
             // click on Genesis
@@ -2165,7 +1788,7 @@ mod tests {
             crate::versemap_data::fresh_themes("with_the_lock_on_a_click_on_a_book_keeps_the_theme");
             let Some(v) = map() else { return };
             assert!(v.lock_themes.get(), "locked by default");
-            v.add_own(council()).unwrap();
+            v.picker.add_own(council()).unwrap();
             let threads = v.wires.borrow().clone();
             let g = v.blocks.borrow().iter().position(|b| b.book == "Gen").expect("Genesis");
             let (mx, my) = { let b = &v.blocks.borrow()[g]; (b.x + b.w / 2.0, b.y + b.h / 2.0) };
@@ -2174,7 +1797,7 @@ mod tests {
             assert_eq!(*v.wires.borrow(), threads, "no connections to everything else");
             assert_eq!(v.picked.get(), Some(g), "the book is only marked");
             // with no theme on, a click shows the book's connections as before
-            v.delete_own(&council());
+            v.picker.delete_own(&council());
             v.picked.set(None);
             v.pick_at(mx, my);
             assert!(v.wires.borrow().len() > threads.len());
@@ -2245,19 +1868,19 @@ mod tests {
         gtk_test(|| {
             crate::versemap_data::fresh_themes("what_is_on_shows_as_chips_that_switch_it_off");
             let Some(v) = map() else { return };
-            assert!(!v.on_box.is_visible(), "nothing on: no box");
-            v.add_own(council()).unwrap();
+            assert!(!v.picker.chips.get_visible(), "nothing on: no box");
+            v.picker.add_own(council()).unwrap();
             v.themes.borrow_mut().push(Theme { key: "TRINITY".into(), source: "Test".into(), verses: [(0u16, 1u16)].into_iter().collect() });
             v.recompute();
-            assert!(v.on_box.is_visible());
-            let texts = crate::testutil::label_texts(v.on_box.upcast_ref()).join("|");
-            assert!(texts.contains("Divine council · 3") && texts.contains("TRINITY · 1"), "{texts}");
-            v.theme_off("TRINITY", "Test");
-            let texts = crate::testutil::label_texts(v.on_box.upcast_ref()).join("|");
-            assert!(!texts.contains("TRINITY"), "{texts}");
+            assert!(v.picker.chips.get_visible());
+            let texts = crate::testutil::label_texts(v.picker.chips.upcast_ref()).join("|");
+            assert!(texts.contains("Divine council · 3") && texts.contains("Trinity · 1"), "{texts}");
+            v.show("TRINITY", "Test", None);
+            let texts = crate::testutil::label_texts(v.picker.chips.upcast_ref()).join("|");
+            assert!(!texts.contains("Trinity"), "{texts}");
             assert_eq!(v.themes.borrow().len(), 1);
-            v.theme_off("Divine council", OWN);
-            assert!(!v.on_box.is_visible(), "all off: the box goes");
+            v.show("Divine council", OWN, None);
+            assert!(!v.picker.chips.get_visible(), "all off: the box goes");
         });
     }
 
@@ -2323,11 +1946,11 @@ mod tests {
             let Some(v) = map() else { return };
             frame(&v);
             // a theme on from the index: a chip, a legend, threads
-            v.fill_sources();
-            let Some(i) = v.theme_srcs.borrow().iter().position(|m| m.name == "TestNave") else { return };
-            v.theme_src.set_selected(i as u32);
-            v.toggle_theme("TRINITY", true);
-            assert!(v.on_box.is_visible(), "a chip for it");
+            v.picker.fill_sources();
+            let Some(i) = v.picker.srcs.borrow().iter().position(|m| m.name == "TestNave") else { return };
+            v.picker.src.set_selected(i as u32);
+            v.picker.toggle_topic("TRINITY", true);
+            assert!(v.picker.chips.get_visible(), "a chip for it");
             assert!(v.legend.is_visible());
             let threads = v.wires.borrow().clone();
 
@@ -2372,11 +1995,11 @@ mod tests {
             v.lock_themes.set(false);
             click_book(&v, "John");
             assert!(v.themes.borrow().is_empty());
-            assert!(!v.on_box.is_visible());
+            assert!(!v.picker.chips.get_visible());
             assert!(!v.wires.borrow().is_empty(), "John's connections");
 
             // the theme back on, then another Bible: the map follows, the theme stays
-            v.toggle_theme("TRINITY", true);
+            v.picker.toggle_topic("TRINITY", true);
             v.fill_versions();
             let names = v.ver_names.borrow().clone();
             let cur = v.ctx.config.borrow().bible.clone();
@@ -2391,7 +2014,7 @@ mod tests {
                 }
                 frame(&v);
                 assert_eq!(v.themes.borrow().len(), 1, "the theme stays on with another Bible");
-                assert!(v.on_box.is_visible());
+                assert!(v.picker.chips.get_visible());
                 // and back
                 if let Some(back) = names.iter().position(|n| *n == cur) {
                     v.ver_dd.set_selected(back as u32);

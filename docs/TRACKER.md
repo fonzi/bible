@@ -486,6 +486,15 @@ once its test is in the app's own suite.
 | 447 | A footnote opened from the verse's menu left the whole verse selected in blue | the pictures of every screen | low |
 | 448 | About a father: two blue buttons said the same, and not whose article each was | owner | low |
 | 449 | In Spanish the verse map took over a minute, and looked empty | the pictures of every screen | high |
+| 450 | Map began at Abraham whatever you were reading | owner | medium |
+| 451 | Judah was “here” on Today wherever Jews or Judaea are named | found while building “Who’s here” | medium |
+| 452 | The same help on every drawing, telling people to drag, zoom or pick verses where nothing does | owner | high |
+| 453 | No way from a drawing back to the page of all of them but the dropdown | owner | medium |
+| 454 | Zoom did nothing on Rivers, and its buttons were there | found beside 452 | low |
+| 455 | “1 step” written over a verse’s name on Ripples | the pictures of every screen | low |
+| 456 | Verse map, in columns: “Acts” and “Letters” ran together, and short books’ names stuck out at the top | owner | low |
+| 457 | Empty space before God on the family tree | owner | low |
+| 458 | A word searched before the cross-references had loaded showed no lines | the pictures of every screen | medium |
 
 ## Open
 

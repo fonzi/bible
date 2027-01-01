@@ -11,7 +11,7 @@ pub const HIVE: u32 = 5;
 
 /// The ways to draw the cross-references, as the views menu lists them;
 /// the verse map is a page of its own.
-pub const VIEWS: [&str; 7] = ["Rainbow", "Circle", "Matrix", "Ripples", "Sankey", "Hive plot", "Verse map"];
+pub const VIEWS: [&str; 7] = ["Rainbow", "Circle", "Matrix", "Ripples", "Rivers", "Hive", "Verse map"];
 
 use bible_sword::Module;
 use std::collections::HashMap;
@@ -267,16 +267,6 @@ pub(crate) const ORDER_HELP: [&str; 12] = [
     "Books ranked by how densely they are cross-referenced for their length, so short, much-quoted books rise to the top.",
     "The longest books (by verses) first.",
     "Every chapter sorted by what kind of writing it is: songs and poems, parables, prayers, sermons, genealogies, law, visions, wisdom, prophecy, letters and narrative.",
-];
-
-/// What each view means.
-pub(crate) const MODE_HELP: [&str; 6] = [
-    "Rainbow: each arc joins two passages that refer to each other, the colour showing how far apart they are.",
-    "Circle: the books run clockwise from the top, each chord a cross-reference; dense bundles show books that lean on each other.",
-    "Matrix: a dot for every cross-reference, from across and to down. The diagonal is passages quoting their neighbours; squares and stripes are groups of books that echo each other, repeating at every zoom level like a fractal.",
-    "Ripples: one verse in the centre. The first ring holds every verse it cross-references, the second what those reference, and the third one step further: pull one thread and see everything tied to it. A verse's angle is its place in the Bible, its colour its part of the Bible. Click a verse to centre it.",
-    "Sankey: Old Testament books on the left, New Testament books on the right, joined by bands as wide as the cross-references between them, so you see which Old Testament books the New leans on. Click a book to follow its bands.",
-    "Hive plot: four axes from the centre (Law and history, Poetry and prophets, Gospels and Acts, Letters and Revelation), each book a point along its axis, earlier books nearer the centre. Curves join books in different parts, so you see which kinds of writing talk to which without a hairball. Click a book.",
 ];
 
 /// The literary form of a chapter, most specific first.

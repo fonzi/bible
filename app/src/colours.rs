@@ -285,7 +285,7 @@ mod tests {
         assert_eq!(p[3].hex, "#66ccee");
         // the defaults come from here
         let ids: Vec<_> = crate::config::default_palette().iter().map(|c| (c.id.clone(), c.hex.clone())).collect();
-        assert_eq!(ids, HIGHLIGHTS.map(|(id, safe, _)| (id.to_string(), safe.to_string())));
+        assert_eq!(ids, HIGHLIGHTS.map(|(id, _, classic)| (id.to_string(), classic.to_string())), "the rainbow's own, as it comes");
     }
 
     #[test]

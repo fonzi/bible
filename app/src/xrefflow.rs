@@ -30,9 +30,8 @@ pub enum Kind {
     Hive,
 }
 
-/// How far down the Sankey starts, clear of the search box over the
-/// drawing's top left corner (12 px margin, a 34 px box, room to spare).
-const SEARCH_CLEAR: f64 = 60.0;
+/// How far down the Rivers start.
+const TOP: f64 = 16.0;
 
 /// How many rings Ripples draws: by the third step most of the Bible is in.
 pub const RINGS: usize = 3;
@@ -124,6 +123,18 @@ pub fn book_pairs(chs: &[(String, u16, u16)], links: &[(u16, u16, u16)]) -> Vec<
 
 /// Sankey: the bands from each Old Testament book to each New Testament book.
 /// `nt` is the index of the first New Testament book.
+/// Where a ring's name goes: just outside it, down to the right, or round
+/// from there to the first place clear of the verses' names.
+fn ring_name(named: &[(f64, f64, f64, f64)], (cx, cy): (f64, f64), r: f64, tw: f64, th: f64) -> (f64, f64) {
+    let at = |deg: f64| {
+        let (c, s) = (deg.to_radians().cos(), deg.to_radians().sin());
+        let x = cx + r * c + if c < 0.0 { -4.0 - tw } else { 4.0 };
+        (x, cy + r * s + if s < 0.0 { -2.0 - th } else { 2.0 })
+    };
+    let clear = |&(x, y): &(f64, f64)| named.iter().all(|(nx, ny, nw, nh)| x + tw < *nx - 3.0 || *nx + nw + 3.0 < x || y + th < *ny || ny + nh < y);
+    (0..24).map(|i| at(45.0 + i as f64 * 15.0)).find(clear).unwrap_or_else(|| at(45.0))
+}
+
 pub fn sankey(pairs: &[(usize, usize, u32)], nt: usize) -> Vec<(usize, usize, u32)> {
     pairs.iter().filter(|(a, b, _)| *a < nt && *b >= nt).copied().collect()
 }
@@ -149,6 +160,34 @@ enum Target {
     Book(usize),
 }
 
+/// A theme on the drawing: its colour, the links between its verses, and them.
+pub struct Themed {
+    pub colour: (f64, f64, f64),
+    pub links: Vec<VLink>,
+    pub verses: std::collections::HashSet<Verse>,
+}
+
+impl Themed {
+    /// How many of its links join each two books, and its verses in each.
+    fn by_book(&self, chs: &[(String, u16, u16)]) -> (HashMap<(usize, usize), u32>, HashMap<usize, u32>) {
+        let bk = book_of_chapter(chs);
+        let (mut pairs, mut each) = (HashMap::new(), HashMap::new());
+        for l in &self.links {
+            if let (Some(&x), Some(&y)) = (bk.get(l[0] as usize), bk.get(l[2] as usize)) {
+                if x != y {
+                    *pairs.entry((x.min(y), x.max(y))).or_default() += 1;
+                }
+            }
+        }
+        for v in &self.verses {
+            if let Some(&b) = bk.get(v.0 as usize) {
+                *each.entry(b).or_default() += 1;
+            }
+        }
+        (pairs, each)
+    }
+}
+
 pub struct Flows {
     /// the drawing with its search box over it
     pub root: gtk::Overlay,
@@ -157,11 +196,13 @@ pub struct Flows {
     pub find: gtk::SearchEntry,
     /// Ripples: draw the outer ring's lines too (off: they're fog)
     pub every_line: gtk::Switch,
-    every_box: gtk::Box,
+    pub every_box: gtk::Box,
     /// each chapter's span (start, end) in the chosen book order, 0..1;
     /// empty for Bible order
     order: RefCell<Vec<(f64, f64)>>,
     kind: Cell<Kind>,
+    /// what's shown over the rest, which goes faint
+    themes: RefCell<Vec<Themed>>,
     chs: RefCell<Vec<(String, u16, u16)>>,
     links: RefCell<Arc<Vec<(u16, u16, u16)>>>,
     vlinks: RefCell<Arc<Vec<VLink>>>,
@@ -177,6 +218,7 @@ pub struct Flows {
     zoom: Cell<f64>,
     hits: RefCell<Vec<(f64, f64, f64, Target)>>,
     on_pick: RefCell<Option<Box<dyn Fn(Verse)>>>,
+    on_word: RefCell<Option<Box<dyn Fn(&str) -> bool>>>,
     on_open: RefCell<Option<Box<dyn Fn()>>>,
     on_change: RefCell<Option<Box<dyn Fn()>>>,
 }
@@ -188,27 +230,19 @@ impl Flows {
         area.set_vexpand(true);
         let find = gtk::SearchEntry::builder()
             .placeholder_text(crate::i18n::t("Go to a verse, like Col 1:16").as_str())
-            .halign(gtk::Align::Start)
-            .valign(gtk::Align::Start)
-            .margin_start(12)
-            .margin_top(12)
-            .width_chars(24)
+            .width_chars(16)
             .build();
         let root = gtk::Overlay::new();
         root.set_child(Some(&area));
-        root.add_overlay(&find);
         let every_line = gtk::Switch::builder().valign(gtk::Align::Center).build();
         let every_label = gtk::Label::new(Some(crate::i18n::t("Show every line").as_str()));
         every_label.set_mnemonic_widget(Some(&every_line));
         let every_box = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         every_box.append(&every_label);
         every_box.append(&every_line);
-        every_box.set_halign(gtk::Align::End);
-        every_box.set_valign(gtk::Align::Start);
-        every_box.set_margin_end(12);
-        every_box.set_margin_top(16);
+        every_label.set_hexpand(true);
+        every_label.set_xalign(0.0);
         every_box.set_tooltip_text(Some(crate::i18n::t("Draw the lines to the outer ring too: thousands of them, so the picture gets busy").as_str()));
-        root.add_overlay(&every_box);
         let f = Rc::new(Flows {
             root,
             area: area.clone(),
@@ -217,6 +251,7 @@ impl Flows {
             every_box,
             order: RefCell::new(vec![]),
             kind: Cell::new(Kind::Ripples),
+            themes: RefCell::default(),
             chs: RefCell::new(vec![]),
             links: RefCell::new(Arc::new(vec![])),
             vlinks: RefCell::new(Arc::new(vec![])),
@@ -230,6 +265,7 @@ impl Flows {
             hits: RefCell::new(vec![]),
             on_pick: RefCell::new(None),
             on_open: RefCell::new(None),
+            on_word: RefCell::new(None),
             on_change: RefCell::new(None),
         });
         let w = Rc::downgrade(&f);
@@ -287,12 +323,18 @@ impl Flows {
             }
             None => {}
         }
-        if found.is_some() {
+        // not a verse or a book: a word, shown as a theme is
+        let word = found.is_none() && !text.trim().is_empty() && self.on_word.borrow().as_ref().is_some_and(|f| f(text));
+        if found.is_some() || word {
             self.find.remove_css_class("error");
         } else {
             self.find.add_css_class("error");
         }
-        found.is_some()
+        found.is_some() || word
+    }
+
+    pub fn set_on_word(&self, f: impl Fn(&str) -> bool + 'static) {
+        *self.on_word.borrow_mut() = Some(Box::new(f));
     }
 
     fn find_target(&self, text: &str) -> Option<Target> {
@@ -356,6 +398,12 @@ impl Flows {
         self.every_box.set_visible(k == Kind::Ripples);
         self.find.remove_css_class("error");
         self.zoom.set(1.0);
+        self.area.queue_draw();
+    }
+
+    /// Shows these over the rest (none: the whole drawing again).
+    pub fn set_themes(&self, t: Vec<Themed>) {
+        *self.themes.borrow_mut() = t;
         self.area.queue_draw();
     }
 
@@ -629,6 +677,7 @@ impl Flows {
             pangocairo::functions::show_layout(cr, pl);
             return;
         };
+        let themes = self.themes.borrow();
         let depth = rings.len().saturating_sub(1).max(1);
         let radius = |k: usize| rmax * k as f64 / depth as f64;
         let looks = self.looks();
@@ -655,7 +704,7 @@ impl Flows {
                 1 => 0.55,
                 2 => 0.07,
                 _ => 0.035,
-            };
+            } * if themes.is_empty() { 1.0 } else { 0.35 };
             cr.set_line_width(match k {
                 1 => 1.2,
                 2 => 0.6,
@@ -684,10 +733,23 @@ impl Flows {
             }
         }
         cr.set_antialias(cairo::Antialias::Default);
+        // a theme's: the line that reaches each of its verses, in its colour
+        for t in themes.iter() {
+            cr.set_source_rgba(t.colour.0, t.colour.1, t.colour.2, 0.8);
+            cr.set_line_width(1.6);
+            for (k, ring) in rings.iter().enumerate().skip(1) {
+                for (v, parent) in ring.iter().filter(|(v, _)| t.verses.contains(v)) {
+                    let ((x0, y0), (x1, y1)) = (at(*parent, k - 1), at(*v, k));
+                    cr.move_to(x0, y0);
+                    cr.line_to(x1, y1);
+                }
+            }
+            let _ = cr.stroke();
+        }
         // the verses: larger near the centre
         let mut hits = self.hits.borrow_mut();
         for (k, ring) in rings.iter().enumerate().skip(1) {
-            let size = match (k, ring.len()) {
+            let size: f64 = match (k, ring.len()) {
                 (1, n) if n <= 60 => 5.0,
                 (1, _) => 3.5,
                 (2, n) if n <= 400 => 3.0,
@@ -695,8 +757,10 @@ impl Flows {
             };
             for (v, _) in ring {
                 let (x, y) = at(*v, k);
-                let (r, g, b) = colour(*v);
-                cr.set_source_rgba(r, g, b, 0.95);
+                let mine = themes.iter().find(|t| t.verses.contains(v));
+                let (r, g, b) = mine.map_or_else(|| colour(*v), |t| t.colour);
+                let size = if mine.is_some() { size.max(4.5) } else { size };
+                cr.set_source_rgba(r, g, b, if mine.is_some() || themes.is_empty() { 0.95 } else { 0.3 });
                 cr.new_path();
                 cr.arc(x, y, size, 0.0, std::f64::consts::TAU);
                 let _ = cr.fill();
@@ -704,6 +768,7 @@ impl Flows {
             }
         }
         // the first ring named, where there's room
+        let mut named: Vec<(f64, f64, f64, f64)> = vec![];
         if let Some(ring) = rings.get(1) {
             if ring.len() <= 80 {
                 let mut placed: Vec<(f64, f64)> = vec![];
@@ -717,6 +782,7 @@ impl Flows {
                         continue;
                     }
                     placed.push((lx, ly));
+                    named.push((lx, ly, tw, th));
                     cr.set_source_rgba(fg.0, fg.1, fg.2, 0.8);
                     cr.move_to(lx, ly);
                     pangocairo::functions::show_layout(cr, pl);
@@ -746,10 +812,11 @@ impl Flows {
                 2 => "2 steps",
                 _ => "3 steps",
             };
-            let (tw, _) = Self::label(cr, pl, text, 8.5, false);
+            let (tw, th) = Self::label(cr, pl, text, 8.5, false);
+            // where no verse's name is under it ("Ps 2:7" was)
+            let (x, y) = ring_name(&named, (cx, cy), radius(k), tw, th);
             cr.set_source_rgba(fg.0, fg.1, fg.2, 0.45);
-            cr.move_to(cx + radius(k) * 0.707 + 4.0, cy + radius(k) * 0.707 + 2.0);
-            let _ = tw;
+            cr.move_to(x, y);
             pangocairo::functions::show_layout(cr, pl);
         }
     }
@@ -770,8 +837,7 @@ impl Flows {
         if sum == 0 {
             return;
         }
-        // below the search box in the top left corner
-        let (top, bottom) = (SEARCH_CLEAR, h - 16.0);
+        let (top, bottom) = (TOP, h - 16.0);
         let label_w = 110.0;
         let (lx, rx) = (label_w, w - label_w);
         let node_w = 10.0;
@@ -797,6 +863,9 @@ impl Flows {
         let mut used_r = vec![0.0; bks.len()];
         let focus = self.focus.get();
         let mut drawn: Vec<(f64, f64, f64, f64, f64, f64, (f64, f64, f64), f64)> = vec![];
+        let themes = self.themes.borrow();
+        let by: Vec<_> = themes.iter().map(|t| t.by_book(&self.chs.borrow())).collect();
+        let mut marked: Vec<(f64, f64, f64, (f64, f64, f64))> = vec![];
         // within each book, bands stack in the order of the books they reach
         let mut bands = bands;
         bands.sort_by(|p, q| left[p.0].0.total_cmp(&left[q.0].0).then(right[p.1].0.total_cmp(&right[q.1].0)));
@@ -810,7 +879,14 @@ impl Flows {
                 Some(f) if f == *a || f == *b => 0.7,
                 Some(_) => 0.05,
                 None => 0.32,
-            };
+            } * if themes.is_empty() { 1.0 } else { 0.25 };
+            for (i, (pairs, _)) in by.iter().enumerate() {
+                if let Some(n) = pairs.get(&(*a, *b)).filter(|_| focus.is_none_or(|f| f == *a || f == *b)) {
+                    // as wide as its share of the band, and never too thin to see
+                    let wide = (t * *n as f64 / (*c).max(1) as f64).max(1.6);
+                    marked.push((ya + t / 2.0, yb + t / 2.0, wide, themes[i].colour));
+                }
+            }
             drawn.push((lx + node_w, ya, rx, yb, t, *c as f64, group_colour(group_of(&bks[*a].0)), alpha));
         }
         // the faint ones first, the picked book's on top
@@ -825,13 +901,21 @@ impl Flows {
             cr.close_path();
             let _ = cr.fill();
         }
+        for (y0, y1, wide, (r, g, b)) in marked {
+            let (x0, mx) = (lx + node_w, (lx + node_w + rx) / 2.0);
+            cr.set_source_rgba(r, g, b, 0.85);
+            cr.set_line_width(wide);
+            cr.move_to(x0, y0);
+            cr.curve_to(mx, y0, mx, y1, rx, y1);
+            let _ = cr.stroke();
+        }
         // the books
         let mut hits = self.hits.borrow_mut();
         for (b, (name, _)) in bks.iter().enumerate() {
             let (left_side, (y, hgt)) = if b < nt { (true, left[b]) } else { (false, right[b]) };
             let x = if left_side { lx } else { rx };
             let (r, g, bl) = group_colour(group_of(name));
-            let on = focus.is_none_or(|f| f == b);
+            let on = focus.is_none_or(|f| f == b) && (by.is_empty() || by.iter().any(|(_, e)| e.contains_key(&b)));
             cr.set_source_rgba(r, g, bl, if on { 1.0 } else { 0.35 });
             cr.rectangle(x, y, node_w, hgt);
             let _ = cr.fill();
@@ -848,7 +932,8 @@ impl Flows {
     }
 
     fn draw_hive(&self, cr: &cairo::Context, pl: &pango::Layout, w: f64, h: f64, fg: Fg) {
-        let bks = books(&self.chs.borrow());
+        let bks_chs = self.chs.borrow().clone();
+        let bks = books(&bks_chs);
         if bks.is_empty() {
             return;
         }
@@ -877,7 +962,10 @@ impl Flows {
         let pairs = self.pairs();
         let max = pairs.iter().map(|p| p.2).max().unwrap_or(1) as f64;
         let focus = self.focus.get();
-        let mut curves: Vec<(usize, usize, f64, f64)> = vec![];
+        // (a curve, how wide, how strong, and a theme's colour)
+        let mut curves: Vec<(usize, usize, f64, f64, Option<(f64, f64, f64)>)> = vec![];
+        let themes = self.themes.borrow();
+        let by: Vec<_> = themes.iter().map(|t| t.by_book(&bks_chs)).collect();
         for (a, b, c) in pairs.iter() {
             if pos[*a].0 == pos[*b].0 {
                 continue; // within one part: the Circle shows those
@@ -887,11 +975,19 @@ impl Flows {
                 Some(f) if f == *a || f == *b => 0.25 + wgt * 0.6,
                 Some(_) => 0.015,
                 None => 0.02 + wgt * wgt * 0.35,
-            };
-            curves.push((*a, *b, wgt, alpha));
+            } * if themes.is_empty() { 1.0 } else { 0.2 };
+            curves.push((*a, *b, wgt, alpha, None));
         }
         curves.sort_by(|p, q| p.3.total_cmp(&q.3));
-        for (a, b, wgt, alpha) in curves {
+        for ((pairs, _), t) in by.iter().zip(themes.iter()) {
+            let most = pairs.values().copied().max().unwrap_or(1) as f64;
+            for ((a, b), n) in pairs {
+                if pos[*a].0 != pos[*b].0 && focus.is_none_or(|f| f == *a || f == *b) {
+                    curves.push((*a, *b, 0.3 + 0.7 * *n as f64 / most, 0.85, Some(t.colour)));
+                }
+            }
+        }
+        for (a, b, wgt, alpha, mine) in curves {
             let (x0, y0) = point(a);
             let (x1, y1) = point(b);
             let (aa, ra) = pos[a];
@@ -909,7 +1005,7 @@ impl Flows {
             let cb = angle(ab) + tb;
             let (c0x, c0y) = (cx + ra * k * ca.cos(), cy + ra * k * ca.sin());
             let (c1x, c1y) = (cx + rb * k * cb.cos(), cy + rb * k * cb.sin());
-            let (r, g, bl) = group_colour(group_of(&bks[a].0));
+            let (r, g, bl) = mine.unwrap_or_else(|| group_colour(group_of(&bks[a].0)));
             cr.set_source_rgba(r, g, bl, alpha);
             cr.set_line_width(0.6 + wgt * 2.2);
             cr.move_to(x0, y0);
@@ -932,21 +1028,44 @@ impl Flows {
             cr.move_to(tx, ty);
             pangocairo::functions::show_layout(cr, pl);
         }
-        // the books
+        // the books: a theme's four with the most of it are named, one on each arm
+        let mut named: Vec<usize> = vec![];
+        let mut most: Vec<(u32, usize)> = by.iter().flat_map(|(_, e)| e.iter().map(|(b, n)| (*n, *b))).collect();
+        most.sort_by_key(|(n, b)| (std::cmp::Reverse(*n), *b));
+        for (_, b) in most {
+            if !named.iter().any(|o| pos[*o].0 == pos[b].0) {
+                named.push(b);
+            }
+        }
         let mut hits = self.hits.borrow_mut();
         for (b, (name, _)) in bks.iter().enumerate() {
             let (x, y) = point(b);
             let (r, g, bl) = group_colour(group_of(name));
-            let on = focus.is_none_or(|f| f == b);
+            // a theme's books in its colour, larger the more of its verses they
+            // have, and the first few named
+            let mine = by.iter().zip(themes.iter()).find_map(|((_, e), t)| e.get(&b).map(|n| (*n, t.colour)));
+            let on = focus.is_none_or(|f| f == b) && (themes.is_empty() || mine.is_some());
+            let (r, g, bl) = mine.map_or((r, g, bl), |m| m.1);
+            let size = match mine {
+                Some((n, _)) => 4.0 + (n as f64).sqrt().min(6.0),
+                None if focus == Some(b) => 6.0,
+                None => 4.0,
+            };
             cr.set_source_rgba(r, g, bl, if on { 1.0 } else { 0.4 });
             cr.new_path();
-            cr.arc(x, y, if focus == Some(b) { 6.0 } else { 4.0 }, 0.0, std::f64::consts::TAU);
+            cr.arc(x, y, size, 0.0, std::f64::consts::TAU);
             let _ = cr.fill();
-            hits.push((x, y, 7.0, Target::Book(b)));
-            if focus == Some(b) {
-                let (_, th) = Self::label(cr, pl, &book_name(name), 10.0, true);
+            hits.push((x, y, size.max(7.0), Target::Book(b)));
+            if focus == Some(b) || named.contains(&b) {
+                let (tw, th) = Self::label(cr, pl, &book_name(name), 10.0, true);
+                // (along an arm that lies flat, over the dot and not along it)
+                let (tx, ty) = if pos[b].0 % 2 == 0 { (x + size + 5.0, y - th / 2.0) } else { (x - tw / 2.0, y - size - th - 2.0) };
+                let bg = if luminance(fg) > 0.5 { 0.12 } else { 0.97 };
+                cr.set_source_rgba(bg, bg, bg, 0.8);
+                rounded(cr, tx - 3.0, ty - 1.0, tw + 6.0, th + 2.0, 4.0);
+                let _ = cr.fill();
                 cr.set_source_rgba(fg.0, fg.1, fg.2, 0.95);
-                cr.move_to(x + 9.0, y - th / 2.0);
+                cr.move_to(tx, ty);
                 pangocairo::functions::show_layout(cr, pl);
             }
         }
@@ -1067,6 +1186,33 @@ mod tests {
         let vlinks = Arc::new(vec![[3, 1, 4, 2], [3, 1, 6, 5], [4, 2, 7, 1], [0, 1, 3, 1]]);
         f.set_data(chs(), links, vlinks);
         f
+    }
+
+    /// "the hive should be able to show themes too as well as river", and Ripples.
+    #[test]
+    fn a_theme_stands_out_on_ripples_rivers_and_hive() {
+        crate::testutil::gtk_test(|| {
+            let f = sample();
+            f.set_centre(Some((3, 1)));
+            let magenta = (1.0, 0.0, 1.0);
+            let count = |f: &Flows| {
+                let mut s = cairo::ImageSurface::create(cairo::Format::ARgb32, 800, 600).unwrap();
+                let cr = cairo::Context::new(&s).unwrap();
+                cr.set_source_rgb(1.0, 1.0, 1.0);
+                let _ = cr.paint();
+                f.draw(&cr, 800.0, 600.0);
+                drop(cr);
+                let d = s.data().unwrap();
+                d.chunks(4).filter(|p| p[2] > 200 && p[0] > 200 && p[1] < 110).count()
+            };
+            for k in [Kind::Ripples, Kind::Sankey, Kind::Hive] {
+                f.set_kind(k);
+                f.set_themes(vec![]);
+                assert_eq!(count(&f), 0, "{k:?}");
+                f.set_themes(vec![Themed { colour: magenta, links: vec![[3, 1, 4, 2], [3, 1, 6, 5]], verses: [(3, 1), (4, 2), (6, 5)].into_iter().collect() }]);
+                assert!(count(&f) > 60, "{k:?}: {}", count(&f));
+            }
+        });
     }
 
     #[test]
@@ -1325,20 +1471,12 @@ mod tests {
         });
     }
 
+    /// "1 step" was written over "Ps 2:7".
     #[test]
-    fn the_sankey_starts_below_the_find_a_book_box() {
-        crate::testutil::gtk_test(|| {
-            let f = sample();
-            f.set_kind(Kind::Sankey);
-            drawn_pixels(&f, 800, 600);
-            let (_, box_h, _, _) = f.find.measure(gtk::Orientation::Vertical, -1);
-            let box_bottom = (f.find.margin_top() + box_h) as f64;
-            assert!(SEARCH_CLEAR >= box_bottom, "room for the box: {SEARCH_CLEAR} vs {box_bottom}");
-            // every book's node starts below the box, Genesis at the top included
-            let tops: Vec<f64> = f.hits.borrow().iter().filter_map(|(_, y, r, t)| matches!(t, Target::Book(_)).then_some(y - r)).collect();
-            assert!(!tops.is_empty());
-            assert!(tops.iter().all(|t| *t >= box_bottom - 0.5), "{tops:?} vs {box_bottom}");
-        });
+    fn a_rings_name_keeps_clear_of_the_verses() {
+        let usual = ring_name(&[], (400.0, 300.0), 100.0, 40.0, 14.0);
+        let (x, y) = ring_name(&[(usual.0 - 10.0, usual.1 + 2.0, 60.0, 14.0)], (400.0, 300.0), 100.0, 40.0, 14.0);
+        assert!((x, y) != usual && (y > usual.1 + 16.0 || y + 14.0 < usual.1 + 2.0 || x + 40.0 < usual.0 - 10.0), "{x} {y}");
     }
 
     #[test]

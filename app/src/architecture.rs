@@ -21,7 +21,7 @@ const VIEWS: &[&str] = &[
 const HELPERS: &[&str] = &[
     "render", "i18n", "loader", "config", "log", "theme", "wiki", "history", "audio",
     "mpris", "sounds", "splash", "searchprovider", "export", "present", "initial", "update",
-    "map", "placed", "xrefflow", "crossrefs_data", "fathers_data", "article", "shelf", "jobs", "statusbar", "peek", "pets", "stories", "authors", "characters", "familytree", "accent", "gallery", "hexbox", "lang", "versemap_data", "trail", "suggest", "sections", "colours", "note_format", "fresh", "clock", "carry", "state", "sync", "golden", "speech", "tabs", "studies", "translations", "report", "architecture", "testutil", "walks",
+    "map", "placed", "xrefflow", "crossrefs_data", "fathers_data", "article", "shelf", "jobs", "statusbar", "peek", "connections", "connections_art", "drawing_panel", "theme_picker", "pets", "stories", "authors", "characters", "familytree", "accent", "gallery", "hexbox", "lang", "versemap_data", "trail", "suggest", "sections", "colours", "note_format", "fresh", "clock", "carry", "state", "sync", "golden", "speech", "tabs", "studies", "translations", "report", "architecture", "testutil", "walks",
 ];
 
 fn layer(m: &str) -> Option<&'static str> {

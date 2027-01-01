@@ -315,7 +315,52 @@ impl Today {
             ));
             lines += 1;
         }
+        if let Some(who) = self.who(book, chapter) {
+            b.append(&who);
+            lines += 1;
+        }
         (lines > 0).then_some(b)
+    }
+
+    /// Who's named in the chapter, those named most first, each opening their
+    /// page: the characters are met from what you read, not hunted for.
+    fn who(&self, book: &str, chapter: u16) -> Option<gtk::Box> {
+        let all = bible_core::people::people();
+        let last = bible_core::v11n::kjv().book(book)?.verse_count(chapter);
+        let mut named: std::collections::BTreeMap<usize, usize> = Default::default();
+        let m = self.ctx.bible();
+        for v in 1..=last {
+            let text = m.as_ref().and_then(|m| m.verse_plain(book, chapter, v)).unwrap_or_default();
+            for i in all.in_verse(book, chapter, v) {
+                let p = &all.list[*i];
+                // by name: the data puts Judah wherever the Jews or Judaea are
+                let words = || text.split(|c: char| !c.is_alphabetic());
+                if !std::iter::once(&p.name).chain(std::iter::once(&p.english)).chain(&p.also).any(|n| words().any(|w| w == n)) {
+                    continue;
+                }
+                // (those with a name, and God is in nearly every one)
+                if p.kind == bible_core::people::Kind::Person && !p.people && !p.unnamed() {
+                    *named.entry(*i).or_default() += 1;
+                }
+            }
+        }
+        let mut named: Vec<(usize, usize)> = named.into_iter().collect();
+        named.sort_by_key(|(i, n)| (std::cmp::Reverse(*n), *i));
+        if named.is_empty() {
+            return None;
+        }
+        let b = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        b.set_widget_name("today-who");
+        b.set_margin_top(6);
+        b.append(&label(&t("Who’s here:"), &["dim-label"]));
+        for (i, _) in named.into_iter().take(3) {
+            let p = &all.list[i];
+            let g = gtk::Button::builder().label(&p.name).css_classes(["who-chip"]).valign(gtk::Align::Center).tooltip_text(crate::i18n::with("Who {name} is", &[("name", &crate::characters::told_apart(p))])).build();
+            let c = self.ctx.clone();
+            g.connect_clicked(move |_| c.open_character(i));
+            b.append(&g);
+        }
+        Some(b)
     }
 
     fn passage_card(&self, now: chrono::NaiveDate, trad: Tradition) -> Option<gtk::Box> {
@@ -973,6 +1018,9 @@ mod tests {
             let b = t.story("Gen", 12).unwrap();
             let all = crate::testutil::label_texts(b.upcast_ref()).join("|");
             assert!(all.contains("Genesis 12–50: c. 2091–1805 BC"), "{all}");
+            // John 3 begins with Nicodemus, and Judah isn't in it
+            let who = t.who("John", 3).map(|b| crate::testutil::label_texts(b.upcast_ref()).join("|")).unwrap_or_default();
+            assert!(who.contains("Nicodemus") && !who.contains("Judah"), "{who}");
         });
     }
 

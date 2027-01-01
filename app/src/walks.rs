@@ -484,7 +484,7 @@ fn the_sidebar_opens_what_it_says() {
         wait(300);
         let showing = |w: &Walk| w.ctx.stack.get().unwrap().visible_child_name().unwrap().to_string();
         assert_eq!(showing(&w), "crossrefs");
-        for (title, id) in [("Bible", "bible"), ("Verse map", "versemap"), ("Studies", "studies"), ("Search", "search"), ("Timeline", "timeline"), ("Reading room", "books"), ("Bookmarks", "bookmarks"), ("Downloads", "library"), ("Today", "today")] {
+        for (title, id) in [("Bible", "bible"), ("Connections", "connections"), ("Studies", "studies"), ("Search", "search"), ("Timeline", "timeline"), ("Reading room", "books"), ("Bookmarks", "bookmarks"), ("Downloads", "library"), ("Today", "today")] {
             w.side(title);
             assert_eq!(showing(&w), id, "“{title}”");
             w.look(title);
@@ -527,7 +527,7 @@ fn every_page_is_in_shape() {
     gtk_test(|| {
         for width in [1280, 700] {
             let Some(w) = Walk::start(&format!("shape{width}"), width) else { return };
-            for id in ["today", "bible", "versemap", "library", "books", "studies", "notes", "timeline", "fasting", "search", "bookmarks", "plans", "wordstudy", "journey"] {
+            for id in ["today", "bible", "connections", "crossrefs", "versemap", "library", "books", "studies", "notes", "timeline", "fasting", "search", "bookmarks", "plans", "wordstudy", "journey"] {
                 w.ctx.go(id);
                 w.look(&format!("{width} {id}"));
             }
@@ -589,7 +589,7 @@ fn every_link_of_a_chapter_can_be_reached() {
             wait(150);
         }
         assert_eq!(seen.len(), total, "every one of them, once");
-        assert!(!has_text(&w.page(), "zoom in"), "nobody is sent away to narrow it");
+        assert!(!has_text(&pager.parent().unwrap(), "zoom in"), "nobody is sent away to narrow it");
         // another passage starts at its first page
         w.ctx.show_links_of(&Ref::new("John", 3, 16));
         w.ctx.go("crossrefs");
@@ -610,7 +610,7 @@ fn the_reader_fits_every_width_with_everything_open() {
             w.ctx.move_to(&Ref::new("2Thess", 2, 13));
             w.look(&format!("{width}: as it opens"));
             let toggles: Vec<gtk::ToggleButton> = descendants(&w.page()).into_iter().filter_map(|x| x.downcast::<gtk::ToggleButton>().ok()).filter(|b| b.tooltip_text().is_some()).collect();
-            for what in ["Side by side", "Original", "Church fathers", "Notes", "Cross-references", "Map"] {
+            for what in ["Side by side", "Original", "What the fathers said", "Notes", "Cross-references", "Map"] {
                 let Some(t) = toggles.iter().find(|t| t.tooltip_text().is_some_and(|x| x.starts_with(what)) && t.is_mapped()) else { continue };
                 t.set_active(true);
                 w.look(&format!("{width}: with {what}"));
@@ -757,6 +757,33 @@ fn the_trails_chips_are_whole() {
     });
 }
 
+/// The owner, on the six drawings: one page of help for all of them, and no
+/// way to the page that shows them but the dropdown.
+#[test]
+fn each_drawing_says_what_it_is_and_leads_back_to_connections() {
+    gtk_test(|| {
+        let Some(w) = Walk::start("drawings", 1280) else { return };
+        w.ctx.move_to(&Ref::new("John", 3, 16));
+        let named = |n: &str| find_named(&w.page(), n).filter(|x| x.is_mapped());
+        for d in crate::connections::ALL {
+            w.side("Connections");
+            wait(200);
+            named(&format!("drawing-{}", d.id)).and_downcast::<gtk::Button>().unwrap_or_else(|| panic!("no card for {}", d.id)).emit_clicked();
+            wait(500);
+            w.look(d.id);
+            let g = crate::drawing_panel::guide(d.id).unwrap();
+            let says = named("drawing-says").and_downcast::<gtk::Label>().unwrap_or_else(|| panic!("{}: its panel isn't open", d.id));
+            assert_eq!(says.text(), g.says);
+            let scrolls = g.acts.iter().any(|a| a.0 == "Scroll");
+            assert_eq!(named("zoom-buttons").is_some(), scrolls, "{}: the zoom is there only where it does something", d.id);
+            named("to-connections").and_downcast::<gtk::Button>().expect("the way back").emit_clicked();
+            wait(200);
+            assert!(named("drawing-rainbow").is_some(), "{}: back to them all", d.id);
+        }
+        w.end();
+    });
+}
+
 /// The owner's wife: "it's a lot that you can get lost exploring". Every page
 /// has one button back to the chapter, as it was left.
 #[test]
@@ -765,7 +792,7 @@ fn every_page_has_a_way_back_to_the_chapter() {
         let Some(w) = Walk::start("wayback", 1280) else { return };
         w.ctx.move_to(&Ref::new("John", 3, 16));
         wait(300);
-        for page in ["Reading room", "Reading plans", "Timeline", "Map", "Verse map", "Search", "Studies", "Notes and highlights", "Bookmarks", "Downloads"] {
+        for page in ["Reading room", "Reading plans", "Timeline", "Map", "Connections", "Search", "Studies", "Notes and highlights", "Bookmarks", "Downloads"] {
             w.side(page);
             wait(200);
             w.look(page);
@@ -820,15 +847,15 @@ fn a_word_the_fathers_and_a_journey() {
         // the fathers: offered for this book, or what they said on the verse
         let toggles: Vec<gtk::ToggleButton> = descendants(&w.page()).into_iter().filter_map(|x| x.downcast::<gtk::ToggleButton>().ok()).filter(|b| b.is_mapped()).collect();
         let switch = |what: &str| toggles.iter().find(|b| b.tooltip_text().is_some_and(|t| t.starts_with(what))).unwrap_or_else(|| panic!("no {what} switch")).clone();
-        switch("Church fathers").set_active(true);
+        switch("What the fathers said").set_active(true);
         w.until(|w| find_named(&w.page(), "fathers-panel").is_some_and(|p| p.is_mapped() && find_named(&p, "fathers-wait").is_none() && !label_texts(&p).is_empty()));
         w.look("the fathers");
-        switch("Church fathers").set_active(false);
+        switch("What the fathers said").set_active(false);
         // the map, and its places in order
         switch("Map").set_active(true);
         wait(400);
         w.look("the map");
-        w.press("Places in Order");
+        w.press("Open on the Map");
         wait(400);
         w.look("places in order");
         assert!(has_text(&w.page(), "15 places, 18 times named"), "{:?}", label_texts(&w.page()));
@@ -845,9 +872,9 @@ fn a_word_the_fathers_and_a_journey() {
         wait(500);
         assert_eq!(w.header()[..2], ["Acts 13", "v. 4"]);
         // back to it: the ticks are as they were
-        w.press("Places in Order");
+        w.press("Open on the Map");
         assert!(has_text(&w.page(), "3 stops joined"));
-        w.press("Back to the Bible");
+        w.press("Back to Acts 13");
         // a word, and every way the King James puts it
         w.ctx.open_word_study("G26");
         w.until(|w| find_named(&w.page(), "word-puts").is_some());

@@ -1,4 +1,4 @@
-//! Places in Order: the places some chapters name, in the order the text
+//! The Map, This Chapter: the places some chapters name, in the order the text
 //! names them, beside a map. Naming a place isn't going there, so nothing is
 //! joined until you tick the stops of the journey yourself; the lines go
 //! straight from one to the next, and aren't roads.
@@ -183,14 +183,10 @@ impl Journey {
         card.append(&words);
 
         let split = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-        let (root, hb) = page(ctx, "Places in Order", "", &split);
-        let title = adw::WindowTitle::new(&t("Places in Order"), "");
-        hb.set_title_widget(Some(&title));
-        let back = gtk::Button::from_icon_name("go-previous-symbolic");
-        back.set_tooltip_text(Some(&t("Back to the Bible")));
-        let c = ctx.clone();
-        back.connect_clicked(move |_| c.go("bible"));
-        hb.pack_start(&back);
+        // one of the Map's three ways in, with the others at the top
+        let (root, hb) = page(ctx, "Map", "", &split);
+        let title = adw::WindowTitle::new(&t("Map"), "");
+        hb.set_title_widget(Some(&crate::map::ways(ctx, 2).0));
 
         let j = Rc::new_cyclic(|me: &Weak<Journey>| {
             let w = me.clone();
@@ -581,7 +577,7 @@ impl Section for Journey {
         "journey"
     }
     fn title(&self) -> &'static str {
-        "Places in Order"
+        "Map"
     }
     fn icon(&self) -> &'static str {
         "mark-location-symbolic"

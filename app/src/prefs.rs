@@ -262,18 +262,15 @@ impl Prefs {
         });
         opens.add(&snd);
         look.add(&crate::accent::row(ctx));
-        let crow = adw::ComboRow::builder()
-            .title(crate::i18n::t("Colours"))
-            .subtitle(crate::i18n::t("For links, highlights and themes everywhere. Easier to tell apart works for every kind of colour blindness; Classic is the rainbow from before 0.19"))
-            .model(&gtk::StringList::new(&[crate::i18n::t("Easier to tell apart").as_str(), crate::i18n::t("Classic").as_str()]))
-            .build();
-        crow.set_widget_name("colour-set");
-        crow.set_selected(u32::from(cfg.colour_set == crate::colours::CLASSIC_SET));
-        let c = ctx.clone();
-        crow.connect_selected_notify(move |r| {
-            c.set_colour_set(if r.selected() == 1 { crate::colours::CLASSIC_SET } else { crate::colours::SAFE });
-        });
-        look.add(&crow);
+        let easier = switch(
+            ctx,
+            &crate::i18n::t("Colours easier to tell apart"),
+            &crate::i18n::t("For every kind of colour blindness: the drawings, highlights and themes. Off, they’re the whole rainbow"),
+            cfg.colour_set == crate::colours::SAFE,
+            Box::new(|c, v| c.set_colour_set(if v { crate::colours::SAFE } else { crate::colours::CLASSIC_SET })),
+        );
+        easier.set_widget_name("colour-set");
+        look.add(&easier);
         look.add(&switch(
             ctx,
             &crate::i18n::t("Classic typography"),
@@ -1295,13 +1292,14 @@ mod tests {
             let p = Prefs::new(&ctx);
             p.dialog.set_visible_page_name("look");
             let page: gtk::Widget = p.dialog.visible_page().unwrap().upcast();
-            let row = crate::ctx::find_named(&page, "colour-set").and_downcast::<adw::ComboRow>().expect("the Colours setting, under Look");
-            assert_eq!(row.selected(), 0, "easier to tell apart by default");
+            let row = crate::ctx::find_named(&page, "colour-set").and_downcast::<adw::SwitchRow>().expect("the Colours setting, under Look");
+            assert!(!row.is_active(), "the rainbow by default");
+            row.set_active(true);
             let safe = (crate::colours::distance(0.5), crate::colours::themes(), crate::colours::word());
             let notes = Rc::new(std::cell::Cell::new(0));
             let n = notes.clone();
             ctx.on_colours(move || n.set(n.get() + 1));
-            row.set_selected(1);
+            row.set_active(false);
             assert_eq!(ctx.config.borrow().colour_set, "classic", "saved");
             assert!(crate::colours::classic());
             assert_ne!(crate::colours::distance(0.5), safe.0, "the drawings");
@@ -1312,7 +1310,7 @@ mod tests {
             assert!(crate::theme::fasting_css().contains(".fast-strict { background: alpha(#c01c28"), "the fasting calendar");
             assert_eq!(crate::colours::group("Law"), (0.85, 0.55, 0.35), "the parts of the Bible");
             assert_eq!(notes.get(), 1, "every drawing is told to draw again");
-            row.set_selected(0);
+            row.set_active(true);
             assert!(!crate::colours::classic());
             assert_eq!(ctx.config.borrow().palette[0].hex, "#f0e442");
             assert!(crate::theme::fasting_css().contains(".fast-strict { background: alpha(#cc3311"));
@@ -1519,7 +1517,7 @@ mod tests {
             assert_eq!(hex("promises").as_deref(), Some("#0f8b8d"));
             part("palette-promises", "palette-last").downcast::<gtk::Button>().unwrap().emit_clicked();
             settle();
-            assert_eq!(hex("promises").as_deref(), Some("#f0e442"), "the usual one back");
+            assert_eq!(hex("promises").as_deref(), Some("#f5c211"), "the usual one back");
             find_named(on, "palette-new-code").and_downcast::<gtk::Entry>().unwrap().set_text("123456");
             settle();
             assert_eq!(hex("own-123456").as_deref(), Some("#123456"));

@@ -252,3 +252,18 @@ headerbar.tight menubutton.text-button > button { padding-left: 5px; padding-rig
 
 /* an article you can get: what it is, and the button beside it */
 .article-offer { padding: 12px 14px; }
+
+/* someone in the chapter you're at, on Today */
+button.who-chip { border-radius: 999px; padding: 2px 12px; min-height: 26px; }
+
+/* the drawings, on Connections: a card with a small picture each */
+button.drawing-card { background: @card_bg_color; box-shadow: 0 0 0 1px alpha(currentColor, 0.12); border-radius: 12px; padding: 12px; font-weight: normal; }
+button.drawing-card:hover { background: mix(@card_bg_color, currentColor, 0.05); }
+
+/* beside a drawing: what it is, and the zoom on it */
+.drawing-says { font-size: 1.08em; }
+.drawing-zoom > button { background: @card_bg_color; box-shadow: 0 0 0 1px alpha(currentColor, 0.14); min-height: 32px; }
+/* each group of drawings on a light square of its own: the divisions show without reading ("add smaller lighter gray squares organizing") */
+.drawing-group { background: alpha(currentColor, 0.06); border-radius: 16px; padding: 12px; }
+popover .drawing-group { border-radius: 10px; padding: 8px 4px; }
+.theme-letters button { min-width: 0; min-height: 0; padding: 3px 0; font-size: 0.85em; }

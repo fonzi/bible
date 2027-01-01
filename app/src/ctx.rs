@@ -111,6 +111,7 @@ pub struct Ctx {
     /// the page someone's page was opened from, for its Back
     pub character_from: RefCell<String>,
     journey_cb: RefCell<Option<Box<dyn Fn(&str, u16)>>>,
+    map_way_cb: RefCell<Option<Box<dyn Fn(usize)>>>,
     /// "John 3", on each page, to go back to what you were reading
     ways_back: RefCell<Vec<gtk::glib::WeakRef<gtk::Button>>>,
     character_cb: RefCell<Option<Box<dyn Fn(usize)>>>,
@@ -177,6 +178,7 @@ impl Ctx {
             sent: Default::default(),
             character_from: RefCell::default(),
             journey_cb: RefCell::new(None),
+            map_way_cb: RefCell::new(None),
             ways_back: RefCell::default(),
             character_cb: RefCell::new(None),
             zoom_listeners: RefCell::new(Vec::new()),
@@ -349,8 +351,12 @@ impl Ctx {
             let sections = self.sections.borrow();
             // (hidden or not, the children's has its row)
             let listed: Vec<_> = sections.iter().filter(|s| s.in_sidebar() || s.id() == "children").collect();
-            // the verse map page belongs to the cross-references entry
-            let entry = if id == "versemap" { "crossrefs" } else { id };
+            // each drawing belongs to Connections, and a chapter's places to Map
+            let entry = match id {
+                "versemap" | "crossrefs" => "connections",
+                "journey" => "atlas",
+                id => id,
+            };
             match listed.iter().position(|s| s.id() == entry) {
                 Some(i) => lb.select_row(lb.row_at_index(i as i32).as_ref()),
                 None => lb.unselect_all(),
@@ -710,6 +716,18 @@ impl Ctx {
         }
     }
 
+    /// How the Map shows the years (0) or someone's way (1).
+    pub fn set_map_way(&self, f: impl Fn(usize) + 'static) {
+        *self.map_way_cb.borrow_mut() = Some(Box::new(f));
+    }
+
+    pub fn map_way(&self, way: usize) {
+        self.go("atlas");
+        if let Some(f) = self.map_way_cb.borrow().as_ref() {
+            f(way);
+        }
+    }
+
     pub fn set_open_journey(&self, f: impl Fn(&str, u16) + 'static) {
         *self.journey_cb.borrow_mut() = Some(Box::new(f));
     }
@@ -848,6 +866,14 @@ pub fn way_back(ctx: &Rc<Ctx>, small: bool) -> gtk::Button {
     b.connect_clicked(move |_| c.go("bible"));
     ctx.ways_back.borrow_mut().push(b.downgrade());
     b
+}
+
+/// The same room on every side.
+pub fn margins(w: &impl IsA<gtk::Widget>, n: i32) {
+    w.set_margin_start(n);
+    w.set_margin_end(n);
+    w.set_margin_top(n);
+    w.set_margin_bottom(n);
 }
 
 /// A header-bar button with − 100% + to change the reading text size.
@@ -1060,8 +1086,8 @@ pub fn page(
     let hb = adw::HeaderBar::new();
     hb.pack_start(&sidebar_button(ctx));
     // (Today has "Continue reading", and the others an arrow there already)
-    if !["Today", "Word study", "Places in Order", "Cross-references"].contains(&title) {
-        hb.pack_start(&way_back(ctx, title == "Verse map"));
+    if !["Today", "Word study", "Cross-references", "Verse map"].contains(&title) {
+        hb.pack_start(&way_back(ctx, false));
     }
     hb.set_title_widget(Some(&adw::WindowTitle::new(&crate::i18n::t(title), subtitle)));
     tv.add_top_bar(&hb);

@@ -507,3 +507,15 @@ tested or offered.
   psalms by their Septuagint numbers; bringing things from a Windows computer
   that's somewhere else; a named source for the fasting calendar, the timeline and the
   introductions.
+
+## Each drawing's panel (mocked, 1 January 2027: "Each view: what it is and its controls")
+
+- One panel on every drawing, in one order: what it is, its key, what can be changed, what can be done. Only what works on that drawing. The key takes over from the legend drawn on the picture.
+- The version, order and themes menus leave the header for the panel. Zoom goes on the drawing, and isn't there on Rivers (its buttons do nothing today).
+- A pick turns the same panel to what's picked; "About Ripples" turns it back.
+- "‹ Connections" at the top left of every drawing; the sidebar's Connections opens the main page each time; "All Connections" is first in the switch.
+- Bugs found: the same help on all six, telling people to drag, zoom and pick verses where they can't; "1 step" drawn over a verse's name in Ripples.
+
+## The same notes changed on two computers (mocked: nt-two, on Notes)
+
+- A page and not a box: a list of the chapters with how many differ, only what differs shown, the rest folded, both can be ticked, Keep Both for All.

@@ -357,7 +357,7 @@ pub fn build(app: &adw::Application, present: bool) -> Rc<Ctx> {
         children::Children::new(&ctx),
         timeline::TimelineView::new(&ctx),
         atlas::Atlas::new(&ctx),
-        crossrefs::CrossRefs::new(&ctx),
+        crate::connections::Connections::new(&ctx),
         search::Search::new(&ctx),
         studies_view::StudiesView::new(&ctx),
         notes_view::NotesView::new(&ctx),
@@ -368,6 +368,7 @@ pub fn build(app: &adw::Application, present: bool) -> Rc<Ctx> {
         wordstudy::WordStudy::new(&ctx),
         journey::Journey::new(&ctx),
         fasting::FastingView::new(&ctx),
+        crossrefs::CrossRefs::new(&ctx),
         versemap::VerseMap::new(&ctx),
         fathers::FathersView::new(&ctx),
     ];
@@ -424,9 +425,7 @@ pub fn build(app: &adw::Application, present: bool) -> Rc<Ctx> {
     }
     list.connect_row_activated(move |_, row| {
         if let Some(id) = ids.get(row.index() as usize) {
-            // named "Verse map", it opens the verse map, whichever drawing
-            // was up last
-            c.go(if *id == "crossrefs" { "versemap" } else { id });
+            c.go(id);
         }
     });
     let side_box = gtk::Box::new(gtk::Orientation::Vertical, 0);

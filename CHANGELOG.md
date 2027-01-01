@@ -116,6 +116,23 @@
 - The little friend steps aside from a button it's standing on.
 - Plainer words: "opening picture" for the splash screen, and no more "hex code"
   or "liturgical colour".
+- **Connections**, in the sidebar where Verse map was: every drawing of what
+  points to what, each with a small picture. "‹ Connections" on a drawing, and
+  the list at its top, take you back there or to another.
+- **Each drawing says what it is**: what its lines, dots and colours stand for,
+  what you can change, and what you can do, and only what's so of that one. The
+  controls are all in that panel now, and the zoom is on the drawing.
+- **Show a theme on any drawing**, Ripples, Rivers and Hive too: a dropdown with
+  a search has your own lists first, then the index's, and the word itself. What
+  shows is listed beside the drawing, each verse with what it's joined to.
+- **One Map**: Through Time, A Person and This Chapter are three ways into it,
+  and it opens at the time of the chapter you're reading.
+- **Who's here**, on Today: the people in the chapter you're at.
+- **The drawings are in rainbow colours again.** The set that's easier to tell
+  apart is a switch in Preferences, under Look.
+- The verse map's columns name every book and every part without running
+  together, and each part stands on its own light square.
+- The family tree begins at God, with no empty space before him.
 
 ## 0.25.0
 

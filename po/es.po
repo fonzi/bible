@@ -6688,3 +6688,390 @@ msgstr "Quién fue, con imágenes"
 
 msgid "An article downloads once, and then reads offline. Years and dates are from Wikipedia; where it gives none, none is given here."
 msgstr "Un artículo se descarga una vez y luego se lee sin conexión. Los años y las fechas son de Wikipedia; donde no da ninguna, aquí tampoco."
+
+msgid "Connections"
+msgstr "Conexiones"
+
+msgid "Passages"
+msgstr "Pasajes"
+
+msgid "What does this passage point to, and what points to it?"
+msgstr "¿A qué remite este pasaje, y qué remite a él?"
+
+msgid "People, places and time"
+msgstr "Personas, lugares y tiempo"
+
+msgid "Who’s with whom, where, and when?"
+msgstr "¿Quién está con quién, dónde y cuándo?"
+
+msgid "Words"
+msgstr "Palabras"
+
+msgid "Where is a word at home, and in what company?"
+msgstr "¿Dónde está en casa una palabra, y en qué compañía?"
+
+msgid "The whole Bible on one page. Mark a word or a theme and see where it is."
+msgstr "Toda la Biblia en una página. Marca una palabra o un tema y mira dónde está."
+
+msgid "An arc for each pair of passages that point to each other."
+msgstr "Un arco por cada par de pasajes que se remiten uno a otro."
+
+msgid "The same, with the books round a ring."
+msgstr "Lo mismo, con los libros en torno a un anillo."
+
+msgid "A dot for each link. Clusters are books that quote each other."
+msgstr "Un punto por cada enlace. Los grupos son libros que se citan."
+
+msgid "One verse in the middle, and what it leads to."
+msgstr "Un versículo en el centro, y adónde lleva."
+
+msgid "Rivers"
+msgstr "Ríos"
+
+msgid "How much flows from one book to another."
+msgstr "Cuánto fluye de un libro a otro."
+
+msgid "Hive"
+msgstr "Colmena"
+
+msgid "Law, prophets, gospels and letters, joined up."
+msgstr "Ley, profetas, evangelios y cartas, unidos."
+
+msgid "Another drawing"
+msgstr "Otro dibujo"
+
+msgid "Drawing"
+msgstr "Dibujo"
+
+msgid "{n} places where one passage points to another. Pick a way to see them, and change it at the top whenever you like."
+msgstr "{n} lugares donde un pasaje remite a otro. Elige una forma de verlos y cámbiala arriba cuando quieras."
+
+msgid "Through Time"
+msgstr "En el tiempo"
+
+msgid "The years, from Abraham to Revelation, and what happened where"
+msgstr "Los años, de Abraham al Apocalipsis, y qué pasó dónde"
+
+msgid "A Person"
+msgstr "Una persona"
+
+msgid "Where someone went, stop by stop"
+msgstr "Adónde fue alguien, parada a parada"
+
+msgid "This Chapter"
+msgstr "Este capítulo"
+
+msgid "The places your chapter names, in order: tick the stops of a journey to join them"
+msgstr "Los lugares que nombra tu capítulo, en orden: marca las paradas de un viaje para unirlas"
+
+msgid "Open on the Map"
+msgstr "Abrir en el mapa"
+
+msgid "Open on the Map: these places in order, to join the stops of a journey"
+msgstr "Abrir en el mapa: estos lugares en orden, para unir las paradas de un viaje"
+
+msgid "Who’s here:"
+msgstr "Quién aparece:"
+
+msgid "Who {name} is"
+msgstr "Quién es {name}"
+
+msgid "What the fathers said"
+msgstr "Lo que dijeron los padres"
+
+msgid "The early Christian writers, to read from the start. None here yet."
+msgstr "Los primeros escritores cristianos, para leer desde el principio. Aún no hay ninguno."
+
+msgid "Get a Volume"
+msgstr "Obtener un volumen"
+
+msgid "Open it in the Reading room"
+msgstr "Abrirlo en la sala de lectura"
+
+msgid "Colours easier to tell apart"
+msgstr "Colores más fáciles de distinguir"
+
+msgid "For every kind of colour blindness: the drawings, highlights and themes. Off, they’re the whole rainbow"
+msgstr "Para todo tipo de daltonismo: los dibujos, los resaltados y los temas. Sin activar, son el arcoíris entero"
+
+msgid "What you’re seeing"
+msgstr "Qué estás viendo"
+
+msgid "Change it"
+msgstr "Cámbialo"
+
+msgid "What you can do"
+msgstr "Qué puedes hacer"
+
+msgid "close together"
+msgstr "muy cerca"
+
+msgid "half the Bible"
+msgstr "media Biblia"
+
+msgid "far ends"
+msgstr "los extremos"
+
+msgid "Click"
+msgstr "Clic"
+
+msgid "Double-click"
+msgstr "Doble clic"
+
+msgid "Scroll"
+msgstr "Rueda"
+
+msgid "Drag"
+msgstr "Arrastrar"
+
+msgid "Esc"
+msgstr "Esc"
+
+msgid "a chapter, for its links only"
+msgstr "en un capítulo, para ver solo sus enlaces"
+
+msgid "to read it"
+msgstr "para leerlo"
+
+msgid "to zoom in, down to single verses"
+msgstr "para acercarte, hasta ver cada versículo"
+
+msgid "to move"
+msgstr "para moverte"
+
+msgid "to see it all again"
+msgstr "para verlo todo otra vez"
+
+msgid "The whole Bible on one page, every verse in its place. Mark a word or a theme and see where it is."
+msgstr "Toda la Biblia en una página, cada versículo en su lugar. Marca una palabra o un tema y mira dónde está."
+
+msgid "A block is a book, and a line in it a verse"
+msgstr "Un bloque es un libro, y cada línea un versículo"
+
+msgid "A mark: a verse with your word or theme"
+msgstr "Una marca: un versículo con tu palabra o tu tema"
+
+msgid "A thread: two marked verses that point to each other"
+msgstr "Un hilo: dos versículos marcados que se remiten uno a otro"
+
+msgid "Colour is the part of the Bible:"
+msgstr "El color es la parte de la Biblia:"
+
+msgid "a book, to see what it’s joined to"
+msgstr "en un libro, para ver con qué está unido"
+
+msgid "a verse, to read it"
+msgstr "en un versículo, para leerlo"
+
+msgid "to zoom in to the words"
+msgstr "para acercarte hasta las palabras"
+
+msgid "Every place where one passage points to another, drawn as an arc between the two."
+msgstr "Cada lugar donde un pasaje remite a otro, dibujado como un arco entre los dos."
+
+msgid "An arc joins two chapters"
+msgstr "Un arco une dos capítulos"
+
+msgid "Its colour is how far apart they are:"
+msgstr "Su color es la distancia entre ellos:"
+
+msgid "A bar under each chapter: how many verses it has"
+msgstr "Una barra bajo cada capítulo: cuántos versículos tiene"
+
+msgid "The same links with the books in a ring, so you can see which ones lean on each other."
+msgstr "Los mismos enlaces con los libros en un anillo, para ver cuáles se apoyan entre sí."
+
+msgid "A line joins two chapters. A thick bundle is two books with many links"
+msgstr "Una línea une dos capítulos. Un haz grueso son dos libros con muchos enlaces"
+
+msgid "Round the edge: where one book ends and the next begins"
+msgstr "En el borde: dónde acaba un libro y empieza el siguiente"
+
+msgid "The whole Bible across and the whole Bible down. A dot is where one points to the other."
+msgstr "Toda la Biblia a lo ancho y toda a lo alto. Un punto es donde una remite a la otra."
+
+msgid "A dot: the chapter below it points to the chapter at its left"
+msgstr "Un punto: el capítulo de abajo remite al capítulo de la izquierda"
+
+msgid "The diagonal: passages that quote their neighbours"
+msgstr "La diagonal: pasajes que citan a sus vecinos"
+
+msgid "A cluster: two books that echo each other"
+msgstr "Un grupo: dos libros que se hacen eco"
+
+msgid "Colour is how far apart they are:"
+msgstr "El color es la distancia entre ellos:"
+
+msgid "One verse in the middle, and everything tied to it, a step at a time."
+msgstr "Un versículo en el centro, y todo lo que está unido a él, paso a paso."
+
+msgid "First ring: the verses it’s joined to"
+msgstr "Primer anillo: los versículos con los que está unido"
+
+msgid "Second and third: what those lead to"
+msgstr "Segundo y tercero: adonde llevan esos"
+
+msgid "Going round is going through the Bible. Colour is the part it’s in:"
+msgstr "Dar la vuelta es recorrer la Biblia. El color es la parte en que está:"
+
+msgid "a verse, to put it in the middle"
+msgstr "en un versículo, para ponerlo en el centro"
+
+msgid "the middle one, to read it"
+msgstr "en el del centro, para leerlo"
+
+msgid "to zoom"
+msgstr "para acercar o alejar"
+
+msgid "How much of the Old Testament runs into the New, book by book."
+msgstr "Cuánto del Antiguo Testamento corre hacia el Nuevo, libro por libro."
+
+msgid "A band joins two books. Wider is more links"
+msgstr "Una banda une dos libros. Más ancha, más enlaces"
+
+msgid "A taller book has more links in all"
+msgstr "Un libro más alto tiene más enlaces en total"
+
+msgid "Old Testament on the left, New on the right. Colour is the part of the Bible:"
+msgstr "El Antiguo Testamento a la izquierda, el Nuevo a la derecha. El color es la parte de la Biblia:"
+
+msgid "a book, to follow its bands. Click it again to see them all"
+msgstr "en un libro, para seguir sus bandas. Otra vez para verlas todas"
+
+msgid "Four kinds of writing, and how they speak to each other."
+msgstr "Cuatro clases de escritos, y cómo se hablan entre sí."
+
+msgid "Four arms: law and history, poetry and prophets, gospels and Acts, letters and Revelation"
+msgstr "Cuatro brazos: ley e historia, poesía y profetas, evangelios y Hechos, cartas y Apocalipsis"
+
+msgid "A dot is a book. The earlier ones are nearer the middle"
+msgstr "Un punto es un libro. Los primeros están más cerca del centro"
+
+msgid "A curve joins books on two arms. Stronger is more links"
+msgstr "Una curva une libros de dos brazos. Más marcada, más enlaces"
+
+msgid "a book, to see only its curves. Click it again to see them all"
+msgstr "en un libro, para ver solo sus curvas. Otra vez para verlas todas"
+
+msgid "See it all again (Esc)"
+msgstr "Verlo todo otra vez (Esc)"
+
+msgid "Fit"
+msgstr "Ajustar"
+
+msgid "What this drawing is, and how to change it"
+msgstr "Qué es este dibujo y cómo cambiarlo"
+
+msgid "Order of the books"
+msgstr "Orden de los libros"
+
+msgid "Mark a theme"
+msgstr "Marcar un tema"
+
+msgid "Words from"
+msgstr "Palabras de"
+
+msgid "The books"
+msgstr "Los libros"
+
+msgid "What’s marked"
+msgstr "Lo marcado"
+
+msgid "About {name}"
+msgstr "Acerca de {name}"
+
+msgid "Every drawing, with a picture of each"
+msgstr "Todos los dibujos, con una imagen de cada uno"
+
+msgid "All Connections"
+msgstr "Todas las conexiones"
+
+msgid "The whole Bible on one page"
+msgstr "Toda la Biblia en una página"
+
+msgid "An arc for each link"
+msgstr "Un arco por cada enlace"
+
+msgid "The books round a ring"
+msgstr "Los libros en un anillo"
+
+msgid "A dot for each link"
+msgstr "Un punto por cada enlace"
+
+msgid "What one verse leads to"
+msgstr "Adonde lleva un versículo"
+
+msgid "What flows from book to book"
+msgstr "Lo que pasa de un libro a otro"
+
+msgid "Law, prophets, gospels, letters"
+msgstr "Ley, profetas, evangelios, cartas"
+
+msgid "A block is a book, a line a verse"
+msgstr "Un bloque es un libro; una línea, un versículo"
+
+msgid "A mark is a verse you’re showing"
+msgstr "Una marca es un versículo que estás mostrando"
+
+msgid "A thread joins two of them"
+msgstr "Un hilo une dos de ellos"
+
+msgid "The whole Bible on one page, every verse in its place. Show a word or a theme and see where it is."
+msgstr "Toda la Biblia en una página, cada versículo en su lugar. Muestra una palabra o un tema y mira dónde está."
+
+msgid "The whole Bible on one page. Show a word or a theme and see where it is."
+msgstr "Toda la Biblia en una página. Muestra una palabra o un tema y mira dónde está."
+
+msgid "Show a theme"
+msgstr "Mostrar un tema"
+
+msgid "Choose"
+msgstr "Elegir"
+
+msgid "Find a theme, like Shepherd"
+msgstr "Busca un tema, como Pastor"
+
+msgid "Download Nave's topical index from the Verse map's themes, or make your own theme there."
+msgstr "Descarga el índice temático de Nave desde los temas del Mapa de versículos, o crea allí tu propio tema."
+
+msgid "{n} places where one passage points to another."
+msgstr "{n} lugares donde un pasaje remite a otro."
+
+msgid "Find a theme or a word"
+msgstr "Busca un tema o una palabra"
+
+msgid "Where the themes come from"
+msgstr "De dónde vienen los temas"
+
+msgid "every verse with this word"
+msgstr "todos los versículos con esta palabra"
+
+msgid "Take it off"
+msgstr "Quitarlo"
+
+msgid "Themes with {c}"
+msgstr "Temas con {c}"
+
+msgid "“{word}” in the text"
+msgstr "«{word}» en el texto"
+
+msgid "While a theme shows"
+msgstr "Mientras se ve un tema"
+
+msgid "Threads between its verses"
+msgstr "Hilos entre sus versículos"
+
+msgid "Keep it when I click a book"
+msgstr "Mantenerlo al hacer clic en un libro"
+
+msgid "Hide books without it"
+msgstr "Ocultar los libros que no lo tienen"
+
+msgid "Its verses and their lines"
+msgstr "Sus versículos y sus líneas"
+
+msgid "and {n} more"
+msgstr "y {n} más"
+
+msgid "{n} links"
+msgstr "{n} enlaces"

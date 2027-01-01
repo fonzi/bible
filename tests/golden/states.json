@@ -112,6 +112,39 @@
    ]
   },
   {
+   "name": "versemap-columns",
+   "state": {
+    "page": "versemap"
+   },
+   "then": [
+    "until cross-references in all",
+    "press Columns",
+    "wait 500"
+   ]
+  },
+  {
+   "name": "versemap-themes",
+   "state": {
+    "page": "versemap"
+   },
+   "then": [
+    "until cross-references in all",
+    "menu themes-choose",
+    "wait 300"
+   ]
+  },
+  {
+   "name": "versemap-theme-on",
+   "state": {
+    "page": "versemap"
+   },
+   "then": [
+    "until cross-references in all",
+    "type shepherd",
+    "wait 800"
+   ]
+  },
+  {
    "name": "links-rainbow",
    "state": {
     "page": "crossrefs"
@@ -169,6 +202,51 @@
    "then": [
     "view 5",
     "until Gospels"
+   ]
+  },
+  {
+   "name": "links-ripples-word",
+   "state": {
+    "page": "crossrefs"
+   },
+   "then": [
+    "view 0",
+    "until cross-references in all",
+    "view 3",
+    "until Gospels",
+    "type shepherd",
+    "until Ezekiel 34:2",
+    "wait 800"
+   ]
+  },
+  {
+   "name": "links-rivers-word",
+   "state": {
+    "page": "crossrefs"
+   },
+   "then": [
+    "view 0",
+    "until cross-references in all",
+    "view 4",
+    "until Gospels",
+    "type shepherd",
+    "until Ezekiel 34:2",
+    "wait 800"
+   ]
+  },
+  {
+   "name": "links-hive-word",
+   "state": {
+    "page": "crossrefs"
+   },
+   "then": [
+    "view 0",
+    "until cross-references in all",
+    "view 5",
+    "until Gospels",
+    "type shepherd",
+    "until Ezekiel 34:2",
+    "wait 800"
    ]
   },
   {
@@ -1402,6 +1480,7 @@
    },
    "then": [
     "until cross-references in all",
+    "menu themes-choose",
     "press New theme"
    ]
   },
@@ -1607,6 +1686,23 @@
    },
    "then": [
     "go atlas"
+   ]
+  },
+  {
+   "name": "connections",
+   "state": {
+    "page": "connections"
+   }
+  },
+  {
+   "name": "drawing-switch",
+   "state": {
+    "page": "crossrefs"
+   },
+   "then": [
+    "view 0",
+    "until cross-references in all",
+    "menu drawing-switch"
    ]
   }
  ]

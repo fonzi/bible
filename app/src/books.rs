@@ -830,6 +830,22 @@ impl Section for Books {
             }
             self.list.add(&g);
             groups.push(g);
+        } else if !groups.is_empty() {
+            // none yet: where they'll be, and where they come from
+            let g = adw::PreferencesGroup::builder()
+                .title(crate::i18n::t("Church fathers").as_str())
+                .description(crate::i18n::t("The early Christian writers, to read from the start. None here yet.").as_str())
+                .build();
+            let get = gtk::Button::builder().label(crate::i18n::t("Get a Volume")).valign(gtk::Align::Center).build();
+            get.set_widget_name("get-fathers");
+            let c = self.ctx.clone();
+            get.connect_clicked(move |_| {
+                c.volumes_wanted.set(true);
+                c.go("library");
+            });
+            g.set_header_suffix(Some(&get));
+            self.list.add(&g);
+            groups.push(g);
         }
         // the Quran has its own place, last, apart from the church fathers
         if crate::fathers_data::is_installed(crate::fathers_data::QURAN) {

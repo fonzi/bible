@@ -22,7 +22,7 @@ struct Pin {
     count: usize,
 }
 
-/// What the Places in Order page draws on the map, in place of a chapter.
+/// What the Map’s This Chapter draws on the map, in place of a chapter.
 #[derive(Default, Clone)]
 pub struct Route {
     /// the numbers of each pin's stops ("1, 8"); none: named, not joined
@@ -42,7 +42,7 @@ pub struct MapView {
     pub root: gtk::Box,
     frame: gtk::Frame,
     area: gtk::DrawingArea,
-    /// Places in Order again, for beside the panel's title
+    /// Open on the Map again, for beside the panel's title
     pub order_icon: gtk::Button,
     route: RefCell<Option<Route>>,
     /// all in view till you move the map yourself, whatever size it becomes
@@ -152,13 +152,13 @@ impl MapView {
         body.set_margin_bottom(18);
         body.set_margin_start(12);
         body.set_margin_end(12);
-        let order = gtk::Button::with_label(&crate::i18n::t("Places in Order"));
+        let order = gtk::Button::with_label(&crate::i18n::t("Open on the Map"));
         order.set_widget_name("map-order");
         order.set_halign(gtk::Align::Start);
         order.set_tooltip_text(Some(&crate::i18n::t("These places in the order the text names them: tick the stops of a journey to join them")));
         let order_icon = gtk::Button::from_icon_name("adw-external-link-symbolic");
         order_icon.add_css_class("flat");
-        let tip = crate::i18n::t("Places in Order: Tick the stops of a journey and see them joined on a large map");
+        let tip = crate::i18n::t("Open on the Map: these places in order, to join the stops of a journey");
         order_icon.set_tooltip_text(Some(&tip));
         order_icon.update_property(&[gtk::accessible::Property::Label(&tip)]);
         body.append(&frame);
@@ -308,7 +308,7 @@ impl MapView {
     }
 
     /// The map alone, as tall as there's room for, telling `on_pin` which of
-    /// its places is clicked: for the Places in Order page.
+    /// its places is clicked: for the Map's This Chapter.
     pub fn alone(ctx: &Rc<Ctx>, on_pin: impl Fn(usize) + 'static) -> (Rc<MapView>, gtk::Frame) {
         let m = MapView::new(ctx);
         if let Some(b) = m.frame.parent().and_downcast::<gtk::Box>() {
@@ -812,6 +812,45 @@ impl MapView {
         });
         pop.popup();
     }
+}
+
+/// The three ways into the Map, at the top of it: through the years, after a
+/// person, or the places of the chapter you're in. One page to look at, though
+/// the last has a list of its own (journey.rs).
+pub fn ways(ctx: &Rc<Ctx>, on: usize) -> (gtk::Box, Vec<gtk::ToggleButton>) {
+    let b = gtk::Box::builder().css_classes(["linked"]).build();
+    b.set_widget_name("map-ways");
+    let all: Vec<gtk::ToggleButton> = [
+        ("Through Time", "The years, from Abraham to Revelation, and what happened where"),
+        ("A Person", "Where someone went, stop by stop"),
+        ("This Chapter", "The places your chapter names, in order: tick the stops of a journey to join them"),
+    ]
+    .iter()
+    .enumerate()
+    .map(|(i, (name, says))| {
+        let w = gtk::ToggleButton::builder().label(crate::i18n::t(name)).tooltip_text(crate::i18n::t(says)).active(i == on).build();
+        w.set_widget_name(&format!("map-way-{i}"));
+        b.append(&w);
+        w
+    })
+    .collect();
+    for (i, w) in all.iter().enumerate() {
+        let (c, was) = (ctx.clone(), w.is_active());
+        w.connect_clicked(move |w| {
+            // (this page's own goes on saying which it is)
+            w.set_active(was);
+            if i == 2 {
+                let (book, chapter) = {
+                    let g = c.config.borrow();
+                    (g.book.clone(), g.chapter.max(1))
+                };
+                c.open_journey(&book, chapter);
+            } else {
+                c.map_way(i);
+            }
+        });
+    }
+    (b, all)
 }
 
 #[cfg(test)]

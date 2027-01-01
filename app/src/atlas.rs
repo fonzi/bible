@@ -4,7 +4,7 @@
 //! only the stops where the text says they went are joined, and the rest
 //! wait for your tick.
 
-use crate::ctx::{page, Ctx, Section};
+use crate::ctx::{margins, page, Ctx, Section};
 use crate::i18n::{t, with, years};
 use crate::map::{MapView, Route};
 use crate::placed::{place_in, same};
@@ -192,6 +192,26 @@ fn events() -> Vec<&'static Event> {
     v
 }
 
+/// The event to begin at for a chapter: one its verses tell of, else the one
+/// nearest its time. None where it has no time (a Psalm) or is from after the
+/// events (the letters are dated; they have one).
+fn at_chapter(book: &str, chapter: u16) -> Option<usize> {
+    let ev = events();
+    let told = |e: &&Event| {
+        e.refs.iter().any(|r| {
+            let (a, z) = r.split_once('-').unwrap_or((r, r));
+            matches!((parse_osis(a), parse_osis(z)), (Some(a), Some(z)) if a.book == book && (a.chapter..=z.chapter.max(a.chapter)).contains(&chapter))
+        })
+    };
+    // (the shortest of them: the Council, and not the journeys it's within)
+    if let Some((i, _)) = ev.iter().enumerate().filter(|(_, e)| told(e)).min_by_key(|(_, e)| e.end() - e.start) {
+        return Some(i);
+    }
+    let (s, e) = timeline().when(book, chapter)?;
+    let mid = (s + e) / 2;
+    (0..ev.len()).min_by_key(|i| (ev[*i].start - mid).abs())
+}
+
 /// What else was so in an event's first year: who ruled, who prophesied.
 fn meanwhile(e: &Event) -> Vec<&'static Event> {
     ["powers", "rulers", "united", "israel", "judah", "prophets"]
@@ -243,6 +263,8 @@ pub struct Atlas {
     map: Rc<MapView>,
     find: gtk::MenuButton,
     stop: gtk::Button,
+    /// Through Time, A Person, This Chapter
+    way: Vec<gtk::ToggleButton>,
     /// under the map: the years, or the verse of the stop picked
     under: gtk::Stack,
     line: gtk::DrawingArea,
@@ -268,7 +290,8 @@ pub struct Atlas {
     at: Cell<usize>,
     list: gtk::ListBox,
     count: gtk::Label,
-    filled: Cell<bool>,
+    /// the chapter it was last opened from
+    from: RefCell<(String, u16)>,
     /// what was said last
     said: RefCell<String>,
     filling: Cell<bool>,
@@ -283,29 +306,26 @@ fn head(s: &str) -> gtk::Label {
     gtk::Label::builder().label(s).wrap(true).xalign(0.0).css_classes(["heading"]).build()
 }
 
-fn margins(w: &impl IsA<gtk::Widget>, n: i32) {
-    w.set_margin_start(n);
-    w.set_margin_end(n);
-    w.set_margin_top(n);
-    w.set_margin_bottom(n);
-}
-
 impl Atlas {
     pub fn new(ctx: &Rc<Ctx>) -> Rc<Atlas> {
         let split = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         let (root, hb) = page(ctx, "Map", "", &split);
+        // what's shown, for the log and the tests: the page itself says it at
+        // its side, and the header has the three ways in
         let title = adw::WindowTitle::new(&t("Map"), "");
-        hb.set_title_widget(Some(&title));
+        let (ways, way) = crate::map::ways(ctx, 0);
+        hb.set_title_widget(Some(&ways));
         let find = gtk::MenuButton::builder().tooltip_text(t("Follow someone, or find a place")).build();
         find.set_widget_name("atlas-find");
         let b = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         b.append(&gtk::Image::from_icon_name("system-search-symbolic"));
-        b.append(&gtk::Label::new(Some(&t("Follow Someone"))));
+        let says = gtk::Label::new(Some(&t("Follow Someone")));
+        says.set_widget_name("atlas-find-words");
+        b.append(&says);
         find.set_child(Some(&b));
         hb.pack_start(&find);
         let stop = gtk::Button::builder().label(t("Back to the Years")).css_classes(["flat"]).visible(false).build();
         stop.set_widget_name("atlas-years");
-        hb.pack_start(&stop);
 
         // the years
         let play = gtk::Button::builder().icon_name("media-playback-start-symbolic").css_classes(["circular", "suggested-action"]).valign(gtk::Align::Center).build();
@@ -397,6 +417,7 @@ impl Atlas {
                 prev,
                 next,
                 look: Cell::new(Look::Year),
+                way,
                 now: Cell::new(0),
                 marker: Cell::new(FROM as f64),
                 playing: Cell::new(0),
@@ -407,7 +428,7 @@ impl Atlas {
                 at: Cell::new(0),
                 list,
                 count: gtk::Label::builder().xalign(0.0).wrap(true).css_classes(["heading"]).build(),
-                filled: Cell::new(false),
+                from: RefCell::default(),
                 said: RefCell::default(),
                 filling: Cell::new(false),
                 me: RefCell::new(me.clone()),
@@ -466,6 +487,17 @@ impl Atlas {
             if let Some(a) = w.upgrade() {
                 a.show_years();
             }
+        });
+        let w = Rc::downgrade(self);
+        self.ctx.set_map_way(move |way| {
+            let Some(a) = w.upgrade() else { return };
+            if way == 0 {
+                a.show_years();
+            } else if a.look.get() == Look::Year {
+                // who? the list opens to say
+                a.find.popup();
+            }
+            a.on_way(usize::from(a.look.get() != Look::Year));
         });
         for (b, step) in [(&self.prev, -1i32), (&self.next, 1)] {
             let w = Rc::downgrade(self);
@@ -613,11 +645,19 @@ impl Atlas {
         self.said.replace(what.to_string());
     }
 
+    /// Which of the three ways in this is.
+    fn on_way(&self, n: usize) {
+        for (i, w) in self.way.iter().enumerate() {
+            w.set_active(i == n);
+        }
+    }
+
     // ---- year after year ----
 
     fn show_years(&self) {
         self.look.set(Look::Year);
         self.stop.set_visible(false);
+        self.on_way(0);
         self.under.set_visible(true);
         self.under.set_visible_child_name("years");
         self.go_to(self.now.get(), false);
@@ -868,6 +908,7 @@ impl Atlas {
         *self.stops.borrow_mut() = stops;
         self.title.set_subtitle(&name);
         self.stop.set_visible(true);
+        self.on_way(1);
         self.under.set_visible(true);
         self.under.set_visible_child_name("stop");
         self.clear_side();
@@ -1064,6 +1105,7 @@ impl Atlas {
         let p = &places().list[i];
         self.title.set_subtitle(p.said());
         self.stop.set_visible(true);
+        self.on_way(1);
         self.under.set_visible(false);
         self.map.set_route(&[p], Route { numbers: vec![vec![]], legs: vec![], picked: Some(0), ..Default::default() }, true);
         self.clear_side();
@@ -1107,8 +1149,17 @@ impl Section for Atlas {
         self.root.clone().upcast()
     }
     fn shown(&self) {
-        if !self.filled.replace(true) {
-            // where the Call of Abraham is
+        // at the time of what you're reading; gone back to from the same
+        // chapter, as you left it
+        let at = {
+            let c = self.ctx.config.borrow();
+            (c.book.clone(), c.chapter.max(1))
+        };
+        if self.look.get() == Look::Year && *self.from.borrow() != at {
+            if let Some(i) = at_chapter(&at.0, at.1) {
+                self.now.set(i);
+            }
+            self.from.replace(at);
             self.show_years();
         } else if let Look::Who(_) = self.look.get() {
             // the verse in the Bible you read now
@@ -1118,6 +1169,10 @@ impl Section for Atlas {
     fn set_narrow(&self, on: bool) {
         self.split.set_orientation(if on { gtk::Orientation::Vertical } else { gtk::Orientation::Horizontal });
         self.side.set_size_request(if on { -1 } else { 310 }, if on { 150 } else { -1 });
+        // the three ways in need the room: a magnifying glass will do
+        if let Some(l) = crate::ctx::find_named(self.find.upcast_ref(), "atlas-find-words") {
+            l.set_visible(!on);
+        }
     }
 }
 
@@ -1132,6 +1187,18 @@ mod tests {
             pump();
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
+    }
+
+    /// Opened from Jeremiah 33 it began with Abraham.
+    #[test]
+    fn the_years_begin_at_the_chapter_you_are_reading() {
+        let ev = events();
+        let title = |b: &str, c: u16| at_chapter(b, c).map(|i| ev[i].title.as_str());
+        assert_eq!(title("Gen", 12), Some("Call of Abraham"));
+        assert_eq!(title("Acts", 15), Some("Council of Jerusalem"));
+        let jer = at_chapter("Jer", 33).map(|i| ev[i].start).unwrap();
+        assert!((-630..=-580).contains(&jer), "{jer}");
+        assert_eq!(title("Ps", 23), None, "a Psalm has no year: it stays where it was");
     }
 
     /// Nothing invented: each stop is a place its verse names, and the
@@ -1219,6 +1286,12 @@ mod tests {
     fn the_years_play_and_someone_is_followed() {
         gtk_test(|| {
             let c = ctx_with_books();
+            {
+                // (it opens at the time of what's being read)
+                let mut cfg = c.config.borrow_mut();
+                cfg.book = "Gen".into();
+                cfg.chapter = 12;
+            }
             let a = Atlas::new(&c);
             let win = in_window(&a.root);
             win.set_default_size(1100, 760);
