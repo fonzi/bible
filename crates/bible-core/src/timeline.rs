@@ -73,6 +73,14 @@ impl Timeline {
         found
     }
 
+    /// The chapters those years are for: Genesis 12 to 50.
+    pub fn chapters(&self, book: &str, chapter: u16) -> Option<(u16, u16)> {
+        let spans = self.books.get(book)?;
+        let at = spans.iter().rposition(|s| chapter as i32 >= s[0])?;
+        let last = crate::v11n::kjv().book(book)?.chapters();
+        Some((spans[at][0] as u16, spans.get(at + 1).map_or(last, |n| n[0] as u16 - 1)))
+    }
+
     pub fn lane(&self, id: &str) -> Option<&Lane> {
         self.lanes.iter().find(|l| l.id == id)
     }

@@ -281,11 +281,29 @@ impl BookmarksView {
             let osis = bm.osis.clone();
             let w = self.me.borrow().clone();
             rm.connect_clicked(move |_| {
-                ctx.config.borrow_mut().toggle_bookmark(&osis);
+                // (as it was, where it was, tags and all)
+                let was = ctx.config.borrow().bookmarks.iter().enumerate().find(|(_, b)| b.osis == osis).map(|(i, b)| (i, b.clone()));
+                ctx.config.borrow_mut().bookmarks.retain(|b| b.osis != osis);
                 ctx.save_config();
                 if let Some(v) = w.upgrade() {
                     v.render();
                 }
+                let (Some((i, was)), c, w) = (was, ctx.clone(), w.clone()) else { return };
+                ctx.toast_action(&crate::i18n::t("Bookmark removed"), &crate::i18n::t("Undo"), move || {
+                    {
+                        let mut g = c.config.borrow_mut();
+                        if !g.is_bookmarked(&was.osis) {
+                            let i = i.min(g.bookmarks.len());
+                            g.bookmarks.insert(i, was.clone());
+                        }
+                    }
+                    c.save_config();
+                    c.refresh_one("bible");
+                    if let Some(v) = w.upgrade() {
+                        v.render();
+                    }
+                });
+                ctx.refresh_one("bible");
             });
             row.add_suffix(&rm);
             self.list.append(&row);
@@ -315,6 +333,7 @@ impl Section for BookmarksView {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testutil::{button, gtk_test};
 
     #[test]
     fn tags() {
@@ -392,6 +411,28 @@ mod tests {
             assert_eq!(verse_text(&ctx, "not a verse"), "");
             let _ = std::fs::remove_dir_all(&dir);
             ctx.config.borrow_mut().bookmarks.clear();
+        });
+    }
+
+    /// Seen on the board of every screen: the bin took a bookmark and its tags
+    /// at once, with no way back.
+    #[test]
+    fn a_bookmark_removed_comes_back_with_its_tags() {
+        gtk_test(|| {
+            let ctx = crate::testutil::ctx();
+            let _ = ctx.toasts.set(adw::ToastOverlay::new());
+            let all = vec![
+                Bookmark { osis: "Ps.23.1".into(), tags: vec!["love".into()], added: "2026-06-01".into() },
+                Bookmark { osis: "John.3.16".into(), tags: vec![], added: "2026-06-02".into() },
+            ];
+            ctx.config.borrow_mut().bookmarks = all.clone();
+            let v = BookmarksView::new(&ctx);
+            v.render();
+            button(v.root.upcast_ref(), "Remove bookmark").unwrap().emit_clicked();
+            assert_eq!(ctx.config.borrow().bookmarks.len(), 1);
+            let undo = button(ctx.toasts.get().unwrap().upcast_ref(), "Undo").expect("Undo is offered");
+            undo.emit_clicked();
+            assert_eq!(ctx.config.borrow().bookmarks, all, "where it was, with its tags");
         });
     }
 }

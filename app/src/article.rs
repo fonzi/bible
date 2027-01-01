@@ -30,9 +30,9 @@ pub fn show(ctx: &Rc<Ctx>, art: &crate::wiki::Article, dir: &Path, add: &dyn Fn(
                 l.add_css_class("commentary");
                 // a verse opens here; nothing opens the browser
                 let c = ctx.clone();
-                l.connect_activate_link(move |_, uri| {
+                l.connect_activate_link(move |l, uri| {
                     if let Some(rf) = Ref::from_uri(uri) {
-                        c.open_ref(&rf);
+                        crate::peek::at(&c, l, &rf);
                     }
                     glib::Propagation::Stop
                 });
@@ -100,7 +100,9 @@ pub struct Want {
     pub name: String,
     /// what the app has of it already: its words, and its credit as markup
     pub short: Option<(String, String)>,
-    /// what it is, over the button
+    /// whose it is, where nothing else on the page says ("Wikipedia")
+    pub title: String,
+    /// what it is, beside the button
     pub say: String,
     pub label: String,
     /// what's said when there turns out to be none
@@ -163,9 +165,24 @@ pub fn kept_or_offered(ctx: &Rc<Ctx>, want: &Rc<Want>, into: &gtk::Box) {
         l.set_markup(credit);
         into.append(&l);
     }
-    into.append(&label(&want.say, &[]));
-    let get = gtk::Button::builder().label(&want.label).css_classes(["pill", "suggested-action"]).halign(gtk::Align::Start).build();
+    // a row: what it is, and the button beside it. Two blue pills under each
+    // other said the same and not whose (the owner: "button should be better")
+    let row = gtk::Box::new(gtk::Orientation::Horizontal, 14);
+    row.add_css_class("card");
+    row.add_css_class("article-offer");
+    let words = gtk::Box::new(gtk::Orientation::Vertical, 2);
+    words.set_hexpand(true);
+    words.set_valign(gtk::Align::Center);
+    if !want.title.is_empty() {
+        words.append(&label(&want.title, &["heading"]));
+    }
+    words.append(&label(&want.say, if want.title.is_empty() { &[] } else { &["dim-label"] }));
+    row.append(&words);
+    let get = gtk::Button::builder().child(&adw::ButtonContent::builder().icon_name("folder-download-symbolic").label(&want.label).build()).valign(gtk::Align::Center).build();
     get.set_widget_name("author-get");
+    let named = [want.label.as_str(), want.title.as_str()].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(": ");
+    get.update_property(&[gtk::accessible::Property::Label(&named)]);
+    row.append(&get);
     // what went wrong is said here: a toast would be behind the card
     let why = label("", &["dim-label"]);
     why.set_widget_name("author-why");
@@ -195,7 +212,8 @@ pub fn kept_or_offered(ctx: &Rc<Ctx>, want: &Rc<Want>, into: &gtk::Box) {
             if none && !crate::wiki::choices(&w2.key).is_empty() {
                 return; // it's for you to say
             }
-            if let Some(b) = std::iter::successors(i.first_child(), |w| w.next_sibling()).find(|w| w.widget_name() == "author-get").and_downcast::<gtk::Button>() {
+            let row = std::iter::successors(i.first_child(), |w| w.next_sibling()).find(|w| w.has_css_class("article-offer"));
+            if let Some(b) = row.and_then(|r| r.last_child()).and_downcast::<gtk::Button>() {
                 b.set_label(&t("Try again"));
                 b.set_visible(!none);
             }
@@ -206,7 +224,7 @@ pub fn kept_or_offered(ctx: &Rc<Ctx>, want: &Rc<Want>, into: &gtk::Box) {
         empty(&into);
         coming(&c, &want, &into);
     });
-    into.append(&get);
+    into.append(&row);
     into.append(&why);
 }
 
@@ -572,9 +590,14 @@ pub fn open(ctx: &Rc<Ctx>, key: &str) {
     }));
     let tv = adw::ToolbarView::new();
     tv.add_top_bar(&adw::HeaderBar::new());
-    tv.set_content(Some(&gtk::ScrolledWindow::builder().child(&b).hscrollbar_policy(gtk::PolicyType::Never).build()));
+    let page = gtk::ScrolledWindow::builder().child(&b).hscrollbar_policy(gtk::PolicyType::Never).focusable(true).build();
+    page.set_widget_name("saved-article-page");
+    tv.set_content(Some(&page));
     d.set_child(Some(&tv));
     d.set_widget_name("saved-article");
+    // the page, not its first words: a label that's given the keyboard
+    // selects itself, and the article opened with a paragraph in blue
+    d.set_focus(Some(&page));
     d.present(Some(win));
 }
 
@@ -588,6 +611,31 @@ pub fn from_wikimedia(uri: &str) -> bool {
 mod tests {
     use super::*;
     use crate::testutil::{descendants, find_named, gtk_test};
+
+    /// The pictures of every screen showed it: the first paragraph in blue.
+    #[test]
+    fn an_article_opens_with_nothing_selected() {
+        gtk_test(|| {
+            let ctx = crate::testutil::ctx();
+            let win = adw::ApplicationWindow::builder().default_width(1000).default_height(700).content(&gtk::Box::new(gtk::Orientation::Vertical, 0)).build();
+            let _ = ctx.window.set(win.clone());
+            win.present();
+            let dir = dirs::data_dir().unwrap().join("bible-app/wikipedia/plain-open");
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join("article.json"), r#"{"title":"T","url":"https://example.org/","fetched":"2026-06-01","blocks":[{"Para":{"markup":"The first words."}}]}"#).unwrap();
+            open(&ctx, "plain-open");
+            for _ in 0..50 {
+                glib::MainContext::default().iteration(false);
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            let d = win.visible_dialog().expect("the article is open");
+            let blue: Vec<_> = descendants(d.upcast_ref()).into_iter().filter_map(|w| w.downcast::<gtk::Label>().ok()).filter_map(|l| l.selection_bounds().map(|_| l.text().to_string())).collect();
+            assert!(blue.is_empty(), "opened with these selected: {blue:?}");
+            d.force_close();
+            win.destroy();
+            std::fs::remove_dir_all(&dir).unwrap();
+        });
+    }
 
     #[test]
     fn a_picture_is_saved_under_its_caption() {
@@ -620,7 +668,7 @@ mod tests {
                 crate::wiki::Choice { place: place("Saint Joseph"), says: "Husband of Mary".into(), names: 7, within: false },
                 crate::wiki::Choice { place: place("Joseph (Genesis)"), says: String::new(), names: 0, within: false },
             ]);
-            let want = Rc::new(Want { key: key.into(), name: "Joseph".into(), short: None, say: "say".into(), label: "Get the Article".into(), none: "none".into(), get: Arc::new(|| Ok(false)), others: Some((crate::wiki::From::Wikipedia, Arc::new(crate::wiki::Who::default))) });
+            let want = Rc::new(Want { key: key.into(), name: "Joseph".into(), short: None, title: String::new(), say: "say".into(), label: "Get It".into(), none: "none".into(), get: Arc::new(|| Ok(false)), others: Some((crate::wiki::From::Wikipedia, Arc::new(crate::wiki::Who::default))) });
             let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
             kept_or_offered(&ctx, &want, &b);
             let on: &gtk::Widget = b.upcast_ref();

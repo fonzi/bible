@@ -118,7 +118,7 @@ const EXTRA: &[(&str, &[&str])] = &[
     ("Exod", &["ex", "exo", "exod", "exodus"]),
     ("Lev", &["le", "lv", "lev", "leviticus"]),
     ("Num", &["nu", "nm", "num", "numbers"]),
-    ("Deut", &["dt", "deu", "deut", "deuteronomy"]),
+    ("Deut", &["de", "dt", "deu", "deut", "deuteronomy"]),
     ("Josh", &["jos", "josh", "joshua"]),
     ("Judg", &["jdg", "jdgs", "judg", "judges"]),
     ("Ruth", &["ru", "rth", "ruth"]),
@@ -130,8 +130,8 @@ const EXTRA: &[(&str, &[&str])] = &[
         "2Sam",
         &["2sa", "2sam", "2samuel", "iisam", "iisamuel", "2ndsamuel"],
     ),
-    ("1Kgs", &["1ki", "1kgs", "1kings", "ikings", "1stkings"]),
-    ("2Kgs", &["2ki", "2kgs", "2kings", "iikings", "2ndkings"]),
+    ("1Kgs", &["1ki", "1kgs", "1kin", "1kings", "ikings", "1stkings"]),
+    ("2Kgs", &["2ki", "2kgs", "2kin", "2kings", "iikings", "2ndkings"]),
     (
         "1Chr",
         &["1ch", "1chr", "1chron", "1chronicles", "ichronicles"],
@@ -351,7 +351,7 @@ pub(crate) fn in_spanish() -> bool {
 }
 
 /// The letters without their accents: "Génesis" typed in a hurry.
-pub(crate) fn plain(s: &str) -> String {
+pub fn plain(s: &str) -> String {
     s.chars()
         .map(|c| match c {
             'á' => 'a',
@@ -371,9 +371,29 @@ pub fn canonical_book(name: &str) -> Option<String> {
         .replace("first", "1")
         .replace("second", "2")
         .replace("third", "3");
+    // "I Kin.", "II Pet.": as older books number them
+    let roman = ["III", "II", "I"].iter().find_map(|r| {
+        let rest = name.trim().strip_prefix(r).filter(|x| x.starts_with(char::is_whitespace))?;
+        Some(format!("{}{}", r.len(), norm(rest)))
+    });
+    let n = roman.unwrap_or(n);
     let typed = plain(&n);
-    let local = LOCAL.get().and_then(|l| l.iter().find(|(_, name, short)| plain(&norm(name)) == typed || short.iter().any(|s| plain(s) == typed)));
-    local.map(|l| l.0.to_string()).or_else(|| NAMES.get(&n).cloned())
+    // (each name once: worked out anew for each of 687,000 references, the
+    // verse map took more than a minute in Spanish, and looked empty)
+    static KNOWN: std::sync::OnceLock<HashMap<String, &'static str>> = std::sync::OnceLock::new();
+    let local = LOCAL.get().and_then(|l| {
+        let known = KNOWN.get_or_init(|| {
+            let mut all = HashMap::new();
+            for (osis, name, short) in l.iter() {
+                for n in std::iter::once(plain(&norm(name))).chain(short.iter().map(|s| plain(s))) {
+                    all.entry(n).or_insert(*osis);
+                }
+            }
+            all
+        });
+        known.get(&typed)
+    });
+    local.map(|l| l.to_string()).or_else(|| NAMES.get(&n).cloned())
 }
 
 static REF_RE: Lazy<Regex> = Lazy::new(|| {
@@ -394,6 +414,50 @@ pub struct Found {
     pub start: usize,
     pub end: usize,
     pub r: Ref,
+}
+
+static ON_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"^[;,]\s*(?P<ch>\d{1,3}):(?P<v>\d{1,3})(?:\s?[-–—]\s?(?P<ve>\d{1,3}))?").unwrap());
+static HERE_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)\b(?P<what>ch|chap|chapter|v|ver|verse|verses)(?:\.\s?|\s)(?P<n>\d{1,3})(?:\s?[-–—]\s?(?P<e>\d{1,3}))?\b").unwrap());
+
+fn in_book(book: &str, chapter: u16, verse: u16) -> bool {
+    v11n::system("KJVA").book(book).is_some_and(|b| chapter > 0 && chapter <= b.chapters() && verse <= b.verse_count(chapter))
+}
+
+/// The references that go on from one without naming its book again: "; 22:2"
+/// after "Gen 2:9". `at` is where that one ended.
+pub fn going_on(text: &str, at: usize, book: &str) -> Vec<Found> {
+    let mut out = vec![];
+    let mut at = at;
+    while let Some(c) = text.get(at..).and_then(|t| ON_RE.captures(t)) {
+        let n = |k: &str| c.name(k).and_then(|m| m.as_str().parse::<u16>().ok()).unwrap_or(0);
+        if !in_book(book, n("ch"), n("v")) {
+            break;
+        }
+        let end = at + c.get(0).unwrap().end();
+        out.push(Found { start: at + c.name("ch").unwrap().start(), end, r: Ref { book: book.into(), chapter: n("ch"), verse: n("v"), verse_end: n("ve") } });
+        at = end;
+    }
+    out
+}
+
+/// "ch. 12" and "ver. 4", as a commentary on this chapter says them.
+pub fn find_here(text: &str, book: &str, chapter: u16) -> Vec<Found> {
+    HERE_RE
+        .captures_iter(text)
+        .filter_map(|c| {
+            let m = c.get(0)?;
+            // "Jeremiah chap. 40" is another book's, "verses 1" a heading's
+            let before = text[..m.start()].trim_end();
+            let word = before.rsplit(char::is_whitespace).next().unwrap_or("");
+            if canonical_book(word).is_some() || before.is_empty() || before.ends_with('\n') {
+                return None;
+            }
+            let n: u16 = c["n"].parse().ok()?;
+            let to = c.name("e").and_then(|e| e.as_str().parse().ok()).unwrap_or(0);
+            let (ch, v, ve) = if c["what"].to_lowercase().starts_with('c') { (n, 0, 0) } else { (chapter, n, to) };
+            in_book(book, ch, v).then(|| Found { start: m.start(), end: m.end(), r: Ref { book: book.into(), chapter: ch, verse: v, verse_end: ve } })
+        })
+        .collect()
 }
 
 /// Find Bible references in text ("see Rom. 5:8 and 1 Jn 4:9–10").
@@ -434,6 +498,12 @@ pub fn find_refs(text: &str) -> Vec<Found> {
                 verse_end: ve,
             },
         });
+        if v > 0 {
+            let last = out.last().map(|f| (f.end, f.r.book.clone()));
+            if let Some((end, book)) = last {
+                out.extend(going_on(text, end, &book));
+            }
+        }
     }
     out
 }
@@ -505,6 +575,23 @@ mod tests {
         // and what's found in a text may have an accent
         assert!(REF_RE.is_match("véase Génesis 1:3"));
         assert_eq!(find_refs("see Rom. 5:8 and 1 Jn 4:9").len(), 2);
+    }
+
+    /// The owner's wife: a commentary's links "break down". Only a reference
+    /// with its book's name right before it was one.
+    #[test]
+    fn a_reference_that_goes_on_from_another_is_found_too() {
+        let of = |t: &str| find_refs(t).into_iter().map(|f| (t[f.start..f.end].to_string(), f.r.uri().replace("bible://", ""))).collect::<Vec<_>>();
+        let named = |t: &str| of(t).into_iter().map(|x| x.1).collect::<Vec<_>>();
+        assert_eq!(named("the Tree of life, Rev 2:7; 22:2, 14:13."), ["Rev.2.7", "Rev.22.2", "Rev.14.13"]);
+        assert_eq!(of("Rev 2:7; 22:2")[1].0, "22:2", "the link is the numbers, not the semicolon");
+        assert_eq!(named("Rom 5:8; 1 Jn 4:9"), ["Rom.5.8", "1John.4.9"], "another book's number isn't a chapter");
+        assert_eq!(named("I Kin. 11:1, II Kin. 18:17 and I Pet. 2:8"), ["1Kgs.11.1", "2Kgs.18.17", "1Pet.2.8"]);
+        assert_eq!(named("Ps 2:7; 200:1"), ["Ps.2.7"], "there's no such psalm");
+        assert!(named("at 10:30, or 22:15").is_empty(), "a time of day");
+        let here = |t: &str| find_here(t, "Gen", 9).into_iter().map(|f| f.r.uri().replace("bible://", "")).collect::<Vec<_>>();
+        assert_eq!(here("a great nation, ch. 12; thus, ver. 5, and verses 8-10"), ["Gen.12", "Gen.9.5", "Gen.9.8-10"]);
+        assert!(here("see Jeremiah chap. 40").is_empty() && here("Verses 1-8").is_empty() && here("ver. 65").is_empty());
     }
 
     #[test]

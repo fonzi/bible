@@ -775,6 +775,15 @@ fn ready_page(f: &Rc<Flow>) -> adw::NavigationPage {
     let f = f.clone();
     go.connect_clicked(move |_| {
         seen(&f.ctx);
+        // the keyboard goes where you've been sent: closing gave it back to
+        // whatever had it before, the Search button
+        let c = f.ctx.clone();
+        f.dialog.connect_closed(move |_| {
+            let c = c.clone();
+            glib::timeout_add_local_once(std::time::Duration::from_millis(60), move || {
+                c.focus_text();
+            });
+        });
         f.dialog.close();
         f.ctx.go(if reading.get() { "bible" } else { "library" });
     });

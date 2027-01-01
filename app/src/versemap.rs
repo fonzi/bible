@@ -241,7 +241,7 @@ impl VerseMap {
         root.add_top_bar(&crate::ctx::heavy_drawing_banner(ctx));
         let search = gtk::SearchEntry::builder()
             .placeholder_text(crate::i18n::t("Highlight a word or phrase").as_str())
-            .width_chars(14)
+            .width_chars(9)
             .build();
         let back = gtk::Button::from_icon_name("go-previous-symbolic");
         back.set_tooltip_text(Some(crate::i18n::t("Back to the other cross-reference views").as_str()));
@@ -369,6 +369,8 @@ impl VerseMap {
         let zout = gtk::Button::from_icon_name("zoom-out-symbolic");
         let zfit = gtk::Button::from_icon_name("zoom-fit-best-symbolic");
         let zin = gtk::Button::from_icon_name("zoom-in-symbolic");
+        zout.set_tooltip_text(Some(&crate::i18n::t("Zoom out")));
+        zin.set_tooltip_text(Some(&crate::i18n::t("Zoom in")));
         zfit.set_tooltip_text(Some(crate::i18n::t("Whole Bible").as_str()));
         let zoom_box = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         zoom_box.add_css_class("linked");

@@ -793,7 +793,7 @@ fn a_chapter_s_end_leads_on_and_the_next_starts_at_its_top() {
         c.config.borrow_mut().plan = None;
         r.open(&Ref::new("Matt", 1, 0));
         wait(500);
-        assert_eq!(find_named(r.root.upcast_ref(), "chapter-on").and_downcast::<gtk::Button>().unwrap().label().unwrap(), "Next: Matthew 2");
+        assert!(crate::testutil::has_text(&find_named(r.root.upcast_ref(), "chapter-on").unwrap(), "Matthew 2"));
         let adj = r.scroller.vadjustment();
         r.user_scrolled.set(true);
         adj.set_value(adj.upper());

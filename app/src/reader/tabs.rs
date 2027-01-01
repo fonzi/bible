@@ -435,6 +435,37 @@ impl Reader {
         b
     }
 
+    /// Tab in the text: into the verse's footnotes if it has any, else to what
+    /// comes after the chapter (or before it). False when the keyboard isn't
+    /// on a verse.
+    pub(super) fn tab_past(&self, back: bool) -> bool {
+        let way = if back { gtk::DirectionType::TabBackward } else { gtk::DirectionType::TabForward };
+        let verse = |w: &gtk::Widget| w.widget_name().parse::<u16>().is_ok();
+        let Some(row) = self.list.focus_child().filter(verse) else { return false };
+        if row.child_focus(way) {
+            return true;
+        }
+        // what's beside it, then beside what holds it, and so on outwards
+        let mut at = row;
+        loop {
+            let mut next = if back { at.prev_sibling() } else { at.next_sibling() };
+            while let Some(w) = next {
+                if !verse(&w) && w.is_mapped() && w.child_focus(way) {
+                    return true;
+                }
+                next = if back { w.prev_sibling() } else { w.next_sibling() };
+            }
+            match at.parent() {
+                Some(p) => at = p,
+                None => break,
+            }
+        }
+        // the window's end: round to its other one
+        let Some(win) = self.list.root().and_downcast::<gtk::Window>() else { return false };
+        gtk::prelude::GtkWindowExt::set_focus(&win, None::<&gtk::Widget>);
+        win.child_focus(way)
+    }
+
     /// F6 into the text: the verse being read, or the first one in sight.
     pub(super) fn focus_text(&self) -> bool {
         let verse = self.state.borrow().sel;

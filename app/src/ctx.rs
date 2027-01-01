@@ -111,6 +111,8 @@ pub struct Ctx {
     /// the page someone's page was opened from, for its Back
     pub character_from: RefCell<String>,
     journey_cb: RefCell<Option<Box<dyn Fn(&str, u16)>>>,
+    /// "John 3", on each page, to go back to what you were reading
+    ways_back: RefCell<Vec<gtk::glib::WeakRef<gtk::Button>>>,
     character_cb: RefCell<Option<Box<dyn Fn(usize)>>>,
     zoom_listeners: RefCell<Vec<Box<dyn Fn(f64)>>>,
 }
@@ -175,6 +177,7 @@ impl Ctx {
             sent: Default::default(),
             character_from: RefCell::default(),
             journey_cb: RefCell::new(None),
+            ways_back: RefCell::default(),
             character_cb: RefCell::new(None),
             zoom_listeners: RefCell::new(Vec::new()),
         })
@@ -334,6 +337,9 @@ impl Ctx {
             }
         }
         if let Some(stack) = self.stack.get() {
+            if stack.visible_child_name().is_some_and(|n| n == "bible") && id != "bible" {
+                self.left_reading();
+            }
             stack.set_visible_child_name(id);
             if let Some(w) = stack.visible_child() {
                 label_icon_buttons(&w);
@@ -363,6 +369,24 @@ impl Ctx {
             .cloned();
         if let Some(s) = s {
             s.shown();
+        }
+    }
+
+    /// Each page has a way back to where you were reading, from when you leave it.
+    fn left_reading(&self) {
+        let at = {
+            let c = self.config.borrow();
+            Ref::new(&c.book, c.chapter.max(1), 0).to_string()
+        };
+        self.ways_back.borrow_mut().retain(|b| b.upgrade().is_some());
+        for b in self.ways_back.borrow().iter().filter_map(|b| b.upgrade()) {
+            let says = crate::i18n::t("Back to {}").replace("{}", &at);
+            if let Some(c) = b.child().and_downcast::<adw::ButtonContent>() {
+                c.set_label(&at);
+            }
+            b.set_tooltip_text(Some(&says));
+            b.update_property(&[gtk::accessible::Property::Label(&says)]);
+            b.set_visible(true);
         }
     }
 
@@ -808,6 +832,24 @@ pub fn sidebar_button(ctx: &Rc<Ctx>) -> gtk::Button {
     b
 }
 
+/// "‹ John 3": back to where you were reading, as you left it. It shows once
+/// you've come from there. (The owner's wife: "it's a lot that you can get
+/// lost exploring".) `small` where the bar is full: a picture and no words.
+pub fn way_back(ctx: &Rc<Ctx>, small: bool) -> gtk::Button {
+    let b = gtk::Button::new();
+    if small {
+        b.set_icon_name("bibleapp-book-symbolic");
+    } else {
+        b.set_child(Some(&adw::ButtonContent::builder().icon_name("go-previous-symbolic").can_shrink(true).build()));
+    }
+    b.set_widget_name("way-back");
+    b.set_visible(false);
+    let c = ctx.clone();
+    b.connect_clicked(move |_| c.go("bible"));
+    ctx.ways_back.borrow_mut().push(b.downgrade());
+    b
+}
+
 /// A header-bar button with − 100% + to change the reading text size.
 pub fn zoom_button(ctx: &Rc<Ctx>) -> gtk::MenuButton {
     let mb = gtk::MenuButton::new();
@@ -1017,6 +1059,10 @@ pub fn page(
     let tv = adw::ToolbarView::new();
     let hb = adw::HeaderBar::new();
     hb.pack_start(&sidebar_button(ctx));
+    // (Today has "Continue reading", and the others an arrow there already)
+    if !["Today", "Word study", "Places in Order", "Cross-references"].contains(&title) {
+        hb.pack_start(&way_back(ctx, title == "Verse map"));
+    }
     hb.set_title_widget(Some(&adw::WindowTitle::new(&crate::i18n::t(title), subtitle)));
     tv.add_top_bar(&hb);
     tv.set_content(Some(content));

@@ -182,6 +182,7 @@ impl Books {
         let list_tv = adw::ToolbarView::new();
         let lh = adw::HeaderBar::new();
         lh.pack_start(&sidebar_button(ctx));
+        lh.pack_start(&crate::ctx::way_back(ctx, false));
         lh.set_title_widget(Some(&adw::WindowTitle::new(crate::i18n::ts("Reading room"), "")));
         let more = gtk::Button::builder()
             .child(
@@ -262,6 +263,7 @@ impl Books {
         let title = adw::WindowTitle::new("", "");
         let rh = adw::HeaderBar::new();
         rh.pack_start(&sidebar_button(ctx));
+        rh.pack_start(&crate::ctx::way_back(ctx, true));
         rh.pack_start(&back);
         rh.pack_start(&section_btn);
         rh.pack_start(&prev);
@@ -406,9 +408,9 @@ impl Books {
             }
         });
         let c = ctx.clone();
-        b.text.connect_activate_link(move |_, uri| {
+        b.text.connect_activate_link(move |l, uri| {
             if let Some(r) = Ref::from_uri(uri) {
-                c.open_ref(&r);
+                crate::peek::at(&c, l, &r);
             }
             glib::Propagation::Stop
         });
@@ -621,7 +623,7 @@ impl Books {
                             .map(|c| format!("• {}", glib::markup_escape_text(&gb.nodes[*c].name)))
                             .collect();
                         if kids.is_empty() {
-                            "<i>No text in this section.</i>".into()
+                            glib::markup_escape_text(&crate::i18n::t("This part has no text of its own.")).to_string()
                         } else {
                             kids.join("\n")
                         }
@@ -650,7 +652,7 @@ impl Books {
                         self.show_pictures(&m, &spans);
                         self.text.set_markup(&long_markup(&spans, dark))
                     }
-                    None => self.text.set_markup("<i>No entry for this key.</i>"),
+                    None => self.text.set_text(&crate::i18n::t(if m.kind == Kind::Devotional { "This devotional has nothing for this day." } else { "There’s nothing under this word." })),
                 }
                 self.info.set_text(&m.license());
             }

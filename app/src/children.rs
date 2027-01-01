@@ -98,6 +98,7 @@ impl Children {
     pub fn new(ctx: &Rc<Ctx>) -> Rc<Children> {
         let header = adw::HeaderBar::new();
         header.pack_start(&sidebar_button(ctx));
+        header.pack_start(&crate::ctx::way_back(ctx, false));
         let back = gtk::Button::builder().icon_name("go-previous-symbolic").tooltip_text(t("Back to the stories")).visible(false).build();
         back.set_widget_name("kid-back");
         header.pack_start(&back);
@@ -908,7 +909,8 @@ impl Children {
         self.speaker.speak(what, way, move |n| {
             let Some(v) = w.upgrade() else { return };
             if n == 0 || n == crate::speech::FAILED {
-                if n != 0 {
+                // (left meanwhile, it isn't a failure: nobody's listening)
+                if n != 0 && v.root.is_mapped() && (v.bible_t.is_active() || v.story.borrow().is_some()) {
                     v.ctx.toast(&t("Your computer’s voice couldn’t read this."));
                 }
                 return v.quiet();

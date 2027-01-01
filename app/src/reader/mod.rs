@@ -650,9 +650,11 @@ impl Reader {
                 .book(osis)
                 .map(|b| Ref::new(&b.osis, 1, 0).book_name())
                 .unwrap_or_else(|| osis.clone());
-            let l = gtk::Label::new(Some(&name));
-            l.set_xalign(0.0);
+            // (the row has its name: as text in a menu, every book was read out
+            // when it opened)
+            let l = gtk::Label::builder().label(&name).xalign(0.0).accessible_role(gtk::AccessibleRole::Presentation).build();
             let row = gtk::ListBoxRow::new();
+            row.update_property(&[gtk::accessible::Property::Label(&name)]);
             row.set_widget_name(osis);
             row.set_child(Some(&l));
             self.book_list.append(&row);
@@ -1295,16 +1297,58 @@ impl Reader {
                 });
                 buttons.append(&done);
             }
-        } else if let Some(go) = self.chapter_by(1) {
-            let on = gtk::Button::builder().label(format!("{}: {go}", t("Next"))).css_classes(["pill"]).build();
-            on.set_widget_name("chapter-on");
-            let ctx = self.ctx.clone();
-            on.connect_clicked(move |_| ctx.move_to(&go));
-            buttons.append(&on);
         }
+        buttons.set_visible(buttons.first_child().is_some());
+        col.append(&self.chapter_ends());
         let row = gtk::ListBoxRow::builder().child(&col).activatable(false).selectable(false).focusable(false).build();
         row.set_widget_name("whats-next");
         row
+    }
+
+    /// The chapter before on the left, the one after on the right and the top
+    /// between them, as wide as the text.
+    fn chapter_ends(&self) -> gtk::CenterBox {
+        use crate::i18n::t;
+        let ends = gtk::CenterBox::new();
+        ends.set_widget_name("chapter-ends");
+        ends.add_css_class("chapter-ends");
+        let end = |name: &str, icon: &str, words: &str, after: bool| {
+            let b = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+            let (i, l) = (gtk::Image::from_icon_name(icon), gtk::Label::new(Some(words)));
+            for w in if after { [l.upcast_ref::<gtk::Widget>(), i.upcast_ref()] } else { [i.upcast_ref(), l.upcast_ref()] } {
+                b.append(w);
+            }
+            let b = gtk::Button::builder().child(&b).css_classes(["flat"]).build();
+            b.set_widget_name(name);
+            b
+        };
+        for (by, name, icon, said) in [(-1, "chapter-back", "go-previous-symbolic", "Previous chapter"), (1, "chapter-on", "go-next-symbolic", "Next chapter")] {
+            let Some(go) = self.chapter_by(by) else { continue };
+            let b = end(name, icon, &go.to_string(), by > 0);
+            b.update_property(&[gtk::accessible::Property::Label(&format!("{}: {go}", t(said)))]);
+            let ctx = self.ctx.clone();
+            b.connect_clicked(move |_| ctx.move_to(&go));
+            if by < 0 {
+                ends.set_start_widget(Some(&b));
+            } else {
+                ends.set_end_widget(Some(&b));
+            }
+        }
+        let top = end("chapter-top", "go-up-symbolic", &t("Top"), false);
+        top.update_property(&[gtk::accessible::Property::Label(&t("Back to the top of the chapter"))]);
+        let w = self.me.borrow().clone();
+        top.connect_clicked(move |_| {
+            let Some(r) = w.upgrade() else { return };
+            r.user_scrolled.set(true);
+            // the keyboard goes along, onto the first verse
+            let first = std::iter::successors(r.list.first_child(), |c| c.next_sibling()).find(|c| c.widget_name().parse::<u16>().is_ok());
+            if let Some(v) = first {
+                v.grab_focus();
+            }
+            r.scroller.vadjustment().set_value(0.0);
+        });
+        ends.set_center_widget(Some(&top));
+        ends
     }
 
     fn verse_label(&self, markup: &str, v: u16) -> gtk::Label {
@@ -1329,7 +1373,7 @@ impl Reader {
                     }
                 }
             } else if let Some(rf) = Ref::from_uri(uri) {
-                ctx.open_ref(&rf);
+                crate::peek::at(&ctx, label, &rf);
             }
             glib::Propagation::Stop
         });
@@ -1398,12 +1442,12 @@ impl Reader {
             l.set_max_width_chars(44);
             l.set_selectable(true);
             l.set_can_focus(false);
-            let ctx = self.ctx.clone();
+            let (ctx, page) = (self.ctx.clone(), self.scroller.clone());
             let p = pop.clone();
             l.connect_activate_link(move |_, uri| {
                 if let Some(r) = Ref::from_uri(uri) {
                     close_popover(&p);
-                    ctx.open_ref(&r);
+                    crate::peek::at(&ctx, &page, &r);
                 }
                 glib::Propagation::Stop
             });
@@ -1439,13 +1483,13 @@ impl Reader {
                 col.append(&pl);
             }
             row.set_child(Some(&col));
-            let ctx = self.ctx.clone();
+            let (ctx, page) = (self.ctx.clone(), self.scroller.clone());
             let p = pop.clone();
             let r = r.clone();
             row.connect_clicked(move |_| {
                 close_popover(&p);
-                let (ctx, r) = (ctx.clone(), r.clone());
-                glib::idle_add_local_once(move || ctx.open_ref(&r));
+                let (ctx, page, r) = (ctx.clone(), page.clone(), r.clone());
+                glib::idle_add_local_once(move || crate::peek::at(&ctx, &page, &r));
             });
             body.append(&row);
         }
@@ -2151,7 +2195,7 @@ impl Reader {
             p.popdown();
             let c2 = ctx.clone();
             if now {
-                ctx.toast_action("Bookmarked", "Bookmarks", move || c2.go("bookmarks"));
+                ctx.toast_action(&crate::i18n::t("Bookmarked"), &crate::i18n::t("Bookmarks"), move || c2.go("bookmarks"));
             } else {
                 ctx.toast(crate::i18n::t("Bookmark removed").as_str());
             }
@@ -2444,6 +2488,10 @@ impl Reader {
                     let (Some(row), Some(m)) = (me.row_for(v), me.primary()) else { return };
                     if let Some(l) = crate::ctx::find_type::<gtk::Label>(row.upcast_ref()) {
                         me.show_note_popover(&l, &m.name, v, i);
+                        // (the keyboard is back on the verse, which then
+                        // selects itself, the whole of it in blue)
+                        let verse = l.clone();
+                        glib::timeout_add_local_once(std::time::Duration::from_millis(50), move || verse.select_region(0, 0));
                         l.announce(&words, gtk::AccessibleAnnouncementPriority::Medium);
                     }
                 });

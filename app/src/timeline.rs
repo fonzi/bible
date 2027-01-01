@@ -118,6 +118,7 @@ impl TimelineView {
         let root = adw::ToolbarView::new();
         let hb = adw::HeaderBar::new();
         hb.pack_start(&sidebar_button(ctx));
+        hb.pack_start(&crate::ctx::way_back(ctx, false));
         hb.set_title_widget(Some(&adw::WindowTitle::new(crate::i18n::ts("Timeline"), "")));
         let zoom_box = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         zoom_box.add_css_class("linked");
@@ -775,7 +776,7 @@ impl TimelineView {
                     .build();
                 row.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
                 let ctx = self.ctx.clone();
-                row.connect_activated(move |_| ctx.open_ref(&rf));
+                row.connect_activated(move |row| crate::peek::at(&ctx, row, &rf));
                 list.append(&row);
             }
             self.detail.append(&folding(&self.ctx, "time-bible", "bibleapp-book-symbolic", &t("In the Bible"), "", &list, false));
@@ -795,7 +796,8 @@ impl TimelineView {
                 key,
                 name: title.clone(),
                 say: format!("{} “{title}”. {}", t("The article"), t("It downloads once, with its pictures, and then reads offline.")),
-                label: t("Get the Article"),
+                title: String::new(),
+                label: t("Get It"),
                 none: String::new(),
                 get: std::sync::Arc::new(move || crate::wiki::fetch_titled(&k, from, art).map(|_| true)),
                 others: None,

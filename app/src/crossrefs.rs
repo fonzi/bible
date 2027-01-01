@@ -658,6 +658,7 @@ impl CrossRefs {
         let note_edit = gtk::Button::builder().css_classes(["pill"]).halign(gtk::Align::Start).visible(false).build();
         note_edit.set_widget_name("xref-note-edit");
         let note_box = gtk::Box::new(gtk::Orientation::Vertical, 8);
+        crate::characters::verses_open(ctx, &note_text);
         for w in [note_head.upcast_ref::<gtk::Widget>(), note_text.upcast_ref(), note_edit.upcast_ref()] {
             note_box.append(w);
         }
@@ -2495,7 +2496,7 @@ impl CrossRefs {
                 let note = self.ctx.notes().load(b, *c).notes.get(v).cloned().unwrap_or_default();
                 self.note_head.set_text(&r.to_string());
                 let has = !note.trim().is_empty();
-                self.note_text.set_text(if has { note.trim() } else { "" });
+                self.note_text.set_markup(&if has { crate::note_format::markup(note.trim()) } else { String::new() });
                 self.note_text.set_visible(has);
                 self.note_edit.set_label(&crate::i18n::t(if has { "Edit in the Bible" } else { "Write a note in the Bible" }));
                 self.note_edit.set_visible(true);

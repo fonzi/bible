@@ -313,6 +313,82 @@ pub fn spans(text: &str) -> Vec<(Style, usize, usize)> {
     out
 }
 
+/// A note to read: its formatting as Pango markup without the marks, and the
+/// verses it names as links, whether or not they were written as links.
+pub fn markup(note: &str) -> String {
+    #[derive(Clone, Default, PartialEq)]
+    struct Look {
+        gone: bool,
+        bold: bool,
+        italic: bool,
+        under: bool,
+        size: Option<&'static str>,
+        link: Option<usize>,
+    }
+    let t = chars(note);
+    let mut look = vec![Look::default(); t.len()];
+    for (style, a, b) in spans(note) {
+        for l in &mut look[a..b] {
+            match style {
+                Style::Mark => l.gone = true,
+                Style::Bold => l.bold = true,
+                Style::Italic | Style::Quote => l.italic = true,
+                Style::Underline => l.under = true,
+                Style::Larger | Style::Verse => l.size = Some("x-large"),
+                Style::Large => l.size = Some("large"),
+            }
+        }
+    }
+    // "[John 3](bible://John.3)"
+    let mut links: Vec<String> = vec![];
+    let mut i = 0;
+    while let Some(a) = t[i.min(t.len())..].iter().position(|c| *c == '[').map(|p| p + i) {
+        i = a + 1;
+        let line = t[a..].iter().position(|c| *c == '\n').map_or(t.len(), |p| p + a);
+        let Some(m) = (a + 1..line.saturating_sub(1)).find(|k| t[*k] == ']' && t[*k + 1] == '(') else { continue };
+        let Some(z) = (m + 2..line).find(|k| t[*k] == ')') else { continue };
+        // "[see [Rom 5:8](bible://…)]": the inside only
+        if t[a + 1..m].contains(&'[') || m == a + 1 {
+            continue;
+        }
+        links.push(string(&t[m + 2..z]));
+        look[a].gone = true;
+        look[a + 1..m].iter_mut().for_each(|l| l.link = Some(links.len() - 1));
+        look[m..=z].iter_mut().for_each(|l| (l.gone, l.link) = (true, Some(links.len() - 1)));
+        i = z + 1;
+    }
+    for f in bible_core::refs::find_refs(note) {
+        let (a, b) = (note[..f.start].chars().count(), note[..f.end].chars().count());
+        if look[a..b].iter().all(|l| l.link.is_none() && !l.gone) {
+            links.push(f.r.uri());
+            look[a..b].iter_mut().for_each(|l| l.link = Some(links.len() - 1));
+        }
+    }
+    let mut out = String::new();
+    let mut i = 0;
+    while i < t.len() {
+        let j = (i..t.len()).find(|k| look[*k] != look[i]).unwrap_or(t.len());
+        let l = &look[i];
+        if !l.gone {
+            let mut s = gtk::glib::markup_escape_text(&string(&t[i..j])).to_string();
+            for (on, tag) in [(l.under, "u"), (l.italic, "i"), (l.bold, "b")] {
+                if on {
+                    s = format!("<{tag}>{s}</{tag}>");
+                }
+            }
+            if let Some(size) = l.size {
+                s = format!("<span size=\"{size}\" weight=\"bold\">{s}</span>");
+            }
+            if let Some(n) = l.link {
+                s = format!("<a href=\"{}\">{s}</a>", gtk::glib::markup_escape_text(&links[n]));
+            }
+            out.push_str(&s);
+        }
+        i = j;
+    }
+    out
+}
+
 /// The tags an editor's buffer needs, made once.
 fn ensure_tags(buf: &gtk::TextBuffer) {
     let table = buf.tag_table();

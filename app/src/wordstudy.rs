@@ -531,9 +531,9 @@ impl WordStudy {
                 def.set_wrap(true);
                 def.set_xalign(0.0);
                 let c = self.ctx.clone();
-                def.connect_activate_link(move |_, uri| {
+                def.connect_activate_link(move |l, uri| {
                     if let Some(r) = Ref::from_uri(uri) {
-                        c.open_ref(&r);
+                        crate::peek::at(&c, l, &r);
                     }
                     glib::Propagation::Stop
                 });

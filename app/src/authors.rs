@@ -288,15 +288,16 @@ fn page(ctx: &Rc<Ctx>, x: &'static Author, id: &str, work: Option<&str>, title: 
             short: None,
             key,
             name: format!("{}, Britannica", x.name),
-            say: t("What the Encyclopædia Britannica of 1911 says of him. It downloads once and then reads offline."),
-            label: t("Get the Article"),
+            title: t("Encyclopædia Britannica, 1911"),
+            say: t("What was written of him then"),
+            label: t("Get It"),
             none: String::new(),
             get: Arc::new(move || crate::wiki::fetch_titled(&k, from, title).map(|_| true)),
             others: None,
         };
         crate::article::kept_or_offered(ctx, &Rc::new(want), &old);
     }
-    b.append(&label(&t("Years and dates from Wikipedia. Where it gives none, none is given here."), &["dim-label", "caption"]));
+    b.append(&label(&t("An article downloads once, and then reads offline. Years and dates are from Wikipedia; where it gives none, none is given here."), &["dim-label", "caption"]));
     framed(title, b.upcast_ref())
 }
 
@@ -306,8 +307,9 @@ fn article(ctx: &Rc<Ctx>, x: &'static Author, into: &gtk::Box) {
         short: None,
         key: key(x),
         name: x.name.to_string(),
-        say: t("Read who he was, in Wikipedia’s article with its pictures. It downloads once and then reads offline."),
-        label: t("Get the Article"),
+        title: t("Wikipedia"),
+        say: t("Who he was, with pictures"),
+        label: t("Get It"),
         none: String::new(),
         get: Arc::new(move || crate::wiki::fetch(&key(x), x.article).map(|_| true)),
         others: None,
@@ -375,7 +377,7 @@ mod tests {
             assert!(find_named(on, "author-coming").is_some() && has_text(on, "Getting the article…"));
             let art = find_named(on, "author-article").unwrap();
             assert!(find_named(&art, "author-get").is_none(), "not asked for twice");
-            assert!(find_named(on, "author-britannica").is_some_and(|b| has_text(&b, "Get the Article")), "the other encyclopedia's is there to get");
+            assert!(find_named(on, "author-britannica").is_some_and(|b| has_text(&b, "Get It")), "the other encyclopedia's is there to get");
             std::fs::write(dir.join("text.json"), some("His words.")).unwrap();
             crate::wiki::pretend(&key(aug), Some(crate::wiki::Progress { text: true, done: 5, pictures: 23 }));
             let wait = || {

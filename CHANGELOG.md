@@ -61,12 +61,6 @@
 - **A Bible without the internet**: the first screen can take one from a file or a
   USB stick, and goes on without downloading anything. To make that file, press
   the save button beside any free Bible or book in Downloads, Installed.
-- **The same on your other computers.** Share the notes folder with Syncthing,
-  Nextcloud or any program that keeps a folder alike: your bookmarks, reading
-  plan and where you were reading now travel in it, beside the notes and the
-  studies. Today offers the passage you reached elsewhere. A chapter changed on
-  two computers at once shows both copies, and neither is ever thrown away.
-  Nothing goes through us. (Preferences, Notes)
 - **Much more is in Spanish**: the books of the Bible (Juan 3:16, typed or
   read), dates, the church's year and its fasts, reading plans, the first
   screens, reading aloud, the cross-reference drawings, and some 700 other
@@ -97,6 +91,29 @@
   no longer lists "me" as a way of putting "believe".
 - When two copies of a note clash, the other one says when it was written.
 - Today quotes your note on the verse where you left, when there is one.
+- **Press a verse anywhere and read just those verses.** A small card opens with
+  them, and a button to go on to the whole chapter: in commentaries,
+  dictionaries, articles, notes, cross-references, the map and the timeline.
+- **Every verse a commentary or dictionary names can be pressed.** Many couldn't:
+  "ver. 16", "1 Kin. 3:4", and those after another link. So can the names in
+  what's said of a person, and the verse that first names them.
+- **At a chapter's end**: the previous chapter on the left, the top in the
+  middle and the next on the right, in place of the grey button.
+- **Eight well-known journeys on the map**, by name, among them Paul's.
+- A person's page begins with who they were: whose son or daughter, husband or
+  wife, and where the Bible names them.
+- **A way back on every page**: once you've left the Bible for another page, its
+  chapter's name is at the top, to press and be where you were.
+- A bookmark you remove can be put back, tags and all.
+- Browse fetches its list by itself the first time you open it.
+- About a church father, each encyclopedia has its own line and button.
+- In Spanish, the verse map draws in a moment. It took over a minute and looked
+  empty.
+- On Today, the years beside "What's happening" say which chapters they're for.
+- Articles no longer open with their first paragraph selected.
+- Verses you name in your own notes can be pressed on the Notes page too.
+- With the keyboard, Tab goes on past the chapter to the next thing on the page.
+- The little friend steps aside from a button it's standing on.
 - Plainer words: "opening picture" for the splash screen, and no more "hex code"
   or "liturgical colour".
 

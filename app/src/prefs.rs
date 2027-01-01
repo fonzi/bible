@@ -355,7 +355,9 @@ impl Prefs {
         palette_rows(ctx, &pal);
         g.add(&pal);
         p_notes.add(&g);
-        p_notes.add(&sync_group(ctx, &cfg));
+        if crate::sync::OUT {
+            p_notes.add(&sync_group(ctx, &cfg));
+        }
 
         // Today
         p_today.add(&today_group(ctx, &cfg));

@@ -112,9 +112,9 @@ impl Reader {
             body.set_selectable(true);
             body.add_css_class("commentary");
             let ctx = self.ctx.clone();
-            body.connect_activate_link(move |_, uri| {
+            body.connect_activate_link(move |l, uri| {
                 if let Some(rf) = Ref::from_uri(uri) {
-                    ctx.open_ref(&rf);
+                    crate::peek::at(&ctx, l, &rf);
                 }
                 glib::Propagation::Stop
             });
@@ -183,6 +183,7 @@ impl Reader {
         let all = part("");
         let (b, a) = (book.to_string(), article.to_string());
         let want = crate::article::Want {
+            title: String::new(),
             key,
             name: article.to_string(),
             short: wikipedia.then(|| (intro.text.clone(), format!("<a href=\"{}\">{}</a>", glib::markup_escape_text(&intro.url()), glib::markup_escape_text(&intro.credit())))),

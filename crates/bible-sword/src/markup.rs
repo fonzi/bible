@@ -623,13 +623,33 @@ pub fn render(source_type: &str, src: &str) -> Vec<Span> {
 
 /// Find plain-text references ("compare Rom 5:8") and turn them into links.
 pub fn add_text_links(spans: Vec<Span>) -> Vec<Span> {
+    // (a link of the module's own is often followed by more of its book)
+    let after: Vec<Option<String>> = std::iter::once(None).chain(spans.iter().map(|s| s.link.as_ref().map(|r| r.book.clone()))).collect();
+    let mut i = 0;
+    link_text(spans, move |t| {
+        let mut f = after[i].as_deref().map(|b| bible_core::refs::going_on(t, 0, b)).unwrap_or_default();
+        i += 1;
+        let from = f.last().map_or(0, |x| x.end);
+        f.extend(find_refs(t).into_iter().filter(|x| x.start >= from));
+        f
+    })
+}
+
+/// A commentary's "ch. 12" and "ver. 4", which are in the book and chapter
+/// it's on.
+pub fn add_links_here(spans: Vec<Span>, book: &str, chapter: u16) -> Vec<Span> {
+    link_text(spans, |t| bible_core::refs::find_here(t, book, chapter))
+}
+
+/// Links what `find` finds in each span, one call for each in order.
+fn link_text(spans: Vec<Span>, mut find: impl FnMut(&str) -> Vec<bible_core::refs::Found>) -> Vec<Span> {
     let mut out = Vec::with_capacity(spans.len());
     for s in spans {
+        let found = find(&s.text);
         if s.link.is_some() || s.title || s.note.is_some() {
             out.push(s);
             continue;
         }
-        let found = find_refs(&s.text);
         if found.is_empty() {
             out.push(s);
             continue;

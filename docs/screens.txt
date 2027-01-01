@@ -1,0 +1,112 @@
+# Every screen the app shows right now, as a tree: the source of truth.
+# A line is a screen, two spaces further in than the one it's opened from:
+#   Title | what you press to get there | its golden picture, or - for none yet
+# A screen that's another's variant goes under "same:". A test fails when a
+# golden picture is in neither. scripts/flow.py draws the board from this.
+Install | open Bible for the first time | -
+  Welcome: your first Bible | first open | welcome
+    Another Bible or language | Another Bible or language… | welcome-bibles
+    Bring notes from another app: find | I’m coming from another Bible app… | import-find
+      A safe copy | Continue | import-copy
+        What was found | Make the Copy | import-review
+          Notes are here | Bring It Over | import-done
+    A daily devotional | Use the King James Version | welcome-devotional
+      Make it yours | Continue, or Skip | welcome-other
+        You’re all set | Continue | welcome-ready
+  Today | Start Reading, or the sidebar | today
+    Church history article | Read | today-article
+    Fasting calendar | the fasting card | fasting
+  Bible | the sidebar | bible
+    A book’s first chapter | John 3 ▾ | bible-intro
+      The introduction itself | v. 1 ▾, Intro | book-intro
+    Go to a passage | John 3 ▾ | passage-picker
+    Go to a verse | v. 16 ▾ | verse-picker
+    Find in this chapter | Ctrl+F | find-here
+    A verse named anywhere | the verse | verse-card
+    Verse menu | right-click a verse | verse-menu
+      Highlight colours | Highlight… | highlight
+      A footnote | the footnote | footnote
+      Word study | Word study | word-study
+    Side by side | the two pages | side-by-side
+      Versions beside | the plus | beside-menu
+      One under another | One under another | beside-under
+    New tab or study | + | new-menu
+      Keep this study | New study… | study-keep
+      Switch study | Ctrl+Shift+S, or the study’s name | study-switch
+    Side panel: commentary | the panel, Commentary | panel-commentary
+    Side panel: notes | Notes | panel-notes
+      A verse with a note | a verse with the pencil beside it | panel-note-written
+    Side panel: cross-references | Cross-references | panel-xrefs
+    Side panel: church fathers | Church fathers | panel-fathers
+    Listen | the headphones | player
+    More | ⋮ | more-menu
+      Present full screen | Present full screen | present
+      Greek and Hebrew | Greek and Hebrew under the text | interlinear
+    Places in Order | the map in the side panel | journey
+  Reading room | the sidebar | books
+    Characters | Characters | books-characters
+      A person | a name | person
+        Wikipedia or Britannica article | the article | article
+          A picture, larger | the picture | article-picture
+    Family trees | Family trees | family-tree
+    A book or devotional | its name | devotional
+    Church fathers | a volume | fathers
+      Who wrote it | the person | fathers-about
+  Reading plans | the sidebar | plans
+    A plan under way | Start | plan-going
+  For children | the sidebar, when it’s switched on | children
+    A story | a story | children-story
+  Timeline | the sidebar | timeline
+  Map | the sidebar | map
+    The way back to your chapter, on every page | from the Bible | way-back
+    Follow someone: find | Follow Someone | map-find
+      Following Paul | a name | map-paul
+    An event | next | map-council
+  Verse map | the sidebar | versemap
+    Rainbow | Verse map ▾ | links-rainbow
+    Circle | Verse map ▾ | links-circle
+    Matrix | Verse map ▾ | links-matrix
+    Ripples | Verse map ▾ | links-ripples
+    Sankey | Verse map ▾ | links-sankey
+    Hive | Verse map ▾ | links-hive
+    New theme | + | theme-new
+  Search | the sidebar, or Ctrl+F | search
+    Results | type and press Enter | search-results
+    Nothing found | type and press Enter | search-none
+  Studies | the sidebar | studies-some
+    None yet | the sidebar | studies
+    Remove a study? | ⋮, Remove Study… | study-remove
+  Notes and highlights | the sidebar | notes-some
+    None yet | the sidebar | notes
+    A chapter’s notes, as text | the pencil | notes-edit
+    A note of its own, brought over | the note, in the list | notes-own
+    Two copies of a note | Look at Both | sync-both
+  Bookmarks | the sidebar | bookmarks-some
+    None yet | the sidebar | bookmarks
+  Downloads: installed | the sidebar | library
+    Downloading | Download | downloads-going
+    A download that failed | if it can’t | downloads-failed
+    Browse | Browse | library-browse
+      Church fathers | Church fathers | library-fathers
+      Articles | Articles · Wikipedia | library-wikipedia
+      Stories for children | Stories for children | library-stories
+      Audio Bibles | Audio Bibles | library-audio
+  Main menu | ☰ | main-menu
+    Preferences: general | Preferences | prefs-general
+      Look | Look | prefs-look
+      Reading | Reading | prefs-reading
+      Notes | Notes | prefs-notes
+      Today | Today | prefs-today
+      Downloads | Downloads | prefs-downloads
+      Help | Help | prefs-help
+        Problem report | Problem report… | report
+    Keyboard shortcuts | Keyboard Shortcuts | shortcuts
+    Guide Me | Guide Me | guide
+    About Bible | About Bible | about
+  The little friend | when it’s switched on | friend-raven
+    Who it is | double-click it | friend-tells
+    Another friend, or none | right-click it | friend-choose
+
+same: bible-marked bible-psalm beside-marks narrow wide-1920 map-narrow today-easter today-advent
+same: friend-lamb friend-dove friend-donkey friend-lion friend-fish
+same: es-*

@@ -463,6 +463,29 @@ once its test is in the app's own suite.
 | 424 | Today quoted verse 1 beside the verse you left at | pastor | low |
 | 425 | Alt+Left did nothing on word study | student | low |
 | 426 | Moses was “also called Manasseh” | newcomer | low |
+| 427 | Verses in commentaries weren't links: “ver. 16”, “1 Kin. 3:4”, those after another link | the owner's wife | high |
+| 428 | Verses and names couldn't be pressed on a person's page, in Easton's and other dictionaries | the owner's wife | high |
+| 429 | A verse pressed took you to the whole chapter, and away from what you were reading | the owner's wife | high |
+| 430 | Tab didn't get past the verses of a chapter | can't see | high |
+| 431 | After the welcome, the keyboard was nowhere | can't see | medium |
+| 432 | The little friend stood on the button you wanted | newcomer | medium |
+| 433 | A passage picker's book was read out as three pieces | can't see | low |
+| 434 | The children's voice said a page was open after you'd left it | test user | low |
+| 435 | Search offered “G26” as an example, with no word of what it is | newcomer | medium |
+| 436 | The years on Today and those on the timeline looked like two dates for the Patriarchs | history teacher | low |
+| 437 | A person's page began with labels, not with who they were | newcomer, pastor | medium |
+| 438 | An article opened with its first paragraph selected | the pictures of every screen | low |
+| 439 | Verses named in your own notes couldn't be pressed on the Notes page | the pictures of every screen | high |
+| 440 | Your note beside the cross-reference drawings showed its * and # marks | found beside 439 | low |
+| 441 | Zoom out and Zoom in on the verse map didn't say what they were | the tooltip test | low |
+| 442 | A note of your own was headed “Questions for Sunday.md” | the pictures of every screen | low |
+| 443 | Nothing took you back to your chapter from another page | the owner's wife | high |
+| 444 | The bin took a bookmark and its tags at once, with no way back | review of every screen | high |
+| 445 | Browse opened empty, with a button to press before anything showed | review of every screen | medium |
+| 446 | A devotional with nothing for the day said “No entry for this key.” | review of every screen | medium |
+| 447 | A footnote opened from the verse's menu left the whole verse selected in blue | the pictures of every screen | low |
+| 448 | About a father: two blue buttons said the same, and not whose article each was | owner | low |
+| 449 | In Spanish the verse map took over a minute, and looked empty | the pictures of every screen | high |
 
 ## Open
 
@@ -470,3 +493,6 @@ once its test is in the app's own suite.
 |---|---|---|
 | After a while the window's X and minimise do nothing, while the rest works (0.20.0) | owner | not repeated here; bug 187 would look like this, and every walk now ends by pressing X. His log will tell |
 | "Next" in Guide Me needed two clicks | users, once | the test's own mouse, not the app |
+| Four or five versions side by side are slow to open on an old computer | student | measured, not yet made faster |
+| Church history on Today is in English in Spanish | history teacher | its texts aren't translated |
+| The shortcuts list is read out with its hints twice | can't see | GTK's own window; libadwaita 1.8 has one of its own |

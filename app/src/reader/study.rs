@@ -134,6 +134,16 @@ impl Reader {
             if held.intersects(gtk::gdk::ModifierType::ALT_MASK | gtk::gdk::ModifierType::CONTROL_MASK) {
                 return glib::Propagation::Proceed;
             }
+            // Tab goes past the chapter, not through it verse by verse: the
+            // arrows do that. A verse's own footnotes come first
+            if [Key::Tab, Key::KP_Tab, Key::ISO_Left_Tab].contains(&k) {
+                let back = k == Key::ISO_Left_Tab || held.contains(gtk::gdk::ModifierType::SHIFT_MASK);
+                if let Some(r) = w.upgrade() {
+                    if r.tab_past(back) {
+                        return glib::Propagation::Stop;
+                    }
+                }
+            }
             // the first verse and the last, not the heading over them or the
             // button under them, which said nothing of where you were
             if [Key::Home, Key::End].contains(&k) {

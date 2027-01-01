@@ -128,9 +128,9 @@ fn original_pane(r: &Rc<Reader>, ctx: &Rc<Ctx>, c: &Controls) {
     {
         let lbl = &r.w_def;
         let c = ctx.clone();
-        lbl.connect_activate_link(move |_, uri| {
+        lbl.connect_activate_link(move |l, uri| {
             if let Some(rf) = Ref::from_uri(uri) {
-                c.open_ref(&rf);
+                crate::peek::at(&c, l, &rf);
             }
             glib::Propagation::Stop
         });
@@ -225,7 +225,7 @@ fn navigation(r: &Rc<Reader>, c: &Controls) {
     let w = Rc::downgrade(r);
     r.xref_list.connect_row_activated(move |_, row| {
         if let (Some(r), Some(to)) = (w.upgrade(), bible_core::refs::parse_osis(&row.widget_name())) {
-            r.ctx.open_ref(&to);
+            crate::peek::at(&r.ctx, row, &to);
         }
     });
     // Return (or the Menu key) on a verse: its menu, as a click does
@@ -375,9 +375,9 @@ fn panel_and_tips(r: &Rc<Reader>, ctx: &Rc<Ctx>, c: &Controls) {
             bar.add_controller(drag);
         }
     }
-    r.com_text.connect_activate_link(move |_, uri| {
+    r.com_text.connect_activate_link(move |l, uri| {
         if let Some(rf) = Ref::from_uri(uri) {
-            c.open_ref(&rf);
+            crate::peek::at(&c, l, &rf);
         }
         glib::Propagation::Stop
     });

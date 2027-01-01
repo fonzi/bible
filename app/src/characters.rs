@@ -293,7 +293,7 @@ fn links(of: &Person, ties: &[Tie]) -> String {
             // "Father of Lazarus": a person, but no name
             let name = if p.unnamed() { format!("{name} ({})", t("not named")) } else { name };
             if supposed(of, p) {
-                format!("{name} ({})", t("“as was supposed”, Luke 3:23"))
+                format!("{name} ({})", crate::wiki::verse_links(&glib::markup_escape_text(&t("“as was supposed”, Luke 3:23"))))
             } else if of.siblings.iter().any(|t| t.who == x.who) && people().half(of, p) {
                 format!("{name} ({})", t("half"))
             } else if x.perhaps {
@@ -308,15 +308,42 @@ fn links(of: &Person, ties: &[Tie]) -> String {
 
 /// A verse with their names in bold.
 fn verse_markup(them: &[&Person], text: &str) -> String {
-    let god = them.iter().any(|p| p.kind == Kind::God);
-    let names: Vec<&str> = them.iter().flat_map(|p| std::iter::once(p.name.as_str()).chain(p.also.iter().map(String::as_str))).chain(["LORD", "Lord", "GOD"].into_iter().filter(|_| god)).collect();
+    let all: Vec<&Person> = them.to_vec();
+    marked(&all, text, |_, n| format!("<b>{n}</b>"))
+}
+
+/// A verse with the one a page is on in bold, and everyone else it names to
+/// press.
+fn verse_links(own: usize, r: &bible_core::Ref, text: &str) -> String {
+    let all = people();
+    let p = &all.list[own];
+    let god = all.list.iter().position(|q| q.kind == Kind::God);
+    let others = all.in_verse(&r.book, r.chapter, r.verse).iter().copied().chain(god).filter(|o| *o != own);
+    let them: Vec<&Person> = std::iter::once(p).chain(others.map(|o| &all.list[o])).collect();
+    marked(&them, text, |who, n| match all.find(&who.id).filter(|o| *o != own) {
+        Some(o) => format!("<a href=\"person:{o}\">{n}</a>"),
+        None => format!("<b>{n}</b>"),
+    })
+}
+
+/// Each of their names in a verse, as `how` writes it.
+fn marked(them: &[&Person], text: &str, how: impl Fn(&Person, &str) -> String) -> String {
+    let mut names: Vec<(&str, &Person)> = vec![];
+    for p in them {
+        names.extend(std::iter::once(p.name.as_str()).chain(std::iter::once(p.english.as_str())).chain(p.also.iter().map(String::as_str)).filter(|n| !n.is_empty()).map(|n| (n, *p)));
+        if p.kind == Kind::God {
+            names.extend(["Jehovah God", "LORD God", "Lord GOD", "Yahweh God", "Jehovah", "Yahweh", "LORD", "Lord", "GOD", "God"].map(|n| (n, *p)));
+        }
+    }
+    // "Jehovah God" before "Jehovah"
+    names.sort_by_key(|n| std::cmp::Reverse(n.0.len()));
     let mut out = String::new();
     let mut rest = text;
     'text: while !rest.is_empty() {
         let starts = !out.ends_with(|c: char| c.is_alphanumeric());
-        for n in &names {
+        for (n, p) in &names {
             if starts && rest.starts_with(n) && !rest[n.len()..].starts_with(|c: char| c.is_alphanumeric()) {
-                out.push_str(&format!("<b>{}</b>", glib::markup_escape_text(n)));
+                out.push_str(&how(p, &glib::markup_escape_text(n)));
                 rest = &rest[n.len()..];
                 continue 'text;
             }
@@ -352,11 +379,17 @@ fn cut(text: &str, most: usize) -> Option<String> {
 /// "Son of Amram and Jochebed. Brother of Aaron. Husband of Zipporah. Named in
 /// 785 verses, from Exodus to Revelation.": what the verses say, and only what
 /// is certain.
+#[cfg(test)]
 pub fn in_words(p: &Person) -> String {
+    words_of(p, |_, n| n.to_string())
+}
+
+/// The same, with each name as `how` writes it.
+fn words_of(p: &Person, how: impl Fn(usize, &str) -> String) -> String {
     let list = &people().list;
-    let sure = |ties: &[Tie]| -> Vec<&Person> { ties.iter().filter(|x| !x.perhaps && !x.ancestor && !supposed(p, &list[x.who]) && !list[x.who].unnamed()).map(|x| &list[x.who]).collect() };
-    let and = |who: &[&Person]| {
-        let n: Vec<&str> = who.iter().take(3).map(|q| q.name.as_str()).collect();
+    let sure = |ties: &[Tie]| -> Vec<usize> { ties.iter().filter(|x| !x.perhaps && !x.ancestor && !supposed(p, &list[x.who]) && !list[x.who].unnamed()).map(|x| x.who).collect() };
+    let and = |who: &[usize]| {
+        let n: Vec<String> = who.iter().take(3).map(|q| how(*q, &list[*q].name)).collect();
         let more = who.len().saturating_sub(3);
         match (n.len(), more) {
             (1, _) => n[0].to_string(),
@@ -391,8 +424,9 @@ pub fn in_words(p: &Person) -> String {
 /// Easton's Bible Dictionary on them, a click away: it's one man's telling,
 /// so it's under his name and not on the page as the app's own.
 fn easton(ctx: &Rc<Ctx>, all: &'static [String]) -> gtk::Box {
-    let l = gtk::Label::builder().label(all.join("\n\n")).xalign(0.0).wrap(true).selectable(true).build();
+    let l = gtk::Label::builder().use_markup(true).label(crate::wiki::verse_links(&glib::markup_escape_text(&all.join("\n\n")))).xalign(0.0).wrap(true).selectable(true).build();
     l.set_widget_name("character-easton");
+    verses_open(ctx, &l);
     let by = gtk::Label::builder().label(t("M. G. Easton, Illustrated Bible Dictionary, 1897, in his own words and by his own lights")).xalign(0.0).wrap(true).css_classes(["caption", "dim-label"]).build();
     let inside = body();
     inside.append(&by);
@@ -688,7 +722,8 @@ fn articles(ctx: &Rc<Ctx>, i: usize) -> Vec<gtk::Box> {
                 key,
                 name: p.name.clone(),
                 say: t(if from == From::Wikipedia { "The article on them, with its pictures. It downloads once and then reads offline." } else { "What the encyclopedia of 1911 says of them. It downloads once and then reads offline." }),
-                label: t("Get the Article"),
+                title: String::new(),
+                label: t("Get It"),
                 none: format!("{title} {} {}: {}", t("has no article on this"), p.name, t("nothing found there names one of their verses.")),
                 get,
                 others: Some((from, std::sync::Arc::new(move || told_by(i)))),
@@ -718,7 +753,9 @@ fn dictionary(ctx: &Rc<Ctx>, p: &Person, shared: bool, narrow: bool) -> gtk::Box
             inside.append(&small(&format!("{} {}.", t("Its entry for everyone named"), p.name)));
         }
         let short = cut(&text, ENTRY);
-        inside.append(&gtk::Label::builder().label(short.as_deref().unwrap_or(&text)).xalign(0.0).wrap(true).selectable(true).build());
+        let l = gtk::Label::builder().use_markup(true).label(crate::wiki::verse_links(&glib::markup_escape_text(short.as_deref().unwrap_or(&text)))).xalign(0.0).wrap(true).selectable(true).build();
+        verses_open(ctx, &l);
+        inside.append(&l);
         if short.is_some() {
             let all = gtk::Button::builder().label(t("Read It All")).halign(gtk::Align::Start).build();
             let c = ctx.clone();
@@ -848,6 +885,26 @@ pub fn count(n: usize) -> String {
     }
 }
 
+/// The verses in a label's words open.
+pub fn verses_open(ctx: &Rc<Ctx>, l: &gtk::Label) {
+    pressed(ctx, l, &(Rc::new(|_| {}) as Rc<dyn Fn(usize)>));
+}
+
+/// The names and verses in a page's writing open who and what they say.
+fn pressed(ctx: &Rc<Ctx>, l: &gtk::Label, go: &Rc<dyn Fn(usize)>) {
+    let (c, go) = (ctx.clone(), go.clone());
+    l.connect_activate_link(move |l, uri| {
+        // (once the press is over: the page it's on is made anew)
+        if let Some(i) = uri.strip_prefix("person:").and_then(|i| i.parse().ok()) {
+            let go = go.clone();
+            glib::idle_add_local_once(move || go(i));
+        } else if let Some(r) = bible_core::Ref::from_uri(uri) {
+            crate::peek::at(&c, l, &r);
+        }
+        glib::Propagation::Stop
+    });
+}
+
 /// All there is on someone: on their page, and (narrower) beside the tree.
 /// `go` opens someone else; `tree` shows them there.
 pub fn about(ctx: &Rc<Ctx>, i: usize, narrow: bool, go: Rc<dyn Fn(usize)>, tree: Option<Rc<dyn Fn(usize)>>) -> gtk::Box {
@@ -857,6 +914,15 @@ pub fn about(ctx: &Rc<Ctx>, i: usize, narrow: bool, go: Rc<dyn Fn(usize)>, tree:
     name.set_widget_name("character-name");
     b.append(&name);
     b.append(&small(&who(p)));
+    // who they were, before anything else: the newcomer and the pastor read
+    // three lines of labels and a verse before "Son of Terah"
+    if p.kind == Kind::Person {
+        let words = words_of(p, |o, n| format!("<a href=\"person:{o}\">{}</a>", glib::markup_escape_text(n)));
+        let l = gtk::Label::builder().use_markup(true).label(words).xalign(0.0).wrap(true).build();
+        l.set_widget_name("character-facts");
+        pressed(ctx, &l, &go);
+        b.append(&l);
+    }
     if let Some(w) = undated(i) {
         b.append(&w);
     }
@@ -866,20 +932,20 @@ pub fn about(ctx: &Rc<Ctx>, i: usize, narrow: bool, go: Rc<dyn Fn(usize)>, tree:
         b.append(&small(&format!("{} {}", t("Also called"), also.join(", "))));
     }
     if let Some(r) = p.first().filter(|_| p.kind != Kind::God) {
-        b.append(&small(&format!("{} {r}", t(if p.unnamed() { "Not named in the text. First mentioned in" } else { "First named in" }))));
+        let at = small("");
+        at.set_markup(&format!("{} <a href=\"{}\">{}</a>", glib::markup_escape_text(&t(if p.unnamed() { "Not named in the text. First mentioned in" } else { "First named in" })), r.uri(), glib::markup_escape_text(&r.to_string())));
+        at.set_widget_name("character-at");
+        pressed(ctx, &at, &go);
+        b.append(&at);
         // that verse often says who they are: "a man of the Pharisees, named
         // Nicodemus, a ruler of the Jews"
-        let text = parse_osis(&p.refs[0]).and_then(|r| ctx.bible()?.verse_plain(&r.book, r.chapter, r.verse)).filter(|x| !x.trim().is_empty());
+        let text = ctx.bible().and_then(|m| m.verse_plain(&r.book, r.chapter, r.verse)).filter(|x| !x.trim().is_empty());
         if let Some(text) = text {
-            let l = gtk::Label::builder().use_markup(true).label(verse_markup(&[p], text.trim())).xalign(0.0).wrap(true).css_classes(["character-first"]).build();
+            let l = gtk::Label::builder().use_markup(true).label(verse_links(i, &r, text.trim())).xalign(0.0).wrap(true).css_classes(["character-first"]).build();
             l.set_widget_name("character-first");
+            pressed(ctx, &l, &go);
             b.append(&l);
         }
-    }
-    if p.kind == Kind::Person {
-        let l = gtk::Label::builder().label(in_words(p)).xalign(0.0).wrap(true).build();
-        l.set_widget_name("character-facts");
-        b.append(&l);
     }
     if let Some(all) = p.easton() {
         b.append(&easton(ctx, all));
@@ -918,14 +984,7 @@ pub fn about(ctx: &Rc<Ctx>, i: usize, narrow: bool, go: Rc<dyn Fn(usize)>, tree:
     list.set_widget_name("character-family");
     for (what, ties) in &fam {
         let l = gtk::Label::builder().use_markup(true).label(links(p, ties)).xalign(0.0).wrap(true).hexpand(true).build();
-        let go = go.clone();
-        l.connect_activate_link(move |_, uri| {
-            if let Some(i) = uri.strip_prefix("person:").and_then(|i| i.parse().ok()) {
-                let go = go.clone();
-                glib::idle_add_local_once(move || go(i));
-            }
-            glib::Propagation::Stop
-        });
+        pressed(ctx, &l, &go);
         // several names in one label are read as one: say which Tab is on
         let keys = gtk::EventControllerKey::new();
         let c = ctx.clone();
@@ -1413,6 +1472,28 @@ mod tests {
             c.fill();
             assert!(!c.list.is_visible() && c.place.label() == "No one by that name");
             win.close();
+        });
+    }
+
+    /// The owner's wife pressed "Jehovah" in Adam's verse, and Abel and Cain in
+    /// what's said of him: only the names under Family did anything.
+    #[test]
+    fn names_in_the_writing_open_who_they_are() {
+        let (adam, eve) = (id("Adam@Gen.2.19"), people().list.iter().position(|p| p.name == "Eve").unwrap());
+        let god = people().list.iter().position(|p| p.kind == Kind::God).unwrap();
+        let v = verse_links(adam, &bible_core::Ref::new("Gen", 2, 19), "the ground Jehovah God formed, and Adam gave names");
+        assert_eq!(v, format!("the ground <a href=\"person:{god}\">Jehovah God</a> formed, and <b>Adam</b> gave names"));
+        gtk_test(move || {
+            let went = Rc::new(Cell::new(None));
+            let w = went.clone();
+            let page = about(&crate::testutil::ctx(), adam, true, Rc::new(move |i| w.set(Some(i))), None);
+            let facts = find_named(page.upcast_ref(), "character-facts").and_downcast::<gtk::Label>().unwrap();
+            assert!(facts.label().contains(&format!("<a href=\"person:{eve}\">Eve</a>")) && facts.label().matches("person:").count() >= 4, "{}", facts.label());
+            assert!(facts.emit_by_name::<bool>("activate-link", &[&format!("person:{eve}")]));
+            crate::testutil::pump();
+            assert_eq!(went.get(), Some(eve));
+            let at = find_named(page.upcast_ref(), "character-at").and_downcast::<gtk::Label>().unwrap();
+            assert!(at.label().contains("bible://Gen.2.19"), "{}", at.label());
         });
     }
 

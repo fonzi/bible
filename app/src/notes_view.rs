@@ -39,34 +39,6 @@ pub struct NotesView {
     gen: Cell<u64>,
 }
 
-/// A line of Markdown's links, bold and italics as Pango markup:
-/// "[John 3](bible://John.3)" becomes a link that says John 3.
-fn links_markup(line: &str) -> String {
-    let esc = |t: &str| gtk::glib::markup_escape_text(t).to_string();
-    let mut out = String::new();
-    let mut rest = line;
-    while let Some(i) = rest.find('[') {
-        let (before, from) = rest.split_at(i);
-        let link = from.find("](").and_then(|m| from[m..].find(')').map(|e| (&from[1..m], &from[m + 2..m + e], &from[m + e + 1..])));
-        match link {
-            Some((name, to, after)) => {
-                out.push_str(&format!("{}<a href=\"{}\">{}</a>", esc(before), esc(to), esc(name)));
-                rest = after;
-            }
-            None => break,
-        }
-    }
-    out.push_str(&esc(rest));
-    // pairs of marks only
-    for (mark, tag) in [("**", "b"), ("*", "i")] {
-        let parts: Vec<&str> = out.split(mark).collect();
-        if parts.len() > 2 && parts.len() % 2 == 1 {
-            out = parts.iter().enumerate().map(|(i, p)| if i % 2 == 1 { format!("<{tag}>{p}</{tag}>") } else { p.to_string() }).collect();
-        }
-    }
-    if crate::render::markup_ok(&out) { out } else { esc(line) }
-}
-
 /// The chapter a file is of: the app names them "John 03.md", in "43 John".
 fn chapter_of(p: &Path) -> Option<bible_core::Ref> {
     let text = bible_core::notes::read_text(p).ok()??;
@@ -175,6 +147,7 @@ impl NotesView {
         let main_sb = sidebar_button(ctx);
         main_sb.set_visible(false);
         main_header.pack_start(&main_sb);
+        main_header.pack_start(&crate::ctx::way_back(ctx, false));
         main_header.set_title_widget(Some(&title));
         main_header.pack_end(&open_btn);
         let files_btn = crate::note_format::show_in_files_icon();
@@ -338,7 +311,7 @@ impl NotesView {
             .map(|x| x.display().to_string())
             .unwrap_or_else(|_| p.display().to_string());
         self.title.set_title(
-            &p.file_name()
+            &p.file_stem()
                 .map(|f| f.to_string_lossy().to_string())
                 .unwrap_or_default(),
         );
@@ -506,20 +479,13 @@ impl NotesView {
             l.set_wrap(true);
             l.set_xalign(0.0);
             if (1..=6).contains(&level) && heading.starts_with(' ') {
-                l.set_markup(&links_markup(heading.trim()));
+                l.set_markup(&crate::note_format::markup(heading.trim()));
                 l.add_css_class(if level == 1 { "title-2" } else { "heading" });
             } else {
                 let item = line.trim_start().strip_prefix("- ");
-                l.set_markup(&item.map(|i| format!("•  {}", links_markup(i))).unwrap_or_else(|| links_markup(line)));
+                l.set_markup(&item.map(|i| format!("•  {}", crate::note_format::markup(i))).unwrap_or_else(|| crate::note_format::markup(line)));
             }
-            let c = self.ctx.clone();
-            l.connect_activate_link(move |_, uri| match bible_core::Ref::from_uri(uri) {
-                Some(r) => {
-                    c.open_ref(&r);
-                    gtk::glib::Propagation::Stop
-                }
-                None => gtk::glib::Propagation::Proceed,
-            });
+            self.verses_open(&l);
             self.chapter.append(&l);
         }
         flush(&mut plain);
@@ -597,28 +563,23 @@ impl NotesView {
         self.stack.set_visible_child_name("chapter");
     }
 
-    /// A note to read, formatted, without its Markdown marks.
-    fn note_text(&self, note: &str) -> gtk::TextView {
-        let v = gtk::TextView::builder().editable(false).cursor_visible(false).wrap_mode(gtk::WrapMode::WordChar).build();
-        v.add_css_class("note-read");
-        // the marks show on the cursor's line, so it waits on an empty last one
-        v.buffer().set_text(&format!("{}\n", bible_core::notes::unlink(note.trim())));
-        v.buffer().place_cursor(&v.buffer().end_iter());
-        crate::note_format::restyle(&v, false);
-        // GTK can measure the words before it knows how wide they'll be (one
-        // letter to a line), and leave the page a hole that tall: measured
-        // again once they're on the page
-        v.connect_map(|v| {
-            for ms in [30, 250] {
-                let v = v.downgrade();
-                gtk::glib::timeout_add_local_once(std::time::Duration::from_millis(ms), move || {
-                    if let Some(v) = v.upgrade() {
-                        v.queue_resize();
-                    }
-                });
+    /// A note to read, formatted, without its Markdown marks. The verses it
+    /// names open, by mouse or keyboard.
+    fn note_text(&self, note: &str) -> gtk::Label {
+        let l = gtk::Label::builder().use_markup(true).label(crate::note_format::markup(note.trim())).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).xalign(0.0).selectable(true).css_classes(["note-read"]).build();
+        self.verses_open(&l);
+        l
+    }
+
+    fn verses_open(&self, l: &gtk::Label) {
+        let c = self.ctx.clone();
+        l.connect_activate_link(move |l, uri| match bible_core::Ref::from_uri(uri) {
+            Some(r) => {
+                crate::peek::at(&c, l, &r);
+                gtk::glib::Propagation::Stop
             }
+            None => gtk::glib::Propagation::Proceed,
         });
-        v
     }
 
     /// Save what was typed, if anything was. If the file has changed on disk
@@ -883,11 +844,10 @@ mod tests {
             assert!(crate::testutil::has_text(w, "Highlighted as") && crate::testutil::has_text(w, &name));
             let all = crate::testutil::label_texts(w).join("|");
             assert!(!all.contains("---") && !all.contains("color:"), "{all}");
-            let views: Vec<gtk::TextView> = crate::testutil::descendants(w).into_iter().filter_map(|x| x.downcast().ok()).collect();
-            let b = views[0].buffer();
-            let t = b.text(&b.start_iter(), &b.end_iter(), true).to_string();
-            assert!(t.contains("see John 10:11") && !t.contains("bible://"), "{t}");
-            assert!(!b.text(&b.start_iter(), &b.end_iter(), false).contains("**"), "the marks are hidden");
+            let read: Vec<gtk::Label> = crate::testutil::descendants(w).into_iter().filter(|x| x.has_css_class("note-read")).filter_map(|x| x.downcast().ok()).collect();
+            assert_eq!(read[0].text(), "He leads, see John 10:11", "its marks are hidden");
+            assert!(read[0].label().contains("<a href=\"bible://John.10.11\">John 10:11</a>"), "{}", read[0].label());
+            assert!(crate::testutil::dead_verses(w).is_empty(), "{:?}", crate::testutil::dead_verses(w));
             crate::testutil::button(w, "Psalms 23:4").unwrap().emit_clicked();
             assert_eq!(opened.borrow().as_deref(), Some("Psalms 23:4"));
             n.open_btn.emit_clicked();
@@ -1040,9 +1000,9 @@ mod tests {
 
     #[test]
     fn a_kept_trail_reads_as_a_list_of_verses_not_as_code() {
-        let m = links_markup("- [John 3](bible://John.3) & **so** *loved*");
+        let m = crate::note_format::markup("- [John 3](bible://John.3) & **so** *loved*");
         assert_eq!(m, "- <a href=\"bible://John.3\">John 3</a> &amp; <b>so</b> <i>loved</i>");
-        assert_eq!(links_markup("a [note and 2 * 3"), "a [note and 2 * 3");
+        assert_eq!(crate::note_format::markup("a [note and 2 * 3"), "a [note and 2 * 3");
         crate::testutil::gtk_test(|| {
             let ctx = crate::testutil::ctx();
             let dir = std::env::temp_dir().join(format!("bible-own-{}", std::process::id()));

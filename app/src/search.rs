@@ -307,9 +307,9 @@ impl Search {
             ("Psalm 23", "Psalm 23", "Opens the chapter"),
             ("“love one another”", "love one another", "A phrase"),
             ("grace", "grace", "A word"),
-            ("G26 · agapē", "G26", "Greek word for love, by Strong’s number"),
-            ("H2617 · ḥesed", "H2617", "Hebrew for steadfast love"),
-            ("G4102 · pistis", "G4102", "Greek word for faith"),
+            ("Love, in Greek", "G26", "Every verse with agapē, the Greek word for love"),
+            ("Mercy, in Hebrew", "H2617", "Every verse with ḥesed, the Hebrew word for steadfast love"),
+            ("Faith, in Greek", "G4102", "Every verse with pistis, the Greek word for faith"),
             ("Romans 8", "Romans 8", "Opens the chapter"),
         ] {
             let b = gtk::Button::with_label(label);

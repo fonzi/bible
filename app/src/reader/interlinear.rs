@@ -240,9 +240,9 @@ impl Reader {
             body.set_xalign(0.0);
             body.set_selectable(true);
             let c = self.ctx.clone();
-            body.connect_activate_link(move |_, uri| {
+            body.connect_activate_link(move |l, uri| {
                 if let Some(rf) = Ref::from_uri(uri) {
-                    c.open_ref(&rf);
+                    crate::peek::at(&c, l, &rf);
                 }
                 glib::Propagation::Stop
             });

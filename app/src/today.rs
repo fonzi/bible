@@ -219,8 +219,18 @@ impl Today {
                 .era_at(s)
                 .map(|x| format!(" · {}", t(&x.title)))
                 .unwrap_or_default();
+            // the years are the chapters', not the era's: the timeline has its
+            // own for the Patriarchs, and the two looked like a mistake
+            let of = tl
+                .chapters(book, chapter)
+                .map(|(a, z)| {
+                    let name = bible_core::Ref::new(book, a, 0).to_string();
+                    if a == z { name } else { format!("{name}–{z}") }
+                })
+                .map(|c| format!("{c}: "))
+                .unwrap_or_default();
             b.append(&label(
-                &format!("{}{era}", crate::i18n::years(&bible_core::timeline::span(s, e, true))),
+                &format!("{of}{}{era}", crate::i18n::years(&bible_core::timeline::span(s, e, true))),
                 &["heading"],
             ));
             lines += 1;
@@ -459,6 +469,7 @@ impl Today {
             row.append(&t);
             // the article about it: saved for offline, or on Wikipedia
             let wiki = gtk::Button::with_label(&crate::i18n::t("Read"));
+            wiki.set_widget_name("history-read");
             wiki.add_css_class("flat");
             wiki.set_valign(gtk::Align::Start);
             wiki.set_tooltip_text(Some(&crate::i18n::t("Read about this, from Wikipedia")));
@@ -709,7 +720,7 @@ impl Section for Today {
                 }
             });
             c.append(&b);
-            if let Some((name, r)) = crate::sync::further(&cfg) {
+            if let Some((name, r)) = crate::sync::further(&cfg).filter(|_| crate::sync::OUT) {
                 let b = gtk::Button::with_label(&crate::i18n::with("{place} · on {computer}", &[("place", &r.to_string()), ("computer", &name)]));
                 b.set_tooltip_text(Some(&t("Where you were reading on your other computer")));
                 b.set_widget_name("other-place");
@@ -948,6 +959,21 @@ mod tests {
 
     fn date(y: i32, m: u32, d: u32) -> NaiveDate {
         NaiveDate::from_ymd_opt(y, m, d).unwrap()
+    }
+
+    /// The history teacher saw two dates for the Patriarchs: the chapters'
+    /// here, the whole time's on the timeline.
+    #[test]
+    fn the_years_say_which_chapters_they_are_for() {
+        let tl = bible_core::timeline::timeline();
+        assert_eq!(tl.chapters("Gen", 20), Some((12, 50)));
+        assert_eq!(tl.chapters("Acts", 14), Some((13, 20)));
+        gtk_test(|| {
+            let t = Today::new(&crate::testutil::ctx());
+            let b = t.story("Gen", 12).unwrap();
+            let all = crate::testutil::label_texts(b.upcast_ref()).join("|");
+            assert!(all.contains("Genesis 12–50: c. 2091–1805 BC"), "{all}");
+        });
     }
 
     #[test]

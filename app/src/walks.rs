@@ -757,6 +757,27 @@ fn the_trails_chips_are_whole() {
     });
 }
 
+/// The owner's wife: "it's a lot that you can get lost exploring". Every page
+/// has one button back to the chapter, as it was left.
+#[test]
+fn every_page_has_a_way_back_to_the_chapter() {
+    gtk_test(|| {
+        let Some(w) = Walk::start("wayback", 1280) else { return };
+        w.ctx.move_to(&Ref::new("John", 3, 16));
+        wait(300);
+        for page in ["Reading room", "Reading plans", "Timeline", "Map", "Verse map", "Search", "Studies", "Notes and highlights", "Bookmarks", "Downloads"] {
+            w.side(page);
+            wait(200);
+            w.look(page);
+            let back = descendants(&w.page()).into_iter().filter_map(|x| x.downcast::<gtk::Button>().ok()).find(|b| b.is_mapped() && b.tooltip_text().is_some_and(|t| t == "Back to John 3" || t == "Back to the Bible"));
+            back.unwrap_or_else(|| panic!("no way back from {page}")).emit_clicked();
+            wait(200);
+            assert_eq!(w.header()[..2], ["John 3".to_string(), "v. 16".to_string()], "back from {page}");
+        }
+        w.end();
+    });
+}
+
 /// can't see: Return on a cross-reference did nothing, and a search result
 /// opened with the keyboard left it behind on the sidebar's button.
 #[test]
@@ -774,6 +795,8 @@ fn the_keyboard_follows_a_link_and_a_result_to_the_verse() {
         let to = row.widget_name().to_string();
         row.grab_focus();
         list.emit_by_name::<()>("activate-cursor-row", &[]);
+        // those verses first, on a card; Return on its button goes to them
+        find_named(&w.root(), "peek-open").and_downcast::<gtk::Button>().expect("the card").emit_clicked();
         wait(500);
         let at = |w: &Walk| gtk::prelude::GtkWindowExt::focus(&w.win).map(|f| (f.has_css_class("verse-row"), f.widget_name().to_string()));
         let r = bible_core::refs::parse_osis(&to).unwrap();
@@ -1217,6 +1240,113 @@ fn tab_leaves_the_text() {
                 n += 1;
             }
             assert!(!on_text(), "{d:?}: still in the text after {n}");
+        }
+        w.end();
+    });
+}
+
+/// The owner, 1 January 2027: a verse pressed in the commentary or the
+/// cross-references opens just those verses, with a button for the chapter.
+#[test]
+fn a_verse_pressed_opens_just_those_verses() {
+    gtk_test(|| {
+        let Some(w) = Walk::start("peek", 1280) else { return };
+        w.side("Bible");
+        w.ctx.move_to(&Ref::new("John", 3, 16));
+        wait(1200);
+        let com = descendants(&w.page()).into_iter().filter(|x| x.has_css_class("commentary") && x.is_mapped()).find_map(|x| x.downcast::<gtk::Label>().ok()).expect("the commentary");
+        assert!(com.emit_by_name::<bool>("activate-link", &[&"bible://Jer.33.25-26"]));
+        // (looked at once it's up: with no window manager here, GTK puts a
+        // menu away again a moment later)
+        let card = find_named(com.upcast_ref(), "peek").unwrap_or_else(|| panic!("no card: {:?}", label_texts(&w.page()).into_iter().take(40).collect::<Vec<_>>()));
+        assert!(card.is_mapped() && has_text(&card, "Jeremiah 33:25-26") || has_text(&card, "Jeremiah 33:25–26"), "{:?}", label_texts(&card));
+        let text = find_named(&card, "peek-text").and_downcast::<gtk::Label>().unwrap().text();
+        assert_eq!(text.lines().count(), 2, "those two verses and no more: {text}");
+        assert_eq!(w.ctx.config.borrow().book, "John", "the page behind is where it was");
+        w.look("the card");
+        find_named(&card, "peek-open").and_downcast::<gtk::Button>().unwrap().emit_clicked();
+        wait(900);
+        assert!(has_text(&w.page(), "Jeremiah 33"), "the chapter, asked for");
+        // and the end of a chapter: the one before, the top, the one after
+        for (name, at) in [("chapter-on", "Jeremiah 34"), ("chapter-back", "Jeremiah 33"), ("chapter-back", "Jeremiah 32")] {
+            w.named(name).downcast::<gtk::Button>().unwrap().emit_clicked();
+            wait(900);
+            assert!(has_text(&w.page(), at), "{at}");
+        }
+        let scroll = w.named("chapter-ends").ancestor(gtk::ScrolledWindow::static_type()).and_downcast::<gtk::ScrolledWindow>().unwrap();
+        scroll.vadjustment().set_value(scroll.vadjustment().upper());
+        wait(200);
+        w.named("chapter-top").downcast::<gtk::Button>().unwrap().emit_clicked();
+        wait(300);
+        assert!(scroll.vadjustment().value() < 40.0, "{}", scroll.vadjustment().value());
+        w.end();
+    });
+}
+
+/// The owner's wife, 1 January 2027: verses named in Easton's dictionary
+/// couldn't be pressed, "and not just that one". On every page, and on the
+/// pages of people everyone knows, with everything unfolded.
+#[test]
+fn every_verse_named_can_be_pressed() {
+    gtk_test(|| {
+        let Some(w) = Walk::start("deadverses", 1280) else { return };
+        let mut dead = vec![];
+        let mut look = |at: &str| dead.extend(crate::testutil::dead_verses(&w.page()).into_iter().map(|d| format!("{at}: {d}")));
+        for id in crate::window::sidebar_ids(&w.ctx) {
+            w.ctx.go(id);
+            wait(500);
+            look(id);
+        }
+        for who in ["Adam@Gen.2.19", "Moses@Exo.2.10", "David@Rut.4.17", "Mary@Mat.1.16", "Jesus@Isa.7.14", "Paul@Act.7.58"] {
+            let i = bible_core::people::people().find(who).unwrap();
+            w.ctx.open_character(i);
+            wait(400);
+            for e in descendants(&w.page()).into_iter().filter(|x| x.widget_name().starts_with("fold-") && x.is_mapped()) {
+                let shut = find_named(&w.page(), "character-easton").is_some_and(|l| !l.is_mapped());
+                if e.widget_name() == "fold-easton" && shut {
+                    e.downcast::<gtk::Button>().unwrap().emit_clicked();
+                }
+            }
+            wait(400);
+            look(who);
+        }
+        dead.sort();
+        dead.dedup();
+        assert!(dead.is_empty(), "{dead:#?}");
+        w.end();
+    });
+}
+
+/// Ruben, 0.26: Tab went through a chapter verse by verse. It goes past the
+/// chapter; a verse's footnotes are still reached from the verse.
+#[test]
+fn tab_goes_past_the_chapter() {
+    gtk_test(|| {
+        let Some(w) = Walk::start("tabpast", 1280) else { return };
+        w.side("Bible");
+        w.ctx.move_to(&Ref::new("John", 3, 16));
+        wait(1500);
+        for d in [gtk::DirectionType::TabForward, gtk::DirectionType::TabBackward] {
+            let key = if d == gtk::DirectionType::TabForward { gtk::gdk::Key::Tab } else { gtk::gdk::Key::ISO_Left_Tab };
+            w.ctx.focus_text();
+            wait(100);
+            let was = gtk::prelude::GtkWindowExt::focus(&w.win).expect("on a verse");
+            let list = was.parent().unwrap();
+            let verse = was.widget_name();
+            assert!(verse.parse::<u16>().is_ok(), "{verse}");
+            for _ in 0..8 {
+                let heard = list.ancestor(gtk::ScrolledWindow::static_type()).unwrap().observe_controllers().iter::<gtk::glib::Object>().flatten().filter_map(|c| c.downcast::<gtk::EventControllerKey>().ok()).any(|k| k.emit_by_name::<bool>("key-pressed", &[&gtk::glib::translate::IntoGlib::into_glib(key), &0u32, &gtk::gdk::ModifierType::empty()]));
+                assert!(heard, "Tab is the reader's to answer while in the text");
+                wait(30);
+                let on = gtk::prelude::GtkWindowExt::focus(&w.win).expect("somewhere");
+                let row = on.ancestor(gtk::ListBoxRow::static_type()).unwrap_or(on.clone());
+                if row.widget_name().parse::<u16>().is_err() {
+                    break;
+                }
+                assert_eq!(row.widget_name(), verse, "never another verse");
+            }
+            let on = gtk::prelude::GtkWindowExt::focus(&w.win).unwrap();
+            assert!(on.widget_name().parse::<u16>().is_err(), "still in the chapter: {}", on.widget_name());
         }
         w.end();
     });

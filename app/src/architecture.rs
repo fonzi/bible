@@ -21,7 +21,7 @@ const VIEWS: &[&str] = &[
 const HELPERS: &[&str] = &[
     "render", "i18n", "loader", "config", "log", "theme", "wiki", "history", "audio",
     "mpris", "sounds", "splash", "searchprovider", "export", "present", "initial", "update",
-    "map", "placed", "xrefflow", "crossrefs_data", "fathers_data", "article", "shelf", "jobs", "statusbar", "pets", "stories", "authors", "characters", "familytree", "accent", "gallery", "hexbox", "lang", "versemap_data", "trail", "suggest", "sections", "colours", "note_format", "fresh", "clock", "carry", "state", "sync", "golden", "speech", "tabs", "studies", "translations", "report", "architecture", "testutil", "walks",
+    "map", "placed", "xrefflow", "crossrefs_data", "fathers_data", "article", "shelf", "jobs", "statusbar", "peek", "pets", "stories", "authors", "characters", "familytree", "accent", "gallery", "hexbox", "lang", "versemap_data", "trail", "suggest", "sections", "colours", "note_format", "fresh", "clock", "carry", "state", "sync", "golden", "speech", "tabs", "studies", "translations", "report", "architecture", "testutil", "walks",
 ];
 
 fn layer(m: &str) -> Option<&'static str> {
@@ -272,4 +272,35 @@ fn nothing_asks_whether_there_s_internet_before_trying() {
         let uses = std::fs::read_to_string(&f).unwrap().lines().any(|l| l.contains(&word) && !l.trim_start().starts_with("//"));
         assert!(!uses, "{}", f.display());
     }
+}
+
+/// The owner: the card with just those verses, "anywhere there's a ref, not
+/// just commentary". A link to a verse that goes off to its chapter instead
+/// is a page that does it differently.
+#[test]
+fn every_link_to_a_verse_opens_the_card() {
+    fn walk(d: &Path, out: &mut Vec<std::path::PathBuf>) {
+        for e in std::fs::read_dir(d).unwrap().flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                walk(&p, out);
+            } else if p.extension().is_some_and(|x| x == "rs") {
+                out.push(p);
+            }
+        }
+    }
+    let mut files = vec![];
+    walk(&src(), &mut files);
+    let mut bad = vec![];
+    for f in files.iter().filter(|f| !f.ends_with("architecture.rs")) {
+        let text = std::fs::read_to_string(f).unwrap();
+        for (i, _) in text.match_indices("connect_activate_link(") {
+            let here: String = text[i..].lines().take(16).collect::<Vec<_>>().join("\n");
+            let own = here.find("Propagation::Stop\n").map_or(here.as_str(), |e| &here[..e]);
+            if own.contains("open_ref(") {
+                bad.push(format!("{}:{}", f.display(), text[..i].lines().count()));
+            }
+        }
+    }
+    assert!(bad.is_empty(), "these go to the chapter, without peek::at: {bad:#?}");
 }

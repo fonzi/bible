@@ -28,6 +28,8 @@ pub struct LibraryView {
     inst_none: adw::PreferencesGroup,
     /// something came or went since Browse was drawn
     stale: std::cell::Cell<bool>,
+    /// what was kept has been looked for, so an empty list may be fetched
+    asked: std::cell::Cell<bool>,
     /// the downloads as last listed
     turn: std::cell::Cell<u64>,
     marks: RefCell<BTreeMap<String, (String, Option<usize>)>>,
@@ -353,10 +355,9 @@ impl LibraryView {
         let browse_list = gtk::Box::new(gtk::Orientation::Vertical, 18);
         let browse_status = adw::StatusPage::builder()
             .icon_name("folder-download-symbolic")
-            .title(crate::i18n::t("Browse the library").as_str())
-            .description(crate::i18n::t("Fetch the catalogue from your sources to see Bibles, commentaries and books you can download.").as_str())
+            .title(crate::i18n::t("Couldn’t load the catalogue").as_str())
             .build();
-        let fetch = gtk::Button::with_label(crate::i18n::t("Load catalogue").as_str());
+        let fetch = gtk::Button::with_label(crate::i18n::t("Try Again").as_str());
         fetch.add_css_class("pill");
         fetch.add_css_class("suggested-action");
         fetch.set_halign(gtk::Align::Center);
@@ -441,6 +442,7 @@ impl LibraryView {
 
         let header = adw::HeaderBar::new();
         header.pack_start(&sidebar_button(ctx));
+        header.pack_start(&crate::ctx::way_back(ctx, false));
         let sw = adw::ViewSwitcher::new();
         sw.set_stack(Some(&stack));
         sw.set_policy(adw::ViewSwitcherPolicy::Wide);
@@ -481,6 +483,7 @@ impl LibraryView {
             inst_cat: RefCell::new(None),
             inst_none: inst_none.clone(),
             stale: std::cell::Cell::new(false),
+            asked: std::cell::Cell::new(false),
             turn: std::cell::Cell::new(0),
             marks: RefCell::default(),
             articles: RefCell::default(),
@@ -506,6 +509,7 @@ impl LibraryView {
         v.tabs.connect_visible_child_name_notify(move |_| {
             if let Some(v) = w.upgrade() {
                 v.catch_up();
+                v.fetch_if_empty();
             }
         });
         let w = Rc::downgrade(&v);
@@ -802,6 +806,15 @@ impl LibraryView {
         }
     }
 
+    /// Browse opened with nothing kept from before: the list is fetched then,
+    /// without a button to press first. Only Browse asks the internet.
+    fn fetch_if_empty(self: &Rc<Self>) {
+        if self.asked.get() && self.catalogue.borrow().is_empty() && self.tabs.visible_child_name().as_deref() == Some("browse") {
+            self.asked.set(false);
+            self.load_catalogue();
+        }
+    }
+
     fn load_catalogue(self: &Rc<Self>) {
         self.browse_stack.set_visible_child_name("loading");
         let sources = self.ctx.config.borrow().sources();
@@ -840,9 +853,14 @@ impl LibraryView {
         glib::spawn_future_local(async move {
             let all = gio::spawn_blocking(move || sources.iter().filter_map(install::kept_catalogue).flatten().collect::<Vec<_>>()).await.unwrap_or_default();
             let Some(v) = w.upgrade() else { return };
-            if !all.is_empty() && v.catalogue.borrow().is_empty() {
+            if !v.catalogue.borrow().is_empty() {
+                return;
+            }
+            if !all.is_empty() {
                 v.show_catalogue(all, vec![]);
             }
+            v.asked.set(true);
+            v.fetch_if_empty();
         });
     }
 
@@ -852,7 +870,7 @@ impl LibraryView {
         if all.is_empty() {
             self.browse_status.set_title(crate::i18n::t("Couldn’t load the catalogue").as_str());
             // every source failed: one plain reason, the rest in the log
-            let why: Vec<String> = errs.iter().map(|e| crate::ctx::download_error(e)).collect();
+            let why: Vec<String> = errs.iter().map(|e| if e.contains("Work offline") { crate::i18n::t("Work offline is on. Turn it off in Preferences to download.") } else { crate::ctx::download_error(e) }).collect();
             let why = why.first().cloned().unwrap_or_else(|| crate::i18n::t("None of your sources has a catalogue. Look at them in Preferences."));
             self.browse_status.set_description(Some(&why));
             self.render_browse();

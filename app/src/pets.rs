@@ -362,6 +362,8 @@ pub struct Friend {
     kind: RefCell<String>,
     /// where its corner is in the window
     at: Cell<(f64, f64)>,
+    /// how far it has stepped off a button it would stand on
+    aside: Cell<(f64, f64)>,
     right: Cell<bool>,
     grab: RefCell<Option<Grab>>,
     clicked: Cell<Option<std::time::Instant>>,
@@ -397,6 +399,7 @@ impl Friend {
             life: RefCell::new(Life::new()),
             kind: RefCell::default(),
             at: Cell::new((0.0, 0.0)),
+            aside: Cell::new((0.0, 0.0)),
             right: Cell::new(false),
             grab: RefCell::new(None),
             clicked: Cell::new(None),
@@ -472,7 +475,44 @@ impl Friend {
             self.at.set((x * (w - SIZE).max(0.0), y * (h - SIZE).max(0.0)));
         }
         let (x, y) = self.at.get();
-        (x.clamp(0.0, (w - SIZE).max(0.0)), y.clamp(0.0, (h - SIZE).max(0.0)))
+        let (ax, ay) = if self.grab.borrow().is_some() { (0.0, 0.0) } else { self.aside.get() };
+        ((x + ax).clamp(0.0, (w - SIZE).max(0.0)), (y + ay).clamp(0.0, (h - SIZE).max(0.0)))
+    }
+
+    /// Whether it would stand on something to press, here.
+    fn in_the_way(&self, x: f64, y: f64) -> bool {
+        let Some(page) = self.over.child() else { return false };
+        [(0.2, 0.25), (0.8, 0.25), (0.5, 0.5), (0.2, 0.8), (0.8, 0.8)].iter().any(|(a, b)| {
+            page.pick(x + a * SIZE, y + b * SIZE, gtk::PickFlags::DEFAULT).is_some_and(|w| w.is::<gtk::Button>() || w.ancestor(gtk::Button::static_type()).is_some() || w.is::<gtk::Switch>() || w.is::<gtk::Text>())
+        })
+    }
+
+    /// It steps off a button it stands on, to the nearest free spot, and back
+    /// once the button has gone: on Today it sat on "Read".
+    fn step_aside(&self) {
+        if self.grab.borrow().is_some() || self.run.get().is_some() {
+            return;
+        }
+        let (w, h) = (self.over.width() as f64, self.over.height() as f64);
+        let (x, y) = self.at.get();
+        let inside = |x: f64, y: f64| (x.clamp(0.0, (w - SIZE).max(0.0)), y.clamp(0.0, (h - SIZE).max(0.0)));
+        let mut to = (0.0, 0.0);
+        if self.in_the_way(x, y) {
+            let step = SIZE / 3.0;
+            let free = (1..=9).flat_map(|n| [(0.0, -1.0), (0.0, 1.0), (-1.0, 0.0), (1.0, 0.0), (-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)].map(|(a, b)| (a * n as f64 * step, b * n as f64 * step)));
+            to = free
+                .map(|(a, b)| {
+                    let (nx, ny) = inside(x + a, y + b);
+                    (nx - x, ny - y)
+                })
+                .find(|(a, b)| !self.in_the_way(x + a, y + b))
+                .unwrap_or((0.0, 0.0));
+        }
+        if to != self.aside.get() {
+            self.aside.set(to);
+            self.over.queue_allocate();
+            self.area.queue_draw();
+        }
     }
 
     fn put(&self, x: f64, y: f64) {
@@ -505,6 +545,9 @@ impl Friend {
                 return glib::ControlFlow::Break;
             };
             f.beats.set(f.beats.get().wrapping_add(1));
+            if f.beats.get().is_multiple_of(15) {
+                f.step_aside();
+            }
             let active = f.hit.is_mapped() && f.over.root().and_downcast::<gtk::Window>().is_none_or(|w| w.is_active());
             if !active && f.grab.borrow().is_none() {
                 return glib::ControlFlow::Continue;
@@ -532,7 +575,8 @@ impl Friend {
 
     /// The pointer is here now. The donkey sometimes won't have it.
     fn pointer(&self, x: f64, y: f64) {
-        let (px, py) = self.at.get();
+        let ((px, py), (ax, ay)) = (self.at.get(), self.aside.get());
+        let (px, py) = (px + ax, py + ay);
         let (dx, dy) = (px + SIZE / 2.0 - x, py + SIZE / 2.0 - y);
         let near = self.hit.is_visible() && dx.hypot(dy) < NEAR;
         if self.near.replace(near) || !near || *self.kind.borrow() != "donkey" {
@@ -615,7 +659,8 @@ impl Friend {
     }
 
     fn is_on(&self, x: f64, y: f64) -> bool {
-        let (px, py) = self.at.get();
+        let ((px, py), (ax, ay)) = (self.at.get(), self.aside.get());
+        let (px, py) = (px + ax, py + ay);
         self.hit.is_visible() && (px..px + SIZE).contains(&x) && (py..py + SIZE).contains(&y)
     }
 
@@ -1067,6 +1112,34 @@ mod tests {
             assert!(!f.hit.is_visible() && !c.config.borrow().friend, "and it goes when it's switched off");
             c.config.borrow_mut().friend_at = (0.94, 0.86);
             c.save_config();
+        });
+    }
+
+    /// The newcomer couldn't press "Read" on Today: it sat on it.
+    #[test]
+    fn it_doesn_t_stand_on_a_button() {
+        gtk_test(|| {
+            let c = ctx();
+            let page = gtk::Fixed::new();
+            let read = gtk::Button::with_label("Read");
+            read.set_size_request(120, 40);
+            page.put(&read, 400.0, 300.0);
+            let f = Friend::over(&c, &page);
+            f.over.set_size_request(800, 600);
+            let _w = crate::testutil::in_window(&f.over);
+            c.config.borrow_mut().friend = true;
+            c.friend_changed();
+            pump();
+            f.put(410.0, 290.0);
+            pump();
+            f.step_aside();
+            let (x, y) = f.place(f.over.width() as f64, f.over.height() as f64);
+            assert!(!f.in_the_way(x, y), "at {x},{y}");
+            assert!((x - 410.0).hypot(y - 290.0) < SIZE * 2.0, "not far off");
+            read.set_visible(false);
+            pump();
+            f.step_aside();
+            assert_eq!(f.aside.get(), (0.0, 0.0), "and back, once there's nothing there");
         });
     }
 

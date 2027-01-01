@@ -277,9 +277,13 @@ fn step_on(c: &mut Config, now: i64, machine: &str) -> bool {
     me.give(c) || counted || named != (c.computer.clone(), c.machine.clone())
 }
 
+/// Syncing is for 0.27, a release of its own (the owner, 1 January 2027): until
+/// then nothing is written to `Sync`, offered on Today or shown in Preferences.
+pub const OUT: bool = false;
+
 /// Once as the window opens, and each time you leave it or come back.
 pub fn run(ctx: &Ctx) {
-    if !ctx.config.borrow().sync {
+    if !OUT || !ctx.config.borrow().sync {
         return;
     }
     let mut c = ctx.config.borrow().clone();

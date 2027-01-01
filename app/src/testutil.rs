@@ -258,6 +258,62 @@ pub fn rgb_of(hex: &str) -> (f64, f64, f64) {
     (((v >> 16) & 0xff) as f64 / 255.0, ((v >> 8) & 0xff) as f64 / 255.0, (v & 0xff) as f64 / 255.0)
 }
 
+/// Buttons that show only a picture and don't say what they do when pointed at.
+pub fn wordless(root: &gtk::Widget) -> Vec<String> {
+    descendants(root)
+        .into_iter()
+        .filter(|w| w.is_mapped() && (w.is::<gtk::Button>() || w.is::<gtk::MenuButton>()))
+        .filter(|w| !label_texts(w).iter().any(|t| t.chars().any(char::is_alphanumeric)))
+        .filter(|w| {
+            // it, or what it's a part of (a menu button's own inside, the
+            // window's own three, a message's cross, libadwaita's way back, a row that opens)
+            let mut p = Some(w.clone());
+            while let Some(x) = p.filter(|x| x != root) {
+                if x.tooltip_text().is_some_and(|t| !t.trim().is_empty()) || x.is::<gtk::WindowControls>() || x.is::<gtk::DropDown>() || x.is::<gtk::SpinButton>() || x.is::<gtk::ListBoxRow>() || x.css_name() == "toast" || x.has_css_class("back") {
+                    return false;
+                }
+                p = x.parent();
+            }
+            true
+        })
+        .map(|w| format!("nothing says what it does: {}.{} “{}”", w.css_name(), w.css_classes().join("."), w.widget_name()))
+        .collect()
+}
+
+/// Verses named in the writing under `root` that nothing opens: not a link,
+/// nor in a button or a row that does. The owner's wife pressed them in one
+/// place after another.
+pub fn dead_verses(root: &gtk::Widget) -> Vec<String> {
+    let opens = |w: &gtk::Widget| {
+        let mut p = Some(w.clone());
+        while let Some(x) = p.filter(|x| x != root) {
+            if x.is::<gtk::Button>() || x.is::<gtk::MenuButton>() || x.is::<gtk::DropDown>() || x.is::<gtk::Editable>() || x.is::<gtk::HeaderBar>() || x.is::<adw::HeaderBar>() || x.downcast_ref::<gtk::ListBoxRow>().is_some_and(|r| r.is_activatable()) {
+                return true;
+            }
+            p = x.parent();
+        }
+        false
+    };
+    descendants(root)
+        .into_iter()
+        .filter(|w| w.is_mapped())
+        .filter_map(|w| w.downcast::<gtk::Label>().ok())
+        .filter(|l| !opens(l.upcast_ref()))
+        .filter_map(|l| {
+            let text = l.text().to_string();
+            // (how to write one, in quotation marks, on the Search page)
+            if text.contains("“John 3:16”") {
+                return None;
+            }
+            let named = bible_core::refs::find_refs(&text).into_iter().filter(|f| f.r.verse > 0).collect::<Vec<_>>();
+            // (a heading that's nothing but the verse says where you are)
+            let whole = named.len() == 1 && named[0].end - named[0].start == text.trim().len();
+            let linked = l.label().matches("<a href=\"bible://").count();
+            (!whole && linked < named.len()).then(|| format!("{} of {} open: {} “{}”", linked, named.len(), l.widget_name(), text.chars().take(90).collect::<String>()))
+        })
+        .collect()
+}
+
 /// What's out of shape under `root`, as the eye would see it: round buttons
 /// that aren't round, things in one row at different heights or out of line,
 /// anything past the edge of what holds it. Empty when all is well.
@@ -279,6 +335,7 @@ pub fn crooked(root: &gtk::Widget) -> Vec<String> {
         }
         false
     };
+    bad.extend(wordless(root));
     let (rw, rh) = (root.width() as f32, root.height() as f32);
     // a closed side panel waits past the edge
     let away = |w: &gtk::Widget| {

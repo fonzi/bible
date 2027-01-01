@@ -663,36 +663,6 @@
    ]
   },
   {
-   "name": "sync-today",
-   "state": {
-    "page": "today",
-    "settings": {
-     "computer": "desk-0001",
-     "reading_begun": true
-    }
-   },
-   "notes": {
-    "Sync/desk-0001.json": "{\"name\":\"desk\",\"place\":{\"osis\":\"John.3\",\"at\":1780900000}}",
-    "Sync/laptop-0002.json": "{\"name\": \"laptop\", \"place\": {\"osis\": \"John.5.24\", \"at\": 1781000000}, \"bookmarks\": {}}"
-   }
-  },
-  {
-   "name": "sync-prefs",
-   "state": {
-    "page": "bible",
-    "settings": {
-     "computer": "desk-0001"
-    }
-   },
-   "then": [
-    "prefs notes"
-   ],
-   "notes": {
-    "Sync/desk-0001.json": "{\"name\":\"desk\",\"place\":{\"osis\":\"John.3\",\"at\":1780900000}}",
-    "Sync/laptop-0002.json": "{\"name\": \"laptop\", \"place\": {\"osis\": \"John.5.24\", \"at\": 1781000000}, \"bookmarks\": {}}"
-   }
-  },
-  {
    "name": "sync-both",
    "state": {
     "page": "notes"
@@ -953,7 +923,8 @@
     }
    },
    "then": [
-    "until referencias cruzadas en total"
+    "until referencias cruzadas en total",
+    "wait 300"
    ]
   },
   {
@@ -1191,6 +1162,451 @@
    "size": [
     700,
     800
+   ]
+  },
+  {
+   "name": "welcome-bibles",
+   "state": {
+    "page": "today"
+   },
+   "then": [
+    "welcome",
+    "press setup-other"
+   ],
+   "loose": true
+  },
+  {
+   "name": "welcome-devotional",
+   "state": {
+    "page": "today"
+   },
+   "then": [
+    "welcome",
+    "press Use the King James Version"
+   ]
+  },
+  {
+   "name": "welcome-ready",
+   "state": {
+    "page": "today"
+   },
+   "then": [
+    "welcome",
+    "press Not Now",
+    "press setup-look-go"
+   ]
+  },
+  {
+   "name": "import-find",
+   "state": {
+    "page": "today"
+   },
+   "xiphos": true,
+   "then": [
+    "welcome",
+    "press I’m coming from another Bible app…",
+    "until Continue"
+   ],
+   "loose": true
+  },
+  {
+   "name": "import-copy",
+   "state": {
+    "page": "today"
+   },
+   "xiphos": true,
+   "then": [
+    "welcome",
+    "press I’m coming from another Bible app…",
+    "until Continue",
+    "press find-continue"
+   ],
+   "loose": true
+  },
+  {
+   "name": "import-review",
+   "state": {
+    "page": "today"
+   },
+   "xiphos": true,
+   "then": [
+    "welcome",
+    "press I’m coming from another Bible app…",
+    "until Continue",
+    "press find-continue",
+    "press copy-go",
+    "until Bring It Over"
+   ],
+   "loose": true
+  },
+  {
+   "name": "import-done",
+   "state": {
+    "page": "today"
+   },
+   "xiphos": true,
+   "then": [
+    "welcome",
+    "press I’m coming from another Bible app…",
+    "until Continue",
+    "press find-continue",
+    "press copy-go",
+    "until Bring It Over",
+    "press review-go",
+    "until Open Folder"
+   ],
+   "loose": true
+  },
+  {
+   "name": "today-article",
+   "state": {
+    "page": "today",
+    "day": "2026-06-13"
+   },
+   "data": {
+    "history.json": "{\"6-13-1525\": {\"title\": \"An example article\", \"extract\": \"The first lines of the article, kept so that they read without the internet. These words stand in for them.\"}}"
+   },
+   "then": [
+    "press history-read"
+   ]
+  },
+  {
+   "name": "study-keep",
+   "state": {
+    "page": "bible"
+   },
+   "then": [
+    "menu new-menu",
+    "press menu-keep-study"
+   ]
+  },
+  {
+   "name": "study-switch",
+   "state": {
+    "page": "bible",
+    "settings": {
+     "current_study": "Born from above",
+     "tabs": [
+      {
+       "book": "John",
+       "chapter": 3,
+       "verse": 16,
+       "bible": "engKJV2006eb"
+      },
+      {
+       "book": "Num",
+       "chapter": 21,
+       "verse": 8,
+       "bible": "engKJV2006eb"
+      }
+     ]
+    }
+   },
+   "notes": {
+    "Studies/Born from above.json": "{\"name\": \"Born from above\", \"colour\": \"#3584e4\", \"tabs\": [{\"book\": \"John\", \"chapter\": 3, \"verse\": 16, \"bible\": \"engKJV2006eb\"}, {\"book\": \"Num\", \"chapter\": 21, \"verse\": 8, \"bible\": \"engKJV2006eb\"}], \"active\": 0, \"opened\": \"2026-06-08\"}",
+    "Studies/Psalms of ascent.json": "{\"name\": \"Psalms of ascent\", \"colour\": \"#2ec27e\", \"tabs\": [{\"book\": \"Ps\", \"chapter\": 121, \"verse\": 1, \"bible\": \"engKJV2006eb\"}], \"active\": 0, \"opened\": \"2026-06-01\"}"
+   },
+   "then": [
+    "press study-chip"
+   ]
+  },
+  {
+   "name": "studies-some",
+   "state": {
+    "page": "studies"
+   },
+   "notes": {
+    "Studies/Born from above.json": "{\"name\": \"Born from above\", \"colour\": \"#3584e4\", \"tabs\": [{\"book\": \"John\", \"chapter\": 3, \"verse\": 16, \"bible\": \"engKJV2006eb\"}, {\"book\": \"Num\", \"chapter\": 21, \"verse\": 8, \"bible\": \"engKJV2006eb\"}], \"active\": 0, \"opened\": \"2026-06-08\"}",
+    "Studies/Psalms of ascent.json": "{\"name\": \"Psalms of ascent\", \"colour\": \"#2ec27e\", \"tabs\": [{\"book\": \"Ps\", \"chapter\": 121, \"verse\": 1, \"bible\": \"engKJV2006eb\"}], \"active\": 0, \"opened\": \"2026-06-01\"}"
+   }
+  },
+  {
+   "name": "study-remove",
+   "state": {
+    "page": "studies"
+   },
+   "notes": {
+    "Studies/Born from above.json": "{\"name\": \"Born from above\", \"colour\": \"#3584e4\", \"tabs\": [{\"book\": \"John\", \"chapter\": 3, \"verse\": 16, \"bible\": \"engKJV2006eb\"}, {\"book\": \"Num\", \"chapter\": 21, \"verse\": 8, \"bible\": \"engKJV2006eb\"}], \"active\": 0, \"opened\": \"2026-06-08\"}",
+    "Studies/Psalms of ascent.json": "{\"name\": \"Psalms of ascent\", \"colour\": \"#2ec27e\", \"tabs\": [{\"book\": \"Ps\", \"chapter\": 121, \"verse\": 1, \"bible\": \"engKJV2006eb\"}], \"active\": 0, \"opened\": \"2026-06-01\"}"
+   },
+   "then": [
+    "menu Rename, colour or remove",
+    "press Remove Study…"
+   ]
+  },
+  {
+   "name": "present",
+   "state": {
+    "page": "bible"
+   },
+   "then": [
+    "menu More",
+    "press Present full screen",
+    "full window"
+   ],
+   "loose": true
+  },
+  {
+   "name": "journey",
+   "state": {
+    "page": "bible"
+   },
+   "then": [
+    "journey Acts 13"
+   ]
+  },
+  {
+   "name": "article",
+   "state": {
+    "page": "books"
+   },
+   "data": {
+    "wikipedia/golden/article.json": "{\"title\": \"An example article\", \"url\": \"https://example.org/\", \"fetched\": \"2026-06-01\", \"blocks\": [{\"Para\": {\"markup\": \"An article opens over the page you\\u2019re on. These words stand in for the article\\u2019s own, so that this picture stays the same when the article changes.\"}}, {\"Image\": {\"file\": \"hills.png\", \"caption\": \"A drawn landscape, in place of the article\\u2019s picture\", \"artist\": \"\", \"license\": \"\", \"page\": \"\"}}, {\"Heading\": {\"level\": 2, \"text\": \"Where it\\u2019s told\"}}, {\"Para\": {\"markup\": \"Verses named in an article can be pressed: Genesis 2:19; 3:20 and Luke 3:38.\"}}]}",
+    "wikipedia/golden/hills.png": "picture"
+   },
+   "then": [
+    "article golden"
+   ]
+  },
+  {
+   "name": "article-picture",
+   "state": {
+    "page": "books"
+   },
+   "data": {
+    "wikipedia/golden/article.json": "{\"title\": \"An example article\", \"url\": \"https://example.org/\", \"fetched\": \"2026-06-01\", \"blocks\": [{\"Para\": {\"markup\": \"An article opens over the page you\\u2019re on. These words stand in for the article\\u2019s own, so that this picture stays the same when the article changes.\"}}, {\"Image\": {\"file\": \"hills.png\", \"caption\": \"A drawn landscape, in place of the article\\u2019s picture\", \"artist\": \"\", \"license\": \"\", \"page\": \"\"}}, {\"Heading\": {\"level\": 2, \"text\": \"Where it\\u2019s told\"}}, {\"Para\": {\"markup\": \"Verses named in an article can be pressed: Genesis 2:19; 3:20 and Luke 3:38.\"}}]}",
+    "wikipedia/golden/hills.png": "picture"
+   },
+   "then": [
+    "article golden",
+    "picture"
+   ]
+  },
+  {
+   "name": "fathers",
+   "state": {
+    "page": "books"
+   },
+   "data": {
+    "fathers/anf03.xml": "<ThML><ThML.body><div1 title=\"Book One\"><div2 title=\"Chapter 1\"><p>These words stand in for the volume’s own. A verse named in it can be pressed: John 1:1.</p></div2><div2 title=\"Chapter 2\"><p>The second part.</p></div2></div1></ThML.body></ThML>"
+   },
+   "then": [
+    "volume anf03",
+    "until Chapter 2"
+   ]
+  },
+  {
+   "name": "theme-new",
+   "state": {
+    "page": "versemap"
+   },
+   "then": [
+    "until cross-references in all",
+    "press New theme"
+   ]
+  },
+  {
+   "name": "report",
+   "state": {
+    "page": "bible"
+   },
+   "then": [
+    "report"
+   ],
+   "loose": true
+  },
+  {
+   "name": "shortcuts",
+   "state": {
+    "page": "bible"
+   },
+   "then": [
+    "do shortcuts"
+   ]
+  },
+  {
+   "name": "guide",
+   "state": {
+    "page": "today"
+   },
+   "then": [
+    "do guide"
+   ]
+  },
+  {
+   "name": "about",
+   "state": {
+    "page": "bible"
+   },
+   "then": [
+    "do about"
+   ],
+   "loose": true
+  },
+  {
+   "name": "notes-edit",
+   "state": {
+    "page": "notes"
+   },
+   "notes": {
+    "Bible/43 John/John 03.md": "---\nbook: John\nchapter: 3\nhighlights:\n  - {verse: 16, color: promises}\n  - {verse: 17, color: christ}\n---\n\n## 3:16\nThe **gift** comes first. Compare [Eph 2:8](bible://Eph.2.8).\n\n## 3:18\n- who believes\n- who does not\n"
+   },
+   "then": [
+    "press notes-as-text"
+   ]
+  },
+  {
+   "name": "notes-own",
+   "state": {
+    "page": "notes"
+   },
+   "notes": {
+    "Topics/Questions for Sunday.md": "# Questions for Sunday\n\nA note brought over from another app stands by itself. Verses in it can be pressed: John 3:16 and Romans 5:8.\n"
+   }
+  },
+  {
+   "name": "panel-note-written",
+   "state": {
+    "page": "bible",
+    "passage": "John 3:16",
+    "settings": {
+     "side_panel": true,
+     "side_panel_on": "notes"
+    }
+   },
+   "notes": {
+    "Bible/43 John/John 03.md": "---\nbook: John\nchapter: 3\nhighlights:\n  - {verse: 16, color: promises}\n  - {verse: 17, color: christ}\n---\n\n## 3:16\nThe **gift** comes first. Compare [Eph 2:8](bible://Eph.2.8).\n\n## 3:18\n- who believes\n- who does not\n"
+   }
+  },
+  {
+   "name": "verse-card",
+   "state": {
+    "page": "bible"
+   },
+   "then": [
+    "peek Romans 5:8"
+   ]
+  },
+  {
+   "name": "footnote",
+   "state": {
+    "page": "bible",
+    "passage": "Ruth 1:1"
+   },
+   "then": [
+    "right 1",
+    "press menu-footnote"
+   ]
+  },
+  {
+   "name": "highlight",
+   "state": {
+    "page": "bible"
+   },
+   "then": [
+    "right 16",
+    "press Highlight…"
+   ]
+  },
+  {
+   "name": "find-here",
+   "state": {
+    "page": "bible"
+   },
+   "then": [
+    "do search",
+    "type believeth"
+   ]
+  },
+  {
+   "name": "book-intro",
+   "state": {
+    "page": "bible",
+    "passage": "Ruth 1"
+   },
+   "then": [
+    "menu Go to a verse",
+    "press Intro"
+   ]
+  },
+  {
+   "name": "fathers-about",
+   "state": {
+    "page": "books"
+   },
+   "data": {
+    "fathers/anf03.xml": "<ThML><ThML.body><div1 title=\"Book One\"><div2 title=\"Chapter 1\"><p>These words stand in for the volume’s own. A verse named in it can be pressed: John 1:1.</p></div2><div2 title=\"Chapter 2\"><p>The second part.</p></div2></div1></ThML.body></ThML>"
+   },
+   "then": [
+    "volume anf03",
+    "until Chapter 2",
+    "press volume-about"
+   ]
+  },
+  {
+   "name": "interlinear",
+   "state": {
+    "page": "bible"
+   },
+   "then": [
+    "menu More",
+    "press Greek and Hebrew under the text",
+    "shut menus"
+   ]
+  },
+  {
+   "name": "plan-going",
+   "state": {
+    "page": "plans",
+    "settings": {
+     "plan": {
+      "id": "gospels-30",
+      "start": "2026-06-07",
+      "done": [
+       0,
+       1
+      ]
+     }
+    }
+   }
+  },
+  {
+   "name": "downloads-going",
+   "state": {
+    "page": "library"
+   },
+   "then": [
+    "get going"
+   ],
+   "loose": true
+  },
+  {
+   "name": "downloads-failed",
+   "state": {
+    "page": "library"
+   },
+   "then": [
+    "get fails"
+   ],
+   "loose": true
+  },
+  {
+   "name": "search-none",
+   "state": {
+    "page": "search"
+   },
+   "then": [
+    "type zyzzyva",
+    "until No verses in the KJV contain"
+   ]
+  },
+  {
+   "name": "way-back",
+   "state": {
+    "page": "bible"
+   },
+   "then": [
+    "go atlas"
    ]
   }
  ]

@@ -6595,3 +6595,96 @@ msgstr "{n} encontrados"
 
 msgid "Places: STEPBible.org TIPNR (CC BY 4.0), locations from OpenBible.info. Map data: Natural Earth (public domain)."
 msgstr "Lugares: STEPBible.org TIPNR (CC BY 4.0), ubicaciones de OpenBible.info. Datos del mapa: Natural Earth (dominio público)."
+
+msgid "Each stop is in a verse that says they went there. The lines aren’t roads."
+msgstr "Cada parada está en un versículo que dice que fueron allí. Las líneas no son caminos."
+
+msgid "Journey"
+msgstr "Viaje"
+
+msgid "journey"
+msgstr "viaje"
+
+msgid "Back to the top of the chapter"
+msgstr "Volver al principio del capítulo"
+
+msgid "Top"
+msgstr "Principio"
+
+msgid "Open {name}"
+msgstr "Abrir {name}"
+
+msgid "The whole chapter, in the Bible"
+msgstr "El capítulo entero, en la Biblia"
+
+msgid "Abraham goes to Canaan"
+msgstr "Abraham va a Canaán"
+
+msgid "Jacob goes to Haran and back"
+msgstr "Jacob va a Harán y vuelve"
+
+msgid "Moses leaves Egypt"
+msgstr "Moisés sale de Egipto"
+
+msgid "Elijah flees to Horeb"
+msgstr "Elías huye a Horeb"
+
+msgid "Paul’s first journey"
+msgstr "Primer viaje de Pablo"
+
+msgid "Paul’s second journey"
+msgstr "Segundo viaje de Pablo"
+
+msgid "Paul’s third journey"
+msgstr "Tercer viaje de Pablo"
+
+msgid "Paul sails to Rome"
+msgstr "Pablo navega a Roma"
+
+msgid "Love, in Greek"
+msgstr "Amor, en griego"
+
+msgid "Mercy, in Hebrew"
+msgstr "Misericordia, en hebreo"
+
+msgid "Faith, in Greek"
+msgstr "Fe, en griego"
+
+msgid "Every verse with agapē, the Greek word for love"
+msgstr "Todos los versículos con agapē, la palabra griega para amor"
+
+msgid "Every verse with ḥesed, the Hebrew word for steadfast love"
+msgstr "Todos los versículos con ḥesed, la palabra hebrea para el amor fiel"
+
+msgid "Every verse with pistis, the Greek word for faith"
+msgstr "Todos los versículos con pistis, la palabra griega para fe"
+
+msgid "Back to {}"
+msgstr "Volver a {}"
+
+msgid "Bookmarked"
+msgstr "Marcador añadido"
+
+msgid "This devotional has nothing for this day."
+msgstr "Este devocional no tiene nada para este día."
+
+msgid "There’s nothing under this word."
+msgstr "No hay nada bajo esta palabra."
+
+msgid "This part has no text of its own."
+msgstr "Esta parte no tiene texto propio."
+
+msgid "Wikipedia"
+msgstr "Wikipedia"
+
+msgid "Encyclopædia Britannica, 1911"
+msgstr "Encyclopædia Britannica, 1911"
+
+msgid "What was written of him then"
+msgstr "Lo que se escribió de él entonces"
+
+msgid "Who he was, with pictures"
+msgstr "Quién fue, con imágenes"
+
+msgid "An article downloads once, and then reads offline. Years and dates are from Wikipedia; where it gives none, none is given here."
+msgstr "Un artículo se descarga una vez y luego se lee sin conexión. Los años y las fechas son de Wikipedia; donde no da ninguna, aquí tampoco."

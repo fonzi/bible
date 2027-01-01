@@ -89,6 +89,41 @@ const WAYS: &[Way] = &[
         ("Acts.28.15", "Forum of Appius"), ("Acts.28.15", "Three Taverns"), ("Acts.28.16", "Rome"),
     ]),
 ];
+/// A part of someone's way with a name people know it by: who, and the verses
+/// of `WAYS` it goes from and to. Nothing in it that isn't there.
+type Journey = (&'static str, &'static str, &'static str, &'static str);
+const JOURNEYS: &[Journey] = &[
+    ("Abraham goes to Canaan", "Abraham@Gen.11.26", "Gen.11.31", "Gen.13.18"),
+    ("Jacob goes to Haran and back", "Israel@Gen.25.26", "Gen.28.10", "Gen.35.27"),
+    ("Moses leaves Egypt", "Moses@Exo.2.10", "Num.33.3", "Num.33.47"),
+    ("Elijah flees to Horeb", "Elijah@1Ki.17.1", "1Kgs.18.46", "1Kgs.19.8"),
+    ("Paul’s first journey", "Paul@Act.7.58", "Acts.13.1", "Acts.14.26"),
+    ("Paul’s second journey", "Paul@Act.7.58", "Acts.15.35", "Acts.18.22"),
+    ("Paul’s third journey", "Paul@Act.7.58", "Acts.19.1", "Acts.21.17"),
+    ("Paul sails to Rome", "Paul@Act.7.58", "Acts.23.33", "Acts.28.16"),
+];
+
+/// Whether a verse is in a journey.
+fn on_it(j: &Journey, r: &Ref) -> bool {
+    let n = |r: &Ref| (v11n::kjv().books.iter().position(|b| b.osis == r.book), r.chapter, r.verse);
+    let (Some(a), Some(z)) = (parse_osis(j.2), parse_osis(j.3)) else { return false };
+    (n(&a)..=n(&z)).contains(&n(r))
+}
+
+/// The journeys these words are of: by any word of the name, or "journey".
+fn journeys_by(typed: &str) -> Vec<usize> {
+    let plain = bible_core::refs::plain;
+    let q = plain(&typed.trim().to_lowercase());
+    let all = [plain(&t("journey")), plain("journey")];
+    (0..JOURNEYS.len())
+        .filter(|i| {
+            let name = plain(&t(JOURNEYS[*i].0).to_lowercase());
+            let asked = all.iter().any(|a| q.len() > 2 && (a.starts_with(&q) || q.trim_end_matches('s') == a));
+            asked || name.starts_with(&q) || name.split(|c: char| !c.is_alphanumeric()).any(|w| !w.is_empty() && w.starts_with(&q)) || (q.contains(' ') && name.contains(&q))
+        })
+        .collect()
+}
+
 /// Offered before you type, with those above.
 const KNOWN: &[&str] = &["Joshua@Exo.17.9", "David@Rut.4.17", "Jesus@Isa.7.14", "Peter@Mat.4.18"];
 
@@ -194,6 +229,8 @@ fn places_of(e: &Event) -> Vec<&'static Place> {
 enum Look {
     Year,
     Who(usize),
+    /// one of `JOURNEYS`
+    Way(usize),
     At(usize),
 }
 
@@ -226,6 +263,8 @@ pub struct Atlas {
     plays: Cell<bool>,
     stops: RefCell<Vec<Stop>>,
     ticked: RefCell<Vec<String>>,
+    /// one journey of theirs is shown, not all of their way
+    journey: Cell<bool>,
     at: Cell<usize>,
     list: gtk::ListBox,
     count: gtk::Label,
@@ -364,6 +403,7 @@ impl Atlas {
                 plays: Cell::new(false),
                 stops: RefCell::default(),
                 ticked: RefCell::default(),
+                journey: Cell::new(false),
                 at: Cell::new(0),
                 list,
                 count: gtk::Label::builder().xalign(0.0).wrap(true).css_classes(["heading"]).build(),
@@ -488,9 +528,11 @@ impl Atlas {
                 at.truncate(5);
                 let mut f = found.borrow_mut();
                 f.clear();
-                for l in who.into_iter().map(Look::Who).chain(at.into_iter().map(Look::At)) {
+                let ways = if q.is_empty() { (0..JOURNEYS.len()).collect() } else { journeys_by(&q) };
+                for l in ways.into_iter().map(Look::Way).chain(who.into_iter().map(Look::Who)).chain(at.into_iter().map(Look::At)) {
                     let (icon, name, note) = match l {
                         Look::Who(i) => ("avatar-default-symbolic", all.list[i].name.clone(), crate::characters::who(&all.list[i])),
+                        Look::Way(i) => ("media-playlist-consecutive-symbolic", t(JOURNEYS[i].0), t("Journey")),
                         Look::At(i) => ("mark-location-symbolic", places().list[i].said().to_string(), t("Place")),
                         Look::Year => continue,
                     };
@@ -535,6 +577,7 @@ impl Atlas {
             if let (Some(a), Some(l)) = (w.upgrade(), look) {
                 match l {
                     Look::Who(i) => a.follow(i),
+                    Look::Way(i) => a.go_along(i),
                     Look::At(i) => a.show_place(i),
                     Look::Year => {}
                 }
@@ -695,7 +738,7 @@ impl Atlas {
             let Some((r, label)) = ref_label(r) else { continue };
             let b = gtk::Button::builder().label(&label).css_classes(["flat", "accent"]).halign(gtk::Align::Start).tooltip_text(format!("{} {label}", t("Read"))).build();
             let ctx = self.ctx.clone();
-            b.connect_clicked(move |_| ctx.open_ref(&r));
+            b.connect_clicked(move |b| crate::peek::at(&ctx, b, &r));
             col.append(&b);
         }
         col.append(&quiet(&if there.is_empty() { t("These verses name no place on the map.") } else { t("On the map: the places these verses name.") }));
@@ -788,10 +831,26 @@ impl Atlas {
 
     /// Someone's places, in the order of the text.
     fn follow(&self, who: usize) {
+        self.follow_on(who, None);
+    }
+
+    /// One journey of theirs, and only it.
+    fn go_along(&self, i: usize) {
+        if let Some(who) = people().find(JOURNEYS[i].1) {
+            self.follow_on(who, Some(&JOURNEYS[i]));
+        }
+    }
+
+    fn follow_on(&self, who: usize, journey: Option<&'static Journey>) {
+        self.journey.set(journey.is_some());
+        let name = journey.map_or(people().list[who].name.clone(), |j| t(j.0));
         self.pause();
         self.look.set(Look::Who(who));
         let p = &people().list[who];
         let mut stops = stops_of(who, |r| self.text(r));
+        if let Some(j) = journey {
+            stops.retain(|s| s.went && on_it(j, &s.at));
+        }
         let all = stops.len();
         // (where they went is never what's left out)
         let mut room = MOST.saturating_sub(stops.iter().filter(|s| s.went).count());
@@ -802,21 +861,23 @@ impl Atlas {
             }
             keep
         });
-        let kept = self.ctx.config.borrow().ways.get(&p.id).cloned();
+        let kept = self.ctx.config.borrow().ways.get(&p.id).cloned().filter(|_| journey.is_none());
         *self.ticked.borrow_mut() = kept.unwrap_or_else(|| stops.iter().filter(|s| s.went).map(Stop::key).collect());
         let told = stops.iter().any(|s| s.went);
         self.at.set(stops.iter().position(|s| s.went).unwrap_or(0));
         *self.stops.borrow_mut() = stops;
-        self.title.set_subtitle(&p.name);
+        self.title.set_subtitle(&name);
         self.stop.set_visible(true);
         self.under.set_visible(true);
         self.under.set_visible_child_name("stop");
         self.clear_side();
         let top = gtk::Box::new(gtk::Orientation::Vertical, 6);
         margins(&top, 12);
-        top.append(&gtk::Label::builder().label(&p.name).xalign(0.0).wrap(true).css_classes(["title-3"]).build());
+        top.append(&gtk::Label::builder().label(&name).xalign(0.0).wrap(true).css_classes(["title-3"]).build());
         top.append(&self.count);
-        top.append(&quiet(&if told {
+        top.append(&quiet(&if journey.is_some() {
+            t("Each stop is in a verse that says they went there. The lines aren’t roads.")
+        } else if told {
             with("Ticked and joined: where the text says {name} went. The others are only named with them. The lines aren’t roads.", &[("name", &p.name)])
         } else {
             t("Each place is in a verse that names them, which may speak of a place they aren’t in: tick where they went, to join it. The lines aren’t roads.")
@@ -833,7 +894,7 @@ impl Atlas {
         self.side.append(&gtk::ScrolledWindow::builder().focusable(false).child(&self.list).hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).build());
         self.fill();
         self.show_stop(true);
-        self.say(&format!("{}. {}", p.name, self.count.text()));
+        self.say(&format!("{name}. {}", self.count.text()));
         // (once the menu has closed, which gives the keyboard back to its
         // button: to the stop shown)
         let w = self.me.borrow().clone();
@@ -872,7 +933,8 @@ impl Atlas {
                         on.push(key.clone());
                     }
                 }
-                if let Look::Who(who) = a.look.get() {
+                // (a journey is as the text has it: what you untick in one isn't kept)
+                if let (Look::Who(who), false) = (a.look.get(), a.journey.get()) {
                     a.ctx.config.borrow_mut().ways.insert(people().list[who].id.clone(), a.ticked.borrow().clone());
                     a.ctx.save_config();
                 }
@@ -940,7 +1002,7 @@ impl Atlas {
                     }
                 }
             }
-            Look::At(_) => {}
+            Look::At(_) | Look::Way(_) => {}
         }
     }
 
@@ -1093,6 +1155,28 @@ mod tests {
         for id in KNOWN {
             assert!(people().find(id).is_some(), "{id}");
         }
+    }
+
+    /// A teacher typed "journey", and a newcomer "Exodus": nothing by that name.
+    #[test]
+    fn journeys_are_found_by_name_and_are_only_what_the_text_says() {
+        let named = |q: &str| journeys_by(q).into_iter().map(|i| JOURNEYS[i].0).collect::<Vec<_>>();
+        assert_eq!(named("journey").len(), JOURNEYS.len());
+        assert_eq!(named("journeys").len(), JOURNEYS.len());
+        assert_eq!(named("egypt"), ["Moses leaves Egypt"]);
+        assert_eq!(named("paul").len(), 4);
+        assert_eq!(named("first"), ["Paul’s first journey"]);
+        assert!(named("zebra").is_empty());
+        for j in JOURNEYS {
+            let who = people().find(j.1).expect(j.1);
+            let stops: Vec<Stop> = stops_of(who, |_| None).into_iter().filter(|s| s.went && on_it(j, &s.at)).collect();
+            assert!(stops.len() >= 3, "{}: {} stops", j.0, stops.len());
+        }
+        let first: Vec<&str> = {
+            let who = people().find("Paul@Act.7.58").unwrap();
+            stops_of(who, |_| None).into_iter().filter(|s| s.went && on_it(&JOURNEYS[4], &s.at)).map(|s| s.place.name.as_str()).collect()
+        };
+        assert!(first.contains(&"Lystra") && !first.contains(&"Corinth") && !first.contains(&"Rome"), "{first:?}");
     }
 
     #[test]

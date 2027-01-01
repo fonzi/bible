@@ -31,7 +31,7 @@ release until he has seen it** and says so. (0.25.1's fixes go in it too.)
 
 - ~~More side by side~~ and ~~the map through time~~: done, 31 December.
 - **From the simulated users of the map**: journeys to pick by name ("Moses
-  leaves Egypt"), print or save the map, today's countries on it, two plain
+  leaves Egypt"), print or save the map, today's countries on it (both mocked first, he says), two plain
   sentences at the top of "Who is…", Tab leaving the verses, the keyboard in the
   text after the welcome.
 - **The big library jumps** (gtk4 0.11, libadwaita 0.9, gstreamer 0.25, cairo
@@ -342,6 +342,67 @@ tested or offered.
   counts, never who wrote what; chapters, not verses (they say it fails under
   about 10 verses). Their data (doi 10.7924/r4cr61n46): licence not checked.
 
+- **One folder, for 0.26; syncing waits for 0.27** (the owner, 1 January 2027). Everything lives in
+  `Bible Notes`; the only exception is `.sword`.
+  - Yours: `Bible/`, `Studies/`, `Exports/`, `Themes/`, `Sync/`. The app's:
+    `App files (used by Bible)/` with `What is this.txt`, `Downloads/`,
+    `Cache/`, `Computers/<name>/` (settings, log) and `Import/`. Not hidden:
+    its name says what it is.
+  - Downloads sync too, whenever network sync is on; Preferences shows the size.
+  - It can be copied to a USB stick by hand: nothing in it may depend on the
+    computer, and every name has to be one a stick takes. A new computer finds
+    it in Documents, or the welcome opens it from the stick and merges. There's
+    also one file to save and open, with the `.sword` works whose licence allows it.
+  - Backwards compatible: the old places become links, so 0.25 still works
+    (to be tried in the Flatpak first). Copied and checked before anything old
+    goes. Stories for children mustn't be `.md` there, or 0.25 lists them as notes.
+  - Every setting is tested: from a 0.25 file and back, and each is listed as
+    synced or kept here; one that's on neither list fails the tests. So does
+    a real file written anywhere else.
+- **Notes on more than a verse** (the owner, 1 January 2027; mocked, "Notes" in
+  Bible mockups; in 0.27). A plus beside the notes: on
+  this verse, more verses, the whole chapter, the whole book or the study, as
+  many as you like on each. What a note is about can be changed: from and to,
+  or dragging the line beside the text. A study has its own notes, with titles,
+  in `Studies/<name>/`, which 0.26 leaves room for. Printing and saving as PDF:
+  a note, a study's, or all on a book, with the verses or without. 0.25 has to
+  go on reading the files.
+- **The website's "Why this exists"** (the owner, 1 January 2027: "the entire app
+  exist because i got tired of paid features"). Up with 0.26, and the README:
+  "I got tired of paid features. So I made a Bible app that has none: every tool
+  in it is free, for everyone, with nothing to unlock later." With new pictures.
+  Then: "The Bible was put into everyday language so anyone could read it. The
+  tools to study it should be for anyone too." Never "democratize", and no
+  Luther by name: the app is for every tradition. He agreed to both, this one
+  first, and it ends "There's no better hobby than this."
+- **All of 0.27 is in 0.26 now** (the owner, the same day): syncing, notes with
+  the plus and printing, the drawings, and "Names". The seven drawings stay, with
+  the switch at the top listing them all. The board of every screen is brought up
+  to date after each part.
+- **0.27 is syncing, notes with the plus and printing, and the connection
+  drawings** (the owner, 1 January 2027: "let's mock those up now"). All mocked:
+  "Notes" and "Connection drawings" in Bible mockups. Eight drawings: who's with
+  whom, the way between two passages (shortest by cross-references with 5 votes
+  or more), word river, what a New Testament chapter points back to, through
+  time, on the map, what the fathers quoted, word neighbours; on a page grouped
+  by passages, people, words. In the people data some "Judah" verses are about
+  the Jews or Judea (Acts 2:14, 12:3): look at it before drawing who's with whom.
+- **Names** (mocked, "Names and where things are"): Connections for Verse map and
+  Cross-references, one Map page for three, a name each for the church fathers.
+- **Syncing, for 0.27**: written and tested, switched off by `sync::OUT`. Its line
+  for the changelog:
+
+  > - **The same on your other computers.** Share the notes folder with Syncthing,
+  >   Nextcloud or any program that keeps a folder alike: your bookmarks, reading
+  >   plan and where you were reading now travel in it, beside the notes and the
+  >   studies. Today offers the passage you reached elsewhere. A chapter changed on
+  >   two computers at once shows both copies, and neither is ever thrown away.
+  >   Nothing goes through us. (Preferences, Notes)
+
+- **A guide for each page** (the owner, 1 January 2027): the first time a page is
+  opened, 2 to 4 steps on that page alone; Guide Me runs the one for the page
+  you're on. Skip, and one switch for them all. And a tooltip on every button
+  without words, with a test. Mocked before it's built.
 - **Sync and add-ons, before passage wallpapers** (the owner, 27 December).
   Sync by the notes folder is done (`sync.rs`, 0.26): bookmarks, plan, place,
   and both copies of a conflict. One day, an Android app that reads them too.

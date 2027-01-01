@@ -24,6 +24,16 @@ struct Picture {
     /// what's in the notes folder: the file, and what it says
     #[serde(default)]
     notes: std::collections::BTreeMap<String, String>,
+    /// the same in the app's own data folder; "picture" is a drawn one
+    #[serde(default)]
+    data: std::collections::BTreeMap<String, String>,
+    /// a made-up Xiphos in the home folder, to bring notes over from
+    #[serde(default)]
+    xiphos: bool,
+    /// it says something of the computer it's on: kept, for docs/screens.txt,
+    /// and not compared
+    #[serde(default)]
+    loose: bool,
     #[serde(default)]
     size: Option<(i32, i32)>,
 }
@@ -79,6 +89,23 @@ fn draw(win: &adw::ApplicationWindow) -> cairo::ImageSurface {
         }
     };
     paint(win.upcast_ref(), w, h);
+    // another window over it: the shortcuts, or a chapter shown full screen
+    for o in gtk::Window::list_toplevels().into_iter().filter_map(|o| o.downcast::<gtk::Window>().ok()).filter(|o| o.is_mapped() && o != win.upcast_ref::<gtk::Window>()) {
+        let (ow, oh) = (o.width(), o.height());
+        cr.set_source_rgba(0.0, 0.0, 0.0, 0.35);
+        cr.paint().unwrap();
+        let k = (w as f64 / ow as f64).min(h as f64 / oh as f64).min(1.0);
+        cr.save().unwrap();
+        cr.translate((w as f64 - ow as f64 * k) / 2.0, (h as f64 - oh as f64 * k) / 2.0);
+        cr.scale(k, k);
+        let (ww, hh) = (ow, oh);
+        let s = gtk::Snapshot::new();
+        gtk::WidgetPaintable::new(Some(&o)).snapshot(&s, ww as f64, hh as f64);
+        if let Some(n) = s.to_node() {
+            n.draw(&cr);
+        }
+        cr.restore().unwrap();
+    }
     for p in descendants(win.upcast_ref()).into_iter().filter_map(|w| w.downcast::<gtk::Popover>().ok()).filter(|p| p.is_mapped()) {
         let Some(s) = p.surface().and_then(|s| s.downcast::<gtk::gdk::Popup>().ok()) else { continue };
         cr.save().unwrap();
@@ -151,6 +178,50 @@ fn act(ctx: &std::rc::Rc<crate::ctx::Ctx>, win: &adw::ApplicationWindow, step: &
         }
         "welcome" => crate::welcome::show_welcome(ctx),
         "word" => ctx.open_word_study(on),
+        "do" => {
+            win.application().unwrap().activate_action(on, None);
+            wait(500);
+        }
+        // a window of its own, as large as the screen it would fill
+        "wait" => wait(on.parse().unwrap()),
+        "full" => {
+            for o in gtk::Window::list_toplevels().into_iter().filter_map(|o| o.downcast::<gtk::Window>().ok()).filter(|o| o.is_mapped() && o != win.upcast_ref::<gtk::Window>()) {
+                // (nothing here makes a window fill the screen: shown again, at its size)
+                o.set_visible(false);
+                o.unfullscreen();
+                o.set_default_size(win.width(), win.height());
+                o.present();
+            }
+            wait(600);
+        }
+        "report" => {
+            crate::report::open(ctx);
+        }
+        "article" => crate::article::open(ctx, on),
+        "journey" => {
+            let (book, chapter) = on.split_once(' ').unwrap_or_else(|| missing());
+            ctx.open_journey(book, chapter.parse().unwrap());
+        }
+        "volume" => ctx.open_volume(on),
+        "peek" => {
+            let at = "16";
+            let row = seen().find(|w| w.widget_name() == at && w.height() > 30).unwrap_or_else(|| missing());
+            crate::peek::at(ctx, &row, &bible_core::refs::parse(on).unwrap());
+        }
+        "shut" => seen().filter_map(|w| w.downcast::<gtk::Popover>().ok()).collect::<Vec<_>>().into_iter().for_each(|p| p.popdown()),
+        // what's coming, and what wouldn't: "going" waits for ever
+        "get" => {
+            let item = |name: &str, why: Option<&'static str>| crate::jobs::Item { key: format!("golden:{name}"), name: name.into(), bytes: Some(4_000_000), ask: None, wait: 0, get: std::sync::Arc::new(move || why.map_or_else(|| loop { std::thread::sleep(std::time::Duration::from_secs(1)) }, |w| Err(w.to_string()))) };
+            let items = if on == "fails" { vec![item("Matthew Henry", Some("status code 500"))] } else { vec![item("Matthew Henry", None), item("World English Bible", None)] };
+            ctx.config.borrow_mut().offline = false;
+            crate::jobs::begin(ctx, "Commentaries", "folder-download-symbolic", "all downloaded", items);
+            wait(900);
+        }
+        // the article's own, larger
+        "picture" => {
+            let b = seen().filter_map(|w| w.downcast::<gtk::Button>().ok()).find(|b| descendants(b.upcast_ref()).iter().any(|w| w.is::<gtk::Picture>()));
+            b.unwrap_or_else(|| missing()).emit_clicked();
+        }
         "person" => ctx.open_character(on.parse().unwrap()),
         "press" => {
             if let Some(t) = seen().filter(called).find_map(|w| w.downcast::<gtk::ToggleButton>().ok()) {
@@ -207,7 +278,9 @@ fn act(ctx: &std::rc::Rc<crate::ctx::Ctx>, win: &adw::ApplicationWindow, step: &
         }
         "until" => {
             let t = Instant::now();
-            while !label_texts(&root).iter().any(|l| l.contains(on)) {
+            // (on the page: a hidden one's words came before its drawing did)
+            let here = || seen().filter_map(|w| w.downcast::<gtk::Label>().ok()).any(|l| l.text().contains(on)) || seen().filter(|w| !w.is::<gtk::Label>()).any(|w| w.downcast_ref::<gtk::Button>().and_then(|b| b.label()).is_some_and(|l| l.contains(on)));
+            while !here() {
                 assert!(t.elapsed().as_secs() < 40, "“{on}” never came: {:?}", label_texts(&root));
                 wait(100);
             }
@@ -235,6 +308,26 @@ fn differs(old: &mut cairo::ImageSurface, new: &mut cairo::ImageSurface) -> (usi
     }
     drop(o);
     (n, out)
+}
+
+/// Hills under a sky: a picture of no one's, for an article that has one.
+fn landscape() -> cairo::ImageSurface {
+    let s = cairo::ImageSurface::create(cairo::Format::ARgb32, 900, 560).unwrap();
+    let cr = cairo::Context::new(&s).unwrap();
+    for (y, c) in [(0.0, (0.80, 0.88, 0.95)), (300.0, (0.72, 0.76, 0.60)), (400.0, (0.58, 0.63, 0.42)), (480.0, (0.44, 0.49, 0.30))] {
+        cr.set_source_rgb(c.0, c.1, c.2);
+        cr.move_to(0.0, y);
+        if y > 0.0 {
+            cr.curve_to(250.0, y - 90.0, 500.0, y + 60.0, 900.0, y - 40.0);
+        } else {
+            cr.line_to(900.0, 0.0);
+        }
+        cr.line_to(900.0, 560.0);
+        cr.line_to(0.0, 560.0);
+        let _ = cr.fill();
+    }
+    drop(cr);
+    s
 }
 
 fn read(p: &std::path::Path) -> Option<cairo::ImageSurface> {
@@ -284,8 +377,22 @@ fn golden() {
             std::fs::create_dir_all(c.notes_dir.join(file).parent().unwrap()).unwrap();
             std::fs::write(c.notes_dir.join(file), text).unwrap();
         }
+        for (file, text) in &p.data {
+            let to = dirs::data_dir().unwrap().join("bible-app").join(file);
+            std::fs::create_dir_all(to.parent().unwrap()).unwrap();
+            if text == "picture" {
+                write(&landscape(), &to);
+            } else {
+                std::fs::write(to, text).unwrap();
+            }
+        }
+        if p.xiphos {
+            bible_import::sample::xiphos(&dirs::home_dir().unwrap());
+        }
         c.save();
         crate::clock::pretend(p.state.day());
+        // (nothing depends on what the internet says today)
+        bible_sword::install::set_offline(true);
         crate::stories::put_samples();
         let app = crate::testutil::app("org.test.golden");
         let ctx = crate::window::build(&app, false);
@@ -319,6 +426,24 @@ fn golden() {
                 }
             }
         }
+        if p.loose && bad.iter().all(|b| b.ends_with("differ")) {
+            return;
+        }
         assert!(bad.is_empty(), "{}", bad.join("; "));
     });
+}
+
+/// docs/screens.txt is the tree of every screen, drawn for the owner: a page
+/// that's added here and not there would be missing from it.
+#[test]
+fn every_picture_is_in_the_tree_of_screens() {
+    let tree = std::fs::read_to_string("../docs/screens.txt").unwrap();
+    let in_tree: Vec<&str> = tree.lines().filter(|l| l.contains(" | ") && !l.starts_with('#')).filter_map(|l| l.rsplit(" | ").next()).map(str::trim).collect();
+    let same: Vec<&str> = tree.lines().filter_map(|l| l.strip_prefix("same:")).flat_map(str::split_whitespace).collect();
+    let all: serde_json::Value = serde_json::from_str(&std::fs::read_to_string("../tests/golden/states.json").unwrap()).unwrap();
+    let names: Vec<&str> = all["pictures"].as_array().unwrap().iter().filter_map(|p| p["name"].as_str()).collect();
+    let missing: Vec<&&str> = names.iter().filter(|n| !in_tree.contains(n) && !same.iter().any(|s| s == *n || s.strip_suffix('*').is_some_and(|s| n.starts_with(s)))).collect();
+    assert!(missing.is_empty(), "not in docs/screens.txt: {missing:?}");
+    let gone: Vec<&&str> = in_tree.iter().skip(1).filter(|n| **n != "-" && !names.contains(n)).collect();
+    assert!(gone.is_empty(), "in docs/screens.txt with no picture: {gone:?}");
 }

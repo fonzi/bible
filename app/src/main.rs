@@ -45,6 +45,7 @@ mod welcome;
 mod note_format;
 mod notes_view;
 mod plans;
+mod peek;
 mod pets;
 mod prefs;
 mod present;

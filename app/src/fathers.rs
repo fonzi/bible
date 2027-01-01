@@ -33,6 +33,7 @@ impl FathersView {
         let root = adw::ToolbarView::new();
         let hb = adw::HeaderBar::new();
         hb.pack_start(&sidebar_button(ctx));
+        hb.pack_start(&crate::ctx::way_back(ctx, true));
         let back = gtk::Button::from_icon_name("go-previous-symbolic");
         back.set_tooltip_text(Some(crate::i18n::t("Back to the Reading room").as_str()));
         let c = ctx.clone();
