@@ -83,12 +83,19 @@ pub struct Ctx {
     focus_text_cb: RefCell<Option<Rc<dyn Fn() -> bool>>>,
     ask_passage_cb: RefCell<Option<Box<dyn Fn()>>>,
     keep_study_cb: RefCell<Option<Box<dyn Fn()>>>,
+    ask_note_cb: RefCell<Option<Box<dyn Fn(&crate::note_about::Ask)>>>,
+    study_note_cb: RefCell<Option<Box<dyn Fn(&str, bool)>>>,
+    find_notes_cb: RefCell<Option<Box<dyn Fn(&str)>>>,
     xref_view_cb: RefCell<Option<Box<dyn Fn(Option<u32>)>>>,
     /// the passage whose links to draw there
     pub xref_at: RefCell<Option<Ref>>,
     /// whether the verse map page was the last of the cross-reference views,
     /// so the sidebar's entry goes back to it
     pub on_versemap: Cell<bool>,
+    /// the tour picked in the welcome, which starts when that closes
+    pub tour_next: Cell<Option<Which>>,
+    /// which of the drawings of people, places, time and words is shown
+    pub drawing: Cell<&'static str>,
     /// every heavy-drawing notice shown, so dismissing one hides them all
     heavy_banners: RefCell<Vec<adw::Banner>>,
     /// passages opened this session (never saved)
@@ -159,10 +166,15 @@ impl Ctx {
             focus_text_cb: RefCell::new(None),
             ask_passage_cb: RefCell::new(None),
             keep_study_cb: RefCell::new(None),
+            ask_note_cb: RefCell::new(None),
+            study_note_cb: RefCell::new(None),
+            find_notes_cb: RefCell::new(None),
             xref_view_cb: RefCell::new(None),
             xref_at: RefCell::new(None),
             // the verse map is the first view the cross-references entry opens
             on_versemap: Cell::new(true),
+            tour_next: Cell::new(None),
+            drawing: Cell::new("people"),
             heavy_banners: RefCell::new(vec![]),
             trail: RefCell::new(Default::default()),
             here: RefCell::new(None),
@@ -273,10 +285,7 @@ impl Ctx {
         let uri = gtk::gio::File::for_path(path).uri();
         if gtk::gio::AppInfo::launch_default_for_uri(&uri, None::<&gtk::gio::AppLaunchContext>).is_err() {
             // nothing here opens it: where it is, then
-            let home = dirs::home_dir().map(|h| h.display().to_string()).unwrap_or_default();
-            let at = path.display().to_string();
-            let at = at.strip_prefix(&home).filter(|_| !home.is_empty()).map(|r| format!("~{r}")).unwrap_or(at);
-            self.toast(&format!("{} {at}", crate::i18n::t("No program on this computer opens this kind of file. It’s at")));
+            self.toast(&format!("{} {}", crate::i18n::t("No program on this computer opens this kind of file. It’s at"), crate::folder::said(path)));
         }
     }
 
@@ -353,7 +362,7 @@ impl Ctx {
             let listed: Vec<_> = sections.iter().filter(|s| s.in_sidebar() || s.id() == "children").collect();
             // each drawing belongs to Connections, and a chapter's places to Map
             let entry = match id {
-                "versemap" | "crossrefs" => "connections",
+                "versemap" | "crossrefs" | "drawing" => "connections",
                 "journey" => "atlas",
                 id => id,
             };
@@ -641,6 +650,43 @@ impl Ctx {
         }
     }
 
+    pub fn set_ask_note(&self, f: impl Fn(&crate::note_about::Ask) + 'static) {
+        *self.ask_note_cb.borrow_mut() = Some(Box::new(f));
+    }
+
+    /// The Bible, with this note (or a new one) in its side panel to write in.
+    pub fn ask_note(&self, a: &crate::note_about::Ask) {
+        self.keep_all();
+        self.go("bible");
+        if let Some(f) = self.ask_note_cb.borrow().as_ref() {
+            f(a);
+        }
+    }
+
+    pub fn set_study_note(&self, f: impl Fn(&str, bool) + 'static) {
+        *self.study_note_cb.borrow_mut() = Some(Box::new(f));
+    }
+
+    /// A study's own notes, with a new one begun if `new`.
+    pub fn study_note(&self, study: &str, new: bool) {
+        self.go("studies");
+        if let Some(f) = self.study_note_cb.borrow().as_ref() {
+            f(study, new);
+        }
+    }
+
+    pub fn set_find_notes(&self, f: impl Fn(&str) + 'static) {
+        *self.find_notes_cb.borrow_mut() = Some(Box::new(f));
+    }
+
+    /// The Notes page, with these words looked for in it.
+    pub fn find_notes(&self, q: &str) {
+        self.go("notes");
+        if let Some(f) = self.find_notes_cb.borrow().as_ref() {
+            f(q);
+        }
+    }
+
     /// A module's short name, for people: "KJV", not "engKJV2006eb".
     pub fn short_name(&self, module: &str) -> String {
         self.lib().get(module).map(|m| m.abbreviation()).unwrap_or_else(|| module.to_string())
@@ -848,6 +894,13 @@ pub fn sidebar_button(ctx: &Rc<Ctx>) -> gtk::Button {
     let c = ctx.clone();
     b.connect_clicked(move |_| c.toggle_sidebar());
     b
+}
+
+/// Which tour the welcome was asked for.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Which {
+    Basics,
+    Everything,
 }
 
 /// "‹ John 3": back to where you were reading, as you left it. It shows once

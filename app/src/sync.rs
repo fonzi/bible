@@ -7,13 +7,11 @@
 
 use crate::config::{Bookmark, Config};
 use crate::ctx::Ctx;
+use crate::folder;
 use bible_core::plans::PlanState;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-
-/// The folder in the notes folder.
-pub const FOLDER: &str = "Sync";
 
 /// A bookmark, or that it's been taken away, and when (seconds since 1970).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -190,15 +188,6 @@ fn now() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
 }
 
-/// A few letters that are this computer's own, so settings copied to another
-/// don't make it write to the first one's file.
-fn machine() -> String {
-    let id = ["/etc/machine-id", "/var/lib/dbus/machine-id"].iter().find_map(|p| std::fs::read_to_string(p).ok());
-    // (a hash: the id itself is nobody's business)
-    let n = id.unwrap_or_default().trim().bytes().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| (h ^ b as u64).wrapping_mul(0x100_0000_01b3));
-    format!("{:08x}", n >> 32)
-}
-
 /// This computer's file: its name, and a few letters so two of a name differ.
 fn mine(c: &mut Config, machine: &str) -> PathBuf {
     if c.machine.is_empty() && !c.computer.is_empty() {
@@ -210,13 +199,13 @@ fn mine(c: &mut Config, machine: &str) -> PathBuf {
         c.computer = format!("{name}-{:04x}", (odd ^ odd >> 16) & 0xffff);
         c.machine = machine.into();
     }
-    c.notes_dir.join(FOLDER).join(format!("{}.json", c.computer))
+    folder::sync(&c.notes_dir).join(format!("{}.json", c.computer))
 }
 
 /// The other computers that have written here, the last to be used first.
 pub fn others(c: &Config) -> Vec<Computer> {
     let me = format!("{}.json", c.computer);
-    let mut all: Vec<Computer> = std::fs::read_dir(c.notes_dir.join(FOLDER))
+    let mut all: Vec<Computer> = std::fs::read_dir(folder::sync(&c.notes_dir))
         .into_iter()
         .flatten()
         .flatten()
@@ -230,7 +219,7 @@ pub fn others(c: &Config) -> Vec<Computer> {
 /// Writes what's been done here, and takes what's newer elsewhere. Whether
 /// anything here changed.
 fn step(c: &mut Config, now: i64) -> bool {
-    step_on(c, now, &machine())
+    step_on(c, now, &crate::folder::machine())
 }
 
 fn step_on(c: &mut Config, now: i64, machine: &str) -> bool {
@@ -277,13 +266,9 @@ fn step_on(c: &mut Config, now: i64, machine: &str) -> bool {
     me.give(c) || counted || named != (c.computer.clone(), c.machine.clone())
 }
 
-/// Syncing is for 0.27, a release of its own (the owner, 1 January 2027): until
-/// then nothing is written to `Sync`, offered on Today or shown in Preferences.
-pub const OUT: bool = false;
-
 /// Once as the window opens, and each time you leave it or come back.
 pub fn run(ctx: &Ctx) {
-    if !OUT || !ctx.config.borrow().sync {
+    if !ctx.config.borrow().sync {
         return;
     }
     let mut c = ctx.config.borrow().clone();
@@ -308,7 +293,7 @@ pub fn further(c: &Config) -> Option<(String, bible_core::Ref)> {
     if !c.sync || c.computer.is_empty() {
         return None;
     }
-    let here = Computer::read(&c.notes_dir.join(FOLDER).join(format!("{}.json", c.computer)))?.place;
+    let here = Computer::read(&folder::sync(&c.notes_dir).join(format!("{}.json", c.computer)))?.place;
     let o = others(c).into_iter().next().filter(|o| o.place.at > here.at && o.place.osis != here.osis)?;
     Some((o.name, bible_core::refs::parse_osis(&o.place.osis)?))
 }
@@ -316,12 +301,12 @@ pub fn further(c: &Config) -> Option<(String, bible_core::Ref)> {
 /// Copies a syncing program made, with the file each is of: that one was
 /// changed on two computers at once.
 pub fn copies(notes: &Path) -> Vec<(PathBuf, PathBuf)> {
-    fn walk(d: &Path, out: &mut Vec<(PathBuf, PathBuf)>) {
+    fn walk(d: &Path, sync: &Path, out: &mut Vec<(PathBuf, PathBuf)>) {
         for e in std::fs::read_dir(d).into_iter().flatten().flatten() {
             let p = e.path();
             if p.is_dir() {
-                if !e.file_name().to_string_lossy().starts_with('.') && e.file_name() != FOLDER {
-                    walk(&p, out);
+                if !e.file_name().to_string_lossy().starts_with('.') && e.file_name() != folder::APP_FILES && p != sync {
+                    walk(&p, sync, out);
                 }
             } else if let Some(of) = bible_core::notes::copy_of(&p).filter(|of| of.exists()) {
                 out.push((of, p));
@@ -329,17 +314,17 @@ pub fn copies(notes: &Path) -> Vec<(PathBuf, PathBuf)> {
         }
     }
     let mut out = vec![];
-    walk(notes, &mut out);
+    walk(notes, &folder::sync(notes), &mut out);
     // "Sermon (2)" beside "Sermon" may well be your own; in the chapters'
     // folder, where the app gives the names, it isn't
-    out.retain(|(_, c)| !c.to_string_lossy().ends_with(").md") || c.to_string_lossy().contains("conflicted copy") || c.starts_with(notes.join("Bible")));
+    out.retain(|(_, c)| !c.to_string_lossy().ends_with(").md") || c.to_string_lossy().contains("conflicted copy") || c.starts_with(folder::chapters(notes)));
     out.sort();
     out
 }
 
 /// Puts a copy that's been dealt with aside, in Sync: nothing is thrown away.
 pub fn set_aside(notes: &Path, copy: &Path) -> std::io::Result<()> {
-    let dir = notes.join(FOLDER).join("Set aside");
+    let dir = folder::sync(notes).join("Set aside");
     std::fs::create_dir_all(&dir)?;
     let name = copy.file_name().unwrap_or_default().to_string_lossy().into_owned();
     let to = (1..).map(|i| if i == 1 { dir.join(format!("{name}.old")) } else { dir.join(format!("{name}.{i}.old")) }).find(|p| !p.exists());
@@ -424,7 +409,7 @@ mod tests {
         step(&mut a, 210);
         assert_eq!(has(&a), ["John.3.16"]);
         // a file cut short takes nothing with it, on either
-        std::fs::write(d.join(FOLDER).join("desk-0001.json"), "{\"name\": \"de").unwrap();
+        std::fs::write(folder::sync(&d).join("desk-0001.json"), "{\"name\": \"de").unwrap();
         step(&mut c, 220);
         step(&mut a, 230);
         assert_eq!((has(&a), has(&c)), (vec!["John.3.16"], vec!["John.3.16"]));
@@ -463,7 +448,7 @@ mod tests {
         assert_eq!(all.len(), 1, "John 04 has no other, and the sermon is your own: {all:?}");
         set_aside(&d, &all[0].1).unwrap();
         assert!(copies(&d).is_empty());
-        assert_eq!(std::fs::read_dir(d.join(FOLDER).join("Set aside")).unwrap().count(), 1);
+        assert_eq!(std::fs::read_dir(folder::sync(&d).join("Set aside")).unwrap().count(), 1);
         let _ = std::fs::remove_dir_all(d);
     }
 
@@ -518,7 +503,7 @@ mod tests {
         step(&mut a, NOW + 200);
         assert_eq!(a.plan.as_ref().unwrap().done.len(), 25);
         assert_eq!(a.plan, b.plan);
-        assert_eq!(Computer::read(&d.join(FOLDER).join("lap-0001.json")).unwrap().plans_before.len(), 1, "the old one can be had back");
+        assert_eq!(Computer::read(&folder::sync(&d).join("lap-0001.json")).unwrap().plans_before.len(), 1, "the old one can be had back");
         let _ = std::fs::remove_dir_all(d);
     }
 
@@ -574,7 +559,7 @@ mod tests {
         b.bookmarks = vec![mark("John.3.16", &[], "2026-01-01")];
         step(&mut b, NOW);
         step(&mut a, NOW + 10);
-        let stop = d.join(FOLDER).join("desk-0001.md.tmp");
+        let stop = folder::sync(&d).join("desk-0001.md.tmp");
         std::fs::create_dir_all(&stop).unwrap();
         for (i, t) in ["first", "second"].iter().enumerate() {
             b.bookmarks[0].tags = vec![t.to_string()];

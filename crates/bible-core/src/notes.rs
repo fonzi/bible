@@ -12,6 +12,13 @@
 //! ## 3:16
 //! The gift precedes the response — compare [Eph 2:8](bible://Eph.2.8).
 //! ```
+//!
+//! Notes on more than a verse come first, before any verse's, under headings
+//! of their own: "## Chapter 3", "## 3:14-18", and "## 3:16 (2)" for a second
+//! note on a verse. 0.25 takes what's there for text of your own and keeps it
+//! word for word (tests/notes_through_025.rs). Notes on a whole book are in
+//! "John.md" beside its chapters, each under "## Whole book". The format in
+//! full is in docs/ARCHITECTURE.md.
 
 use crate::refs::{find_refs, Ref};
 use crate::v11n;
@@ -31,13 +38,47 @@ pub struct RangeHighlight {
     pub text: String,
 }
 
+/// What a note is on. (In this order in a file.)
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum About {
+    /// in the book's own file
+    Book,
+    Chapter,
+    /// from and to, the same for one verse
+    Verses(u16, u16),
+}
+
+impl About {
+    pub fn verse(v: u16) -> About {
+        About::Verses(v, v)
+    }
+
+    /// Whether it's on this verse, by itself or among others.
+    pub fn covers(&self, v: u16) -> bool {
+        match *self {
+            About::Verses(a, b) => a <= v && v <= b,
+            _ => v > 0,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Note {
+    pub about: About,
+    pub text: String,
+}
+
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ChapterNotes {
     /// whole-verse highlights
     pub highlights: BTreeMap<u16, String>,
     /// highlights on part of a verse
     pub ranges: Vec<RangeHighlight>,
+    /// each verse's own note, or the first of them
     pub notes: BTreeMap<u16, String>,
+    /// Every other note: on more than a verse, and a verse's second, third…
+    /// (Only on a verse that has one in `notes` too.)
+    pub more: Vec<Note>,
     /// Text before the first "## c:v" heading that isn't ours: kept verbatim.
     pub preamble: String,
     /// Front matter that isn't ours (tags, aliases…), line by line: kept verbatim.
@@ -49,8 +90,94 @@ impl ChapterNotes {
         self.highlights.is_empty()
             && self.ranges.is_empty()
             && self.notes.is_empty()
+            && self.more.is_empty()
             && self.preamble.trim().is_empty()
             && self.front.is_empty()
+    }
+
+    /// Every note with something in it: on the book or chapter, then by verse.
+    pub fn all(&self) -> Vec<Note> {
+        let mut out: Vec<Note> = self.notes.iter().map(|(v, t)| Note { about: About::verse(*v), text: t.clone() }).chain(self.more.iter().cloned()).filter(|n| !n.text.trim().is_empty()).collect();
+        out.sort_by_key(|n| n.about);
+        out
+    }
+
+    /// The notes on exactly this, in order.
+    pub fn of(&self, about: About) -> Vec<&str> {
+        let first = match about {
+            About::Verses(a, b) if a == b => self.notes.get(&a),
+            _ => None,
+        };
+        first.into_iter().chain(self.more.iter().filter(|n| n.about == about).map(|n| &n.text)).map(String::as_str).collect()
+    }
+
+    /// One more note; its place among those on the same.
+    pub fn add(&mut self, about: About, text: &str) -> usize {
+        let nth = self.of(about).len();
+        match about {
+            About::Verses(a, b) if a == b && nth == 0 => {
+                self.notes.insert(a, text.to_string());
+            }
+            _ => {
+                let at = self.more.iter().position(|n| n.about > about).unwrap_or(self.more.len());
+                self.more.insert(at, Note { about, text: text.to_string() });
+            }
+        }
+        nth
+    }
+
+    /// Writes the nth note on this again, or adds it if there's none.
+    pub fn set(&mut self, about: About, nth: usize, text: &str) {
+        match self.slot(about, nth) {
+            Some(s) => *s = text.to_string(),
+            None => {
+                self.add(about, text);
+            }
+        }
+    }
+
+    fn slot(&mut self, about: About, nth: usize) -> Option<&mut String> {
+        let mut nth = nth;
+        if let About::Verses(a, b) = about {
+            if a == b && self.notes.contains_key(&a) {
+                if nth == 0 {
+                    return self.notes.get_mut(&a);
+                }
+                nth -= 1;
+            }
+        }
+        self.more.iter_mut().filter(|n| n.about == about).nth(nth).map(|n| &mut n.text)
+    }
+
+    /// Takes the nth note on this away, and gives its words.
+    pub fn take(&mut self, about: About, nth: usize) -> Option<String> {
+        let had = std::mem::take(self.slot(about, nth)?);
+        match about {
+            About::Verses(a, b) if a == b && nth == 0 => {
+                self.notes.remove(&a);
+                self.first_on_each_verse();
+            }
+            _ => {
+                let own = matches!(about, About::Verses(a, b) if a == b) as usize;
+                let at = self.more.iter().enumerate().filter(|(_, n)| n.about == about).nth(nth - own)?.0;
+                self.more.remove(at);
+            }
+        }
+        Some(had)
+    }
+
+    /// A verse whose first note is gone: the next is its first.
+    fn first_on_each_verse(&mut self) {
+        let mut i = 0;
+        while i < self.more.len() {
+            match self.more[i].about {
+                About::Verses(a, b) if a == b && !self.notes.contains_key(&a) => {
+                    let n = self.more.remove(i);
+                    self.notes.insert(a, n.text);
+                }
+                _ => i += 1,
+            }
+        }
     }
 
     pub fn ranges_for(&self, verse: u16) -> impl Iterator<Item = &RangeHighlight> {
@@ -71,6 +198,9 @@ impl ChapterNotes {
     }
 }
 
+/// The app's own part of the notes folder: nothing in it is a note.
+pub const APP_FILES: &str = "App files (used by Bible)";
+
 #[derive(Debug, Clone)]
 pub struct NotesStore {
     pub root: PathBuf,
@@ -85,7 +215,8 @@ impl NotesStore {
         }
     }
 
-    /// Bible/43 John/John 03.md, numbered in canonical order.
+    /// Bible/43 John/John 03.md, numbered in canonical order; for chapter 0,
+    /// the notes on the whole book, Bible/43 John/John.md.
     pub fn chapter_path(&self, book: &str, chapter: u16) -> PathBuf {
         let sys = v11n::system("KJVA");
         let kjv = v11n::kjv();
@@ -101,10 +232,11 @@ impl NotesStore {
         } else {
             2
         };
-        self.root
-            .join("Bible")
-            .join(format!("{num:02} {name}"))
-            .join(format!("{name} {:0width$}.md", chapter, width = width))
+        let dir = self.root.join("Bible").join(format!("{num:02} {name}"));
+        if chapter == 0 {
+            return dir.join(format!("{name}.md"));
+        }
+        dir.join(format!("{name} {:0width$}.md", chapter, width = width))
     }
 
     pub fn load(&self, book: &str, chapter: u16) -> ChapterNotes {
@@ -150,21 +282,43 @@ impl NotesStore {
     }
 }
 
-/// The same chapter written on two computers before they'd heard of each other:
-/// nothing of either is lost. A verse with a note in both has one under the
-/// other; a highlight in both stays as it's here.
-pub fn both(here: &ChapterNotes, there: &ChapterNotes) -> ChapterNotes {
-    let mut n = here.clone();
-    // the same if it's the same, or if the other has every paragraph of it
-    let has = |a: &str, b: &str| b.split("\n\n").all(|p| a.split("\n\n").any(|q| q.trim() == p.trim()));
-    let join = |a: &str, b: &str| match (a.trim(), b.trim()) {
+/// Whether `a` has every paragraph of `b`.
+fn has(a: &str, b: &str) -> bool {
+    b.split("\n\n").all(|p| a.split("\n\n").any(|q| q.trim() == p.trim()))
+}
+
+/// Two writings of a note as one: one under the other, or the one that has
+/// all of the other.
+pub fn join(a: &str, b: &str) -> String {
+    match (a.trim(), b.trim()) {
         (a, b) if b.is_empty() || has(a, b) => a.to_string(),
         (a, b) if a.is_empty() || has(b, a) => b.to_string(),
         (a, b) => format!("{a}\n\n{b}"),
-    };
+    }
+}
+
+/// The same chapter written on two computers before they'd heard of each other:
+/// nothing of either is lost. A verse with a note in both has one under the
+/// other; a highlight in both stays as it's here. Of the other notes, those
+/// that are only there are added.
+pub fn both(here: &ChapterNotes, there: &ChapterNotes) -> ChapterNotes {
+    let mut n = here.clone();
     for (v, t) in &there.notes {
         let one = n.notes.get(v).map_or(t.clone(), |h| join(h, t));
         n.notes.insert(*v, one);
+    }
+    for t in &there.more {
+        if here.of(t.about).iter().any(|h| has(h, &t.text)) {
+            continue;
+        }
+        // the same note, with more added to it there
+        let fuller = (0..).zip(here.of(t.about)).filter(|(i, h)| (*i > 0 || !matches!(t.about, About::Verses(a, b) if a == b)) && has(&t.text, h)).map(|(i, _)| i).next();
+        match fuller {
+            Some(i) => n.set(t.about, i, &t.text),
+            None => {
+                n.add(t.about, &t.text);
+            }
+        }
     }
     for (v, c) in &there.highlights {
         n.highlights.entry(*v).or_insert_with(|| c.clone());
@@ -286,7 +440,7 @@ fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
         if p.is_dir() {
             if !p
                 .file_name()
-                .map(|n| n.to_string_lossy().starts_with('.'))
+                .map(|n| n.to_string_lossy().starts_with('.') || n == APP_FILES)
                 .unwrap_or(false)
             {
                 walk(&p, out);
@@ -333,15 +487,65 @@ fn link_re() -> &'static regex::Regex {
 
 /// Undo [`linkify`]: only links it would make itself, so one the person
 /// wrote with words of their own ("[God's love](bible://…)") stays.
-fn unlinkify(text: &str) -> String {
+pub fn unlinkify(text: &str) -> String {
     link_re()
         .replace_all(text, |c: &regex::Captures| if linkify(&c[1]) == c[0] { c[1].to_string() } else { c[0].to_string() })
         .into_owned()
 }
 
+/// What a note's heading says it's on.
+enum Head {
+    /// "## 3:16": a verse's note, or more of it
+    Verse(u16),
+    /// any other: a note of its own
+    Own(About),
+}
+
+/// "## 3:16", "## 3:16 (2)", "## 3:14-18", "## Chapter 3", and in a book's
+/// file (chapter 0) "## Whole book".
+fn heading(line: &str, chapter: u16) -> Option<Head> {
+    let h = line.strip_prefix("## ")?.trim();
+    if chapter == 0 {
+        return (h == "Whole book").then_some(Head::Own(About::Book));
+    }
+    if h.strip_prefix("Chapter ").is_some_and(|c| c.trim().parse() == Ok(chapter)) {
+        return Some(Head::Own(About::Chapter));
+    }
+    let (c, v) = h.split_once(':')?;
+    if c.trim().parse() != Ok(chapter) {
+        return None;
+    }
+    let v = v.trim();
+    if let Ok(v) = v.parse() {
+        return Some(Head::Verse(v));
+    }
+    if let Some((v, n)) = v.strip_suffix(')').and_then(|v| v.split_once(" (")) {
+        return n.parse::<u16>().ok().and_then(|_| v.trim().parse().ok()).map(|v| Head::Own(About::verse(v)));
+    }
+    let (a, b) = v.split_once(['-', '–'])?;
+    let (a, b) = (a.trim().parse().ok()?, b.trim().parse().ok()?);
+    (a <= b).then_some(Head::Own(About::Verses(a, b)))
+}
+
+/// A line in a note that would pass for a note's heading gets a "\\" before
+/// it, as Markdown has it, and loses it again when it's read.
+fn guard(text: &str, chapter: u16) -> String {
+    text.split('\n').map(|l| if heading(l.trim_start_matches('\\'), chapter).is_some() { format!("\\{l}") } else { l.to_string() }).collect::<Vec<_>>().join("\n")
+}
+
+fn unguard(line: &str, chapter: u16) -> &str {
+    match line.strip_prefix('\\') {
+        Some(l) if heading(l.trim_start_matches('\\'), chapter).is_some() => l,
+        _ => line,
+    }
+}
+
 fn render(book: &str, chapter: u16, n: &ChapterNotes, links: bool) -> String {
     let mut s = String::from("---\n");
-    s.push_str(&format!("book: {book}\nchapter: {chapter}\n"));
+    s.push_str(&format!("book: {book}\n"));
+    if chapter > 0 {
+        s.push_str(&format!("chapter: {chapter}\n"));
+    }
     if !n.highlights.is_empty() || !n.ranges.is_empty() {
         s.push_str("highlights:\n");
         for (v, c) in &n.highlights {
@@ -365,16 +569,28 @@ fn render(book: &str, chapter: u16, n: &ChapterNotes, links: bool) -> String {
         s.push_str(n.preamble.trim_end());
         s.push('\n');
     }
-    for (v, text) in &n.notes {
-        if text.trim().is_empty() {
-            continue;
-        }
-        let body = if links {
-            linkify(text.trim())
-        } else {
-            text.trim().to_string()
+    let body = |text: &str| {
+        let t = guard(text.trim(), chapter);
+        if links { linkify(&t) } else { t }
+    };
+    // before the verses': 0.25 keeps what's above the first verse as it is,
+    // and would take these for part of the verse they came after
+    let mut nth: BTreeMap<u16, usize> = BTreeMap::new();
+    for m in n.more.iter().filter(|m| !m.text.trim().is_empty()) {
+        let head = match m.about {
+            About::Book => "Whole book".to_string(),
+            About::Chapter => format!("Chapter {chapter}"),
+            About::Verses(a, b) if a == b => {
+                let i = nth.entry(a).or_insert(1);
+                *i += 1;
+                format!("{chapter}:{a} ({i})")
+            }
+            About::Verses(a, b) => format!("{chapter}:{a}-{b}"),
         };
-        s.push_str(&format!("\n## {chapter}:{v}\n{body}\n"));
+        s.push_str(&format!("\n## {head}\n{}\n", body(&m.text)));
+    }
+    for (v, text) in n.notes.iter().filter(|(_, t)| !t.trim().is_empty()) {
+        s.push_str(&format!("\n## {chapter}:{v}\n{}\n", body(text)));
     }
     s
 }
@@ -521,38 +737,40 @@ fn parse(src: &str, chapter: u16) -> ChapterNotes {
             body = rest[at..].trim_start_matches('\n');
         }
     }
-    let mut cur: Option<u16> = None;
+    let mut cur: Option<Head> = None;
     let mut buf = String::new();
-    let flush = |cur: Option<u16>, buf: &mut String, n: &mut ChapterNotes| {
+    let flush = |cur: &Option<Head>, buf: &mut String, n: &mut ChapterNotes| {
         match cur {
-            Some(v) => {
+            Some(Head::Verse(v)) => {
                 // a verse headed twice: both its notes
                 let t = unlinkify(buf.trim());
-                let note = n.notes.entry(v).or_default();
+                let note = n.notes.entry(*v).or_default();
                 if !note.is_empty() && !t.is_empty() {
                     note.push_str("\n\n");
                 }
                 note.push_str(&t);
+            }
+            Some(Head::Own(about)) => {
+                let text = unlinkify(buf.trim());
+                if !text.is_empty() {
+                    n.more.push(Note { about: *about, text });
+                }
             }
             None => n.preamble = buf.trim().to_string(),
         }
         buf.clear();
     };
     for line in body.lines() {
-        let heading = line
-            .strip_prefix("## ")
-            .and_then(|h| h.trim().split_once(':'))
-            .filter(|(c, _)| c.trim().parse::<u16>().ok() == Some(chapter))
-            .and_then(|(_, v)| v.trim().parse::<u16>().ok());
-        if let Some(v) = heading {
-            flush(cur, &mut buf, &mut n);
-            cur = Some(v);
+        if let Some(h) = heading(line, chapter) {
+            flush(&cur, &mut buf, &mut n);
+            cur = Some(h);
         } else {
-            buf.push_str(line);
+            buf.push_str(if cur.is_some() { unguard(line, chapter) } else { line });
             buf.push('\n');
         }
     }
-    flush(cur, &mut buf, &mut n);
+    flush(&cur, &mut buf, &mut n);
+    n.first_on_each_verse();
     n
 }
 
@@ -719,5 +937,87 @@ mod tests {
             assert_eq!(parse(&render("John", 3, &n, true), 3).notes[&1], t);
         }
         assert_eq!(unlink("[God’s love](bible://Rom.5.8) here"), "God’s love here");
+    }
+
+    /// A chapter with a note of each kind.
+    fn each_kind() -> ChapterNotes {
+        let mut n = ChapterNotes { preamble: "# My John\n\nwritten at home".into(), ..Default::default() };
+        n.add(About::verse(16), "The gift comes first. Compare Eph 2:8.");
+        n.add(About::verse(16), "a second on it");
+        n.add(About::verse(16), "and a third");
+        n.add(About::Verses(14, 18), "The lifted serpent, Num 21:8.\n\n## 3:16\nnot a heading, nor\n## Chapter 3\n\\## 3:1-2\n## Something else");
+        n.add(About::Verses(14, 18), "another on the same verses");
+        n.add(About::Chapter, "He comes by night here.");
+        n
+    }
+
+    #[test]
+    fn notes_on_more_than_a_verse_come_back_the_same() {
+        let n = each_kind();
+        for links in [true, false] {
+            let out = render("John", 3, &n, links);
+            assert_eq!(parse(&out, 3), n, "{out}");
+        }
+        let out = render("John", 3, &n, true);
+        for h in ["\n## Chapter 3\n", "\n## 3:14-18\n", "\n## 3:16\n", "\n## 3:16 (2)\n", "\n## 3:16 (3)\n"] {
+            assert!(out.contains(h), "{h} in {out}");
+        }
+        assert_eq!(n.all().iter().map(|x| x.about).collect::<Vec<_>>(), [About::Chapter, About::Verses(14, 18), About::Verses(14, 18), About::verse(16), About::verse(16), About::verse(16)]);
+        // typed by hand, with a dash of any kind, and after the verses
+        let n = parse("## 3:5\nwater\n\n## 3:1–8\nby night\n", 3);
+        assert_eq!((n.notes[&5].as_str(), n.of(About::Verses(1, 8))), ("water", vec!["by night"]));
+        // another chapter's, or the wrong way round, is only text
+        assert!(parse("## 3:5\nx\n## 4:1-8\ny\n## 3:8-1\n## Chapter 4\n", 3).more.is_empty());
+    }
+
+    #[test]
+    fn a_note_is_changed_moved_and_taken_away_by_its_place() {
+        let mut n = each_kind();
+        n.set(About::verse(16), 2, "the third, again");
+        assert_eq!(n.of(About::verse(16))[2], "the third, again");
+        assert_eq!(n.take(About::verse(16), 0).unwrap(), "The gift comes first. Compare Eph 2:8.");
+        assert_eq!((n.notes[&16].as_str(), n.of(About::verse(16)).len()), ("a second on it", 2), "the second is the first now");
+        let t = n.take(About::Verses(14, 18), 1).unwrap();
+        assert_eq!(n.add(About::Verses(15, 18), &t), 0);
+        assert_eq!((n.of(About::Verses(14, 18)).len(), n.of(About::Verses(15, 18))), (1, vec!["another on the same verses"]));
+        assert_eq!(n.take(About::verse(2), 0), None);
+        assert!(About::Verses(14, 18).covers(18) && !About::Verses(14, 18).covers(19) && About::Chapter.covers(1) && !About::Book.covers(0));
+    }
+
+    #[test]
+    fn a_whole_book_s_notes_are_a_file_beside_its_chapters() {
+        let st = store("book");
+        st.update("John", 0, |n| {
+            n.add(About::Book, "Signs, and who he is.");
+            n.add(About::Book, "Read it in one sitting.");
+        })
+        .unwrap();
+        let p = st.chapter_path("John", 0);
+        assert!(p.ends_with("Bible/43 John/John.md"));
+        let text = fs::read_to_string(&p).unwrap();
+        assert!(text.starts_with("---\nbook: John\n---\n\n## Whole book\n") && !text.contains("chapter:"), "{text}");
+        assert_eq!(st.load("John", 0).of(About::Book), ["Signs, and who he is.", "Read it in one sitting."]);
+        // a page of your own of that name keeps all it says
+        fs::write(&p, "---\ntags: [gospel]\n---\n# John\nmine\n## 3:16\nmine too\n").unwrap();
+        let n = st.update("John", 0, |n| { n.add(About::Book, "new"); }).unwrap();
+        assert_eq!((n.preamble.as_str(), n.front.len()), ("# John\nmine\n## 3:16\nmine too", 1));
+        assert_eq!(st.load("John", 0), n);
+        fs::remove_dir_all(&st.root).unwrap();
+    }
+
+    #[test]
+    fn two_copies_keep_every_note_on_more_than_a_verse() {
+        let (a, mut b) = (each_kind(), each_kind());
+        assert_eq!(both(&a, &b), a);
+        b.set(About::Chapter, 0, "He comes by night here.\n\nAnd by day in chapter 7.");
+        b.set(About::Verses(14, 18), 1, "changed there");
+        b.add(About::Verses(1, 8), "only there");
+        b.set(About::verse(16), 1, "the second, changed");
+        let n = both(&a, &b);
+        assert_eq!(n.of(About::Chapter), ["He comes by night here.\n\nAnd by day in chapter 7."], "the fuller one");
+        assert_eq!(n.of(About::Verses(14, 18)).len(), 3);
+        assert_eq!(n.of(About::Verses(1, 8)), ["only there"]);
+        assert_eq!(n.of(About::verse(16)), ["The gift comes first. Compare Eph 2:8.", "a second on it", "and a third", "the second, changed"]);
+        assert_eq!(parse(&render("John", 3, &n, true), 3), n);
     }
 }

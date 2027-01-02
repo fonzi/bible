@@ -620,7 +620,7 @@ mod tests {
             let win = adw::ApplicationWindow::builder().default_width(1000).default_height(700).content(&gtk::Box::new(gtk::Orientation::Vertical, 0)).build();
             let _ = ctx.window.set(win.clone());
             win.present();
-            let dir = dirs::data_dir().unwrap().join("bible-app/wikipedia/plain-open");
+            let dir = crate::wiki::dir().join("plain-open");
             std::fs::create_dir_all(&dir).unwrap();
             std::fs::write(dir.join("article.json"), r#"{"title":"T","url":"https://example.org/","fetched":"2026-06-01","blocks":[{"Para":{"markup":"The first words."}}]}"#).unwrap();
             open(&ctx, "plain-open");

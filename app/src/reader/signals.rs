@@ -326,15 +326,13 @@ fn panel_and_tips(r: &Rc<Reader>, ctx: &Rc<Ctx>, c: &Controls) {
     let w = Rc::downgrade(r);
     r.note_files.connect_clicked(move |b| {
         let Some(r) = w.upgrade() else { return };
-        let (book, chapter) = {
-            let st = r.state.borrow();
-            (st.book.clone(), st.chapter)
-        };
-        let path = r.ctx.notes().chapter_path(&book, chapter);
+        let Some(at) = r.note_at.borrow().clone() else { return };
+        let path = r.ctx.notes().chapter_path(&at.book, at.file());
         // a chapter with no note yet has no file: show its folder
         let shown = if path.exists() { path } else { path.parent().map(|p| p.to_path_buf()).unwrap_or(path) };
         crate::note_format::show_in_files(&shown, b.root().and_downcast_ref::<gtk::Window>());
     });
+    super::notes::wire(r);
     let w = Rc::downgrade(r);
     r.note_view.buffer().connect_changed(move |_| {
         if let Some(r) = w.upgrade() {

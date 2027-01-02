@@ -25,6 +25,6 @@ body:
     id: what
     attributes:
       label: What happened, and what did you expect?
-      description: Screenshots help. The log is at ~/.local/state/bible-app/bible-app.log.
+      description: Screenshots help. The log is in your Bible Notes folder, in App files, Computers (before 0.26, ~/.local/state/bible-app/bible-app.log).
     validations:
       required: true

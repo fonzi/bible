@@ -251,7 +251,6 @@ pub(crate) fn flow(ctx: &Rc<Ctx>) -> Rc<Flow> {
         .title(crate::i18n::t("Welcome to Bible"))
         .build();
     dialog.set_widget_name("welcome");
-    let docs = dirs::document_dir().or_else(|| dirs::home_dir().map(|h| h.join("Documents"))).unwrap_or_default();
     let f = Rc::new(Flow {
         ctx: ctx.clone(),
         dialog,
@@ -260,7 +259,7 @@ pub(crate) fn flow(ctx: &Rc<Ctx>) -> Rc<Flow> {
         getting,
         devotional: std::cell::Cell::new(None),
         groups: RefCell::new(vec![]),
-        dest: RefCell::new(docs.join("Bible import")),
+        dest: RefCell::new(crate::folder::import()),
         copied: RefCell::new(vec![]),
         lost: RefCell::new(vec![]),
         search: std::cell::Cell::new(0),
@@ -445,7 +444,7 @@ pub(crate) fn find_page(f: &Rc<Flow>) -> adw::NavigationPage {
             looking.set_visible(true);
             let turn = f.search.get() + 1;
             f.search.set(turn);
-            let home = dirs::home_dir().unwrap_or_default();
+            let home = crate::folder::home();
             let sample = crate::fresh::sample_windows();
             let (f, found_list, none, looking, next, more) = (f.clone(), found_list.clone(), none.clone(), looking.clone(), next.clone(), more.clone());
             glib::spawn_future_local(async move {

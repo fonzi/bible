@@ -175,7 +175,11 @@ pub fn passage_css(colour: &str, dark: bool) -> String {
 
 /// (Re)load the app stylesheet; text size and highlight colours come from settings.
 pub fn load_css(ctx: &Ctx) {
-    let cfg = ctx.config.borrow();
+    dress(&ctx.config.borrow());
+}
+
+/// The same by the settings alone, for a window before the app's own.
+pub fn dress(cfg: &crate::config::Config) {
     crate::colours::set_classic(cfg.colour_set == crate::colours::CLASSIC_SET);
     let mut css = String::from(include_str!("style.css"));
     css.push_str(&distance_key_css());

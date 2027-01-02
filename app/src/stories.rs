@@ -94,11 +94,11 @@ pub fn parse(number: usize, text: &str) -> Option<Story> {
 }
 
 pub fn dir() -> PathBuf {
-    dirs::data_dir().unwrap_or_else(std::env::temp_dir).join("bible-app/stories/en")
+    crate::folder::stories()
 }
 
 fn words_of(n: usize) -> PathBuf {
-    dir().join(format!("{n:02}.md"))
+    dir().join(format!("{n:02}.{}", crate::folder::story_ending()))
 }
 
 pub fn picture(file: &str) -> PathBuf {
@@ -126,7 +126,10 @@ pub fn on_disk() -> u64 {
 }
 
 pub fn remove() -> std::io::Result<()> {
-    std::fs::remove_dir_all(dir())
+    std::fs::remove_dir_all(dir())?;
+    // (the folders stay: 0.25 has links to them, and can't fill what's gone)
+    std::fs::create_dir_all(dir().join("pictures"))?;
+    std::fs::create_dir_all(dir().join("read"))
 }
 
 /// One recording goes; the words and pictures stay.

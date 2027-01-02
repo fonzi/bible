@@ -321,7 +321,6 @@ msgstr "Aspecto y sonido"
 msgid "General"
 msgstr "General"
 
-
 msgid "Explore"
 msgstr "Explorar"
 
@@ -847,9 +846,6 @@ msgstr "Temas"
 msgid "Find a theme"
 msgstr "Buscar un tema"
 
-msgid "Open Downloads"
-msgstr "Abrir Descargas"
-
 msgid "Pages"
 msgstr "Páginas"
 
@@ -864,9 +860,6 @@ msgstr "Todas las referencias, tenues"
 
 msgid "Threads between theme verses"
 msgstr "Hilos entre los versículos del tema"
-
-msgid "Downloading…"
-msgstr "Descargando…"
 
 msgid "Your themes"
 msgstr "Tus temas"
@@ -1968,7 +1961,6 @@ msgstr "todo descargado"
 
 msgid "downloaded"
 msgstr "descargados"
-
 
 msgid "A new version of Bible"
 msgstr "Una versión nueva de Bible"
@@ -6707,8 +6699,8 @@ msgstr "¿Quién está con quién, dónde y cuándo?"
 msgid "Words"
 msgstr "Palabras"
 
-msgid "Where is a word at home, and in what company?"
-msgstr "¿Dónde está en casa una palabra, y en qué compañía?"
+msgid "Where is a word at home?"
+msgstr "¿Dónde está en casa una palabra?"
 
 msgid "The whole Bible on one page. Mark a word or a theme and see where it is."
 msgstr "Toda la Biblia en una página. Marca una palabra o un tema y mira dónde está."
@@ -7073,5 +7065,1223 @@ msgstr "Sus versículos y sus líneas"
 msgid "and {n} more"
 msgstr "y {n} más"
 
+msgid "Who’s with Whom"
+msgstr "Quién con quién"
+
+msgid "Someone in the middle, and the people named in the same verses."
+msgstr "Alguien en el centro y las personas nombradas en los mismos versículos."
+
+msgid "Named in the same verses"
+msgstr "Nombrados en los mismos versículos"
+
+msgid "Someone in the middle, and round them the people named in the same verses."
+msgstr "Alguien en el centro y, alrededor, las personas nombradas en los mismos versículos."
+
+msgid "A line joins two people named in the same verses. Thicker is more verses"
+msgstr "Una línea une a dos personas nombradas en los mismos versículos. Cuanto más gruesa, más versículos"
+
+msgid "The number is how many verses"
+msgstr "El número dice en cuántos versículos"
+
+msgid "Grey lines: these people with each other"
+msgstr "Líneas grises: estas personas entre sí"
+
+msgid "someone, to see the verses"
+msgstr "en alguien, para ver los versículos"
+
+msgid "Find"
+msgstr "Busca"
+
+msgid "someone else, to put them in the middle"
+msgstr "a otra persona, para ponerla en el centro"
+
+msgid "No one called “{name}” here"
+msgstr "Aquí no hay nadie llamado «{name}»"
+
+msgid "Reading the names…"
+msgstr "Leyendo los nombres…"
+
+msgid "Who’s with Whom reads the names in an English Bible, or one in your language."
+msgstr "«Quién con quién» lee los nombres en una Biblia en inglés o en tu idioma."
+
+msgid "No names found"
+msgstr "No se encontraron nombres"
+
+msgid "The names couldn’t be found in the words of the {bible}."
+msgstr "No se encontraron los nombres en el texto de {bible}."
+
+msgid "{one} and {other}"
+msgstr "{one} y {other}"
+
+msgid "Named together in one verse."
+msgstr "Nombrados juntos en un versículo."
+
+msgid "Named together in {n} verses. A thicker line is more verses."
+msgstr "Nombrados juntos en {n} versículos. Cuanto más gruesa la línea, más versículos."
+
+msgid "Put {name} in the Middle"
+msgstr "Poner a {name} en el centro"
+
+msgid "{name} is named in one verse."
+msgstr "{name} aparece en un versículo."
+
+msgid "{name} is named in {n} verses."
+msgstr "{name} aparece en {n} versículos."
+
+msgid "The {n} named with them most are in the drawing, and all of them are here."
+msgstr "En el dibujo están los {n} que más veces aparecen a su lado; aquí están todos."
+
+msgid "No one else is named in the same verses."
+msgstr "Nadie más aparece en los mismos versículos."
+
+msgid "In the same verses"
+msgstr "En los mismos versículos"
+
+msgid "No Bible for this yet"
+msgstr "Aún no hay una Biblia para esto"
+
+msgid "Get a Bible"
+msgstr "Conseguir una Biblia"
+
+msgid "This drawing didn’t work"
+msgstr "Este dibujo no funcionó"
+
+msgid "Try another, or open it again."
+msgstr "Prueba con otro o ábrelo de nuevo."
+
+msgid "The Way Between"
+msgstr "El camino entre dos pasajes"
+
+msgid "From one passage to another by cross-references, in the fewest steps."
+msgstr "De un pasaje a otro por referencias cruzadas, en los menos pasos posibles."
+
+msgid "From one passage to another"
+msgstr "De un pasaje a otro"
+
+msgid "What It Points Back To"
+msgstr "A qué remite"
+
+msgid "A New Testament chapter, and the Old Testament verses it points to."
+msgstr "Un capítulo del Nuevo Testamento y los versículos del Antiguo a los que remite."
+
+msgid "A chapter’s Old Testament"
+msgstr "El Antiguo Testamento de un capítulo"
+
+msgid "Word Neighbours"
+msgstr "Palabras vecinas"
+
+msgid "The words found with a word more often than chance would have it."
+msgstr "Las palabras que acompañan a otra más de lo que daría el azar."
+
+msgid "The company it keeps"
+msgstr "Con quién anda"
+
+msgid "The shortest way from one passage to another, a cross-reference at a time."
+msgstr "El camino más corto de un pasaje a otro, una referencia cruzada cada vez."
+
+msgid "Each arrow is a cross-reference between the two verses beside it"
+msgstr "Cada flecha es una referencia cruzada entre los dos versículos de al lado"
+
+msgid "Only the links that at least five people agree on. Where two ways are as short, it’s the one most agree on"
+msgstr "Solo los enlaces en que coinciden al menos cinco personas. Entre dos caminos igual de cortos, el que tiene más acuerdo"
+
+msgid "the passages to begin from and go to"
+msgstr "los pasajes de partida y de llegada"
+
+msgid "Find Another Way"
+msgstr "Buscar otro camino"
+
+msgid "for one that shares no link with this"
+msgstr "para uno que no comparta ningún enlace con este"
+
+msgid "A New Testament chapter, and the Old Testament verses it quotes or has in mind."
+msgstr "Un capítulo del Nuevo Testamento y los versículos del Antiguo que cita o tiene presentes."
+
+msgid "On the left the chapter’s verses, on the right what they point back to"
+msgstr "A la izquierda los versículos del capítulo, a la derecha aquello a lo que remiten"
+
+msgid "A thicker line is one more people agree on"
+msgstr "Una línea más gruesa tiene más acuerdo"
+
+msgid "a verse, to open it"
+msgstr "en un versículo, para abrirlo"
+
+msgid "another chapter"
+msgstr "otro capítulo"
+
+msgid "A word in the middle, and round it the words found in the same verses more often than chance would have them there."
+msgstr "Una palabra en el centro y, alrededor, las que están en los mismos versículos más a menudo de lo que daría el azar."
+
+msgid "Nearer the middle is a stronger tie"
+msgstr "Más cerca del centro, más fuerte el vínculo"
+
+msgid "A larger word and a thicker line: more verses with both"
+msgstr "Palabra más grande y línea más gruesa: más versículos con las dos"
+
+msgid "Words common everywhere are left out"
+msgstr "Se omiten las palabras comunes en todas partes"
+
+msgid "a word, to see the verses"
+msgstr "en una palabra, para ver los versículos"
+
+msgid "another word, to put it in the middle"
+msgstr "otra palabra, para ponerla en el centro"
+
+msgid "Finding the way…"
+msgstr "Buscando el camino…"
+
+msgid "A New Testament chapter"
+msgstr "Un capítulo del Nuevo Testamento"
+
+msgid "“{name}” isn’t a chapter of the New Testament"
+msgstr "«{name}» no es un capítulo del Nuevo Testamento"
+
+msgid "Reading the cross-references…"
+msgstr "Leyendo las referencias cruzadas…"
+
+msgid "Find a word"
+msgstr "Buscar una palabra"
+
+msgid "“{name}” isn’t in this Bible"
+msgstr "«{name}» no está en esta Biblia"
+
+msgid "Reading every word…"
+msgstr "Leyendo todas las palabras…"
+
+msgid "These are the same chapter. Choose another to go to."
+msgstr "Es el mismo capítulo. Elige otro de llegada."
+
+msgid "There’s no way between them by the links most people agree on."
+msgstr "No hay camino entre ellos por los enlaces con más acuerdo."
+
+msgid "1 step: a cross-reference joins these two verses."
+msgstr "1 paso: una referencia cruzada une estos dos versículos."
+
+msgid "{n} steps. Each one is a cross-reference between the two verses beside it."
+msgstr "{n} pasos. Cada uno es una referencia cruzada entre los dos versículos de al lado."
+
+msgid "That’s every way there is without using a link twice. This is the first again."
+msgstr "Esos son todos los caminos sin repetir un enlace. Este es otra vez el primero."
+
+msgid "begins here"
+msgstr "empieza aquí"
+
+msgid "1 vote"
+msgstr "1 voto"
+
+msgid "{n} votes"
+msgstr "{n} votos"
+
+msgid "The way begins here, in {chapter}."
+msgstr "El camino empieza aquí, en {chapter}."
+
+msgid "A cross-reference joins it to {verse}. {n} votes from readers say so."
+msgstr "Una referencia cruzada lo une a {verse}. Lo respaldan {n} votos de lectores."
+
+msgid "Read It in the Bible"
+msgstr "Leerlo en la Biblia"
+
+msgid "{from} to {to}"
+msgstr "De {from} a {to}"
+
+msgid "Choose another passage above the drawing."
+msgstr "Elige otro pasaje encima del dibujo."
+
+msgid "The way, verse by verse"
+msgstr "El camino, versículo a versículo"
+
+msgid "The shortest way, by the links most people agree on."
+msgstr "El camino más corto, por los enlaces con más acuerdo."
+
+msgid "The passage to begin from"
+msgstr "El pasaje de partida"
+
+msgid "The passage to go to"
+msgstr "El pasaje de llegada"
+
+msgid "From"
+msgstr "De"
+
+msgid "No chapter found"
+msgstr "No se encontró el capítulo"
+
+msgid "What it points back to"
+msgstr "A qué remite"
+
+msgid "verse {n}"
+msgstr "versículo {n}"
+
+msgid "{from} points back to it. {votes} from readers say so."
+msgstr "{from} remite a él. Lo respaldan {votes} de lectores."
+
+msgid "No links from {chapter} to the Old Testament that readers agree on."
+msgstr "No hay enlaces de {chapter} al Antiguo Testamento en que coincidan los lectores."
+
+msgid "The {n} most agreed on, of {all} Old Testament links in {chapter}."
+msgstr "Los {n} con más acuerdo, de {all} enlaces de {chapter} al Antiguo Testamento."
+
+msgid "The Old Testament verses, the most agreed on first"
+msgstr "Los versículos del Antiguo Testamento, primero los de más acuerdo"
+
+msgid "Which word?"
+msgstr "¿Qué palabra?"
+
+msgid "Type one in the search box at the top, in this Bible’s language."
+msgstr "Escribe una en el buscador de arriba, en el idioma de esta Biblia."
+
+msgid "“{word}” isn’t in the {bible}"
+msgstr "«{word}» no está en {bible}"
+
+msgid "Try another word in the search box at the top."
+msgstr "Prueba con otra palabra en el buscador de arriba."
+
+msgid "“{word}” is in {n} verses of the {bible}."
+msgstr "«{word}» está en {n} versículos de {bible}."
+
+msgid "Counted with “{others}”."
+msgstr "Contada con «{others}»."
+
+msgid "In the same verse {n} times. Nearer the middle is a stronger tie."
+msgstr "En el mismo versículo {n} veces. Más cerca del centro, más fuerte el vínculo."
+
+msgid "No word is with it more often than chance would have it."
+msgstr "Ninguna palabra la acompaña más de lo que daría el azar."
+
+msgid "The words with it most, the strongest tie first"
+msgstr "Las palabras que más la acompañan, primero el vínculo más fuerte"
+
+msgid "Words common everywhere are left out."
+msgstr "Se omiten las palabras comunes en todas partes."
+
+msgid "Word River"
+msgstr "Río de palabras"
+
+msgid "How much there is of a word in each book, from Genesis to Revelation."
+msgstr "Cuánto hay de una palabra en cada libro, de Génesis a Apocalipsis."
+
+msgid "Where it swells and thins"
+msgstr "Dónde crece y dónde mengua"
+
+msgid "A few great words, and how much there is of each from book to book."
+msgstr "Unas cuantas grandes palabras y cuánto hay de cada una de libro en libro."
+
+msgid "Wider is more of the word for the book’s length: for each thousand verses, evened out with the books beside it"
+msgstr "Más ancho es más de la palabra para lo largo del libro: por cada mil versículos, promediado con los libros de al lado"
+
+msgid "It’s the Hebrew or Greek word that’s counted, however your Bible puts it"
+msgstr "Se cuenta la palabra hebrea o griega, la traduzca como la traduzca tu Biblia"
+
+msgid "a word, for the books that have it most"
+msgstr "en una palabra, para ver los libros que más la tienen"
+
+msgid "Tick"
+msgstr "Marca"
+
+msgid "the words to show"
+msgstr "las palabras que quieras ver"
+
+msgid "Counting the words…"
+msgstr "Contando las palabras…"
+
+msgid "love"
+msgstr "amor"
+
+msgid "law"
+msgstr "ley"
+
+msgid "faith"
+msgstr "fe"
+
+msgid "mercy, grace"
+msgstr "misericordia, gracia"
+
+msgid "mercy"
+msgstr "misericordia"
+
+msgid "grace"
+msgstr "gracia"
+
+msgid "For its length, {book} has it most."
+msgstr "Para lo largo que es, {book} es donde más está."
+
+msgid "{n} times"
+msgstr "{n} veces"
+
+msgid "“{word}” in the {part}"
+msgstr "«{word}» en el {part}"
+
+msgid "The Hebrew word {sounds}, {n} times."
+msgstr "La palabra hebrea {sounds}, {n} veces."
+
+msgid "The Greek word {sounds}, {n} times."
+msgstr "La palabra griega {sounds}, {n} veces."
+
+msgid "{book}: {n}, for each thousand verses {rate}"
+msgstr "{book}: {n}, por cada mil versículos {rate}"
+
+msgid "Study This Word"
+msgstr "Estudiar esta palabra"
+
+msgid "Old Testament, in Hebrew"
+msgstr "Antiguo Testamento, en hebreo"
+
+msgid "New Testament, in Greek"
+msgstr "Nuevo Testamento, en griego"
+
+msgid "Word River needs a Bible with Strong’s numbers"
+msgstr "«Río de palabras» necesita una Biblia con números de Strong"
+
+msgid "They say which Greek or Hebrew word is behind each word. None of your Bibles has them. The King James Version in Downloads does."
+msgstr "Dicen qué palabra griega o hebrea hay detrás de cada palabra. Ninguna de tus Biblias los tiene. La versión King James, en Descargas, sí."
+
+msgid "Counted by the Strong’s numbers in the {bible}."
+msgstr "Contado por los números de Strong de {bible}."
+
+msgid "The words, book by book"
+msgstr "Las palabras, libro a libro"
+
+msgid "Press a word for the books that have it most."
+msgstr "Pulsa una palabra para ver los libros que más la tienen."
+
+msgid "The words"
+msgstr "Las palabras"
+
+msgid "For each thousand verses, evened out between books."
+msgstr "Por cada mil versículos, promediado entre libros."
+
+msgid "Cross-references laid along the years, from Abraham to the apostles."
+msgstr "Referencias cruzadas a lo largo de los años, de Abraham a los apóstoles."
+
+msgid "Links along the years"
+msgstr "Enlaces a lo largo de los años"
+
+msgid "The books of the Bible where their years are, and how one is joined to the others."
+msgstr "Los libros de la Biblia en sus años, y cómo se une uno a los demás."
+
+msgid "An arch joins two books, each at the middle of its years. Thicker is more cross-references"
+msgstr "Un arco une dos libros, cada uno en la mitad de sus años. Más grueso, más referencias cruzadas"
+
+msgid "The coloured bar is the years, one colour for each age"
+msgstr "La barra de colores son los años, un color por época"
+
+msgid "Grey: the strongest between the other books"
+msgstr "En gris: los más fuertes entre los demás libros"
+
+msgid "Books with no dates aren’t shown"
+msgstr "No se muestran los libros sin fecha"
+
+msgid "an arch or its end, for the verses it joins"
+msgstr "en un arco o su extremo, para ver los versículos que une"
+
+msgid "another book"
+msgstr "otro libro"
+
+msgid "“{name}” isn’t a book with dates"
+msgstr "«{name}» no es un libro con fecha"
+
+msgid "Two kingdoms"
+msgstr "Dos reinos"
+
+msgid "Greece"
+msgstr "Grecia"
+
+msgid "No dates found"
+msgstr "No se encontraron fechas"
+
 msgid "{n} links"
 msgstr "{n} enlaces"
+
+msgid "Small hints about things you can do, and what a page is for the first time you open it"
+msgstr "Pequeñas pistas sobre lo que puedes hacer, y para qué sirve una página la primera vez que la abres"
+
+msgid "How do you want to start?"
+msgstr "¿Cómo quieres empezar?"
+
+msgid "Step 1 of 4"
+msgstr "Paso 1 de 4"
+
+msgid "Step 2 of 4"
+msgstr "Paso 2 de 4"
+
+msgid "Step 3 of 4"
+msgstr "Paso 3 de 4"
+
+msgid "Step 4 of 4"
+msgstr "Paso 4 de 4"
+
+msgid "{i} of {n}"
+msgstr "{i} de {n}"
+
+msgid "The Map"
+msgstr "El mapa"
+
+msgid "See where things happened, and follow people from place to place."
+msgstr "Mira dónde ocurrieron las cosas y sigue a las personas de un lugar a otro."
+
+msgid "Three ways in"
+msgstr "Tres maneras de entrar"
+
+msgid "Through the years, one person’s places, or the places in the chapter you’re reading."
+msgstr "A través de los años, los lugares de una persona, o los lugares del capítulo que estás leyendo."
+
+msgid "Press Play"
+msgstr "Pulsa Reproducir"
+
+msgid "The years go by, and the map stops at each event with its verses."
+msgstr "Pasan los años, y el mapa se detiene en cada acontecimiento con sus versículos."
+
+msgid "Follow someone"
+msgstr "Sigue a alguien"
+
+msgid "Pick a name, like Paul, and their places are joined up in the order of the text."
+msgstr "Elige un nombre, como Pablo, y sus lugares se unen en el orden del texto."
+
+msgid "See what points to what in the Bible. Each picture is another way to look."
+msgstr "Mira qué remite a qué en la Biblia. Cada dibujo es otra manera de verlo."
+
+msgid "Pick a picture"
+msgstr "Elige un dibujo"
+
+msgid "It opens with what its lines and colours mean beside it."
+msgstr "Se abre con el significado de sus líneas y colores al lado."
+
+msgid "Show a word or a theme on it, and see every verse that has it."
+msgstr "Muestra en ella una palabra o un tema, y ve cada versículo que lo tiene."
+
+msgid "The Timeline"
+msgstr "La cronología"
+
+msgid "People, kings, prophets and the church after them, on one line of years."
+msgstr "Personas, reyes, profetas y la iglesia después de ellos, en una sola línea de años."
+
+msgid "Jump to a time"
+msgstr "Salta a una época"
+
+msgid "Pick a period, or scroll along. The blue line is where you’re reading. Press anything to read about it."
+msgstr "Elige un período o desplázate. La línea azul es donde estás leyendo. Pulsa cualquier cosa para leer sobre ella."
+
+msgid "The Reading Room"
+msgstr "La sala de lectura"
+
+msgid "Everything to read but the Bible itself: people, family trees, dictionaries and the church fathers."
+msgstr "Todo lo que hay para leer además de la Biblia: personas, árboles genealógicos, diccionarios y los padres de la iglesia."
+
+msgid "Pick a shelf"
+msgstr "Elige un estante"
+
+msgid "Characters has everyone named in the Bible, and Family trees joins them up from Adam to Jesus."
+msgstr "Personajes tiene a todos los nombrados en la Biblia, y Árboles genealógicos los une desde Adán hasta Jesús."
+
+msgid "Find any word in the Bible that’s open, or go straight to a passage."
+msgstr "Encuentra cualquier palabra en la Biblia que está abierta, o ve directo a un pasaje."
+
+msgid "Type and press Enter"
+msgstr "Escribe y pulsa Intro"
+
+msgid "A word, a few words together, a passage like John 3:16, or the number of a Greek or Hebrew word."
+msgstr "Una palabra, varias juntas, un pasaje como Juan 3:16, o el número de una palabra griega o hebrea."
+
+msgid "Keep the tabs you have open under a name, and come back to them all at once."
+msgstr "Guarda con un nombre las pestañas que tienes abiertas, y vuelve a todas a la vez."
+
+msgid "Keep what’s open"
+msgstr "Guarda lo que está abierto"
+
+msgid "Your passages, the Bibles beside them and the trail you followed. Your notes stay in your notes folder."
+msgstr "Tus pasajes, las Biblias a su lado y el recorrido que seguiste. Tus notas siguen en tu carpeta de notas."
+
+msgid "More Bibles, commentaries, dictionaries, maps and audio. All free, and they work offline."
+msgstr "Más Biblias, comentarios, diccionarios, mapas y audio. Todo gratis, y funciona sin conexión."
+
+msgid "Installed and Browse"
+msgstr "Instalados y Explorar"
+
+msgid "What you have, and everything there is, in the same order."
+msgstr "Lo que tienes, y todo lo que hay, en el mismo orden."
+
+msgid "Show Me the Basics"
+msgstr "Enséñame lo básico"
+
+msgid "Five steps: getting around, going to a passage, what you can do with a verse, and more to read."
+msgstr "Cinco pasos: moverte por la aplicación, ir a un pasaje, qué puedes hacer con un versículo, y más para leer."
+
+msgid "Show Me Everything"
+msgstr "Enséñamelo todo"
+
+msgid "Each page in turn: the map, connections, the timeline, the reading room, studies and the rest."
+msgstr "Cada página por turno: el mapa, las conexiones, la cronología, la sala de lectura, los estudios y lo demás."
+
+msgid "A short tour starts once you’re set up. You can leave it at any step, and Guide Me in the menu has it again."
+msgstr "Un breve recorrido empieza cuando termines de configurar. Puedes dejarlo en cualquier paso, y Guíame, en el menú, lo tiene de nuevo."
+
+msgid "No Tour"
+msgstr "Sin recorrido"
+
+msgid "Show you around"
+msgstr "Te lo enseñamos"
+
+msgid "In your note on {}"
+msgstr "En tu nota sobre {}"
+
+msgid "A new note on"
+msgstr "Una nota nueva sobre"
+
+msgid "More verses…"
+msgstr "Más versículos…"
+
+msgid "Pick from and to"
+msgstr "Elige desde y hasta"
+
+msgid "The whole book"
+msgstr "Todo el libro"
+
+msgid "The whole chapter"
+msgstr "Todo el capítulo"
+
+msgid "This study"
+msgstr "Este estudio"
+
+msgid "This verse"
+msgstr "Este versículo"
+
+msgid "{}, whole book"
+msgstr "{}, todo el libro"
+
+msgid "{}, whole chapter"
+msgstr "{}, todo el capítulo"
+
+msgid "1 note"
+msgstr "1 nota"
+
+msgid "All of this study’s notes"
+msgstr "Todas las notas de este estudio"
+
+msgid "Everything I’ve written on {book}"
+msgstr "Todo lo que he escrito sobre {book}"
+
+msgid "Highlights, in colour"
+msgstr "Los resaltados, en color"
+
+msgid "Larger type"
+msgstr "Letra más grande"
+
+msgid "Print Notes"
+msgstr "Imprimir notas"
+
+msgid "Print…"
+msgstr "Imprimir…"
+
+msgid "Save as PDF"
+msgstr "Guardar como PDF"
+
+msgid "The page as it will be printed"
+msgstr "La página como se imprimirá"
+
+msgid "The verses each note is on"
+msgstr "Los versículos de cada nota"
+
+msgid "There’s nothing written here yet."
+msgstr "Aquí no hay nada escrito todavía."
+
+msgid "This note"
+msgstr "Esta nota"
+
+msgid "What to print"
+msgstr "Qué imprimir"
+
+msgid "With them"
+msgstr "Con ellas"
+
+msgid "{n} notes"
+msgstr "{n} notas"
+
+msgid "{n} of {all}"
+msgstr "{n} de {all}"
+
+msgid "About {}. Change"
+msgstr "Sobre {}. Cambiar"
+
+msgid "Edit Note"
+msgstr "Editar la nota"
+
+msgid "Editing…"
+msgstr "Editando…"
+
+msgid "From: a verse earlier"
+msgstr "Desde: un versículo antes"
+
+msgid "From: a verse later"
+msgstr "Desde: un versículo después"
+
+msgid "More about this note"
+msgstr "Más sobre esta nota"
+
+msgid "Note removed"
+msgstr "Nota quitada"
+
+msgid "Print these notes"
+msgstr "Imprimir estas notas"
+
+msgid "Remove Note"
+msgstr "Quitar la nota"
+
+msgid "To"
+msgstr "Hasta"
+
+msgid "To: a verse earlier"
+msgstr "Hasta: un versículo antes"
+
+msgid "To: a verse later"
+msgstr "Hasta: un versículo después"
+
+msgid "What this note is on"
+msgstr "Sobre qué es esta nota"
+
+msgid "Whole Chapter"
+msgstr "Todo el capítulo"
+
+msgid "Your notes are files of your own, one for each chapter. Any text editor opens them, and note apps like Obsidian."
+msgstr "Tus notas son archivos tuyos, uno por capítulo. Los abre cualquier editor de texto, y aplicaciones de notas como Obsidian."
+
+msgid "1 chapter or page"
+msgstr "1 capítulo o página"
+
+msgid "1 difference"
+msgstr "1 diferencia"
+
+msgid "1 note is the same on both"
+msgstr "1 nota es igual en las dos"
+
+msgid "All from Your Notes"
+msgstr "Todo de tus notas"
+
+msgid "All from the Other"
+msgstr "Todo de la otra"
+
+msgid "Back to Notes"
+msgstr "Volver a Notas"
+
+msgid "Both are kept, everywhere."
+msgstr "Se han guardado las dos, en todas partes."
+
+msgid "Changed on two computers"
+msgstr "Cambiado en dos ordenadores"
+
+msgid "Done: both kept"
+msgstr "Hecho: se guardan las dos"
+
+msgid "Done: some of each"
+msgstr "Hecho: algo de cada una"
+
+msgid "Done: the other"
+msgstr "Hecho: la otra"
+
+msgid "Done: yours"
+msgstr "Hecho: la tuya"
+
+msgid "Highlights"
+msgstr "Resaltados"
+
+msgid "Keep Both for All {n}"
+msgstr "Guardar las dos en las {n}"
+
+msgid "Next: {name}"
+msgstr "Siguiente: {name}"
+
+msgid "Show All of It"
+msgstr "Mostrarlo todo"
+
+msgid "The same on both"
+msgstr "Igual en las dos"
+
+msgid "They’re the same. The other copy can go to Set aside."
+msgstr "Son iguales. La otra copia puede ir a Set aside."
+
+msgid "This was changed just now. Look at it again."
+msgstr "Esto acaba de cambiar. Míralo otra vez."
+
+msgid "Tick one, or both to keep each as a page of its own. Nothing is lost: what you don’t keep goes to Set aside, in Sync, in your notes folder."
+msgstr "Marca una, o las dos para guardar cada una en su propia página. No se pierde nada: lo que no guardes va a Set aside, en Sync, en tu carpeta de notas."
+
+msgid "Tick one, or both to keep them one under the other. Nothing is lost: what you don’t keep goes to Set aside, in Sync, in your notes folder."
+msgstr "Marca una, o las dos para guardarlas una debajo de la otra. No se pierde nada: lo que no guardes va a Set aside, en Sync, en tu carpeta de notas."
+
+msgid "What you didn’t keep is in Sync, Set aside, in your notes folder."
+msgstr "Lo que no guardaste está en Sync, Set aside, en tu carpeta de notas."
+
+msgid "today"
+msgstr "hoy"
+
+msgid "yesterday"
+msgstr "ayer"
+
+msgid "{left} left of {all}"
+msgstr "Quedan {left} de {all}"
+
+msgid "{n} differences"
+msgstr "{n} diferencias"
+
+msgid "{n} lines the same"
+msgstr "{n} líneas iguales"
+
+msgid "{n} more lines"
+msgstr "{n} líneas más"
+
+msgid "{n} notes are the same on both"
+msgstr "{n} notas son iguales en las dos"
+
+msgid "None of your notes has that."
+msgstr "Ninguna de tus notas tiene eso."
+
+msgid "Search your notes"
+msgstr "Buscar en tus notas"
+
+msgid "{n} chapters or pages were changed on two computers"
+msgstr "{n} capítulos o páginas se cambiaron en dos ordenadores"
+
+msgid "All {n} of your notes with this"
+msgstr "Las {n} notas tuyas con esto"
+
+msgid "Your note: {name}"
+msgstr "Tu nota: {name}"
+
+msgid "A study can have notes of its own: a question, an outline for Sunday. The ones on its chapters are listed here with them."
+msgstr "Un estudio puede tener notas propias: una pregunta, un esquema para el domingo. Las de sus capítulos aparecen aquí con ellas."
+
+msgid "Back to Studies"
+msgstr "Volver a Estudios"
+
+msgid "New Note"
+msgstr "Nota nueva"
+
+msgid "On the text"
+msgstr "Sobre el texto"
+
+msgid "Open Its Tabs"
+msgstr "Abrir sus pestañas"
+
+msgid "Print"
+msgstr "Imprimir"
+
+msgid "Saved as you type, in {}"
+msgstr "Se guarda mientras escribes, en {}"
+
+msgid "The study’s own"
+msgstr "Las del estudio"
+
+msgid "Title"
+msgstr "Título"
+
+msgid "Untitled"
+msgstr "Sin título"
+
+msgid "Your note"
+msgstr "Tu nota"
+
+msgid "Your note on {place}: “{note}”"
+msgstr "Tu nota sobre {place}: «{note}»"
+
+msgid "Yesterday"
+msgstr "Ayer"
+
+msgid "Or drag the ends of the blue line beside the text."
+msgstr "O arrastra los extremos de la línea azul junto al texto."
+
+msgid "Pick from and to, or drag the line beside the text"
+msgstr "Elige desde y hasta, o arrastra la línea junto al texto"
+
+msgid "it isn’t a file Bible saved"
+msgstr "no es un archivo guardado por Bible"
+
+msgid "A folder that Syncthing or Nextcloud keeps the same, say"
+msgstr "Una carpeta que Syncthing o Nextcloud mantiene igual, por ejemplo"
+
+msgid "Choose the Bible Notes folder"
+msgstr "Elige la carpeta Bible Notes"
+
+msgid "Copy it to this computer"
+msgstr "Copiarla a este ordenador"
+
+msgid "Everything in one file, from Preferences, under Notes"
+msgstr "Todo en un archivo, desde Preferencias, en Notas"
+
+msgid "From a USB stick, say"
+msgstr "De una memoria USB, por ejemplo"
+
+msgid "From another computer: on a USB stick, in a folder that’s kept the same, or saved to one file"
+msgstr "De otro ordenador: en una memoria USB, en una carpeta que se mantiene igual o guardada en un archivo"
+
+msgid "I already have a Bible Notes folder…"
+msgstr "Ya tengo una carpeta Bible Notes…"
+
+msgid "It’s all here now."
+msgstr "Ya está todo aquí."
+
+msgid "Open a file you saved"
+msgstr "Abrir un archivo que guardaste"
+
+msgid "Use it where it is"
+msgstr "Usarla donde está"
+
+msgid "Your Bible Notes folder"
+msgstr "Tu carpeta Bible Notes"
+
+msgid "Your notes, highlights, studies, settings and downloads come from it. What’s in it doesn’t change."
+msgstr "De ella vienen tus notas, resaltados, estudios, ajustes y descargas. Lo que hay en ella no cambia."
+
+msgid "A file Bible saved (.zip)"
+msgstr "Un archivo guardado por Bible (.zip)"
+
+msgid "Add another Bible Notes folder"
+msgstr "Añadir otra carpeta Bible Notes"
+
+msgid "Adding what’s in that folder"
+msgstr "Añadiendo lo que hay en esa carpeta"
+
+msgid "Allow changes to the folder and try again, or leave it."
+msgstr "Permite cambios en la carpeta e inténtalo de nuevo, o déjalo así."
+
+msgid "Chapters with notes in both have both."
+msgstr "Los capítulos con notas en las dos tienen las de ambas."
+
+msgid "Choose another folder."
+msgstr "Elige otra carpeta."
+
+msgid "Copying everything to the new folder"
+msgstr "Copiando todo a la carpeta nueva"
+
+msgid "Everything in it was here already."
+msgstr "Todo lo que hay en ella ya estaba aquí."
+
+msgid "Everything is in the new folder. The one before is still there, as it was."
+msgstr "Todo está en la carpeta nueva. La anterior sigue ahí, como estaba."
+
+msgid "Everything is saved."
+msgstr "Todo está guardado."
+
+msgid "Free some room and try again, or leave it."
+msgstr "Libera espacio e inténtalo de nuevo, o déjalo así."
+
+msgid "From a stick or another computer. Nothing in it changes"
+msgstr "De una memoria o de otro ordenador. Nada de ella cambia"
+
+msgid "It couldn’t be done: {few}. {rest}"
+msgstr "No se pudo hacer: {few}. {rest}"
+
+msgid "Your downloads need {need} in {place} and {free} is free."
+msgstr "Tus descargas necesitan {need} en {place} y hay {free} libres."
+
+msgid "It’s the same folder, one inside the other, or one this app is only lent."
+msgstr "Es la misma carpeta, una dentro de la otra, o una que a esta aplicación solo se le presta."
+
+msgid "It’s {path}, and may be on a drive that isn’t plugged in."
+msgstr "Es {path}, y puede estar en una unidad que no está conectada."
+
+msgid "It’s {path}, and this computer only lets it be read."
+msgstr "Es {path}, y este ordenador solo permite leerla."
+
+msgid "It’s {path}: {why}."
+msgstr "Es {path}: {why}."
+
+msgid "Look at that file and try again, or leave it."
+msgstr "Mira ese archivo e inténtalo de nuevo, o déjalo así."
+
+msgid "Move everything into one folder"
+msgstr "Mover todo a una sola carpeta"
+
+msgid "Opening what you saved"
+msgstr "Abriendo lo que guardaste"
+
+msgid "Open…"
+msgstr "Abrir…"
+
+msgid "Plug the drive in and try again, or leave it."
+msgstr "Conecta la unidad e inténtalo de nuevo, o déjalo así."
+
+msgid "Save everything to one file"
+msgstr "Guardar todo en un archivo"
+
+msgid "Saved, without these, whose licence doesn’t let them be copied: {}"
+msgstr "Guardado, sin estas obras, cuya licencia no permite copiarlas: {}"
+
+msgid "Saving everything to one file"
+msgstr "Guardando todo en un archivo"
+
+msgid "Something is downloading. Try again when it’s done."
+msgstr "Se está descargando algo. Inténtalo de nuevo cuando termine."
+
+msgid "Take everything with you"
+msgstr "Llévatelo todo contigo"
+
+msgid "There are no notes of Bible’s in that folder."
+msgstr "En esa carpeta no hay notas de Bible."
+
+msgid "What’s in it is added to what’s here"
+msgstr "Lo que contiene se añade a lo que hay aquí"
+
+msgid "Where two files differ, you have the two."
+msgstr "Donde dos archivos difieren, tienes los dos."
+
+msgid "With the Bibles and books that may be copied"
+msgstr "Con las Biblias y libros que se pueden copiar"
+
+msgid "Your notes, settings and downloads are all in the notes folder. Copy it to a USB stick or another computer, and everything goes along."
+msgstr "Tus notas, ajustes y descargas están en la carpeta de notas. Cópiala a una memoria USB o a otro ordenador y va todo con ella."
+
+msgid "Your notes, settings and downloads together, to copy or back up. Bible closes and opens again"
+msgstr "Tus notas, ajustes y descargas juntos, para copiarlos o guardarlos. Bible se cierra y se abre de nuevo"
+
+msgid "nothing can be saved in the folder"
+msgstr "no se puede guardar nada en la carpeta"
+
+msgid "one file stopped it"
+msgstr "un archivo lo impidió"
+
+msgid "that folder can’t be used"
+msgstr "esa carpeta no se puede usar"
+
+msgid "the folder isn’t there"
+msgstr "la carpeta no está"
+
+msgid "there isn’t enough room"
+msgstr "no hay espacio suficiente"
+
+msgid "A safety copy of your settings"
+msgstr "Una copia de seguridad de tus ajustes"
+
+msgid "Already in {folder}. They stay where they are"
+msgstr "Ya están en {folder}. Se quedan donde están"
+
+msgid "Articles, church fathers, Greek and Hebrew"
+msgstr "Artículos, padres de la Iglesia, griego y hebreo"
+
+msgid "Bible sees to it by itself once the drive is there."
+msgstr "Bible lo hará por sí sola cuando la unidad esté conectada."
+
+msgid "Choose the Folder…"
+msgstr "Elegir la carpeta…"
+
+msgid "Downloads and settings. Best left as they are"
+msgstr "Descargas y ajustes. Mejor dejarlos como están"
+
+msgid "Everything is in one folder"
+msgstr "Todo está en una sola carpeta"
+
+msgid "Everything is kept in it: {path}. It may be on a drive that isn’t plugged in."
+msgstr "Todo se guarda en ella: {path}. Puede estar en una unidad que no está conectada."
+
+msgid "Everything is still where it was, and Bible works as before."
+msgstr "Todo sigue donde estaba, y Bible funciona como antes."
+
+msgid "Everything stays as you set it"
+msgstr "Todo queda como lo pusiste"
+
+msgid "It still isn’t there."
+msgstr "Sigue sin estar."
+
+msgid "It’s called {name}, in your Documents."
+msgstr "Se llama {name} y está en tus Documentos."
+
+msgid "It’s called {name}: {path}."
+msgstr "Se llama {name}: {path}."
+
+msgid "Kept until you no longer need it"
+msgstr "Se guarda hasta que ya no la necesites"
+
+msgid "Moving everything into one folder"
+msgstr "Moviendo todo a una sola carpeta"
+
+msgid "Not moved yet: {why}"
+msgstr "Aún no se ha movido: {why}"
+
+msgid "Notes, highlights, studies, themes"
+msgstr "Notas, resaltados, estudios, temas"
+
+msgid "Nothing is deleted. If this stops halfway, it carries on next time."
+msgstr "No se borra nada. Si esto se detiene a medias, sigue la próxima vez."
+
+msgid "Open Bible"
+msgstr "Abrir Bible"
+
+msgid "Plug the drive in and try again. If you moved the folder, choose where it is now. Or start without it: you can bring the two together later, in Preferences under Notes."
+msgstr "Conecta la unidad e inténtalo de nuevo. Si moviste la carpeta, elige dónde está ahora. O empieza sin ella: podrás juntar las dos más tarde, en Preferencias, en Notas."
+
+msgid "Show the Folder"
+msgstr "Mostrar la carpeta"
+
+msgid "Start Without It"
+msgstr "Empezar sin ella"
+
+msgid "The colours are the rainbow again. The set that’s easier to tell apart is in Preferences, under Look."
+msgstr "Los colores vuelven a ser los del arcoíris. Los que se distinguen mejor están en Preferencias, en Aspecto."
+
+msgid "To take it all with you, copy that folder."
+msgstr "Para llevártelo todo, copia esa carpeta."
+
+msgid "You can do this later in Preferences, under Notes."
+msgstr "Puedes hacerlo más tarde en Preferencias, en Notas."
+
+msgid "Your Bibles stay in .sword, which other Bible apps use too."
+msgstr "Tus Biblias se quedan en .sword, que también usan otras aplicaciones bíblicas."
+
+msgid "Your Bibles stay where they are."
+msgstr "Tus Biblias se quedan donde están."
+
+msgid "Your downloads"
+msgstr "Tus descargas"
+
+msgid "Your notes, highlights and studies"
+msgstr "Tus notas, resaltados y estudios"
+
+msgid "Your notes, settings and downloads were in several places on this computer. Bible is putting them together, so you can copy them all at once, to a USB stick or another computer."
+msgstr "Tus notas, ajustes y descargas estaban en varios lugares de este ordenador. Bible los está juntando para que puedas copiarlos todos a la vez, a una memoria USB o a otro ordenador."
+
+msgid "Your settings"
+msgstr "Tus ajustes"
+
+msgid "Your {name} folder isn’t there"
+msgstr "Tu carpeta {name} no está"
+
+msgid "it stopped"
+msgstr "se detuvo"
+
+msgid "These files belong to Bible, the app you read and study with.\n\nDownloads: what you downloaded, except the Bibles and books.\nComputers: the settings of each computer you use Bible on.\nCache and Import: what Bible works with.\n\nYour own notes, highlights, studies and themes aren’t in here. They’re in the folders beside this one.\n\nTo take everything with you, copy the whole folder this one is in. Best leave the files in here as they are: Bible needs them.\n"
+msgstr "Estos archivos son de Bible, la aplicación con la que lees y estudias.\n\nDownloads: lo que descargaste, salvo las Biblias y los libros.\nComputers: los ajustes de cada ordenador en el que usas Bible.\nCache e Import: con lo que trabaja Bible.\n\nTus notas, resaltados, estudios y temas no están aquí. Están en las carpetas de al lado.\n\nPara llevártelo todo, copia la carpeta entera que contiene esta. Es mejor dejar estos archivos como están: Bible los necesita.\n"
+
+msgid "{n} cross-references join them. These are the ones most people agree on."
+msgstr "Los unen {n} referencias cruzadas. Estas son las de más acuerdo."
+
+msgid "Show {name}"
+msgstr "Mostrar {name}"
+
+msgid "The years are those the book is set in, or a letter was written. Not shown, with no dates to go by: {books}."
+msgstr "Los años son aquellos en que transcurre el libro, o en que se escribió la carta. No se muestran, por no tener fechas de referencia: {books}."
+
+msgid "The books it’s joined to, the most links first"
+msgstr "Los libros a los que se une, primero los de más enlaces"
+
+msgid "Strongest from {book}: {others}. Books with no dates aren’t shown."
+msgstr "Los más fuertes de {book}: {others}. No se muestran los libros sin fecha."
+
+msgid "On the Map"
+msgstr "En el mapa"
+
+msgid "Places that answer each other, joined on the map."
+msgstr "Lugares que se responden, unidos en el mapa."
+
+msgid "Places that answer each other"
+msgstr "Lugares que se responden"
+
+msgid "A place, and those named in the verses that answer the verses naming it."
+msgstr "Un lugar y los nombrados en los versículos que responden a los que lo nombran."
+
+msgid "A line joins two places. Thicker is more cross-references from a verse naming one to a verse naming the other"
+msgstr "Una línea une dos lugares. Más gruesa, más referencias cruzadas de un versículo que nombra uno a otro que nombra el otro"
+
+msgid "Grey: these places with each other"
+msgstr "En gris: estos lugares entre sí"
+
+msgid "a place, for the verses"
+msgstr "en un lugar, para ver los versículos"
+
+msgid "another, to start from it"
+msgstr "otro, para empezar por él"
+
+msgid "Find a place"
+msgstr "Buscar un lugar"
+
+msgid "No place called “{name}” here"
+msgstr "Aquí no hay ningún lugar llamado «{name}»"
+
+msgid "Reading the places…"
+msgstr "Leyendo los lugares…"
+
+msgid "On the Map reads the places’ names in an English Bible, or one in your language."
+msgstr "«En el mapa» lee los nombres de los lugares en una Biblia en inglés o en tu idioma."
+
+msgid "No places found"
+msgstr "No se encontraron lugares"
+
+msgid "1 cross-reference joins a verse naming one to a verse naming the other."
+msgstr "1 referencia cruzada une un versículo que nombra uno con otro que nombra el otro."
+
+msgid "{n} cross-references join a verse naming one to a verse naming the other."
+msgstr "{n} referencias cruzadas unen un versículo que nombra uno con otro que nombra el otro."
+
+msgid "No cross-reference joins a verse naming {name} to one naming another place."
+msgstr "Ninguna referencia cruzada une un versículo que nombra {name} con otro que nombra otro lugar."
+
+msgid "The places named in verses that are joined to those naming {name}. The {n} joined most are on the map."
+msgstr "Los lugares nombrados en versículos unidos a los que nombran {name}. En el mapa están los {n} más unidos."
+
+msgid "The places, the most links first"
+msgstr "Los lugares, primero los de más enlaces"
+
+msgid "What the Fathers Quoted"
+msgstr "Qué citaron los Padres"
+
+msgid "The chapters the church fathers quote, in the volumes you have."
+msgstr "Los capítulos que citan los Padres de la Iglesia, en los volúmenes que tienes."
+
+msgid "Chapter by chapter"
+msgstr "Capítulo a capítulo"
+
+msgid "Which chapters the early church’s writers quote, counted in the volumes you’ve downloaded."
+msgstr "Qué capítulos citan los escritores de la Iglesia primitiva, contados en los volúmenes que has descargado."
+
+msgid "A block is a chapter, a row a few books"
+msgstr "Un bloque es un capítulo; una fila, varios libros"
+
+msgid "From seldom to often: darker, or by night brighter, is quoted more"
+msgstr "De poco a mucho: más oscuro, o más claro de noche, es más citado"
+
+msgid "A chapter with no colour isn’t quoted in them"
+msgstr "Un capítulo sin color no se cita en ellos"
+
+msgid "a chapter, for who quotes it, and to open their page"
+msgstr "en un capítulo, para ver quién lo cita y abrir su página"
+
+msgid "a father, for his volume alone"
+msgstr "a un padre, para ver solo su volumen"
+
+msgid "Any father"
+msgstr "Cualquier padre"
+
+msgid "None of your volumes is by “{name}”"
+msgstr "Ninguno de tus volúmenes es de «{name}»"
+
+msgid "Counting what they quote…"
+msgstr "Contando lo que citan…"
+
+msgid "No church fathers here yet"
+msgstr "Aún no hay Padres de la Iglesia"
+
+msgid "This counts what the early Christian writers quote, in the volumes you have. Download one, and it’s drawn from that."
+msgstr "Aquí se cuenta lo que citan los primeros escritores cristianos, en los volúmenes que tienes. Descarga uno y se dibujará a partir de él."
+
+msgid "Counted in one volume: {name}."
+msgstr "Contado en un volumen: {name}."
+
+msgid "Counted in the {n} volumes you’ve downloaded."
+msgstr "Contado en los {n} volúmenes que has descargado."
+
+msgid "Quoted once. Press the name to open the page."
+msgstr "Citado una vez. Pulsa el nombre para abrir la página."
+
+msgid "Quoted {n} times. Press a name to open the first page that does."
+msgstr "Citado {n} veces. Pulsa un nombre para abrir la primera página que lo cita."
+
+msgid "Read the Chapter"
+msgstr "Leer el capítulo"
+
+msgid "{n} quotations, from {chapters} chapters."
+msgstr "{n} citas, de {chapters} capítulos."
+
+msgid "No verse is marked as quoted in it."
+msgstr "No tiene ningún versículo marcado como cita."
+
+msgid "The chapters, the most quoted first"
+msgstr "Los capítulos, primero los más citados"
+
+msgid "Each block is a chapter."
+msgstr "Cada bloque es un capítulo."

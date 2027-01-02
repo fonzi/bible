@@ -58,9 +58,7 @@ pub fn url(id: &str) -> String {
 }
 
 pub fn dir() -> PathBuf {
-    dirs::data_dir()
-        .unwrap_or_else(std::env::temp_dir)
-        .join("bible-app/fathers")
+    crate::folder::fathers()
 }
 
 fn xml_path(id: &str) -> PathBuf {
@@ -587,6 +585,16 @@ pub fn mentions(id: &'static str, book: &str, chapter: u16, verse: u16) -> Vec<M
         best.entry(*part).and_modify(|b| *b = (*b).min(this)).or_insert(this);
     }
     best.into_iter().map(|(part, (_, para, at))| Mention { id, part: part as usize, para: para as usize, at: at as usize }).collect()
+}
+
+/// How often a volume cites each chapter, and where it first does. Slow the
+/// first time (off the main loop).
+pub fn chapters_cited(id: &'static str) -> std::collections::HashMap<(String, u16), (usize, Mention)> {
+    let mut out: std::collections::HashMap<(String, u16), (usize, Mention)> = Default::default();
+    for (book, chapter, _, _, part, para, at) in cites_of(id).iter().flat_map(|r| r.iter()) {
+        out.entry((book.clone(), *chapter)).or_insert_with(|| (0, Mention { id, part: *part as usize, para: *para as usize, at: *at as usize })).0 += 1;
+    }
+    out
 }
 
 /// A line that heads a part rather than belonging to its words.

@@ -4,7 +4,7 @@
 //! over twice adds nothing the second time.
 
 use crate::{Found, Kind, TopicNote, VerseNote};
-use bible_core::notes::{linkify, NotesStore};
+use bible_core::notes::{linkify, About, NotesStore};
 use std::collections::BTreeMap;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -90,11 +90,14 @@ pub fn verse_notes(store: &NotesStore, notes: &[VerseNote]) -> io::Result<Writte
     let mut before = Before::load(&store.root);
     let mut by_chapter: BTreeMap<(String, u16), Vec<&VerseNote>> = BTreeMap::new();
     for n in notes {
-        // a note on the whole book goes at the top of its first chapter
-        by_chapter.entry((n.book.clone(), n.chapter.max(1))).or_default().push(n);
+        // (chapter 0: the whole book's own file)
+        by_chapter.entry((n.book.clone(), n.chapter)).or_default().push(n);
     }
     for ((book, chapter), list) in by_chapter {
-        let what = format!("{} {chapter}", bible_core::v11n::kjv().book(&book).map(|b| b.name.as_str()).unwrap_or(&book));
+        let name = bible_core::v11n::kjv().book(&book).map(|b| b.name.as_str()).unwrap_or(&book);
+        let what = if chapter == 0 { name.to_string() } else { format!("{name} {chapter}") };
+        // up to 0.25 such a note went to the top of its first chapter
+        let top = if chapter == 0 { store.load(&book, 1).preamble } else { String::new() };
         // a file that's there but can't be read is left alone, and said
         let mut cn = match store.try_load(&book, chapter) {
             Ok(n) => n,
@@ -106,26 +109,50 @@ pub fn verse_notes(store: &NotesStore, notes: &[VerseNote]) -> io::Result<Writte
         let mut keys = vec![];
         let (mut on_verses, mut on_chapters) = (0, 0);
         for n in list {
-            let mut body = safe(n.text.trim());
-            if n.to_verse > n.verse && n.verse > 0 {
-                body = format!("*{}:{}–{}:* {body}", n.chapter, n.verse, n.to_verse);
-            }
-            if n.chapter == 0 {
-                body = format!("*About the whole book:* {body}");
-            }
-            let slot = if n.verse == 0 { &mut cn.preamble } else { cn.notes.entry(n.verse).or_default() };
             // compare without links, as the store keeps notes
-            let plain = bible_core::notes::unlink(&body);
-            let key = Before::key(&format!("{book}.{chapter}.{}", n.verse), &plain);
-            if has_block(slot, &plain) || (before.has(&key) && !slot.trim().is_empty()) {
+            let plain = bible_core::notes::unlink(&safe(n.text.trim()));
+            let about = match (n.chapter, n.verse) {
+                (0, _) => About::Book,
+                (_, 0) => About::Chapter,
+                (_, v) => About::Verses(v, n.to_verse.max(v)),
+            };
+            // as it was brought over up to 0.25: a passage's on its first
+            // verse, a chapter's and a book's over the verses
+            let old = match about {
+                About::Book => format!("*About the whole book:* {plain}"),
+                About::Verses(a, b) if b > a => format!("*{}:{a}–{b}:* {plain}", n.chapter),
+                _ => plain.clone(),
+            };
+            let old_key = Before::key(&format!("{book}.{}.{}", chapter.max(1), n.verse), &old);
+            let old_slot = match about {
+                About::Book => top.as_str(),
+                About::Chapter => cn.preamble.as_str(),
+                About::Verses(a, _) => cn.notes.get(&a).map_or("", String::as_str),
+            };
+            let key = match about {
+                About::Verses(a, b) if a == b => old_key.clone(),
+                _ => Before::key(&format!("{book}.{chapter}.{}-{}", n.verse, n.to_verse), &plain),
+            };
+            let there = cn.of(about).iter().any(|t| has_block(t, &plain)) || (before.has(&key) && !cn.of(about).is_empty());
+            let was = has_block(old_slot, &old) || (before.has(&old_key) && !old_slot.trim().is_empty());
+            if there || was {
                 w.already += 1;
-                keys.push(key);
+                keys.push(if there { key } else { old_key });
                 continue;
             }
-            if !slot.trim().is_empty() {
-                slot.push_str("\n\n");
+            match about {
+                // one verse's go under each other, as they always have
+                About::Verses(a, b) if a == b => {
+                    let slot = cn.notes.entry(a).or_default();
+                    if !slot.trim().is_empty() {
+                        slot.push_str("\n\n");
+                    }
+                    slot.push_str(&plain);
+                }
+                _ => {
+                    cn.add(about, &plain);
+                }
             }
-            slot.push_str(&plain);
             keys.push(key);
             if n.verse == 0 {
                 on_chapters += 1;
@@ -252,9 +279,9 @@ mod tests {
         assert_eq!((w.verse_notes, w.chapter_notes, w.already), (4, 2, 0), "a chapter note and a book note");
         let j = store.load("John", 3);
         assert!(j.notes[&16].starts_with("Mine, written here.\n\nPreached 3 March"), "{}", j.notes[&16]);
-        assert_eq!(j.notes[&14], "*3:14–15:* The serpent in the wilderness.");
-        assert_eq!(j.preamble, "Nicodemus comes by night.");
-        assert_eq!(store.load("John", 1).preamble, "*About the whole book:* The Gospel of belief.");
+        assert_eq!(j.of(About::Verses(14, 15)), ["The serpent in the wilderness."], "on both its verses");
+        assert_eq!(j.of(About::Chapter), ["Nicodemus comes by night."]);
+        assert_eq!(store.load("John", 0).of(About::Book), ["The Gospel of belief."]);
         assert!(store.load("Gen", 1).notes[&1].contains("compare John 1:1"));
         // the file has links for Obsidian and the app
         let text = std::fs::read_to_string(store.chapter_path("Gen", 1)).unwrap();
@@ -263,6 +290,23 @@ mod tests {
         let again = verse_notes(&store, &cmt).unwrap();
         assert_eq!((again.verse_notes, again.already), (0, 6));
         assert!(again.files.is_empty());
+    }
+
+    /// Brought over by 0.25, which had no such notes, and now again.
+    #[test]
+    fn what_an_earlier_version_brought_over_isn_t_brought_twice() {
+        let d = crate::tests_scratch("write-025");
+        let store = NotesStore::new(d.join("notes"));
+        let cmt = crate::read_verse_notes(&crate::sample::esword_commentary_v9(&d)).unwrap();
+        store.update("John", 3, |n| {
+            n.notes.insert(14, "*3:14–15:* The serpent in the wilderness.".into());
+            n.preamble = "Nicodemus comes by night.".into();
+        }).unwrap();
+        store.update("John", 1, |n| n.preamble = "*About the whole book:* The Gospel of belief.".into()).unwrap();
+        let w = verse_notes(&store, &cmt).unwrap();
+        assert!(w.already >= 3, "{w:?}");
+        let j = store.load("John", 3);
+        assert!(j.more.is_empty() && !store.chapter_path("John", 0).exists(), "{j:?}");
     }
 
     #[test]

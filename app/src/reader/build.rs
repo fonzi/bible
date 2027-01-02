@@ -531,7 +531,7 @@ pub(super) struct StudyPanel {
     pub com_none: gtk::Label,
     pub com_get: gtk::Button,
     pub com_stack: gtk::Stack,
-    pub note_ref: gtk::Label,
+    pub notes: super::notes::Parts,
     pub hl_box: gtk::Box,
     pub note_view: gtk::TextView,
     pub note_bar: std::rc::Rc<crate::note_format::Bar>,
@@ -610,27 +610,17 @@ pub(super) fn study_panel(ctx: &Rc<Ctx>, parts: PanelParts) -> StudyPanel {
     com_stack.add_named(&com_page, Some("text"));
     com_stack.add_named(&com_empty, Some("none"));
 
-    let note_ref = gtk::Label::new(Some(crate::i18n::t("Select a verse to write a note").as_str()));
-    note_ref.add_css_class("heading");
-    note_ref.set_xalign(0.0);
     let hl_box = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     let note_view = gtk::TextView::new();
     note_view.set_wrap_mode(gtk::WrapMode::WordChar);
     note_view.add_css_class("note-editor");
     // Tab moves on, as everywhere: typing one here kept the keyboard in
     note_view.set_accepts_tab(false);
-    note_view.set_vexpand(true);
     note_view.set_top_margin(10);
     note_view.set_bottom_margin(10);
     note_view.set_left_margin(12);
     note_view.set_right_margin(12);
     let note_bar = crate::note_format::Bar::new(&note_view, ctx.config.borrow().note_marks);
-    let note_inner = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    note_inner.append(&note_bar.outer);
-    note_inner.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
-    note_inner.append(&note_view);
-    let note_frame = gtk::Frame::new(None);
-    note_frame.set_child(Some(&note_inner));
     let note_status = gtk::Label::new(None);
     note_status.add_css_class("dim-label");
     note_status.add_css_class("caption");
@@ -656,16 +646,7 @@ pub(super) fn study_panel(ctx: &Rc<Ctx>, parts: PanelParts) -> StudyPanel {
             c.save_config();
         });
     }
-    let notes_body = gtk::Box::new(gtk::Orientation::Vertical, 10);
-    notes_body.set_margin_start(16);
-    notes_body.set_margin_end(16);
-    notes_body.set_margin_top(8);
-    notes_body.set_margin_bottom(16);
-    notes_body.append(&note_ref);
-    notes_body.append(&hl_box);
-    notes_body.append(&note_frame);
-    notes_body.append(&marks_list);
-    notes_body.append(&note_status_row);
+    let notes = super::notes::parts(&note_view, &note_bar, &hl_box, &note_status_row, &marks_list);
 
     let w_lemma = gtk::Label::new(None);
     w_lemma.add_css_class("orig-lemma");
@@ -810,7 +791,7 @@ pub(super) fn study_panel(ctx: &Rc<Ctx>, parts: PanelParts) -> StudyPanel {
     let specs = vec![
         spec("commentary", "Commentary", "bibleapp-book-symbolic", "What Bible teachers wrote about this verse", com_stack.upcast_ref(), None),
         spec("fathers", "What the fathers said", "bibleapp-fathers-symbolic", "What early Christian writers said on this verse", fathers.root.upcast_ref(), None),
-        spec("notes", "Notes", "document-edit-symbolic", "Write your own note on this verse", notes_body.upcast_ref(), None),
+        spec("notes", "Notes", "document-edit-symbolic", "Write your own note on this verse", &notes.body, Some(notes.head.clone().upcast())),
         spec("xrefs", "Cross-references", "emblem-shared-symbolic", "Other verses that speak of the same thing", xref_scroll.upcast_ref(), Some(arcs_b.clone().upcast())),
         spec("map", "Map", "mark-location-symbolic", "The places named in this chapter", map.root.upcast_ref(), Some(map.order_icon.clone().upcast())),
     ];
@@ -920,7 +901,7 @@ pub(super) fn study_panel(ctx: &Rc<Ctx>, parts: PanelParts) -> StudyPanel {
             });
         }
     });
-    StudyPanel { panel_stack: sections, fathers, xref_list, xref_more, xref_none, panel_ref, away, away_text, away_jump, com_dd, com_ref, com_text, com_none, com_get, com_stack, note_ref, hl_box, note_view, note_bar, note_files, note_status, w_lemma, w_sub, w_form, w_gloss, w_def, w_dicts, w_search, w_stack, map, split, under, width_sense }
+    StudyPanel { panel_stack: sections, fathers, xref_list, xref_more, xref_none, panel_ref, away, away_text, away_jump, com_dd, com_ref, com_text, com_none, com_get, com_stack, notes, hl_box, note_view, note_bar, note_files, note_status, w_lemma, w_sub, w_form, w_gloss, w_def, w_dicts, w_search, w_stack, map, split, under, width_sense }
 }
 
 

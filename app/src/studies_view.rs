@@ -8,7 +8,10 @@ use std::rc::Rc;
 
 pub struct StudiesView {
     ctx: Rc<Ctx>,
+    /// the page with the list, and a study's notes
+    outer: gtk::Stack,
     root: adw::ToolbarView,
+    notes: Rc<crate::study_notes::Page>,
     stack: gtk::Stack,
     list: gtk::Box,
     me: std::cell::RefCell<std::rc::Weak<StudiesView>>,
@@ -61,12 +64,30 @@ impl StudiesView {
         let keep = gtk::Button::with_label(&crate::i18n::t("Keep These Tabs as a Study"));
         keep.set_widget_name("studies-keep");
         hb.pack_end(&keep);
-        let v = Rc::new(StudiesView { ctx: ctx.clone(), root, stack, list, me: Default::default() });
+        let outer = gtk::Stack::new();
+        outer.add_named(&root, Some("all"));
+        let o = outer.downgrade();
+        let c = ctx.clone();
+        let notes = crate::study_notes::Page::new(ctx, move || {
+            if let Some(o) = o.upgrade() {
+                o.set_visible_child_name("all");
+                c.refresh_one("studies");
+            }
+        });
+        outer.add_named(&notes.root, Some("notes"));
+        let v = Rc::new(StudiesView { ctx: ctx.clone(), outer, root, notes, stack, list, me: Default::default() });
         *v.me.borrow_mut() = Rc::downgrade(&v);
         for b in [&keep, &keep_empty] {
             let c = ctx.clone();
             b.connect_clicked(move |_| c.keep_study());
         }
+        let w = Rc::downgrade(&v);
+        ctx.set_study_note(move |study, new| {
+            if let Some(v) = w.upgrade() {
+                v.outer.set_visible_child_name("notes");
+                v.notes.show(study, new);
+            }
+        });
         v.fill();
         v
     }
@@ -108,6 +129,12 @@ impl StudiesView {
         chips.extend(s.summary(&|n| self.ctx.short_name(n)).split(" · ").skip(1).map(|r| (r.to_string(), "study-resource")));
         text.append(&studies::chip_rows(&chips, 7));
         card.append(&text);
+        let notes = gtk::Button::with_label(&crate::i18n::t("Notes"));
+        notes.set_valign(gtk::Align::Center);
+        notes.set_widget_name("study-notes-open");
+        let (c, n) = (self.ctx.clone(), s.name.clone());
+        notes.connect_clicked(move |_| c.study_note(&n, false));
+        card.append(&notes);
         let open = gtk::Button::with_label(&crate::i18n::t("Open"));
         open.set_valign(gtk::Align::Center);
         if first {
@@ -247,10 +274,18 @@ impl Section for StudiesView {
         "view-paged-symbolic"
     }
     fn widget(&self) -> gtk::Widget {
-        self.root.clone().upcast()
+        self.outer.clone().upcast()
     }
     fn shown(&self) {
+        // from the sidebar it's the list; a study's notes are asked for after
+        self.outer.set_visible_child_name("all");
         self.refill();
+    }
+    fn keep(&self) {
+        self.notes.keep();
+    }
+    fn set_narrow(&self, on: bool) {
+        self.notes.set_narrow(on);
     }
     fn refresh(&self) {
         self.refill();

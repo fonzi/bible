@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **The welcome offers a tour**: the basics in five steps, or every page in
+  turn. It starts once you're set up, and you can leave it at any step.
+- **Each page says what it's for the first time you open it**, and shows you
+  around if you like. Guide Me, in the menu, goes around the page you're on.
+  One switch in Preferences, Feature tips, turns them all off.
 - **More versions side by side.** Up to six at once: each column has its own
   picker and a cross, and the plus adds one more. They can also stand one under
   another, as they do by themselves when there's little room. "Mark what
@@ -133,6 +138,33 @@
 - The verse map's columns name every book and every part without running
   together, and each part stands on its own light square.
 - The family tree begins at God, with no empty space before him.
+- **Eight new drawings**, beside the seven: Who's with Whom, The Way Between two
+  passages, What It Points Back To, Word Neighbours, Word River, Through Time,
+  On the Map, and What the Fathers Quoted. All are counted from the text, the
+  cross-references and the volumes you have.
+- **Notes on more than a verse.** A plus starts a note on this verse, more verses,
+  the chapter, the whole book or your study, as many as you like on each. From
+  and To, or dragging the line beside the text, changes what it's about. It shows
+  beside every verse it's on, and notes brought over from other apps stay on all
+  of what they were on.
+- **A study has notes of its own**, listed with your notes on its chapters.
+- **Print your notes, or save them as a PDF**: one, a study's, or everything on a
+  book, with the verses, highlights and larger type if you like.
+- **Search your notes** on the Notes page, and see them among Search's results.
+- **Two copies of the same notes** are compared on a page of their own, showing
+  only what differs. Keep either or both; nothing is lost.
+- **Everything in one folder**, Bible Notes: your notes, settings and downloads.
+  It's moved there at the first open, copied and checked before anything old
+  goes, and 0.25 still works beside it. Copy the folder to a USB stick or another
+  computer and the welcome brings it in; or save it all to one file (Preferences,
+  Notes). Bibles and books stay in `.sword`, which other apps share.
+- If the folder is on a drive that isn't plugged in, Bible says so and waits.
+- **The same on your other computers.** Share the notes folder with Syncthing,
+  Nextcloud or any program that keeps a folder alike: your bookmarks, reading
+  plan and where you were reading travel in it, beside the notes and the studies.
+  Today offers the passage you reached elsewhere. Nothing goes through us.
+- Going from one drawing to another no longer turns the panel away from what the
+  new one is.
 
 ## 0.25.0
 

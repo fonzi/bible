@@ -91,7 +91,7 @@ fn check_package(file: &std::path::Path, sum: &str) -> Result<(), String> {
 /// Download the package, check it, and install it with the system password
 /// prompt.
 fn install(url: &str, sum: &str) -> Result<(), String> {
-    let dir = dirs::cache_dir().unwrap_or_else(std::env::temp_dir).join("bible-app/update");
+    let dir = crate::folder::cache().join("update");
     let _ = std::fs::create_dir_all(&dir);
     let file = dir.join(url.rsplit('/').next().unwrap_or("bible-app.deb"));
     bible_sword::install::download_file(url, &file, &mut |_, _| {}).map_err(|e| format!("download failed: {e}"))?;
@@ -207,7 +207,7 @@ fn show_offer(ctx: &Rc<Ctx>, banner: &adw::Banner, r: Release, can_install: bool
 }
 
 /// Start the newly installed app and close this one.
-fn restart() {
+pub fn restart() {
     if let Ok(exe) = std::env::current_exe() {
         let exe = std::path::PathBuf::from(exe.to_string_lossy().trim_end_matches(" (deleted)"));
         let _ = std::process::Command::new(exe).spawn();

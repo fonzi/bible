@@ -370,6 +370,7 @@ pub fn build(app: &adw::Application, present: bool) -> Rc<Ctx> {
         fasting::FastingView::new(&ctx),
         crossrefs::CrossRefs::new(&ctx),
         versemap::VerseMap::new(&ctx),
+        crate::drawings::Drawings::new(&ctx),
         fathers::FathersView::new(&ctx),
     ];
     for s in &sections {
@@ -457,7 +458,11 @@ pub fn build(app: &adw::Application, present: bool) -> Rc<Ctx> {
         main.append(&test_mode_banner());
     }
     stack.set_vexpand(true);
-    main.append(&stack);
+    // the first time on a page: what it's for, in its corner
+    let over = gtk::Overlay::new();
+    over.set_child(Some(&stack));
+    crate::tour::greets(&ctx, &stack, &over);
+    main.append(&over);
     let toasts = adw::ToastOverlay::new();
     toasts.set_child(Some(&main));
     let _ = ctx.toasts.set(toasts.clone());
@@ -491,7 +496,7 @@ pub fn build(app: &adw::Application, present: bool) -> Rc<Ctx> {
     let bp = adw::Breakpoint::new(adw::BreakpointCondition::parse("max-width: 860sp").unwrap());
     for b in [&less, &bp] {
         let secs = sections.clone();
-        let wide = move |on: bool| secs.iter().filter(|s| ["today", "crossrefs", "versemap"].contains(&s.id())).for_each(|s| s.set_narrow(on));
+        let wide = move |on: bool| secs.iter().filter(|s| ["today", "connections", "crossrefs", "versemap", "drawing"].contains(&s.id())).for_each(|s| s.set_narrow(on));
         let w = wide.clone();
         b.connect_apply(move |_| w(true));
         b.connect_unapply(move |_| wide(false));

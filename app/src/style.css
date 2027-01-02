@@ -264,6 +264,39 @@ button.drawing-card:hover { background: mix(@card_bg_color, currentColor, 0.05);
 .drawing-says { font-size: 1.08em; }
 .drawing-zoom > button { background: @card_bg_color; box-shadow: 0 0 0 1px alpha(currentColor, 0.14); min-height: 32px; }
 /* each group of drawings on a light square of its own: the divisions show without reading ("add smaller lighter gray squares organizing") */
-.drawing-group { background: alpha(currentColor, 0.06); border-radius: 16px; padding: 12px; }
+.drawing-group { background: alpha(currentColor, 0.06); border-radius: 16px; padding: 10px 8px; }
 popover .drawing-group { border-radius: 10px; padding: 8px 4px; }
 .theme-letters button { min-width: 0; min-height: 0; padding: 3px 0; font-size: 0.85em; }
+/* the first time on a page: what it's for */
+.page-card { padding: 16px 18px; box-shadow: 0 0 0 1px alpha(black, .12), 0 6px 24px alpha(black, .24); background: @popover_bg_color; }
+
+/* notes: a card each, the one you're writing in with the accent round it */
+.note-card { padding: 12px; }
+.note-now { box-shadow: 0 0 0 2px @accent_bg_color; }
+.note-card .note-editor, .note-card .note-editor text { background: none; }
+button.note-pill { border-radius: 999px; padding: 4px 14px; min-height: 26px; color: @accent_color; background-color: alpha(@accent_bg_color, 0.14); }
+button.note-pill:hover { background-color: alpha(@accent_bg_color, 0.24); }
+button.note-pill:disabled { background: none; padding-left: 0; color: inherit; }
+.note-range { background-color: alpha(currentColor, 0.06); border-radius: 10px; padding: 12px; }
+.print-desk { background-color: alpha(currentColor, 0.12); }
+button.note-way { padding: 6px 10px; }
+.note-plus > button { border-radius: 999px; min-width: 28px; min-height: 28px; padding: 0; background-color: @accent_bg_color; color: @accent_fg_color; }
+/* the verses a passage's note is on: one line beside them all */
+.verses > row.noted { box-shadow: inset 3px 0 alpha(@accent_bg_color, 0.55); border-radius: 0; }
+.verses > row.noted-now { box-shadow: inset 4px 0 @accent_bg_color; }
+/* its ends, to drag */
+.verses > row.noted-from { background-image: radial-gradient(circle at 7px 7px, @accent_bg_color 6px, transparent 7px); }
+.verses > row.noted-to { background-image: radial-gradient(circle at 7px calc(100% - 7px), @accent_bg_color 6px, transparent 7px); }
+.verses > row.noted-from.noted-to { background-image: radial-gradient(circle at 7px 7px, @accent_bg_color 6px, transparent 7px), radial-gradient(circle at 7px calc(100% - 7px), @accent_bg_color 6px, transparent 7px); }
+
+/* the steps of the move into one folder */
+.step-mark { min-width: 20px; min-height: 20px; border-radius: 11px; border: 1px solid alpha(currentColor, 0.55); }
+.step-mark.now { border: 3px solid @accent_color; min-width: 16px; min-height: 16px; }
+.step-mark.done { background-color: @accent_bg_color; color: @accent_fg_color; border-color: @accent_bg_color; }
+.warning-bar.upgrade-tip { margin: 0; padding: 16px 18px; font-size: 1em; }
+/* beside the newer drawings: what's in them, a row each, and the verses */
+button.drawing-row { padding: 6px 10px; font-weight: normal; }
+button.drawing-verse { padding: 4px 0; min-height: 0; }
+/* The Way Between: a card for each verse, the two ends marked */
+button.way-card { padding: 14px 16px; }
+button.way-card.way-end { box-shadow: 0 0 0 2px @accent_color; }

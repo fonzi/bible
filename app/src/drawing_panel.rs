@@ -122,6 +122,83 @@ pub const GUIDES: &[Guide] = &[
         ],
         acts: &[("Click", "a book, to see only its curves. Click it again to see them all"), ("Scroll", "to zoom")],
     },
+    Guide {
+        id: "between",
+        says: "The shortest way from one passage to another, a cross-reference at a time.",
+        key: &[
+            Sign("step", "Each arrow is a cross-reference between the two verses beside it"),
+            Words("Only the links that at least five people agree on. Where two ways are as short, it’s the one most agree on"),
+        ],
+        acts: &[("Choose", "the passages to begin from and go to"), ("Click", "a verse, to read it"), ("Find Another Way", "for one that shares no link with this")],
+    },
+    Guide {
+        id: "back",
+        says: "A New Testament chapter, and the Old Testament verses it quotes or has in mind.",
+        key: &[
+            Sign("split", "On the left the chapter’s verses, on the right what they point back to"),
+            Sign("widths", "A thicker line is one more people agree on"),
+        ],
+        acts: &[("Click", "a verse, to open it"), ("Find", "another chapter")],
+    },
+    Guide {
+        id: "people",
+        says: "Someone in the middle, and round them the people named in the same verses.",
+        key: &[
+            Sign("spoke", "A line joins two people named in the same verses. Thicker is more verses"),
+            Sign("number", "The number is how many verses"),
+            Sign("faint", "Grey lines: these people with each other"),
+        ],
+        acts: &[("Click", "someone, to see the verses"), ("Find", "someone else, to put them in the middle")],
+    },
+    Guide {
+        id: "places",
+        says: "A place, and those named in the verses that answer the verses naming it.",
+        key: &[
+            Sign("bow", "A line joins two places. Thicker is more cross-references from a verse naming one to a verse naming the other"),
+            Sign("faint", "Grey: these places with each other"),
+        ],
+        acts: &[("Click", "a place, for the verses"), ("Find", "another, to start from it"), ("Scroll", "to zoom"), ("Drag", "to move")],
+    },
+    Guide {
+        id: "time",
+        says: "The books of the Bible where their years are, and how one is joined to the others.",
+        key: &[
+            Sign("span", "An arch joins two books, each at the middle of its years. Thicker is more cross-references"),
+            Sign("years", "The coloured bar is the years, one colour for each age"),
+            Sign("faint", "Grey: the strongest between the other books"),
+            Words("Books with no dates aren’t shown"),
+        ],
+        acts: &[("Click", "an arch or its end, for the verses it joins"), ("Find", "another book")],
+    },
+    Guide {
+        id: "quoted",
+        says: "Which chapters the early church’s writers quote, counted in the volumes you’ve downloaded.",
+        key: &[
+            Sign("block", "A block is a chapter, a row a few books"),
+            Sign("shades", "From seldom to often: darker, or by night brighter, is quoted more"),
+            Words("A chapter with no colour isn’t quoted in them"),
+        ],
+        acts: &[("Click", "a chapter, for who quotes it, and to open their page"), ("Find", "a father, for his volume alone")],
+    },
+    Guide {
+        id: "river",
+        says: "A few great words, and how much there is of each from book to book.",
+        key: &[
+            Sign("band", "Wider is more of the word for the book’s length: for each thousand verses, evened out with the books beside it"),
+            Words("It’s the Hebrew or Greek word that’s counted, however your Bible puts it"),
+        ],
+        acts: &[("Click", "a word, for the books that have it most"), ("Tick", "the words to show")],
+    },
+    Guide {
+        id: "near",
+        says: "A word in the middle, and round it the words found in the same verses more often than chance would have them there.",
+        key: &[
+            Sign("tie", "Nearer the middle is a stronger tie"),
+            Sign("sizes", "A larger word and a thicker line: more verses with both"),
+            Words("Words common everywhere are left out"),
+        ],
+        acts: &[("Click", "a word, to see the verses"), ("Find", "another word, to put it in the middle")],
+    },
 ];
 
 pub fn guide(id: &str) -> Option<&'static Guide> {
@@ -251,6 +328,13 @@ impl Panel {
             w.set_max_width_chars(24);
             w.set_hexpand(true);
             self.acts.attach(&w, 1, i as i32, 1, 1);
+        }
+    }
+
+    /// Nothing to change: no heading over nothing.
+    pub fn changes(&self) {
+        if let Some(part) = self.change.parent() {
+            part.set_visible(self.change.first_child().is_some());
         }
     }
 

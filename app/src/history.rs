@@ -14,9 +14,7 @@ pub struct Article {
 }
 
 fn path() -> PathBuf {
-    dirs::data_dir()
-        .unwrap_or_else(std::env::temp_dir)
-        .join("bible-app/history.json")
+    crate::folder::history()
 }
 
 /// The key an event is saved under: its date and year.

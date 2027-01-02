@@ -77,7 +77,7 @@ impl Study {
 
 /// The folder the studies live in.
 pub fn dir(notes_dir: &Path) -> PathBuf {
-    notes_dir.join("Studies")
+    crate::folder::studies(notes_dir)
 }
 
 /// The study a file holds, if it's one.
@@ -103,6 +103,30 @@ fn path(notes_dir: &Path, name: &str) -> PathBuf {
     let base = bible_import::write::file_name(name);
     let free = |n: String| Some(dir(notes_dir).join(format!("{n}.json"))).filter(|p| !p.exists());
     free(base.clone()).or_else(|| (2..).find_map(|i| free(format!("{base} ({i})")))).expect("a free name")
+}
+
+/// The folder of a study's own notes, beside its file and named as that is.
+/// None if there's no such study.
+pub fn folder(notes_dir: &Path, name: &str) -> Option<PathBuf> {
+    files(notes_dir).into_iter().find(|(_, s)| s.name == name).map(|(p, _)| p.with_extension(""))
+}
+
+/// Moves a study's notes to its new name's folder; into what's there already,
+/// if there's one of that name.
+fn move_folder(from: &Path, to: &Path) -> std::io::Result<()> {
+    if !from.is_dir() || from == to {
+        return Ok(());
+    }
+    if !to.exists() {
+        return std::fs::rename(from, to);
+    }
+    for e in std::fs::read_dir(from)?.flatten() {
+        let p = e.path();
+        let (stem, ext) = (p.file_stem().unwrap_or_default().to_string_lossy().into_owned(), p.extension().map(|x| format!(".{}", x.to_string_lossy())).unwrap_or_default());
+        let free = (1..).map(|i| to.join(if i == 1 { format!("{stem}{ext}") } else { format!("{stem} {i}{ext}") })).find(|x| !x.exists());
+        std::fs::rename(&p, free.expect("a free name"))?;
+    }
+    std::fs::remove_dir(from)
 }
 
 /// Every study, the most recently opened first.
@@ -149,12 +173,17 @@ pub fn rename(notes_dir: &Path, old: &str, new: &str) -> std::io::Result<bool> {
     let was = path(notes_dir, old);
     s.name = new.to_string();
     // under its new name first: if that fails, the old one is still there
-    save(notes_dir, &s)?;
+    let now = save(notes_dir, &s)?;
+    if let Err(e) = move_folder(&was.with_extension(""), &now.with_extension("")) {
+        let _ = std::fs::remove_file(now);
+        return Err(e);
+    }
     std::fs::remove_file(was)?;
     Ok(true)
 }
 
-/// Removes a study's file. Its tabs' notes are the notes folder's, and stay.
+/// Removes a study's file. Its tabs' notes are the notes folder's, and stay;
+/// so do its own, in their folder.
 pub fn remove(notes_dir: &Path, name: &str) -> std::io::Result<()> {
     let Some((p, _)) = files(notes_dir).into_iter().find(|(_, s)| s.name == name) else { return Ok(()) };
     match std::fs::remove_file(p) {

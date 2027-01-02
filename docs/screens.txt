@@ -5,14 +5,20 @@
 # golden picture is in neither. scripts/flow.py draws the board from this.
 Install | open Bible for the first time | -
   Welcome: your first Bible | first open | welcome
+    Your Bible Notes folder | I already have a Bible Notes folder… | welcome-folder
+  Moving everything into one folder | first open after an upgrade | upgrade-moving
+    Everything is in one folder | when it’s done | upgrade-done
+    Not moved yet | if it can’t be | upgrade-not
+  The folder isn’t there | a drive that’s not plugged in | upgrade-gone
     Another Bible or language | Another Bible or language… | welcome-bibles
     Bring notes from another app: find | I’m coming from another Bible app… | import-find
       A safe copy | Continue | import-copy
         What was found | Make the Copy | import-review
           Notes are here | Bring It Over | import-done
     A daily devotional | Use the King James Version | welcome-devotional
-      Make it yours | Continue, or Skip | welcome-other
-        You’re all set | Continue | welcome-ready
+      How do you want to start? | Continue, or Skip | welcome-how
+        Make it yours | Continue, or Skip | welcome-other
+          You’re all set | Continue | welcome-ready
   Today | Start Reading, or the sidebar | today
     Church history article | Read | today-article
     Fasting calendar | the fasting card | fasting
@@ -36,6 +42,10 @@ Install | open Bible for the first time | -
     Side panel: commentary | the panel, Commentary | panel-commentary
     Side panel: notes | Notes | panel-notes
       A verse with a note | a verse with the pencil beside it | panel-note-written
+      A new note on… | the plus | notes-plus
+      A passage’s and the chapter’s | a verse in the passage | notes-more
+      What a note is on: from and to | its name | notes-range
+      Print Notes | the printer | notes-print
     Side panel: cross-references | Cross-references | panel-xrefs
     Side panel: church fathers | Church fathers | panel-fathers
     Listen | the headphones | player
@@ -58,6 +68,8 @@ Install | open Bible for the first time | -
     A story | a story | children-story
   Timeline | the sidebar | timeline
   Map | the sidebar | map
+    The first time: what the page is for | the first time on a page | map-guide
+      A step of its guide | Show Me Around, or Guide Me | map-guide-step
     The way back to your chapter, on every page | from the Bible | way-back
     Follow someone: find | Follow Someone | map-find
       Following Paul | a name | map-paul
@@ -78,16 +90,30 @@ Install | open Bible for the first time | -
       With a word shown | type and press Enter | links-rivers-word
     Hive | Hive | links-hive
       With a word shown | type and press Enter | links-hive-word
+    The Way Between | The Way Between | drawing-between
+    What It Points Back To | What It Points Back To | drawing-back
+    Who’s with Whom | Who’s with Whom | drawing-people
+      Someone picked | a name, in the drawing or the list | drawing-people-picked
+    On the Map | On the Map | drawing-places
+    Through Time | Through Time | drawing-time
+    What the Fathers Quoted | What the Fathers Quoted | drawing-quoted
+      None downloaded yet | What the Fathers Quoted | drawing-quoted-none
+    Word River | Word River | drawing-river
+    Word Neighbours | Word Neighbours | drawing-near
+      A word picked | a word, in the drawing or the list | drawing-near-picked
   Search | the sidebar, or Ctrl+F | search
     Results | type and press Enter | search-results
     Nothing found | type and press Enter | search-none
+    In your notes too | type and press Enter | search-notes
   Studies | the sidebar | studies-some
     None yet | the sidebar | studies
     Remove a study? | ⋮, Remove Study… | study-remove
+    A study’s notes | Notes | study-notes
   Notes and highlights | the sidebar | notes-some
     None yet | the sidebar | notes
     A chapter’s notes, as text | the pencil | notes-edit
     A note of its own, brought over | the note, in the list | notes-own
+    Notes on more than a verse | a chapter | notes-kinds
     Two copies of a note | Look at Both | sync-both
   Bookmarks | the sidebar | bookmarks-some
     None yet | the sidebar | bookmarks
@@ -118,3 +144,4 @@ Install | open Bible for the first time | -
 same: bible-marked bible-psalm beside-marks narrow wide-1920 map-narrow today-easter today-advent
 same: friend-lamb friend-dove friend-donkey friend-lion friend-fish
 same: es-*
+same: sync-today sync-prefs

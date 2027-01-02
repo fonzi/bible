@@ -495,6 +495,10 @@ once its test is in the app's own suite.
 | 456 | Verse map, in columns: “Acts” and “Letters” ran together, and short books’ names stuck out at the top | owner | low |
 | 457 | Empty space before God on the family tree | owner | low |
 | 458 | A word searched before the cross-references had loaded showed no lines | the pictures of every screen | medium |
+| 459 | Just Reading hid most of the sidebar: nothing is hidden from people; the welcome offers a tour instead | owner | high |
+| 460 | A step of Guide Me low on the page ran off the window's edge | the pictures of every screen | medium |
+| 461 | With a verse picked, another drawing's panel opened on the pick, not on what the drawing is | found while building the new drawings | low |
+| 462 | Judah still counted on verses that say “Jews” or “David” | found while building “Who’s with Whom” | medium |
 
 ## Open
 

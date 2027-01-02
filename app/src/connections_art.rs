@@ -223,13 +223,29 @@ fn draw(id: &str, cr: &Context) {
 }
 
 /// What `sign` draws.
-#[cfg(test)]
-pub const SIGNS: &[&str] = &["arc", "bars", "chord", "edge", "dot", "diagonal", "cluster", "ring", "rings", "band", "tall", "arms", "row", "curve", "page", "marked", "thread"];
+pub const SIGNS: &[&str] = &["arc", "bars", "chord", "edge", "dot", "diagonal", "cluster", "ring", "rings", "band", "tall", "arms", "row", "curve", "page", "marked", "thread", "spoke", "number", "faint", "step", "split", "widths", "tie", "sizes", "span", "years", "bow", "block", "shades"];
 
 /// A line of a drawing's key: the mark itself, small, before its meaning.
 pub fn sign(id: &'static str) -> gtk::DrawingArea {
     let a = gtk::DrawingArea::builder().content_width(44).content_height(24).valign(gtk::Align::Center).build();
     a.set_draw_func(move |_, cr, _, _| mark(id, cr));
+    a
+}
+
+/// A theme's colour as the newer drawings have it on the page.
+fn own(i: usize) -> Rgb {
+    let page = if gtk::is_initialized_main_thread() && adw::StyleManager::default().is_dark() { 0.14 } else { 0.98 };
+    crate::colours::seen(theme(i), (page, page, page))
+}
+
+/// A small square of one of the themes' colours, before its name.
+pub fn swatch(i: usize) -> gtk::DrawingArea {
+    let a = gtk::DrawingArea::builder().content_width(14).content_height(14).valign(gtk::Align::Center).build();
+    a.set_draw_func(move |_, cr, w, h| {
+        cr.rectangle(0.0, 0.0, w as f64, h as f64);
+        set(cr, own(i), 1.0);
+        let _ = cr.fill();
+    });
     a
 }
 
@@ -357,6 +373,94 @@ fn mark(id: &str, cr: &Context) {
                 set(cr, part("Law"), 0.3);
             }
             let _ = cr.fill();
+        }
+        "block" | "shades" => {
+            let shades = if id == "block" { [0.4, 1.0, 0.2, 0.7, 0.4] } else { [0.15, 0.3, 0.5, 0.75, 1.0] };
+            for (i, a) in shades.iter().enumerate() {
+                cr.rectangle(2.0 + i as f64 * 8.0, 5.0, if id == "block" { 7.0 } else { 8.0 }, 14.0);
+                set(cr, own(0), *a);
+                let _ = cr.fill();
+            }
+        }
+        "bow" => {
+            cr.move_to(6.0, 18.0);
+            cr.curve_to(14.0, 4.0, 28.0, 4.0, 38.0, 14.0);
+            line(cr, own(0), 0.8, 3.5);
+            dot(cr, 6.0, 18.0, 4.0, own(0));
+            dot(cr, 38.0, 14.0, 4.0, GREY);
+        }
+        "span" => {
+            arch(cr, 6.0, 38.0, 20.0);
+            line(cr, own(0), 0.8, 3.0);
+            dot(cr, 6.0, 20.0, 4.0, own(0));
+            dot(cr, 38.0, 20.0, 3.0, own(0));
+        }
+        "years" => {
+            for (i, x) in [2.0, 16.0, 30.0].iter().enumerate() {
+                cr.rectangle(*x, 7.0, 14.0, 10.0);
+                set(cr, crate::colours::eras()[i], 1.0);
+                let _ = cr.fill();
+            }
+        }
+        "step" => {
+            for x in [4.0, 30.0] {
+                cr.rectangle(x, 5.0, 10.0, 14.0);
+            }
+            line(cr, GREY, 1.0, 2.0);
+            cr.move_to(17.0, 12.0);
+            cr.line_to(26.0, 12.0);
+            cr.move_to(22.5, 8.5);
+            cr.line_to(26.0, 12.0);
+            cr.line_to(22.5, 15.5);
+            line(cr, GREY, 1.0, 2.0);
+        }
+        "split" => {
+            for z in [4.0, 12.0, 20.0] {
+                curve(cr, (8.0, 12.0), (38.0, z));
+                line(cr, own(0), 0.8, 2.0);
+            }
+            dot(cr, 7.0, 12.0, 4.0, own(0));
+        }
+        "widths" => {
+            for (y, w) in [(7.0, 1.5), (16.0, 5.0)] {
+                cr.move_to(4.0, y);
+                cr.line_to(40.0, y);
+                line(cr, own(0), 0.8, w);
+            }
+        }
+        "tie" | "sizes" => {
+            let far = if id == "tie" { [(22.0, 3.5, 1.8), (41.0, 3.5, 1.8)] } else { [(24.0, 5.5, 4.0), (39.0, 2.5, 1.2)] };
+            cr.move_to(8.0, 12.0);
+            cr.line_to(far[1].0, 12.0);
+            line(cr, own(2), 0.7, far[1].2);
+            cr.move_to(8.0, 12.0);
+            cr.line_to(far[0].0, 12.0);
+            line(cr, own(2), 0.7, far[0].2);
+            dot(cr, 7.0, 12.0, 6.5, own(2));
+            for (x, r, _) in far {
+                dot(cr, x, 12.0, r, own(2));
+            }
+        }
+        "spoke" => {
+            cr.move_to(10.0, 12.0);
+            cr.line_to(36.0, 12.0);
+            line(cr, own(3), 0.8, 4.0);
+            dot(cr, 10.0, 12.0, 7.5, own(3));
+            dot(cr, 37.0, 12.0, 4.0, own(3));
+        }
+        "number" => {
+            ring(9.5, 2.5, own(3));
+            for y in [9.0, 15.0] {
+                cr.move_to(18.5, y);
+                cr.line_to(25.5, y);
+            }
+            line(cr, GREY, 1.0, 2.0);
+        }
+        "faint" => {
+            for (z, w) in [(6.0, 1.2), (18.0, 3.0)] {
+                curve(cr, (4.0, 12.0), (40.0, z));
+                line(cr, GREY, 0.7, w);
+            }
         }
         "thread" => {
             curve(cr, (8.0, 5.0), (36.0, 19.0));

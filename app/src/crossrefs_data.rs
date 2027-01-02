@@ -33,7 +33,7 @@ pub(crate) fn chapters(m: &Module) -> Vec<(String, u16, u16)> {
 }
 
 pub(crate) fn cache_dir() -> PathBuf {
-    dirs::cache_dir().unwrap_or_else(std::env::temp_dir).join("bible-app/crossrefs")
+    crate::folder::cache().join("crossrefs")
 }
 
 /// The saved links for one Bible, keyed by its name and version, so an

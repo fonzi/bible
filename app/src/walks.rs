@@ -527,7 +527,7 @@ fn every_page_is_in_shape() {
     gtk_test(|| {
         for width in [1280, 700] {
             let Some(w) = Walk::start(&format!("shape{width}"), width) else { return };
-            for id in ["today", "bible", "connections", "crossrefs", "versemap", "library", "books", "studies", "notes", "timeline", "fasting", "search", "bookmarks", "plans", "wordstudy", "journey"] {
+            for id in ["today", "bible", "connections", "crossrefs", "versemap", "drawing", "library", "books", "studies", "notes", "timeline", "fasting", "search", "bookmarks", "plans", "wordstudy", "journey"] {
                 w.ctx.go(id);
                 w.look(&format!("{width} {id}"));
             }
@@ -770,8 +770,10 @@ fn each_drawing_says_what_it_is_and_leads_back_to_connections() {
             wait(200);
             named(&format!("drawing-{}", d.id)).and_downcast::<gtk::Button>().unwrap_or_else(|| panic!("no card for {}", d.id)).emit_clicked();
             wait(500);
-            w.look(d.id);
             let g = crate::drawing_panel::guide(d.id).unwrap();
+            // (the first has every link to place, on a machine busy with others)
+            w.until(|_| named("drawing-says").is_some_and(|l| l.downcast::<gtk::Label>().is_ok_and(|l| l.text() == g.says)) && named("zoom-buttons").is_some() == g.acts.iter().any(|a| a.0 == "Scroll"));
+            w.look(d.id);
             let says = named("drawing-says").and_downcast::<gtk::Label>().unwrap_or_else(|| panic!("{}: its panel isn't open", d.id));
             assert_eq!(says.text(), g.says);
             let scrolls = g.acts.iter().any(|a| a.0 == "Scroll");
@@ -1685,4 +1687,543 @@ fn press_key(w: &Walk, key: gtk::gdk::Key) {
         }
         at = x.parent();
     }
+}
+
+/// The plus: a note on more verses, moved by its steppers, its line's ends and
+/// Whole Chapter, and read beside each of its verses.
+#[test]
+fn a_note_on_more_than_a_verse_from_the_plus_to_the_file() {
+    use bible_core::notes::About;
+    gtk_test(|| {
+        let Some(w) = Walk::start("passagenote", 1280) else { return };
+        w.ctx.open_with.set(Some("notes"));
+        w.ctx.open_ref(&Ref::new("John", 3, 16));
+        wait(500);
+        let click = |n: &str| {
+            descendants(&w.page()).into_iter().filter(|x| x.widget_name() == n && x.is_mapped()).find_map(|x| x.downcast::<gtk::Button>().ok()).unwrap_or_else(|| panic!("no “{n}”")).emit_clicked();
+            wait(300);
+        };
+        let plus = |n: &str| {
+            let b = descendants(&w.page()).into_iter().filter(|x| x.widget_name() == "note-plus" && x.is_mapped()).find_map(|x| x.downcast::<gtk::MenuButton>().ok()).unwrap();
+            b.popup();
+            wait(200);
+            click(n);
+        };
+        let editor = || descendants(&w.page()).into_iter().find(|x| x.has_css_class("note-editor")).and_downcast::<gtk::TextView>().unwrap();
+        let marked = |class: &str| -> Vec<String> { descendants(&w.page()).into_iter().filter(|x| x.has_css_class(class) && x.has_css_class("verse-row")).map(|x| x.widget_name().to_string()).collect() };
+        plus("new-on-verses");
+        w.look("a new note on more verses");
+        assert_eq!(marked("noted-now"), ["16", "17"]);
+        editor().buffer().set_text("the gift, and why");
+        wait(1000);
+        let of = |a, b| w.ctx.notes().load("John", 3).of(About::Verses(a, b)).iter().map(|t| t.to_string()).collect::<Vec<_>>();
+        assert_eq!(of(16, 17), ["the gift, and why"]);
+        w.press("To: a verse later");
+        assert_eq!((of(16, 17).len(), of(16, 18).len()), (0, 1), "moved, not copied");
+        // its lower end dragged two verses down, and its upper end one up
+        let list = descendants(&w.page()).into_iter().find(|x| x.has_css_class("verse-row")).and_then(|r| r.parent()).unwrap();
+        let ctls = list.observe_controllers();
+        let drag = (0..ctls.n_items()).filter_map(|i| ctls.item(i).and_downcast::<gtk::GestureDrag>()).find(|g| g.name().as_deref() == Some("note-ends")).unwrap();
+        let row = |v: &str| descendants(&list).into_iter().find(|x| x.widget_name() == v && x.has_css_class("verse-row")).unwrap().compute_bounds(&list).unwrap();
+        let pull = |from: f32, to: f32| {
+            drag.emit_by_name::<()>("drag-begin", &[&5f64, &(from as f64)]);
+            drag.emit_by_name::<()>("drag-update", &[&0f64, &((to - from) as f64)]);
+            drag.emit_by_name::<()>("drag-end", &[&0f64, &((to - from) as f64)]);
+            wait(300);
+        };
+        pull(row("18").y() + row("18").height() - 4.0, row("20").y() + 10.0);
+        assert_eq!(of(16, 20), ["the gift, and why"]);
+        pull(row("16").y() + 4.0, row("15").y() + 10.0);
+        assert_eq!(of(15, 20).len(), 1);
+        assert_eq!((marked("noted-from"), marked("noted-to")), (vec!["15".to_string()], vec!["20".to_string()]));
+        // a press elsewhere moves nothing
+        pull(row("17").y() + 30.0, row("19").y());
+        assert_eq!(of(15, 20).len(), 1);
+        click("note-range-done");
+        assert_eq!(marked("noted").len(), 6);
+        // another verse of it: its own note to write, and this one under it
+        w.ctx.open_ref(&Ref::new("John", 3, 19));
+        wait(400);
+        assert_eq!(crate::note_format::all_text(&editor().buffer()), "");
+        let cards = w.named("note-cards");
+        assert!(has_text(&cards, "John 3:15–20") && has_text(&cards, "the gift, and why"), "{:?}", label_texts(&cards));
+        // typed beside it, it's the verse's: the passage's stays as it was
+        editor().buffer().set_text("on nineteen");
+        wait(1000);
+        let n = w.ctx.notes().load("John", 3);
+        assert_eq!((n.notes[&19].as_str(), n.of(About::Verses(15, 20)).len()), ("on nineteen", 1));
+        // a second on the verse, and one on the book
+        plus("new-on-verse");
+        editor().buffer().set_text("another on nineteen");
+        wait(1000);
+        assert_eq!(w.ctx.notes().load("John", 3).of(About::verse(19)), ["on nineteen", "another on nineteen"]);
+        plus("new-on-book");
+        editor().buffer().set_text("on all of it");
+        wait(1000);
+        assert_eq!(w.ctx.notes().load("John", 0).of(About::Book), ["on all of it"]);
+        w.look("four notes on a verse");
+        // that one is on the chapter after all: into the chapter's file
+        click("note-about");
+        w.press("Whole Chapter");
+        assert!(w.ctx.notes().load("John", 0).of(About::Book).is_empty());
+        assert_eq!(w.ctx.notes().load("John", 3).of(About::Chapter), ["on all of it"]);
+        // removed
+        let more = descendants(&w.page()).into_iter().filter(|x| x.widget_name() == "note-more" && x.is_mapped()).find_map(|x| x.downcast::<gtk::MenuButton>().ok()).unwrap();
+        more.popup();
+        wait(200);
+        click("note-remove");
+        assert!(w.ctx.notes().load("John", 3).of(About::Chapter).is_empty());
+        let undo = button(&w.root(), "Undo").expect("a way to have it back");
+        undo.emit_clicked();
+        wait(300);
+        assert_eq!(w.ctx.notes().load("John", 3).of(About::Chapter), ["on all of it"]);
+        // found on the Search page and the Notes page
+        w.ctx.go("search");
+        w.search("why gift");
+        w.until(|w| has_text(&w.page(), "Your note: John 3:15–20"));
+        w.look("a note among the results");
+        w.ctx.go("notes");
+        w.look("the Notes page");
+        w.end();
+    });
+}
+
+/// Half a screen: the new pages and the panel's notes keep their shape.
+#[test]
+fn notes_in_a_small_window() {
+    use bible_core::notes::About;
+    gtk_test(|| {
+        let Some(w) = Walk::start("notessmall", 700) else { return };
+        let d = w.ctx.config.borrow().notes_dir.clone();
+        let tab = crate::tabs::Tab { book: "John".into(), chapter: 3, bible: KJV.into(), ..Default::default() };
+        crate::studies::save(&d, &crate::studies::Study { name: "Born from above, and what follows from it".into(), colour: "#3584e4".into(), tabs: vec![tab], ..Default::default() }).unwrap();
+        w.ctx.notes().update("John", 3, |n| { n.add(About::Verses(14, 18), "lifted"); }).unwrap();
+        w.ctx.ask_note(&crate::note_about::Ask { at: crate::note_about::At::new("John", 3, About::Verses(14, 18), 0), new: false, range: true });
+        w.look("the panel's notes");
+        w.ctx.go("notes");
+        w.look("the Notes page");
+        w.ctx.study_note("Born from above, and what follows from it", true);
+        w.look("a study's notes");
+        let p = crate::note_print::open(&w.ctx, crate::note_print::From { study: Some("Born from above, and what follows from it".into()), book: Some("John".into()), note: None });
+        wait(600);
+        w.look("Print Notes");
+        p.close();
+        wait(500);
+        w.end();
+    });
+}
+
+/// A study's own notes, from the plus in the Bible to its page and the print.
+#[test]
+fn a_study_has_notes_of_its_own() {
+    gtk_test(|| {
+        let Some(w) = Walk::start("studynote", 1280) else { return };
+        let d = w.ctx.config.borrow().notes_dir.clone();
+        let tab = crate::tabs::Tab { book: "John".into(), chapter: 3, bible: KJV.into(), ..Default::default() };
+        crate::studies::save(&d, &crate::studies::Study { name: "Born from above".into(), colour: "#3584e4".into(), tabs: vec![tab], ..Default::default() }).unwrap();
+        w.ctx.notes().update("John", 3, |n| { n.add(bible_core::notes::About::Chapter, "by night"); }).unwrap();
+        w.ctx.config.borrow_mut().current_study = "Born from above".into();
+        w.ctx.open_with.set(Some("notes"));
+        w.ctx.open_ref(&Ref::new("John", 3, 3));
+        wait(400);
+        let named = |n: &str| descendants(&w.page()).into_iter().find(|x| x.widget_name() == n && x.is_mapped()).unwrap_or_else(|| panic!("no “{n}” in {:?}", label_texts(&w.page())));
+        named("note-plus").downcast::<gtk::MenuButton>().unwrap().popup();
+        wait(200);
+        named("new-on-study").downcast::<gtk::Button>().unwrap().emit_clicked();
+        wait(400);
+        w.look("a study's new note");
+        named("study-title").downcast::<gtk::Entry>().unwrap().set_text("Again, or from above?");
+        named("study-text").downcast::<gtk::TextView>().unwrap().buffer().set_text("See John 3:31");
+        // left at once: it's in its file all the same
+        w.side("Studies");
+        let f = d.join("Studies/Born from above/Again, or from above-.md");
+        assert_eq!(std::fs::read_to_string(&f).unwrap(), "# Again, or from above?\n\nSee [John 3:31](bible://John.3.31)\n");
+        w.press("Notes");
+        assert!(has_text(&w.page(), "Again, or from above?") && has_text(&w.page(), "John 3, whole chapter"));
+        w.look("a study's notes");
+        named("study-print").downcast::<gtk::Button>().unwrap().emit_clicked();
+        wait(600);
+        let dialog = descendants(&w.root()).into_iter().find_map(|x| x.downcast::<adw::Dialog>().ok().filter(|d| d.widget_name() == "print-notes")).expect("Print Notes");
+        assert!(has_text(dialog.upcast_ref(), "2 notes") && has_text(dialog.upcast_ref(), "Everything I’ve written on John"));
+        w.look("Print Notes");
+        dialog.close();
+        wait(500);
+        named("study-back").downcast::<gtk::Button>().unwrap().emit_clicked();
+        wait(300);
+        assert!(button(&w.page(), "Keep These Tabs as a Study").is_some(), "the list again");
+        w.end();
+    });
+}
+
+/// Two copies of notes, in a small window too, from the notice to the end.
+#[test]
+fn notes_changed_on_two_computers_are_settled_on_a_page() {
+    gtk_test(|| {
+        for width in [1280, 700] {
+            let Some(w) = Walk::start("twocopies", width) else { return };
+            let d = w.ctx.config.borrow().notes_dir.join("Bible/43 John");
+            std::fs::create_dir_all(&d).unwrap();
+            for c in 3..6 {
+                std::fs::write(d.join(format!("John 0{c}.md")), format!("## {c}:1\nfrom the desk\n\n## {c}:2\nthe same\n")).unwrap();
+                std::fs::write(d.join(format!("John 0{c} (1).md")), format!("## {c}:1\nfrom the laptop\n\n## {c}:2\nthe same\n")).unwrap();
+            }
+            w.ctx.go("notes");
+            wait(400);
+            w.press("Look at Both");
+            w.look(&format!("two copies at {width}"));
+            w.press("All from the Other");
+            w.press("Next: John 4");
+            assert!(has_text(&w.page(), "2 left of 3") && has_text(&w.page(), "Done: the other"));
+            w.press("Keep Both for All 2");
+            wait(300);
+            let (a, b) = (w.ctx.notes().load("John", 3), w.ctx.notes().load("John", 5));
+            assert_eq!((a.notes[&1].as_str(), b.notes[&1].as_str()), ("from the laptop", "from the desk\n\nfrom the laptop"));
+            assert!(crate::sync::copies(&w.ctx.config.borrow().notes_dir).is_empty());
+            assert!(!w.named("two-list").is_mapped(), "the notes again");
+            w.look(&format!("after them, at {width}"));
+            w.end();
+        }
+    });
+}
+
+/// The move into one folder, in its own window: the steps, what's said when it's
+/// done or can't be, and the way on. (The move itself: gather/profiles.rs.)
+#[test]
+fn the_pages_of_the_upgrade_are_in_shape_and_lead_on() {
+    gtk_test(|| {
+        let app = crate::testutil::app("org.test.upgrade");
+        for (which, says, buttons) in [
+            ("moving", "Nothing is deleted. If this stops halfway, it carries on next time.", vec![]),
+            ("done", "Everything is in one folder", vec!["Show the Folder", "Continue"]),
+            ("not", "Not moved yet: there isn’t enough room", vec!["Try Again", "Open Bible"]),
+            ("gone", "Your Bible Notes folder isn’t there", vec!["Choose the Folder…", "Start Without It", "Try Again"]),
+        ] {
+            for width in [1000, 700] {
+                let win = crate::upgrade::show(&app, which);
+                win.set_default_size(width, 720);
+                wait(400);
+                let root: gtk::Widget = win.clone().upcast();
+                assert!(has_text(&root, says), "{which}: {:?}", label_texts(&root));
+                let mut bad = vec![];
+                for _ in 0..10 {
+                    bad = crooked(&root);
+                    if bad.is_empty() {
+                        break;
+                    }
+                    wait(100);
+                }
+                assert!(bad.is_empty(), "{which} at {width}: {bad:?}");
+                for b in &buttons {
+                    assert!(button(&root, b).is_some_and(|b| b.is_mapped() && b.is_focusable()), "{which}: {b}");
+                }
+                if which == "done" {
+                    assert!(has_text(&root, "The colours are the rainbow again.") && has_text(&root, "Preferences, under Look"));
+                    button(&root, "Continue").unwrap().emit_clicked();
+                    wait(100);
+                    assert!(!win.is_visible(), "it goes");
+                }
+                win.destroy();
+            }
+        }
+    });
+}
+
+/// "I already have a Bible Notes folder", and the same things in Preferences.
+#[test]
+fn a_folder_from_another_computer_can_be_brought_from_the_first_page() {
+    gtk_test(|| {
+        let Some(w) = Walk::start("folder", 1280) else { return };
+        crate::welcome::show_welcome(&w.ctx);
+        wait(400);
+        let b = button(&w.root(), "I already have a Bible Notes folder…").expect("on the first page");
+        b.emit_clicked();
+        wait(600);
+        w.look("the folder's page");
+        for n in ["folder-copy", "folder-stay", "folder-file"] {
+            assert!(w.named(n).is_mapped(), "{n}");
+        }
+        // one on a stick, as another computer left it
+        let stick = std::env::temp_dir().join(format!("bible-walk-stick-{}", std::process::id()));
+        let there = crate::folder::Folder { root: stick.join("Bible Notes"), computer: "desk-1".into() };
+        let note = there.root.join("Bible/08 Ruth/Ruth 01.md");
+        for (p, t) in [(note, "---\nbook: Ruth\nchapter: 1\n---\n\n## 1:16\nwhither thou goest\n"), (there.mine().join("config.json"), r#"{"tradition": "Eastern", "defaults_version": 4, "bookmarks": [{"osis": "Ruth.1.16"}]}"#)] {
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, t).unwrap();
+        }
+        let said = Rc::new(std::cell::RefCell::new(None));
+        let s = said.clone();
+        crate::takeaway::bring(&w.ctx, there.root.clone(), true, move |r| *s.borrow_mut() = r);
+        w.until(|_| said.borrow().is_some());
+        let here = crate::folder::whole().unwrap();
+        assert!(here.root.join("Bible/08 Ruth/Ruth 01.md").exists());
+        assert!(w.ctx.config.borrow().is_bookmarked("Ruth.1.16") && w.ctx.config.borrow().tradition == "Eastern", "its settings too");
+        assert!(there.root.join("Bible/08 Ruth/Ruth 01.md").exists(), "and it stays as it was");
+        let _ = std::fs::remove_dir_all(stick);
+        assert!(w.bad.borrow().is_empty(), "{:?}", w.bad.borrow());
+    });
+}
+
+/// Everything the app writes as it's used goes in the folder: nothing in the
+/// places it had before 0.26, or anywhere else of the home folder.
+#[test]
+fn nothing_is_written_outside_the_folder() {
+    gtk_test(|| {
+        let c = ctx_with_books();
+        let root = crate::folder::whole().expect("a new install has the folder").root;
+        c.config.borrow_mut().notes_dir = root.clone();
+        c.save_config();
+        crate::log::init();
+        c.notes().update("John", 3, |n| {
+            n.notes.insert(16, "a note".into());
+        }).unwrap();
+        crate::studies::save(&root, &crate::studies::Study { name: "Outside?".into(), ..Default::default() }).unwrap();
+        crate::versemap_data::save_theme(&crate::versemap_data::OwnTheme { name: "Hope".into(), source: String::new(), refs: vec!["Rom.15.13".into()] }).unwrap();
+        crate::sounds::play(crate::sounds::SOUNDS[1].0);
+        crate::sounds::play("off");
+        crate::sync::run(&c);
+        crate::stories::put_samples();
+        for d in [crate::wiki::dir(), crate::fathers_data::dir(), bible_core::audio::root(), bible_step::data_dir(), crate::crossrefs_data::cache_dir(), crate::folder::import(), crate::folder::history(), crate::log::path()] {
+            assert!(d.starts_with(&root), "{}", d.display());
+        }
+        fn all(d: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+            for e in std::fs::read_dir(d).into_iter().flatten().flatten() {
+                if e.path().is_dir() && !e.path().is_symlink() { all(&e.path(), out) } else { out.push(e.path()) }
+            }
+        }
+        let home = crate::folder::home();
+        let mut out = vec![];
+        for d in [".config", ".local", ".cache"] {
+            all(&home.join(d), &mut out);
+        }
+        // (the desktop's own: fonts, the sound system)
+        out.retain(|p| p.to_string_lossy().trim_start_matches(&*home.to_string_lossy()).to_lowercase().contains("bible"));
+        assert!(out.is_empty(), "{out:?}");
+        assert!(crate::folder::settings().join("config.json").exists() && crate::log::path().exists());
+    });
+}
+
+impl Walk {
+    /// Opens one of the newer drawings and waits for it.
+    fn drawing(&self, id: &str) {
+        crate::connections::open(&self.ctx, id);
+        wait(100);
+        self.drawn();
+    }
+    /// What was asked for is worked out.
+    fn drawn(&self) {
+        wait(100);
+        self.until(|w| !descendants(&w.page()).iter().any(|x| x.is_mapped() && x.has_css_class("busy-card")));
+        wait(200);
+    }
+    /// The panel's side on what's in the drawing: its heading.
+    fn told(&self) -> String {
+        let t = find_named(&self.page(), "drawing-title").and_downcast::<gtk::Label>().expect("nothing is told of it");
+        t.text().to_string()
+    }
+    /// A row of the drawing's list, pressed.
+    fn row(&self, name: &str) {
+        let list = find_named(&self.page(), "drawing-list").expect("no list");
+        let b = descendants(&list).into_iter().filter_map(|x| x.downcast::<gtk::Button>().ok()).find(|b| label_texts(b.upcast_ref()).first().is_some_and(|t| t.starts_with(name)));
+        b.unwrap_or_else(|| panic!("no “{name}” in the list: {:?}", label_texts(&list))).emit_clicked();
+        wait(250);
+    }
+    /// The verses under what's picked, and the button under them.
+    fn opens(&self) -> Vec<String> {
+        descendants(&self.page()).into_iter().filter(|x| x.widget_name() == "drawing-opens").flat_map(|x| label_texts(&x)).collect()
+    }
+    fn go(&self) {
+        find_named(&self.page(), "drawing-go").and_downcast::<gtk::Button>().expect("no button under it").emit_clicked();
+        self.drawn();
+    }
+    fn typed(&self, what: &str) {
+        let e = find_named(&self.page(), "drawing-find").and_downcast::<gtk::SearchEntry>().unwrap();
+        e.set_text(what);
+        e.emit_activate();
+        self.drawn();
+    }
+}
+
+/// Peter in the middle, John pressed in the list, their verses, then John in
+/// the middle; all of it with buttons, which the keyboard reaches.
+#[test]
+fn who_s_with_whom_goes_from_one_to_the_next() {
+    gtk_test(|| {
+        let Some(w) = Walk::start("people", 1280) else { return };
+        w.drawing("people");
+        assert!(w.ctx.bar().of_page("drawing").0.starts_with("Peter is named in "), "{:?}", w.ctx.bar().of_page("drawing"));
+        find_named(&w.page(), "panel-to-pick").and_downcast::<gtk::Button>().unwrap().emit_clicked();
+        wait(200);
+        assert!(!has_text(&w.page(), "Judah"), "the verses say “Jews”");
+        w.row("John (son of Zebedee)");
+        w.look("someone picked");
+        assert_eq!(w.told(), "Peter and John (son of Zebedee)");
+        assert_eq!(w.opens()[0], "Matthew 10:2");
+        w.go();
+        assert_eq!(w.told(), "John (son of Zebedee)");
+        w.look("in the middle");
+        w.typed("Ruth");
+        assert!(w.told().starts_with("Ruth") && has_text(&w.page(), "Boaz"), "{:?}", label_texts(&w.page()));
+        w.typed("Zzyzx");
+        assert!(w.told().starts_with("Ruth"), "she stays");
+        assert_eq!(w.ctx.bar().of_page("drawing").0, "No one called “Zzyzx” here");
+        w.end();
+    });
+}
+
+/// From Exodus to Revelation a step at a time, by another way, and from a
+/// passage picked in the menu.
+#[test]
+fn the_way_between_is_found_and_found_another_way() {
+    gtk_test(|| {
+        let Some(w) = Walk::start("between", 1280) else { return };
+        w.drawing("between");
+        let steps = || descendants(&w.page()).into_iter().filter(|x| x.widget_name() == "way-step").map(|x| label_texts(&x)[0].clone()).collect::<Vec<_>>();
+        assert_eq!(steps(), ["Exodus 12:5", "1 Peter 1:19", "Revelation 13:8", "Revelation 5:12"]);
+        w.look("the way");
+        w.press("Find Another Way");
+        w.drawn();
+        let other = steps();
+        assert!(other.len() >= 3 && other[1..other.len() - 1].iter().all(|v| *v != "1 Peter 1:19"), "{other:?}");
+        let from = w.named("way-from").downcast::<gtk::DropDown>().unwrap();
+        from.set_selected(21); // Genesis 22
+        w.drawn();
+        assert_eq!(steps()[0].split(':').next(), Some("Genesis 22"));
+        // a step opens its verse, over the page
+        find_named(&w.page(), "way-step").and_downcast::<gtk::Button>().unwrap().emit_clicked();
+        wait(300);
+        assert_eq!(w.named("peek-title").downcast::<gtk::Label>().unwrap().text(), steps()[0]);
+        w.end();
+    });
+}
+
+#[test]
+fn what_a_chapter_points_back_to_and_a_word_s_neighbours() {
+    gtk_test(|| {
+        let Some(w) = Walk::start("back", 1280) else { return };
+        // (reading John 3, it opens on John 3)
+        w.ctx.move_to(&Ref::new("John", 3, 16));
+        w.drawing("back");
+        assert!(w.ctx.bar().of_page("drawing").0.ends_with("links in John 3."), "{:?}", w.ctx.bar().of_page("drawing"));
+        w.typed("Hebrews 1");
+        assert_eq!(w.told(), "Hebrews 1");
+        w.row("Psalms 45:6");
+        assert_eq!(w.opens(), ["Hebrews 1:8", "Psalms 45:6"]);
+        w.look("a verse it points back to");
+        w.typed("Genesis 1");
+        assert_eq!(w.ctx.bar().of_page("drawing").0, "“Genesis 1” isn’t a chapter of the New Testament");
+        w.drawing("near");
+        assert!(w.ctx.bar().of_page("drawing").0.starts_with("“Shepherd” is in 74 verses of the "), "{:?}", w.ctx.bar().of_page("drawing"));
+        find_named(&w.page(), "panel-to-pick").and_downcast::<gtk::Button>().unwrap().emit_clicked();
+        w.row("flock");
+        assert_eq!(w.told(), "shepherd and flock");
+        assert_eq!(w.opens()[..2], ["Exodus 2:17", "Exodus 2:19"]);
+        w.look("two words");
+        w.go();
+        assert_eq!(w.told(), "flock");
+        // and back to the first drawing, as it was left
+        w.drawing("back");
+        assert!(w.ctx.bar().of_page("drawing").0.ends_with("links in Hebrews 1."));
+        w.end();
+    });
+}
+
+/// The words' river: one pressed, one left out, and the last one stays.
+#[test]
+fn the_word_river_tells_each_word_and_shows_those_ticked() {
+    gtk_test(|| {
+        let Some(w) = Walk::start("river", 1280) else { return };
+        w.drawing("river");
+        let tick = |id: &str| find_named(&w.page(), &format!("river-{id}")).and_downcast::<gtk::CheckButton>().unwrap();
+        w.look("the river");
+        for id in ["law", "faith", "grace"] {
+            tick(id).set_active(false);
+            w.drawn();
+        }
+        tick("love").set_active(false);
+        assert!(tick("love").is_active(), "one at least");
+        find_named(&w.page(), "panel-to-pick").and_downcast::<gtk::Button>().unwrap().emit_clicked();
+        let list = || descendants(&w.page()).into_iter().filter(|x| x.widget_name() == "drawing-item").map(|x| label_texts(&x)[0].clone()).collect::<Vec<_>>();
+        assert_eq!(list(), ["love, Hebrew", "love, Greek"]);
+        w.row("love, Hebrew");
+        assert!(w.opens()[0].starts_with("Hosea: 15, for each thousand verses "), "{:?}", w.opens());
+        w.look("a word picked");
+        w.end();
+    });
+}
+
+/// A book's arches over the years, one of them pressed in the list, and a
+/// book no one can date said so.
+#[test]
+fn through_time_joins_a_book_to_others() {
+    gtk_test(|| {
+        let Some(w) = Walk::start("time", 1280) else { return };
+        w.drawing("time");
+        assert!(w.ctx.bar().of_page("drawing").0.starts_with("Strongest from Isaiah: Jeremiah 3,462, Ezekiel 1,879"), "{:?}", w.ctx.bar().of_page("drawing"));
+        find_named(&w.page(), "panel-to-pick").and_downcast::<gtk::Button>().unwrap().emit_clicked();
+        assert!(has_text(&w.page(), "Job, Psalms"), "those with no dates are named");
+        w.row("Revelation");
+        assert_eq!(w.told(), "Isaiah and Revelation");
+        let pair = w.opens();
+        assert!(pair[0].starts_with("Isaiah ") && pair[2].starts_with("Revelation "), "{pair:?}");
+        w.look("two books");
+        w.go();
+        assert_eq!(w.told(), "Revelation");
+        w.typed("Psalms");
+        assert_eq!(w.ctx.bar().of_page("drawing").0, "“Psalms” isn’t a book with dates");
+        w.end();
+    });
+}
+
+/// Babylon on the map, a place picked in the list, then that one's own.
+#[test]
+fn places_that_answer_each_other_are_on_the_map() {
+    gtk_test(|| {
+        let Some(w) = Walk::start("onmap", 1280) else { return };
+        w.drawing("places");
+        assert!(w.ctx.bar().of_page("drawing").0.starts_with("Babylon and Jerusalem: "), "{:?}", w.ctx.bar().of_page("drawing"));
+        find_named(&w.page(), "panel-to-pick").and_downcast::<gtk::Button>().unwrap().emit_clicked();
+        w.row("Egypt");
+        assert_eq!(w.told(), "Babylon and Egypt");
+        assert_eq!(w.opens().len(), 7 * 3, "pairs of verses: {:?}", w.opens());
+        w.look("two places");
+        w.press("Zoom in");
+        w.press("Fit");
+        w.go();
+        assert_eq!(w.told(), "Egypt");
+        w.typed("Nineveh");
+        assert_eq!(w.told(), "Nineveh");
+        w.end();
+    });
+}
+
+/// With no volume: said so, and the way to get one. With one: its own
+/// citations, and no others, down to the page that has them.
+#[test]
+fn what_the_fathers_quoted_is_counted_from_your_volumes_alone() {
+    gtk_test(|| {
+        let Some(w) = Walk::start("quoted", 1280) else { return };
+        if crate::fathers_data::installed().is_empty() {
+            w.drawing("quoted");
+            assert!(has_text(&w.page(), "No church fathers here yet"));
+            w.look("no volume yet");
+            w.press("Get a Volume");
+            assert_eq!(w.ctx.stack.get().unwrap().visible_child_name().as_deref(), Some("library"));
+        }
+        let (id, dir) = ("npnf209", crate::fathers_data::dir());
+        std::fs::create_dir_all(&dir).unwrap();
+        let cite = |v: &str| format!(r#"<p>These words stand in for the volume’s own <scripRef osisRef="Bible:{v}">there</scripRef>.</p>"#);
+        std::fs::write(dir.join(format!("{id}.xml")), format!(r#"<ThML><ThML.body><div1 title="Book One"><div2 title="Chapter 1">{}{}</div2><div2 title="Chapter 2">{}</div2></div1></ThML.body></ThML>"#, cite("John.3.16"), cite("Ps.2.7"), cite("John.3.5"))).unwrap();
+        w.drawing("quoted");
+        w.typed("Hilary");
+        assert_eq!(w.told(), "Hilary of Poitiers, John of Damascus");
+        assert!(has_text(&w.page(), "3 quotations, from 2 chapters."), "{:?}", label_texts(&w.page()));
+        w.row("John 3");
+        assert_eq!(w.opens(), ["Hilary of Poitiers, John of Damascus, 2 times"]);
+        w.look("a chapter quoted");
+        find_named(&w.page(), "drawing-opens").and_downcast::<gtk::Button>().unwrap().emit_clicked();
+        wait(600);
+        assert_eq!(w.ctx.stack.get().unwrap().visible_child_name().as_deref(), Some("fathers"));
+        crate::fathers_data::remove(id);
+        w.end();
+    });
 }

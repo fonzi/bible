@@ -633,7 +633,7 @@ pub fn themes_dir() -> std::path::PathBuf {
     if let Some(p) = THEMES_AT.with(|t| t.borrow().clone()) {
         return p;
     }
-    dirs::data_dir().unwrap_or_else(|| ".".into()).join("bible-app").join("themes")
+    crate::folder::themes()
 }
 
 #[cfg(test)]

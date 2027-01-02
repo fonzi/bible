@@ -71,9 +71,7 @@ impl From {
 }
 
 pub fn dir() -> PathBuf {
-    dirs::data_dir()
-        .unwrap_or_else(std::env::temp_dir)
-        .join("bible-app/wikipedia")
+    crate::folder::articles()
 }
 
 fn book_dir(osis: &str) -> PathBuf {

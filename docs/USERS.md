@@ -102,7 +102,7 @@ broken) and the keyboard went dead after a window closed (can't see's 4). The
 "ear" didn't hear spoken announcements either, so they sounded like silence.
 None of the three is the app. All are fixed in the set-up.
 
-**5. Known gaps, not bugs.** Printing or sending notes, a modern translation,
+**5. Known gaps, not bugs.** Sending notes to someone, a modern translation,
 their own Bibles from e-Sword. These cap middle and hates it until built.
 
 ## What changes

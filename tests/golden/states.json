@@ -515,7 +515,7 @@
    },
    "then": [
     "tab browse",
-    "press Articles · Wikipedia"
+    "press Articles \u00b7 Wikipedia"
    ]
   },
   {
@@ -741,6 +741,82 @@
    ]
   },
   {
+   "name": "sync-today",
+   "state": {
+    "page": "today",
+    "settings": {
+     "computer": "desk-0001",
+     "reading_begun": true
+    }
+   },
+   "notes": {
+    "Sync/desk-0001.json": "{\"name\":\"desk\",\"place\":{\"osis\":\"John.3\",\"at\":1780900000}}",
+    "Sync/laptop-0002.json": "{\"name\": \"laptop\", \"place\": {\"osis\": \"John.5.24\", \"at\": 1781000000}, \"bookmarks\": {}}"
+   }
+  },
+  {
+   "name": "sync-prefs",
+   "state": {
+    "page": "bible",
+    "settings": {
+     "computer": "desk-0001"
+    }
+   },
+   "then": [
+    "prefs notes"
+   ],
+   "notes": {
+    "Sync/desk-0001.json": "{\"name\":\"desk\",\"place\":{\"osis\":\"John.3\",\"at\":1780900000}}",
+    "Sync/laptop-0002.json": "{\"name\": \"laptop\", \"place\": {\"osis\": \"John.5.24\", \"at\": 1781000000}, \"bookmarks\": {}}"
+   }
+  },
+  {
+   "name": "upgrade-moving",
+   "state": {
+    "page": "today"
+   },
+   "then": [
+    "upgrade moving"
+   ]
+  },
+  {
+   "name": "upgrade-done",
+   "state": {
+    "page": "today"
+   },
+   "then": [
+    "upgrade done"
+   ]
+  },
+  {
+   "name": "upgrade-not",
+   "state": {
+    "page": "today"
+   },
+   "then": [
+    "upgrade not"
+   ]
+  },
+  {
+   "name": "upgrade-gone",
+   "state": {
+    "page": "today"
+   },
+   "then": [
+    "upgrade gone"
+   ]
+  },
+  {
+   "name": "welcome-folder",
+   "state": {
+    "page": "today"
+   },
+   "then": [
+    "welcome",
+    "press setup-folder"
+   ]
+  },
+  {
    "name": "sync-both",
    "state": {
     "page": "notes"
@@ -769,7 +845,8 @@
    },
    "then": [
     "welcome",
-    "press Not Now"
+    "press Not Now",
+    "press setup-how-go"
    ]
   },
   {
@@ -961,7 +1038,7 @@
     }
    },
    "then": [
-    "menu Más"
+    "menu M\u00e1s"
    ]
   },
   {
@@ -1145,6 +1222,30 @@
    }
   },
   {
+   "name": "map-guide",
+   "state": {
+    "page": "atlas",
+    "settings": {
+     "feature_tips": true
+    }
+   },
+   "then": []
+  },
+  {
+   "name": "map-guide-step",
+   "state": {
+    "page": "atlas",
+    "settings": {
+     "feature_tips": true
+    }
+   },
+   "then": [
+    "press Show Me Around",
+    "wait 600",
+    "press tour-next"
+   ]
+  },
+  {
    "name": "map-find",
    "state": {
     "page": "atlas"
@@ -1264,6 +1365,16 @@
    ]
   },
   {
+   "name": "welcome-how",
+   "state": {
+    "page": "today"
+   },
+   "then": [
+    "welcome",
+    "press Not Now"
+   ]
+  },
+  {
    "name": "welcome-ready",
    "state": {
     "page": "today"
@@ -1271,6 +1382,7 @@
    "then": [
     "welcome",
     "press Not Now",
+    "press setup-how-go",
     "press setup-look-go"
    ]
   },
@@ -1282,7 +1394,7 @@
    "xiphos": true,
    "then": [
     "welcome",
-    "press I’m coming from another Bible app…",
+    "press I\u2019m coming from another Bible app\u2026",
     "until Continue"
    ],
    "loose": true
@@ -1295,7 +1407,7 @@
    "xiphos": true,
    "then": [
     "welcome",
-    "press I’m coming from another Bible app…",
+    "press I\u2019m coming from another Bible app\u2026",
     "until Continue",
     "press find-continue"
    ],
@@ -1309,7 +1421,7 @@
    "xiphos": true,
    "then": [
     "welcome",
-    "press I’m coming from another Bible app…",
+    "press I\u2019m coming from another Bible app\u2026",
     "until Continue",
     "press find-continue",
     "press copy-go",
@@ -1325,7 +1437,7 @@
    "xiphos": true,
    "then": [
     "welcome",
-    "press I’m coming from another Bible app…",
+    "press I\u2019m coming from another Bible app\u2026",
     "until Continue",
     "press find-continue",
     "press copy-go",
@@ -1409,7 +1521,7 @@
    },
    "then": [
     "menu Rename, colour or remove",
-    "press Remove Study…"
+    "press Remove Study\u2026"
    ]
   },
   {
@@ -1466,7 +1578,7 @@
     "page": "books"
    },
    "data": {
-    "fathers/anf03.xml": "<ThML><ThML.body><div1 title=\"Book One\"><div2 title=\"Chapter 1\"><p>These words stand in for the volume’s own. A verse named in it can be pressed: John 1:1.</p></div2><div2 title=\"Chapter 2\"><p>The second part.</p></div2></div1></ThML.body></ThML>"
+    "fathers/anf03.xml": "<ThML><ThML.body><div1 title=\"Book One\"><div2 title=\"Chapter 1\"><p>These words stand in for the volume\u2019s own. A verse named in it can be pressed: John 1:1.</p></div2><div2 title=\"Chapter 2\"><p>The second part.</p></div2></div1></ThML.body></ThML>"
    },
    "then": [
     "volume anf03",
@@ -1584,7 +1696,7 @@
    },
    "then": [
     "right 16",
-    "press Highlight…"
+    "press Highlight\u2026"
    ]
   },
   {
@@ -1614,7 +1726,7 @@
     "page": "books"
    },
    "data": {
-    "fathers/anf03.xml": "<ThML><ThML.body><div1 title=\"Book One\"><div2 title=\"Chapter 1\"><p>These words stand in for the volume’s own. A verse named in it can be pressed: John 1:1.</p></div2><div2 title=\"Chapter 2\"><p>The second part.</p></div2></div1></ThML.body></ThML>"
+    "fathers/anf03.xml": "<ThML><ThML.body><div1 title=\"Book One\"><div2 title=\"Chapter 1\"><p>These words stand in for the volume\u2019s own. A verse named in it can be pressed: John 1:1.</p></div2><div2 title=\"Chapter 2\"><p>The second part.</p></div2></div1></ThML.body></ThML>"
    },
    "then": [
     "volume anf03",
@@ -1703,6 +1815,273 @@
     "view 0",
     "until cross-references in all",
     "menu drawing-switch"
+   ]
+  },
+  {
+   "name": "drawing-people",
+   "state": {
+    "page": "connections"
+   },
+   "then": [
+    "draw people",
+    "until Peter"
+   ]
+  },
+  {
+   "name": "drawing-people-picked",
+   "state": {
+    "page": "connections"
+   },
+   "then": [
+    "draw people",
+    "until Peter",
+    "press Peter",
+    "press John (son of Zebedee)"
+   ]
+  },
+  {
+   "name": "drawing-between",
+   "state": {
+    "page": "connections"
+   },
+   "then": [
+    "draw between",
+    "until Find Another Way",
+    "wait 800"
+   ]
+  },
+  {
+   "name": "drawing-back",
+   "state": {
+    "page": "connections"
+   },
+   "then": [
+    "draw back",
+    "until John 3",
+    "type Hebrews 1",
+    "until Psalms 45:6"
+   ]
+  },
+  {
+   "name": "drawing-near",
+   "state": {
+    "page": "connections"
+   },
+   "then": [
+    "draw near",
+    "until shepherd"
+   ]
+  },
+  {
+   "name": "drawing-near-picked",
+   "state": {
+    "page": "connections"
+   },
+   "then": [
+    "draw near",
+    "until shepherd",
+    "press shepherd",
+    "press flock"
+   ]
+  },
+  {
+   "name": "drawing-river",
+   "state": {
+    "page": "connections"
+   },
+   "then": [
+    "draw river",
+    "until Word River",
+    "wait 1500"
+   ]
+  },
+  {
+   "name": "drawing-time",
+   "state": {
+    "page": "connections"
+   },
+   "then": [
+    "draw time",
+    "until Isaiah",
+    "wait 500"
+   ]
+  },
+  {
+   "name": "drawing-places",
+   "state": {
+    "page": "connections"
+   },
+   "then": [
+    "draw places",
+    "until Babylon",
+    "wait 500"
+   ]
+  },
+  {
+   "name": "drawing-quoted",
+   "state": {
+    "page": "connections"
+   },
+   "data": {
+    "fathers/npnf209.xml": "<ThML><ThML.body><div1 title=\"Book One\"><div2 title=\"Chapter 1\"><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Gen.1.1\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Gen.1.1\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Gen.1.1\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Gen.1.1\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Gen.1.1\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Gen.1.1\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Gen.1.1\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Gen.1.1\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Gen.1.1\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Gen.3.15\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Gen.3.15\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Gen.3.15\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Gen.22.2\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Gen.22.2\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Exod.3.14\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Exod.3.14\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Exod.3.14\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Exod.3.14\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Exod.3.14\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Deut.6.4\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Deut.6.4\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Deut.6.4\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Ps.2.7\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Ps.2.7\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Ps.2.7\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Ps.2.7\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Ps.2.7\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Ps.2.7\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Ps.22.1\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Ps.22.1\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Ps.22.1\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Ps.22.1\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Ps.110.1\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Ps.110.1\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Ps.110.1\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Ps.110.1\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Ps.110.1\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Ps.110.1\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Ps.110.1\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Prov.8.22\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Prov.8.22\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Prov.8.22\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Prov.8.22\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Prov.8.22\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Isa.7.14\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Isa.7.14\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Isa.7.14\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Isa.7.14\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Isa.53.5\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Isa.53.5\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Isa.53.5\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Isa.53.5\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Isa.53.5\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Isa.53.5\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Matt.5.3\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Matt.5.3\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Matt.5.3\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Matt.5.3\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Matt.5.3\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Matt.5.3\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Matt.5.3\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Matt.16.16\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Matt.16.16\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Matt.16.16\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Matt.28.19\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Matt.28.19\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Matt.28.19\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Matt.28.19\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Matt.28.19\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Luke.1.35\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Luke.1.35\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Luke.1.35\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:John.1.1\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:John.1.1\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:John.1.1\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:John.1.1\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:John.1.1\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:John.1.1\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:John.1.1\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:John.1.1\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:John.1.1\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:John.1.1\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:John.1.1\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:John.1.1\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:John.1.1\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:John.1.1\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:John.3.16\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:John.3.16\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:John.3.16\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:John.3.16\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:John.10.30\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:John.10.30\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:John.10.30\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:John.10.30\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:John.10.30\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:John.10.30\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:John.10.30\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:John.10.30\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:John.14.28\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:John.14.28\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:John.14.28\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:John.14.28\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:John.14.28\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:John.14.28\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:John.17.3\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:John.17.3\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:John.17.3\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Rom.8.3\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Rom.8.3\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Rom.8.3\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:1Cor.15.28\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:1Cor.15.28\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:1Cor.15.28\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:1Cor.15.28\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:1Cor.15.28\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:1Cor.15.28\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:1Cor.15.28\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Phil.2.6\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Phil.2.6\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Phil.2.6\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Phil.2.6\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Phil.2.6\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Phil.2.6\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Phil.2.6\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Phil.2.6\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Phil.2.6\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Col.1.15\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Col.1.15\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Col.1.15\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Col.1.15\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Col.1.15\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Col.1.15\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Col.1.15\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Col.1.15\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Heb.1.3\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Heb.1.3\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Heb.1.3\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Heb.1.3\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Heb.1.3\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Rev.1.8\">there</scripRef>.</p><p>These words stand in for the volume\u2019s own <scripRef osisRef=\"Bible:Rev.1.8\">there</scripRef>.</p></div2></div1></ThML.body></ThML>"
+   },
+   "then": [
+    "draw quoted",
+    "until Any father",
+    "wait 500"
+   ]
+  },
+  {
+   "name": "drawing-quoted-none",
+   "state": {
+    "page": "connections"
+   },
+   "then": [
+    "draw quoted",
+    "until Get a Volume"
+   ]
+  },
+  {
+   "name": "es-drawing-people",
+   "state": {
+    "page": "connections",
+    "settings": {
+     "language": "es"
+    }
+   },
+   "then": [
+    "draw people",
+    "until Pedro"
+   ]
+  },
+  {
+   "name": "notes-plus",
+   "state": {
+    "page": "bible",
+    "passage": "John 3:16",
+    "settings": {
+     "side_panel": true,
+     "side_panel_on": "notes",
+     "current_study": "Born from above"
+    }
+   },
+   "notes": {
+    "Bible/43 John/John 03.md": "---\nbook: John\nchapter: 3\nhighlights:\n  - {verse: 16, color: promises}\n---\n\n## Chapter 3\nHe comes by night here, in the day in chapter 7, and with spices in chapter 19.\n\n## 3:14-18\nThe lifted serpent, and what it\u2019s compared to.\n\n## 3:16\nThe gift comes first. Compare [Ephesians 2:8](bible://Eph.2.8).\n",
+    "Bible/04 Numbers/Numbers 21.md": "---\nbook: Num\nchapter: 21\n---\n\n## 21:8\nLook, and live.\n",
+    "Bible/43 John/John.md": "---\nbook: John\n---\n\n## Whole book\nSeven signs, and who he says he is.\n",
+    "Studies/Born from above.json": "{\"name\": \"Born from above\", \"colour\": \"#3584e4\", \"tabs\": [{\"book\": \"John\", \"chapter\": 3, \"verse\": 16, \"bible\": \"engKJV2006eb\"}, {\"book\": \"Num\", \"chapter\": 21, \"verse\": 8, \"bible\": \"engKJV2006eb\"}], \"active\": 0, \"opened\": \"2026-06-08\"}",
+    "Studies/Born from above/Born again, or from above-.md": "# Born again, or from above?\n\nThe word in [John 3:3](bible://John.3.3) can mean either. Nicodemus takes it one way in verse 4. Look at how the same word is used in [John 3:31](bible://John.3.31) and [John 19:11](bible://John.19.11).\n"
+   },
+   "then": [
+    "menu New note"
+   ]
+  },
+  {
+   "name": "notes-more",
+   "state": {
+    "page": "bible",
+    "passage": "John 3:16",
+    "settings": {
+     "side_panel": true,
+     "side_panel_on": "notes",
+     "current_study": "Born from above"
+    }
+   },
+   "notes": {
+    "Bible/43 John/John 03.md": "---\nbook: John\nchapter: 3\nhighlights:\n  - {verse: 16, color: promises}\n---\n\n## Chapter 3\nHe comes by night here, in the day in chapter 7, and with spices in chapter 19.\n\n## 3:14-18\nThe lifted serpent, and what it\u2019s compared to.\n\n## 3:16\nThe gift comes first. Compare [Ephesians 2:8](bible://Eph.2.8).\n",
+    "Bible/04 Numbers/Numbers 21.md": "---\nbook: Num\nchapter: 21\n---\n\n## 21:8\nLook, and live.\n",
+    "Bible/43 John/John.md": "---\nbook: John\n---\n\n## Whole book\nSeven signs, and who he says he is.\n",
+    "Studies/Born from above.json": "{\"name\": \"Born from above\", \"colour\": \"#3584e4\", \"tabs\": [{\"book\": \"John\", \"chapter\": 3, \"verse\": 16, \"bible\": \"engKJV2006eb\"}, {\"book\": \"Num\", \"chapter\": 21, \"verse\": 8, \"bible\": \"engKJV2006eb\"}], \"active\": 0, \"opened\": \"2026-06-08\"}",
+    "Studies/Born from above/Born again, or from above-.md": "# Born again, or from above?\n\nThe word in [John 3:3](bible://John.3.3) can mean either. Nicodemus takes it one way in verse 4. Look at how the same word is used in [John 3:31](bible://John.3.31) and [John 19:11](bible://John.19.11).\n"
+   }
+  },
+  {
+   "name": "notes-range",
+   "state": {
+    "page": "bible",
+    "passage": "John 3:16",
+    "settings": {
+     "side_panel": true,
+     "side_panel_on": "notes",
+     "current_study": "Born from above"
+    }
+   },
+   "notes": {
+    "Bible/43 John/John 03.md": "---\nbook: John\nchapter: 3\nhighlights:\n  - {verse: 16, color: promises}\n---\n\n## Chapter 3\nHe comes by night here, in the day in chapter 7, and with spices in chapter 19.\n\n## 3:14-18\nThe lifted serpent, and what it\u2019s compared to.\n\n## 3:16\nThe gift comes first. Compare [Ephesians 2:8](bible://Eph.2.8).\n",
+    "Bible/04 Numbers/Numbers 21.md": "---\nbook: Num\nchapter: 21\n---\n\n## 21:8\nLook, and live.\n",
+    "Bible/43 John/John.md": "---\nbook: John\n---\n\n## Whole book\nSeven signs, and who he says he is.\n",
+    "Studies/Born from above.json": "{\"name\": \"Born from above\", \"colour\": \"#3584e4\", \"tabs\": [{\"book\": \"John\", \"chapter\": 3, \"verse\": 16, \"bible\": \"engKJV2006eb\"}, {\"book\": \"Num\", \"chapter\": 21, \"verse\": 8, \"bible\": \"engKJV2006eb\"}], \"active\": 0, \"opened\": \"2026-06-08\"}",
+    "Studies/Born from above/Born again, or from above-.md": "# Born again, or from above?\n\nThe word in [John 3:3](bible://John.3.3) can mean either. Nicodemus takes it one way in verse 4. Look at how the same word is used in [John 3:31](bible://John.3.31) and [John 19:11](bible://John.19.11).\n"
+   },
+   "then": [
+    "menu New note",
+    "press new-on-verses"
+   ]
+  },
+  {
+   "name": "study-notes",
+   "state": {
+    "page": "studies"
+   },
+   "notes": {
+    "Bible/43 John/John 03.md": "---\nbook: John\nchapter: 3\nhighlights:\n  - {verse: 16, color: promises}\n---\n\n## Chapter 3\nHe comes by night here, in the day in chapter 7, and with spices in chapter 19.\n\n## 3:14-18\nThe lifted serpent, and what it\u2019s compared to.\n\n## 3:16\nThe gift comes first. Compare [Ephesians 2:8](bible://Eph.2.8).\n",
+    "Bible/04 Numbers/Numbers 21.md": "---\nbook: Num\nchapter: 21\n---\n\n## 21:8\nLook, and live.\n",
+    "Bible/43 John/John.md": "---\nbook: John\n---\n\n## Whole book\nSeven signs, and who he says he is.\n",
+    "Studies/Born from above.json": "{\"name\": \"Born from above\", \"colour\": \"#3584e4\", \"tabs\": [{\"book\": \"John\", \"chapter\": 3, \"verse\": 16, \"bible\": \"engKJV2006eb\"}, {\"book\": \"Num\", \"chapter\": 21, \"verse\": 8, \"bible\": \"engKJV2006eb\"}], \"active\": 0, \"opened\": \"2026-06-08\"}",
+    "Studies/Born from above/Born again, or from above-.md": "# Born again, or from above?\n\nThe word in [John 3:3](bible://John.3.3) can mean either. Nicodemus takes it one way in verse 4. Look at how the same word is used in [John 3:31](bible://John.3.31) and [John 19:11](bible://John.19.11).\n"
+   },
+   "then": [
+    "press study-notes-open"
+   ]
+  },
+  {
+   "name": "notes-print",
+   "state": {
+    "page": "bible",
+    "passage": "John 3:16",
+    "settings": {
+     "side_panel": true,
+     "side_panel_on": "notes",
+     "current_study": "Born from above"
+    }
+   },
+   "notes": {
+    "Bible/43 John/John 03.md": "---\nbook: John\nchapter: 3\nhighlights:\n  - {verse: 16, color: promises}\n---\n\n## Chapter 3\nHe comes by night here, in the day in chapter 7, and with spices in chapter 19.\n\n## 3:14-18\nThe lifted serpent, and what it\u2019s compared to.\n\n## 3:16\nThe gift comes first. Compare [Ephesians 2:8](bible://Eph.2.8).\n",
+    "Bible/04 Numbers/Numbers 21.md": "---\nbook: Num\nchapter: 21\n---\n\n## 21:8\nLook, and live.\n",
+    "Bible/43 John/John.md": "---\nbook: John\n---\n\n## Whole book\nSeven signs, and who he says he is.\n",
+    "Studies/Born from above.json": "{\"name\": \"Born from above\", \"colour\": \"#3584e4\", \"tabs\": [{\"book\": \"John\", \"chapter\": 3, \"verse\": 16, \"bible\": \"engKJV2006eb\"}, {\"book\": \"Num\", \"chapter\": 21, \"verse\": 8, \"bible\": \"engKJV2006eb\"}], \"active\": 0, \"opened\": \"2026-06-08\"}",
+    "Studies/Born from above/Born again, or from above-.md": "# Born again, or from above?\n\nThe word in [John 3:3](bible://John.3.3) can mean either. Nicodemus takes it one way in verse 4. Look at how the same word is used in [John 3:31](bible://John.3.31) and [John 19:11](bible://John.19.11).\n"
+   },
+   "then": [
+    "press notes-print",
+    "press print-study"
+   ]
+  },
+  {
+   "name": "notes-kinds",
+   "state": {
+    "page": "notes"
+   },
+   "notes": {
+    "Bible/43 John/John 03.md": "---\nbook: John\nchapter: 3\nhighlights:\n  - {verse: 16, color: promises}\n---\n\n## Chapter 3\nHe comes by night here, in the day in chapter 7, and with spices in chapter 19.\n\n## 3:14-18\nThe lifted serpent, and what it\u2019s compared to.\n\n## 3:16\nThe gift comes first. Compare [Ephesians 2:8](bible://Eph.2.8).\n"
+   }
+  },
+  {
+   "name": "search-notes",
+   "state": {
+    "page": "search"
+   },
+   "notes": {
+    "Bible/43 John/John 03.md": "---\nbook: John\nchapter: 3\nhighlights:\n  - {verse: 16, color: promises}\n---\n\n## Chapter 3\nHe comes by night here, in the day in chapter 7, and with spices in chapter 19.\n\n## 3:14-18\nThe lifted serpent, and what it\u2019s compared to.\n\n## 3:16\nThe gift comes first. Compare [Ephesians 2:8](bible://Eph.2.8).\n",
+    "Bible/04 Numbers/Numbers 21.md": "---\nbook: Num\nchapter: 21\n---\n\n## 21:8\nLook, and live.\n",
+    "Bible/43 John/John.md": "---\nbook: John\n---\n\n## Whole book\nSeven signs, and who he says he is.\n",
+    "Studies/Born from above.json": "{\"name\": \"Born from above\", \"colour\": \"#3584e4\", \"tabs\": [{\"book\": \"John\", \"chapter\": 3, \"verse\": 16, \"bible\": \"engKJV2006eb\"}, {\"book\": \"Num\", \"chapter\": 21, \"verse\": 8, \"bible\": \"engKJV2006eb\"}], \"active\": 0, \"opened\": \"2026-06-08\"}",
+    "Studies/Born from above/Born again, or from above-.md": "# Born again, or from above?\n\nThe word in [John 3:3](bible://John.3.3) can mean either. Nicodemus takes it one way in verse 4. Look at how the same word is used in [John 3:31](bible://John.3.31) and [John 19:11](bible://John.19.11).\n"
+   },
+   "then": [
+    "type serpent",
+    "until Your note",
+    "until verses in the"
    ]
   }
  ]

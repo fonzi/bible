@@ -32,6 +32,28 @@ pub fn lock() -> std::sync::MutexGuard<'static, ()> {
 
 type Rgb = (f64, f64, f64);
 
+/// How far apart two colours are in lightness, as WCAG counts it: 1 to 21.
+pub fn contrast(a: Rgb, b: Rgb) -> f64 {
+    let lin = |v: f64| if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) };
+    let l = |c: Rgb| 0.2126 * lin(c.0) + 0.7152 * lin(c.1) + 0.0722 * lin(c.2) + 0.05;
+    let (x, y) = (l(a), l(b));
+    x.max(y) / x.min(y)
+}
+
+/// Black or white, whichever is easier to read on a colour.
+pub fn on(c: Rgb) -> Rgb {
+    let (white, black) = ((1.0, 1.0, 1.0), (0.0, 0.0, 0.0));
+    if contrast(c, white) > contrast(c, black) { white } else { black }
+}
+
+/// A colour deepened, or by night lightened, until a thin line of it can be
+/// seen on the page: some of the themes' are pale.
+pub fn seen(c: Rgb, page: Rgb) -> Rgb {
+    let to = on(page);
+    let mix = |k: f64| (c.0 + (to.0 - c.0) * k, c.1 + (to.1 - c.1) * k, c.2 + (to.2 - c.2) * k);
+    (0..=20).map(|i| mix(i as f64 / 20.0)).find(|c| contrast(*c, page) >= 3.2).unwrap_or(to)
+}
+
 /// The colour for a link's distance (0 nearby, 1 the far ends of the Bible).
 /// Easier to tell apart: bright gold through rose to deep violet, steadily
 /// darker, so it reads by lightness alone (part of the "plasma" scale).
@@ -214,6 +236,9 @@ pub fn draw_current(cr: &gtk::cairo::Context, fg: Rgb, fill: bool) {
 /// The searched words in the search page's results.
 pub const FOUND: &str = "#f6d32d";
 
+/// A printed page, by day or by night.
+pub const PAPER: Rgb = (1.0, 1.0, 1.0);
+pub const INK: Rgb = (0.12, 0.12, 0.12);
 /// The colours a study can have: the colour-blind-safe set (Okabe-Ito),
 /// named for people who can't tell them apart by sight.
 pub const STUDY_COLOURS: &[(&str, &str)] = &[

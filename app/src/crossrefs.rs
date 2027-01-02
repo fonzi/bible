@@ -919,6 +919,9 @@ impl CrossRefs {
             };
             x.flow_on.set(flow.is_some());
             x.heavy.set_visible(flow.is_none());
+            // (a pick made on another drawing doesn't turn the panel from what
+            // this one is)
+            let about = x.side_stack.visible_child_name().as_deref() == Some("help");
             if let Some(k) = flow {
                 x.flows.set_kind(k);
                 x.feed_flows();
@@ -935,6 +938,9 @@ impl CrossRefs {
             });
             x.view.set(View::HOME);
             x.describe();
+            if about {
+                x.side_stack.set_visible_child_name("help");
+            }
             x.area.queue_draw();
         });
         {
@@ -2479,14 +2485,30 @@ impl CrossRefs {
             }
             Some((b, c, v)) => {
                 let r = Ref::new(b, *c, *v);
-                let note = self.ctx.notes().load(b, *c).notes.get(v).cloned().unwrap_or_default();
+                // its own, then those on more that it's in, each with its name
+                let store = self.ctx.notes();
+                let n = store.load(b, *c);
+                let own = n.of(bible_core::notes::About::verse(*v)).iter().any(|t| !t.trim().is_empty());
+                let mut all = crate::note_print::notes_in(&n, b, *c);
+                all.extend(crate::note_print::notes_in(&store.load(b, 0), b, *c));
+                all.retain(|(a, _)| a.about.covers(*v));
+                all.sort_by_key(|(a, _)| match a.about {
+                    bible_core::notes::About::Verses(x, y) => (0, y - x),
+                    bible_core::notes::About::Chapter => (1, 0),
+                    bible_core::notes::About::Book => (2, 0),
+                });
+                let many = all.len();
+                let note: Vec<String> = all.iter().map(|(a, t)| {
+                    let words = crate::note_format::markup(t.trim());
+                    if a.about == bible_core::notes::About::verse(*v) { words } else { format!("<b>{}</b>\n{words}", glib::markup_escape_text(&a.name())) }
+                }).collect();
                 self.note_head.set_text(&r.to_string());
-                let has = !note.trim().is_empty();
-                self.note_text.set_markup(&if has { crate::note_format::markup(note.trim()) } else { String::new() });
+                let has = many > 0;
+                self.note_text.set_markup(&note.join("\n\n"));
                 self.note_text.set_visible(has);
-                self.note_edit.set_label(&crate::i18n::t(if has { "Edit in the Bible" } else { "Write a note in the Bible" }));
+                self.note_edit.set_label(&crate::i18n::t(if own { "Edit in the Bible" } else { "Write a note in the Bible" }));
                 self.note_edit.set_visible(true);
-                self.study.note("notes", if has { "1" } else { "" });
+                self.study.note("notes", &if has { many.to_string() } else { String::new() });
             }
         }
     }
@@ -3977,6 +3999,12 @@ mod tests {
             x.describe();
             assert_eq!(x.note_edit.label().as_deref(), Some("Write a note in the Bible"));
             assert!(!x.note_text.is_visible());
+            // one on a passage shows on each of its verses, with its name
+            notes.update("John", 3, |n| { n.add(bible_core::notes::About::Verses(17, 18), "on two verses"); }).unwrap();
+            x.describe();
+            assert_eq!(x.note_text.text(), "John 3:17–18\non two verses");
+            assert_eq!(x.note_edit.label().as_deref(), Some("Write a note in the Bible"));
+            notes.save("John", 3, &Default::default()).unwrap();
         });
     }
 

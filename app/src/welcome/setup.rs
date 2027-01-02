@@ -375,7 +375,7 @@ fn once_warned(f: &Rc<Flow>, then: impl Fn(&Rc<Flow>) + 'static) {
         then(&ff);
     });
     let ff = f.clone();
-    past.connect_clicked(move |_| ff.nav.push(&look_page(&ff)));
+    past.connect_clicked(move |_| ff.nav.push(&how_page(&ff)));
     f.nav.push(&p);
 }
 
@@ -448,6 +448,14 @@ pub fn bible_page(f: &Rc<Flow>, links: bool) -> adw::NavigationPage {
         bring.connect_clicked(move |_| ff.nav.push(&find_page(&ff)));
         left(&bring);
         ways.append(&bring);
+        if crate::folder::whole().is_some() {
+            let have = quiet(&t("I already have a Bible Notes folder…"), "setup-folder");
+            have.set_tooltip_text(Some(&t("From another computer: on a USB stick, in a folder that’s kept the same, or saved to one file")));
+            let ff = f.clone();
+            have.connect_clicked(move |_| ff.nav.push(&folder_page(&ff)));
+            left(&have);
+            ways.append(&have);
+        }
     }
     body.append(&ways);
     let past = quiet(&t("Not Now"), "setup-skip");
@@ -457,10 +465,10 @@ pub fn bible_page(f: &Rc<Flow>, links: bool) -> adw::NavigationPage {
         &t(if links { "Welcome to Bible" } else { "Now, a Bible" }),
         &t(asked),
         body.upcast_ref(),
-        Some(&bar(&t("Step 1 of 3"), &past, &go)),
+        Some(&bar(&t("Step 1 of 4"), &past, &go)),
         if links { "setup-bible" } else { "setup-bible-after" },
     );
-    heard(&two, "Step 1 of 3", asked);
+    heard(&two, "Step 1 of 4", asked);
     let ff = f.clone();
     go.connect_clicked(move |_| {
         let (names, title, ..) = FIRST[pick.get()];
@@ -474,7 +482,76 @@ pub fn bible_page(f: &Rc<Flow>, links: bool) -> adw::NavigationPage {
     });
     // no Bible now: a devotional can wait too
     let ff = f.clone();
-    past.connect_clicked(move |_| ff.nav.push(&look_page(&ff)));
+    past.connect_clicked(move |_| ff.nav.push(&how_page(&ff)));
+    p
+}
+
+/// Someone who has it all on another computer: their folder, or the one file.
+fn folder_page(f: &Rc<Flow>) -> adw::NavigationPage {
+    let body = gtk::Box::new(gtk::Orientation::Vertical, 14);
+    let g = adw::PreferencesGroup::new();
+    let says = note("");
+    says.set_widget_name("folder-says");
+    says.set_visible(false);
+    let go = big(&t("Continue"), "folder-go");
+    go.set_sensitive(false);
+    let done = {
+        let (f, says, go) = (f.clone(), says.clone(), go.clone());
+        move |r: Option<String>| {
+            if let Some(r) = r {
+                says.set_label(&r);
+                says.set_visible(true);
+                go.set_sensitive(true);
+                go.grab_focus();
+                f.ctx.say(&r);
+            }
+        }
+    };
+    let row = |title: &str, line: &str, name: &str| {
+        let r = adw::ActionRow::builder().title(title).subtitle(line).build();
+        let b = gtk::Button::with_label(&t("Choose…"));
+        b.set_valign(gtk::Align::Center);
+        b.set_widget_name(name);
+        b.update_property(&[gtk::accessible::Property::Label(&format!("{title}: {}", t("Choose…")))]);
+        r.add_suffix(&b);
+        g.add(&r);
+        b
+    };
+    let win = |b: &gtk::Button| b.root().and_downcast::<gtk::Window>();
+    let copy = row(&t("Copy it to this computer"), &t("From a USB stick, say"), "folder-copy");
+    let (c, d) = (f.ctx.clone(), done.clone());
+    copy.connect_clicked(move |b| {
+        let (c, d) = (c.clone(), d.clone());
+        crate::takeaway::ask_folder(&t("Choose the Bible Notes folder"), win(b).as_ref(), move |p| crate::takeaway::bring(&c, p, true, d));
+    });
+    let stay = row(&t("Use it where it is"), &t("A folder that Syncthing or Nextcloud keeps the same, say"), "folder-stay");
+    let (c, d) = (f.ctx.clone(), done.clone());
+    stay.connect_clicked(move |b| {
+        let (c, d) = (c.clone(), d.clone());
+        crate::takeaway::ask_folder(&t("Choose the Bible Notes folder"), win(b).as_ref(), move |p| crate::takeaway::change(&c, p, true, move |ok| d(ok.then(|| t("It’s all here now.")))));
+    });
+    let file = row(&t("Open a file you saved"), &t("Everything in one file, from Preferences, under Notes"), "folder-file");
+    let c = f.ctx.clone();
+    file.connect_clicked(move |b| crate::takeaway::open(&c, win(b).as_ref(), true, done.clone()));
+    body.append(&g);
+    body.append(&says);
+    let p = page(
+        &t("Your Bible Notes folder"),
+        &t("Your Bible Notes folder"),
+        &t("Your notes, highlights, studies, settings and downloads come from it. What’s in it doesn’t change."),
+        body.upcast_ref(),
+        Some(&bottom_bar("", &go)),
+        "setup-folder-page",
+    );
+    // a Bible may still be wanted: they're not in the folder
+    let ff = f.clone();
+    go.connect_clicked(move |_| {
+        if ff.ctx.lib().modules.iter().any(|m| m.kind == Kind::Bible) {
+            ff.nav.push(&ready_page(&ff));
+        } else {
+            ff.nav.pop();
+        }
+    });
     p
 }
 
@@ -496,7 +573,7 @@ fn from_file(f: &Rc<Flow>, came: crate::carry::Came) {
             *f.getting.bible.borrow_mut() = Some(name.clone());
             f.ctx.config.borrow_mut().bible = name;
             f.ctx.save_config();
-            f.nav.push(&look_page(f));
+            f.nav.push(&how_page(f));
             t("{} is here.").replace("{}", &title)
         }
         Ok(None) => t("It’s added, but there’s no Bible in it."),
@@ -652,10 +729,10 @@ fn devotional_page(f: &Rc<Flow>) -> adw::NavigationPage {
         &t("A short reading for each day?"),
         &t("It shows on the Today page. Both are free."),
         body.upcast_ref(),
-        Some(&bar(&t("Step 2 of 3"), &past, &go)),
+        Some(&bar(&t("Step 2 of 4"), &past, &go)),
         "setup-devotional",
     );
-    heard(&body, "Step 2 of 3", "A short reading for each day?");
+    heard(&body, "Step 2 of 4", "A short reading for each day?");
     let ff = f.clone();
     go.connect_clicked(move |_| {
         // kept, so that Today knows it was picked even if it never came
@@ -665,18 +742,62 @@ fn devotional_page(f: &Rc<Flow>) -> adw::NavigationPage {
             let (names, title, _) = DEVOTIONALS[i];
             want(&ff, Want { names: names.iter().map(|s| s.to_string()).collect(), title: title.into(), kind: Kind::Devotional, module: None });
         }
-        ff.nav.push(&look_page(&ff));
+        ff.nav.push(&how_page(&ff));
     });
     let ff = f.clone();
-    past.connect_clicked(move |_| ff.nav.push(&look_page(&ff)));
+    past.connect_clicked(move |_| ff.nav.push(&how_page(&ff)));
     p
 }
 
-/// Said before the third step's choices, so that whom they're no use to can
+/// Third: which tour, if any. Every page is at the side whatever's picked.
+/// (The owner: "we don't hide stuff from people".)
+fn how_page(f: &Rc<Flow>) -> adw::NavigationPage {
+    use crate::ctx::Which;
+    let body = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+    body.set_homogeneous(true);
+    body.set_valign(gtk::Align::Start);
+    body.set_accessible_role(gtk::AccessibleRole::Group);
+    let which = Rc::new(Cell::new(Which::Basics));
+    let mut first: Option<gtk::ToggleButton> = None;
+    for (id, title, what, on) in [
+        ("basics", "Show Me the Basics", "Five steps: getting around, going to a passage, what you can do with a verse, and more to read.", Which::Basics),
+        ("all", "Show Me Everything", "Each page in turn: the map, connections, the timeline, the reading room, studies and the rest.", Which::Everything),
+    ] {
+        let b = card(&t(title), &t(what), "");
+        b.set_widget_name(&format!("setup-how-{id}"));
+        match &first {
+            Some(o) => b.set_group(Some(o)),
+            None => first = Some(b.clone()),
+        }
+        b.set_active(on == which.get());
+        let which = which.clone();
+        b.connect_toggled(move |b| {
+            if b.is_active() {
+                which.set(on);
+            }
+        });
+        body.append(&b);
+    }
+    const SAYS: &str = "A short tour starts once you’re set up. You can leave it at any step, and Guide Me in the menu has it again.";
+    let go = big(&t("Continue"), "setup-how-go");
+    let past = quiet(&t("No Tour"), "setup-how-skip");
+    let p = page(&t("Show you around"), &t("How do you want to start?"), &t(SAYS), body.upcast_ref(), Some(&bar(&t("Step 3 of 4"), &past, &go)), "setup-how");
+    heard(&body, "Step 3 of 4", "How do you want to start?");
+    for (b, yes) in [(&go, true), (&past, false)] {
+        let (ff, which) = (f.clone(), which.clone());
+        b.connect_clicked(move |_| {
+            ff.ctx.tour_next.set(yes.then(|| which.get()));
+            ff.nav.push(&look_page(&ff));
+        });
+    }
+    p
+}
+
+/// Said before the last step's choices, so that whom they're no use to can
 /// go past them.
 const LOOKS: &str = "This is only how it looks. What you pick shows at once, and Skip leaves it as it is.";
 
-/// Third: light or dark, the colour, and the animations.
+/// Fourth: light or dark, the colour, and the animations.
 fn look_page(f: &Rc<Flow>) -> adw::NavigationPage {
     let c = &f.ctx;
     let cfg = c.config.borrow().clone();
@@ -730,8 +851,8 @@ fn look_page(f: &Rc<Flow>) -> adw::NavigationPage {
 
     let go = big(&t("Continue"), "setup-look-go");
     let past = quiet(&t("Skip"), "setup-look-skip");
-    let p = page(&t("Make it yours"), &t("Make it yours"), &t(LOOKS), body.upcast_ref(), Some(&bar(&t("Step 3 of 3"), &past, &go)), "setup-look");
-    heard(&body, "Step 3 of 3", LOOKS);
+    let p = page(&t("Make it yours"), &t("Make it yours"), &t(LOOKS), body.upcast_ref(), Some(&bar(&t("Step 4 of 4"), &past, &go)), "setup-look");
+    heard(&body, "Step 4 of 4", LOOKS);
     for b in [&go, &past] {
         let ff = f.clone();
         b.connect_clicked(move |_| ff.nav.push(&ready_page(&ff)));
@@ -782,6 +903,9 @@ fn ready_page(f: &Rc<Flow>) -> adw::NavigationPage {
             let c = c.clone();
             glib::timeout_add_local_once(std::time::Duration::from_millis(60), move || {
                 c.focus_text();
+                if let Some(w) = c.window.get().filter(|_| c.tour_next.get().is_some()) {
+                    let _ = WidgetExt::activate_action(w, "app.guide", None);
+                }
             });
         });
         f.dialog.close();
@@ -794,7 +918,7 @@ fn ready_page(f: &Rc<Flow>) -> adw::NavigationPage {
 pub fn after_import(f: &Rc<Flow>) {
     let any = f.ctx.lib().modules.iter().any(|m| m.kind == Kind::Bible);
     let picked = f.getting.bible.borrow().is_some();
-    f.nav.push(&if any || picked { look_page(f) } else { bible_page(f, false) });
+    f.nav.push(&if any || picked { how_page(f) } else { bible_page(f, false) });
 }
 
 #[cfg(test)]
@@ -872,7 +996,7 @@ mod tests {
             // (the file's name is in small letters, the Bible's isn't)
             let web = ctx.lib().get("engWEB2015eb").map(|m| m.name.clone()).expect("the tests' WEB");
             from_file(&f, Ok(crate::carry::Added { names: vec![web.to_lowercase()], not: vec![] }));
-            assert_eq!(on(&f).0, "setup-look");
+            assert_eq!(on(&f).0, "setup-how");
             assert_eq!(ctx.config.borrow().bible, web);
             win.destroy();
         });
@@ -910,11 +1034,14 @@ mod tests {
             assert!(f.dialog.parent().is_some() && !ctx.config.borrow().welcomed, "still open");
             find_named(&p, "setup-SME").and_downcast::<gtk::ToggleButton>().unwrap().set_active(true);
             button(&p, "setup-devotional-go").emit_clicked();
-            assert_eq!(on(&f).0, "setup-look");
+            assert_eq!(on(&f).0, "setup-how");
             assert!(f.dialog.parent().is_some(), "still open after a devotional");
             f.nav.pop();
             assert_eq!(on(&f).0, "setup-devotional");
             button(&on(&f).1, "setup-devotional-skip").emit_clicked();
+            assert!(find_named(&on(&f).1, "setup-how-basics").and_downcast::<gtk::ToggleButton>().unwrap().is_active());
+            button(&on(&f).1, "setup-how-go").emit_clicked();
+            assert_eq!(ctx.tour_next.get(), Some(crate::ctx::Which::Basics));
             button(&on(&f).1, "setup-look-go").emit_clicked();
             let (tag, p) = on(&f);
             assert_eq!(tag, "setup-ready");
@@ -972,7 +1099,7 @@ mod tests {
     fn the_look_is_kept_and_no_page_is_crooked() {
         gtk_test(|| {
             let (ctx, f, win) = started();
-            for make in [&(|f: &Rc<Flow>| bible_page(f, false)) as &dyn Fn(&Rc<Flow>) -> adw::NavigationPage, &devotional_page, &look_page, &ready_page] {
+            for make in [&(|f: &Rc<Flow>| bible_page(f, false)) as &dyn Fn(&Rc<Flow>) -> adw::NavigationPage, &devotional_page, &how_page, &look_page, &ready_page] {
                 f.nav.push(&make(&f));
                 let (tag, p) = on(&f);
                 let start = std::time::Instant::now();

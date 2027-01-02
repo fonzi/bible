@@ -334,8 +334,7 @@ impl Today {
             for i in all.in_verse(book, chapter, v) {
                 let p = &all.list[*i];
                 // by name: the data puts Judah wherever the Jews or Judaea are
-                let words = || text.split(|c: char| !c.is_alphabetic());
-                if !std::iter::once(&p.name).chain(std::iter::once(&p.english)).chain(&p.also).any(|n| words().any(|w| w == n)) {
+                if !crate::characters::called_in(p, &text) {
                     continue;
                 }
                 // (those with a name, and God is in nearly every one)
@@ -748,6 +747,15 @@ impl Section for Today {
                     &crate::i18n::with("Your note on verse {v}: “{note}”", &[("v", &v.to_string()), ("note", &format!("{first}{}", if n.chars().count() > 90 { "…" } else { "" }))]),
                     &["dim-label"],
                 ));
+            } else if let Some(n) = notes.all().into_iter().find(|n| n.about.covers(cfg.verse.max(1))) {
+                // (on the passage or the chapter you left it at)
+                let words = crate::note_format::plain_words(&n.text);
+                let first: String = words.chars().take(90).collect();
+                let place = crate::note_about::name(&cfg.book, cfg.chapter.max(1), n.about);
+                c.append(&label(
+                    &crate::i18n::with("Your note on {place}: “{note}”", &[("place", &place), ("note", &format!("{first}{}", if words.chars().count() > 90 { "…" } else { "" }))]),
+                    &["dim-label"],
+                ));
             }
             let b = gtk::Button::with_label(&crate::i18n::t(if begun { "Continue reading" } else { "Open the Bible" }));
             b.add_css_class("suggested-action");
@@ -765,7 +773,7 @@ impl Section for Today {
                 }
             });
             c.append(&b);
-            if let Some((name, r)) = crate::sync::further(&cfg).filter(|_| crate::sync::OUT) {
+            if let Some((name, r)) = crate::sync::further(&cfg) {
                 let b = gtk::Button::with_label(&crate::i18n::with("{place} · on {computer}", &[("place", &r.to_string()), ("computer", &name)]));
                 b.set_tooltip_text(Some(&t("Where you were reading on your other computer")));
                 b.set_widget_name("other-place");

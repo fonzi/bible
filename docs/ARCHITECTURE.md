@@ -56,6 +56,7 @@ flowchart TB
     end
     subgraph Opened["Opened from other pages"]
       versemap["versemap (verse map page, from its menu)"]
+      drawings["drawings (Connections: people, places, time and words, one page for them all)"]
       wordstudy["wordstudy (Word study)"]
       journey["journey (Places in Order)"]
       atlas["atlas (Map: through time, and following someone)"]
@@ -64,7 +65,8 @@ flowchart TB
       prefs["prefs (Preferences)"]
       about["about (About)"]
       welcome["welcome and setup (first open, and the move from e-Sword)"]
-      tour["tour (Guide Me: five steps around the app)"]
+      tour["tour (Guide Me: around the app, or the page you’re on)"]
+      upgrade["upgrade (first open after an upgrade: everything into one folder)"]
     end
   end
   Views --> Helpers
@@ -73,10 +75,47 @@ flowchart TB
     render; i18n; loader; config; log; theme; trail
     wiki; article; shelf; jobs; statusbar; peek; connections; connections_art; drawing_panel; theme_picker; pets; stories; authors; characters; familytree; accent; gallery; hexbox; lang; history; fathers_data; crossrefs_data; versemap_data
     audio; mpris; sounds; map; placed; xrefflow
-    splash; searchprovider; export; present; initial; update; suggest; sections; colours; note_format; fresh; clock; carry; state; sync; golden; speech; tabs; studies; translations; report
+    splash; searchprovider; export; present; initial; update; suggest; sections; colours; note_format; note_about; note_print; study_notes; notes_two; fresh; clock; carry; state; sync; golden; speech; tabs; studies; translations; report
+    folder; gather; onefile; takeaway
   end
   Helpers --> core["bible-core: references, calendars, plans"]
   Helpers --> sword["bible-sword: SWORD modules, markup, installs"]
   Helpers --> step["bible-step: lexicons, morphology"]
   Helpers --> import["bible-import: e-Sword, theWord, MySword, Xiphos, BibleTime"]
 ```
+
+## How notes are kept
+
+Plain Markdown files in the person's own notes folder, read and written by
+`crates/bible-core/src/notes.rs`:
+
+- `Bible/43 John/John 03.md`: a chapter's. Front matter with `book`, `chapter`
+  and the highlights (any other field is kept as it is), then text of the
+  person's own, then notes under headings.
+- `Bible/43 John/John.md`: on the whole book, each under `## Whole book`.
+- `Studies/<name>/<title>.md`: a study's own, beside `Studies/<name>.json`:
+  `# Title`, then the text (`app/src/study_notes.rs`).
+
+In a chapter's file, in this order:
+
+| Heading | What the note is on |
+| --- | --- |
+| `## Chapter 3` | the whole chapter |
+| `## 3:14-18` | those verses |
+| `## 3:16 (2)` | verse 16, its second note (then `(3)`…) |
+| `## 3:16` | verse 16, its first |
+
+The same heading twice is two notes, except `## 3:16`, where it's one note in
+two parts (as it was before there could be more). A line in a note that would
+pass for one of these has a `\` before it. Typed by hand, they can stand in any
+order, with either dash.
+
+People run two versions on two computers, over one folder, and 0.25 knows only
+`## 3:16`. What stands before the first of those it keeps word for word, as the
+person's own text, so every other kind goes there: after a verse's heading it
+would have become part of that verse's note, and gone with it.
+`crates/bible-core/tests/notes_through_025.rs` takes each kind through 0.25's
+own code and back. Any new kind has to pass it too.
+
+Two copies of a file (a syncing program's) are compared and settled by
+`app/src/notes_two.rs`; what isn't kept goes to `Sync/Set aside`.

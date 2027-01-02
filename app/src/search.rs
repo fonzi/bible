@@ -21,6 +21,8 @@ pub struct Search {
     /// with nothing found: the other Bibles to look in
     others: gtk::FlowBox,
     people: gtk::ListBox,
+    /// your own notes that have it
+    notes: gtk::ListBox,
     /// goes up with each page shown: rows still coming for another stop
     drawn: Cell<u32>,
     filling: Cell<bool>,
@@ -205,6 +207,7 @@ fn whole_ref(q: &str) -> bool {
 impl Search {
     pub fn new(ctx: &Rc<Ctx>) -> Rc<Search> {
         let entry = gtk::SearchEntry::new();
+        entry.set_widget_name("search-entry");
         entry.set_placeholder_text(Some(crate::i18n::t("Words, a phrase, or a Strong’s number like G25").as_str()));
         entry.set_hexpand(true);
         entry.update_property(&[gtk::accessible::Property::Label(&crate::i18n::t("Search the Bible"))]);
@@ -250,6 +253,9 @@ impl Search {
         let people = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).visible(false).build();
         people.set_widget_name("search-people");
         body.insert_child_after(&people, Some(&bar));
+        let notes = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).visible(false).build();
+        notes.set_widget_name("search-notes");
+        body.insert_child_after(&notes, Some(&people));
         body.append(&tips);
         body.append(&pagers[0].0);
         body.append(&results);
@@ -274,6 +280,7 @@ impl Search {
             status,
             others,
             people,
+            notes,
             drawn: Cell::new(0),
             filling: Cell::new(false),
             me: RefCell::default(),
@@ -380,6 +387,7 @@ impl Search {
             self.gen.set(self.gen.get() + 1);
             self.bar.set_visible(false);
             self.show_people("");
+            self.notes.set_visible(false);
             self.others.set_visible(false);
             self.pagers.iter().for_each(|p| p.0.set_visible(false));
             self.drawn.set(self.drawn.get() + 1);
@@ -416,6 +424,7 @@ impl Search {
         self.others.set_visible(false);
         self.pagers.iter().for_each(|p| p.0.set_visible(false));
         self.show_people(&q);
+        self.show_notes(&q, gen);
         // "who is Moses" looks for Moses, not for those words
         let q = if self.people.is_visible() && q.trim().to_lowercase().starts_with("who") { the_name(&q) } else { q };
         let (tx, rx) = std::sync::mpsc::channel::<f64>();
@@ -511,6 +520,47 @@ impl Search {
         self.others.insert(&b, -1);
         self.others.set_visible(true);
         self.ctx.say(&said);
+    }
+
+    /// Your notes with these words, the first few, over the verses.
+    fn show_notes(&self, q: &str, gen: u64) {
+        self.notes.set_visible(false);
+        if is_strong(q) {
+            return;
+        }
+        // (what's being written is looked in too)
+        self.ctx.keep_all();
+        let (store, w, q) = (self.ctx.notes(), self.me.borrow().clone(), q.to_string());
+        glib::spawn_future_local(async move {
+            let ask = q.clone();
+            let hits = gio::spawn_blocking(move || crate::note_about::find(&store, &ask)).await.unwrap_or_default();
+            let Some(s) = w.upgrade().filter(|s| s.gen.get() == gen) else { return };
+            while let Some(c) = s.notes.first_child() {
+                s.notes.remove(&c);
+            }
+            let row = |title: &str, sub: &str, icon: &str| {
+                let r = adw::ActionRow::builder().title(glib::markup_escape_text(title)).subtitle(glib::markup_escape_text(sub)).subtitle_lines(2).activatable(true).build();
+                r.add_prefix(&gtk::Image::from_icon_name(icon));
+                r.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
+                s.notes.append(&r);
+                r
+            };
+            const FIRST: usize = 3;
+            for h in hits.iter().take(FIRST) {
+                let title = with("Your note: {name}", &[("name", &h.title)]);
+                let (c, at, q) = (s.ctx.clone(), h.at.clone(), q.clone());
+                row(&title, &h.words, "document-edit-symbolic").connect_activated(move |_| match &at {
+                    Some(at) => c.ask_note(&crate::note_about::Ask { at: at.clone(), new: false, range: false }),
+                    // (one of your own pages opens on the Notes page)
+                    None => c.find_notes(&q),
+                });
+            }
+            if hits.len() > FIRST {
+                let (c, q) = (s.ctx.clone(), q.clone());
+                row(&with("All {n} of your notes with this", &[("n", &hits.len().to_string())]), "", "system-search-symbolic").connect_activated(move |_| c.find_notes(&q));
+            }
+            s.notes.set_visible(!hits.is_empty());
+        });
     }
 
     /// The people of that name, up to four, over the verses.

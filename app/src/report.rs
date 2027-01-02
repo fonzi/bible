@@ -197,7 +197,7 @@ pub fn text() -> String {
         adw::minor_version(),
         adw::micro_version(),
     );
-    scrub(&t, &dirs::home_dir().map(|h| h.display().to_string()).unwrap_or_default())
+    scrub(&t, &crate::folder::home().display().to_string())
 }
 
 /// The report, to read, change, then save or copy. Nothing is sent.

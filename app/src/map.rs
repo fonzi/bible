@@ -35,6 +35,19 @@ pub struct Route {
     pub ahead: Vec<(usize, usize)>,
     /// the names alone: a long way's numbers lie on one another
     pub plain: bool,
+    /// bows from pin to pin, with no way to go: what joins them
+    pub bows: Vec<Bow>,
+}
+
+/// A bow between two pins: how wide, in which of the themes' colours (none:
+/// grey), and how strongly it shows.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Bow {
+    pub from: usize,
+    pub to: usize,
+    pub width: f64,
+    pub colour: Option<usize>,
+    pub alpha: f64,
 }
 
 pub struct MapView {
@@ -48,6 +61,8 @@ pub struct MapView {
     /// all in view till you move the map yourself, whatever size it becomes
     fitted: Cell<bool>,
     on_pin: RefCell<Option<Box<dyn Fn(usize)>>>,
+    /// its own zoom buttons, for where the page has them elsewhere
+    zooms: gtk::Box,
     list: gtk::ListBox,
     caption: gtk::Label,
     pins: RefCell<Vec<Pin>>,
@@ -184,6 +199,7 @@ impl MapView {
             route: RefCell::default(),
             fitted: Cell::new(false),
             on_pin: RefCell::default(),
+            zooms: zoom_box,
             list,
             caption,
             pins: RefCell::new(vec![]),
@@ -327,6 +343,27 @@ impl MapView {
         *m.on_pin.borrow_mut() = Some(Box::new(on_pin));
         let f = m.frame.clone();
         (m, f)
+    }
+
+    /// The page has the zoom buttons: these, and not the map's own.
+    pub fn zoomed_by(self: &Rc<Self>, [out, all, on]: &[gtk::Button; 3]) {
+        self.zooms.set_visible(false);
+        for (b, f) in [(out, 1.25), (on, 0.8)] {
+            let w = Rc::downgrade(self);
+            b.connect_clicked(move |_| {
+                if let Some(m) = w.upgrade() {
+                    m.zoom_by(f);
+                }
+            });
+        }
+        let w = Rc::downgrade(self);
+        all.connect_clicked(move |_| {
+            if let Some(m) = w.upgrade() {
+                m.fit();
+                m.fitted.set(true);
+                m.area.queue_draw();
+            }
+        });
     }
 
     /// Shows these places, joined as `route` says. `fit`: all in view.
@@ -534,6 +571,19 @@ impl MapView {
             let (Some(a), Some(b)) = (pins.get(*from), pins.get(*to)) else { continue };
             let (a, b) = (self.project(a.place.lon, a.place.lat, w, h), self.project(b.place.lon, b.place.lat, w, h));
             draw_leg(cr, a, b, *picked, dark);
+        }
+        for bow in route.iter().flat_map(|r| r.bows.iter()) {
+            let (Some(a), Some(b)) = (pins.get(bow.from), pins.get(bow.to)) else { continue };
+            let (a, b) = (self.project(a.place.lon, a.place.lat, w, h), self.project(b.place.lon, b.place.lat, w, h));
+            // (up and over, whichever way it goes)
+            let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+            let by = ((a.0 + b.0) / 2.0 + dy * 0.16 * dx.signum(), (a.1 + b.1) / 2.0 - dx.abs() * 0.16);
+            let c = bow.colour.map_or((ir, ig, ib), |i| crate::colours::seen(crate::colours::themes()[i % 6], hex(land)));
+            cr.set_source_rgba(c.0, c.1, c.2, bow.alpha);
+            cr.set_line_width(bow.width);
+            cr.move_to(a.0, a.1);
+            cr.curve_to(a.0 + (by.0 - a.0) * 2.0 / 3.0, a.1 + (by.1 - a.1) * 2.0 / 3.0, b.0 + (by.0 - b.0) * 2.0 / 3.0, b.1 + (by.1 - b.1) * 2.0 / 3.0, b.0, b.1);
+            cr.stroke().ok();
         }
         // well-known places for orientation, faint
         let mut landmarks: Vec<&Place> = places::places()

@@ -284,7 +284,7 @@ impl Prefs {
         gg.add(&switch(
             ctx,
             &crate::i18n::t("Feature tips"),
-            &crate::i18n::t("Small hints about things you can do"),
+            &crate::i18n::t("Small hints about things you can do, and what a page is for the first time you open it"),
             cfg.feature_tips,
             Box::new(|c, v| {
                 let mut cfg = c.config.borrow_mut();
@@ -332,8 +332,12 @@ impl Prefs {
             .build();
         let folder_row = adw::ActionRow::builder()
             .title(crate::i18n::t("Notes folder"))
-            .subtitle(cfg.notes_dir.display().to_string())
+            .subtitle(gtk::glib::markup_escape_text(&crate::folder::said(&cfg.notes_dir)))
             .build();
+        folder_row.set_widget_name("notes-folder");
+        if crate::folder::whole().is_some_and(|f| f.root == cfg.notes_dir) {
+            crate::takeaway::size_in(&folder_row);
+        }
         let choose = gtk::Button::with_label(&crate::i18n::t("Change"));
         choose.set_valign(gtk::Align::Center);
         folder_row.add_suffix(&choose);
@@ -352,9 +356,8 @@ impl Prefs {
         palette_rows(ctx, &pal);
         g.add(&pal);
         p_notes.add(&g);
-        if crate::sync::OUT {
-            p_notes.add(&sync_group(ctx, &cfg));
-        }
+        p_notes.add(&crate::takeaway::group(ctx));
+        p_notes.add(&sync_group(ctx, &cfg));
 
         // Today
         p_today.add(&today_group(ctx, &cfg));
@@ -398,9 +401,19 @@ impl Prefs {
                 move |res| {
                     if let (Ok(f), Some(p)) = (res, w2.upgrade()) {
                         if let Some(path) = f.path() {
+                            // everything's in it, so everything goes along
+                            if crate::folder::whole().is_some() {
+                                let w = Rc::downgrade(&p);
+                                crate::takeaway::change(&p.ctx, path, false, move |_| {
+                                    if let Some(p) = w.upgrade() {
+                                        crate::takeaway::size_in(&p.folder_row);
+                                    }
+                                });
+                                return;
+                            }
                             p.ctx.config.borrow_mut().notes_dir = path.clone();
                             p.ctx.save_config();
-                            p.folder_row.set_subtitle(&path.display().to_string());
+                            p.folder_row.set_subtitle(&gtk::glib::markup_escape_text(&crate::folder::said(&path)));
                             p.ctx.refresh_all();
                         }
                     }

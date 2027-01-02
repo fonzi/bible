@@ -2,15 +2,27 @@
 
 use crate::ctx::{sidebar_button, Ctx, Section};
 use adw::prelude::*;
-use bible_core::v11n;
+use crate::note_about::{Ask, At};
+use bible_core::notes::About;
 use gtk::{gio, glib};
 use std::cell::{Cell, RefCell};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::rc::Rc;
 
 pub struct NotesView {
     ctx: Rc<Ctx>,
     root: adw::ToolbarView,
+    /// the notes, or the two copies of some
+    pages: gtk::Stack,
+    two: std::cell::OnceCell<Rc<crate::notes_two::Page>>,
+    /// looks for words in all of them, and what it found in place of the list
+    entry: gtk::SearchEntry,
+    side_stack: gtk::Stack,
+    found: gtk::ListBox,
+    hits: RefCell<Vec<crate::note_about::Hit>>,
+    looked: Cell<u64>,
+    narrow: Cell<bool>,
+    me: RefCell<std::rc::Weak<NotesView>>,
     list: gtk::ListBox,
     files: RefCell<Vec<PathBuf>>,
     view: gtk::TextView,
@@ -27,6 +39,9 @@ pub struct NotesView {
     /// styles the editor as you type, and its formatting bar
     bar: Rc<crate::note_format::Bar>,
     files_btn: gtk::Button,
+    print: gtk::Button,
+    /// the chapter that's open, for the plus
+    reading: Rc<RefCell<Option<bible_core::Ref>>>,
     /// a chapter's notes to read, and the switch to its text
     chapter: gtk::Box,
     text_btn: gtk::ToggleButton,
@@ -37,43 +52,6 @@ pub struct NotesView {
     waits: Cell<bool>,
     loading: Cell<bool>,
     gen: Cell<u64>,
-}
-
-/// The chapter a file is of: the app names them "John 03.md", in "43 John".
-fn chapter_of(p: &Path) -> Option<bible_core::Ref> {
-    let text = bible_core::notes::read_text(p).ok()??;
-    let field = |k: &str| text.lines().take(12).find_map(|l| l.strip_prefix(k)).map(|v| v.trim().to_string());
-    Some(bible_core::Ref::new(&field("book:")?, field("chapter:")?.parse().ok()?, 0))
-}
-
-/// "John 3", or the name of a page of your own.
-fn called(p: &Path) -> String {
-    chapter_of(p).map(|r| r.to_string()).unwrap_or_else(|| p.file_stem().unwrap_or_default().to_string_lossy().into_owned())
-}
-
-/// Does what was picked with a file changed on two computers.
-fn settle(root: &Path, (of, copy): (&Path, &Path), chapter: Option<&bible_core::Ref>, links: bool, how: &str) -> std::io::Result<()> {
-    use bible_core::notes;
-    match (how, chapter) {
-        ("mine", _) => {}
-        ("theirs", _) => {
-            // the one it takes the place of is put aside too
-            let text = notes::read_text(copy)?.unwrap_or_default();
-            crate::sync::set_aside(root, of)?;
-            notes::write_text(of, &text)?;
-        }
-        (_, Some(r)) => {
-            let n = notes::both(&notes::read_chapter(of, r.chapter)?, &notes::read_chapter(copy, r.chapter)?);
-            notes::write_chapter(of, &r.book, r.chapter, &n, links)?;
-        }
-        // a page of your own: each stays, under a name of its own
-        _ => {
-            let stem = of.file_stem().unwrap_or_default().to_string_lossy().into_owned();
-            let to = (1..).map(|i| of.with_file_name(if i == 1 { format!("{stem}, other copy.md") } else { format!("{stem}, other copy {i}.md") })).find(|p| !p.exists());
-            return to.map_or(Ok(()), |to| std::fs::rename(copy, to));
-        }
-    }
-    crate::sync::set_aside(root, copy)
 }
 
 impl NotesView {
@@ -92,9 +70,35 @@ impl NotesView {
         side_header.pack_start(&sidebar_button(ctx));
         side_header.set_title_widget(Some(&adw::WindowTitle::new("Notes", "")));
         side_header.pack_end(&folder_btn);
+        let (c, c2) = (ctx.clone(), ctx.clone());
+        let reading = Rc::new(RefCell::new(None::<bible_core::Ref>));
+        let open_at = reading.clone();
+        side_header.pack_end(&crate::note_about::plus(ctx, move || {
+            let g = c2.config.borrow();
+            let study = Some(g.current_study.clone()).filter(|s| !s.is_empty());
+            // the chapter open here; its verse, if that's where you're reading
+            let here = (g.book.clone(), g.chapter.max(1), g.verse);
+            let (book, chapter, verse) = match open_at.borrow().as_ref() {
+                Some(r) if (&r.book, r.chapter) != (&here.0, here.1) => (r.book.clone(), r.chapter, 0),
+                _ => here,
+            };
+            Some(crate::note_about::Place { book, chapter, verse, study })
+        }));
+        let entry = gtk::SearchEntry::builder().placeholder_text(crate::i18n::t("Search your notes")).margin_start(8).margin_end(8).margin_top(6).margin_bottom(4).build();
+        entry.update_property(&[gtk::accessible::Property::Label(&crate::i18n::t("Search your notes"))]);
+        entry.set_widget_name("notes-search");
+        crate::ctx::click_types(&entry);
+        let found = gtk::ListBox::new();
+        found.add_css_class("navigation-sidebar");
+        found.set_widget_name("notes-found");
+        found.set_placeholder(Some(&gtk::Label::builder().label(crate::i18n::t("None of your notes has that.")).wrap(true).css_classes(["dim-label"]).margin_top(18).margin_start(12).margin_end(12).build()));
+        let side_stack = gtk::Stack::new();
+        side_stack.add_named(&list_scroll, Some("all"));
+        side_stack.add_named(&gtk::ScrolledWindow::builder().child(&found).hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).build(), Some("found"));
         let side = adw::ToolbarView::new();
         side.add_top_bar(&side_header);
-        side.set_content(Some(&list_scroll));
+        side.add_top_bar(&entry);
+        side.set_content(Some(&side_stack));
         side.set_width_request(264);
 
         let view = gtk::TextView::new();
@@ -152,6 +156,11 @@ impl NotesView {
         main_header.pack_end(&open_btn);
         let files_btn = crate::note_format::show_in_files_icon();
         main_header.pack_end(&files_btn);
+        let print = gtk::Button::from_icon_name("document-print-symbolic");
+        print.set_widget_name("notes-page-print");
+        print.set_tooltip_text(Some(&crate::i18n::t("Print these notes")));
+        print.update_property(&[gtk::accessible::Property::Label(&crate::i18n::t("Print these notes"))]);
+        main_header.pack_end(&print);
         main_header.pack_end(&text_btn);
         let main = adw::ToolbarView::new();
         main.add_top_bar(&main_header);
@@ -167,11 +176,24 @@ impl NotesView {
         paned.append(&side_sep);
         paned.append(&main);
         let root = adw::ToolbarView::new();
-        root.set_content(Some(&paned));
+        let pages = gtk::Stack::new();
+        pages.add_named(&paned, Some("notes"));
+        root.set_content(Some(&pages));
 
         let n = Rc::new(NotesView {
             ctx: ctx.clone(),
             root,
+            pages,
+            two: Default::default(),
+            entry,
+            side_stack,
+            found,
+            hits: RefCell::default(),
+            looked: Cell::new(0),
+            narrow: Cell::new(false),
+            me: RefCell::default(),
+            print: print.clone(),
+            reading,
             list,
             files: RefCell::new(vec![]),
             view,
@@ -191,6 +213,35 @@ impl NotesView {
             waits: Cell::new(false),
             loading: Cell::new(false),
             gen: Cell::new(0),
+        });
+        *n.me.borrow_mut() = Rc::downgrade(&n);
+        let w = Rc::downgrade(&n);
+        n.entry.connect_search_changed(move |_| {
+            if let Some(n) = w.upgrade() {
+                n.look_for();
+            }
+        });
+        let w = Rc::downgrade(&n);
+        n.found.connect_row_activated(move |_, row| {
+            if let Some(n) = w.upgrade() {
+                n.open_hit(row.index() as usize);
+            }
+        });
+        let w = Rc::downgrade(&n);
+        ctx.set_find_notes(move |q| {
+            if let Some(n) = w.upgrade() {
+                n.entry.set_text(q);
+                n.look_for();
+            }
+        });
+        let w = Rc::downgrade(&n);
+        print.connect_clicked(move |_| {
+            if let Some(n) = w.upgrade().filter(|n| n.save_now()) {
+                let (book, file) = (n.current_ref().map(|r| r.book), n.current.borrow().clone());
+                let note = file.filter(|_| book.is_none()).map(crate::note_print::One::File);
+                let study = Some(c.config.borrow().current_study.clone()).filter(|s| !s.is_empty());
+                crate::note_print::open(&c, crate::note_print::From { note, study, book });
+            }
         });
         let w = Rc::downgrade(&n);
         n.list.connect_row_selected(move |_, row| {
@@ -247,7 +298,11 @@ impl NotesView {
                 if let Some(mut r) = n.current_ref() {
                     // at the first verse marked, not the top of the chapter
                     let notes = n.ctx.notes().load(&r.book, r.chapter);
-                    r.verse = notes.highlights.keys().chain(notes.notes.keys()).chain(notes.ranges.iter().map(|h| &h.verse)).min().copied().unwrap_or(0);
+                    let passages = notes.more.iter().filter_map(|n| match n.about {
+                        About::Verses(v, _) => Some(v),
+                        _ => None,
+                    });
+                    r.verse = notes.highlights.keys().chain(notes.notes.keys()).chain(notes.ranges.iter().map(|h| &h.verse)).copied().chain(passages).min().unwrap_or(0);
                     n.ctx.open_ref(&r);
                 }
             }
@@ -266,15 +321,62 @@ impl NotesView {
         self.chapter_of(&p)
     }
 
-    /// The chapter a file holds the notes of: "Bible/43 John/John 03.md", and
-    /// not a file of your own called "Romans 8.md" somewhere else.
     fn chapter_of(&self, p: &std::path::Path) -> Option<bible_core::Ref> {
-        let stem = p.file_stem()?.to_string_lossy().to_string();
-        let (name, ch) = stem.rsplit_once(' ')?;
-        let ch: u16 = ch.parse().ok()?;
-        let osis = bible_core::refs::canonical_book(name)?;
-        v11n::system("KJVA").book(&osis)?;
-        (self.ctx.notes().chapter_path(&osis, ch) == *p).then(|| bible_core::Ref::new(&osis, ch, 0))
+        crate::note_about::chapter_of(&self.ctx.notes(), p)
+    }
+
+    /// What's asked for in the search over the list: every note with it, or
+    /// the list again.
+    fn look_for(&self) {
+        let q = self.entry.text().to_string();
+        let turn = self.looked.get() + 1;
+        self.looked.set(turn);
+        if q.trim().is_empty() {
+            self.side_stack.set_visible_child_name("all");
+            return;
+        }
+        // (what's typed in the one that's open is looked in too)
+        self.save_now();
+        let (store, w, ask) = (self.ctx.notes(), self.me.borrow().clone(), q.clone());
+        glib::spawn_future_local(async move {
+            let hits = gio::spawn_blocking(move || crate::note_about::find(&store, &ask)).await.unwrap_or_default();
+            if let Some(n) = w.upgrade().filter(|n| n.looked.get() == turn) {
+                n.show_found(hits);
+            }
+        });
+    }
+
+    fn show_found(&self, hits: Vec<crate::note_about::Hit>) {
+        while let Some(c) = self.found.row_at_index(0) {
+            self.found.remove(&c);
+        }
+        for h in &hits {
+            let b = gtk::Box::new(gtk::Orientation::Vertical, 2);
+            b.set_margin_top(4);
+            b.set_margin_bottom(4);
+            b.append(&gtk::Label::builder().label(&h.title).xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).build());
+            b.append(&gtk::Label::builder().label(&h.words).xalign(0.0).wrap(true).lines(3).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["caption", "dim-label"]).build());
+            self.found.append(&gtk::ListBoxRow::builder().child(&b).build());
+        }
+        self.ctx.say(&crate::i18n::with("{n} notes", &[("n", &hits.len().to_string())]));
+        *self.hits.borrow_mut() = hits;
+        self.side_stack.set_visible_child_name("found");
+    }
+
+    /// Opens the file it's in, at the note.
+    fn open_hit(&self, i: usize) {
+        let Some(h) = self.hits.borrow().get(i).cloned() else { return };
+        self.open_file(&h.file);
+        let Some(at) = h.at else { return };
+        let Some(card) = crate::ctx::find_named(self.chapter.upcast_ref(), &card_name(&at)) else { return };
+        // once it's laid out
+        let chapter = self.chapter.downgrade();
+        glib::timeout_add_local_once(std::time::Duration::from_millis(80), move || {
+            let Some(scroll) = chapter.upgrade().and_then(|c| c.ancestor(gtk::ScrolledWindow::static_type())).and_downcast::<gtk::ScrolledWindow>() else { return };
+            if let Some(y) = scroll.child().and_then(|c| c.first_child()).and_then(|c| card.compute_bounds(&c)).map(|b| b.y() as f64) {
+                scroll.vadjustment().set_value((y - 12.0).max(0.0));
+            }
+        });
     }
 
     fn open_file(&self, p: &PathBuf) {
@@ -317,6 +419,7 @@ impl NotesView {
         );
         self.title.set_subtitle(&rel);
         let chapter = self.current_ref();
+        *self.reading.borrow_mut() = chapter.clone();
         self.open_btn.set_visible(chapter.is_some());
         self.text_btn.set_visible(read.is_ok());
         self.text_btn.set_active(editing);
@@ -332,84 +435,41 @@ impl NotesView {
     fn show_clash(&self) {
         let all = crate::sync::copies(&self.ctx.config.borrow().notes_dir);
         if let Some((of, _)) = all.first() {
-            let name = called(of);
-            self.clash.set_title(&glib::markup_escape_text(&crate::i18n::t("{} was changed on two computers").replace("{}", &name)));
+            let said = if all.len() == 1 {
+                crate::i18n::t("{} was changed on two computers").replace("{}", &crate::notes_two::called(&self.ctx.notes(), of))
+            } else {
+                crate::i18n::with("{n} chapters or pages were changed on two computers", &[("n", &all.len().to_string())])
+            };
+            self.clash.set_title(&glib::markup_escape_text(&said));
         }
         self.clash.set_revealed(!all.is_empty());
     }
 
-    /// Both copies of a file, side by side, and what to do with them. None is
-    /// ever picked without asking, or thrown away.
+    /// Both copies of each, side by side, on a page of their own.
     fn look_at_both(self: &Rc<Self>) {
-        use bible_core::notes;
-        let t = crate::i18n::t;
-        let root = self.ctx.config.borrow().notes_dir.clone();
-        let Some((of, copy)) = crate::sync::copies(&root).into_iter().next() else {
-            return self.show_clash();
-        };
         // what's typed here goes in first
         if !self.save_now() {
             return;
         }
-        let name = called(&of);
-        let chapter = chapter_of(&of);
-        let texts: Vec<(String, String, String)> = match &chapter {
-            Some(r) => {
-                let (a, b) = (notes::read_chapter(&of, r.chapter).unwrap_or_default(), notes::read_chapter(&copy, r.chapter).unwrap_or_default());
-                let verses: std::collections::BTreeSet<u16> = a.notes.keys().chain(b.notes.keys()).copied().collect();
-                let of = |n: &notes::ChapterNotes, v: &u16| n.notes.get(v).map(|x| x.trim().to_string()).unwrap_or_default();
-                // (what's written above the verses, and the file's own fields)
-                let over = [(t("Above the verses"), a.preamble.trim().to_string(), b.preamble.trim().to_string()), (t("The file’s own fields"), a.front.join("\n"), b.front.join("\n"))];
-                let over = over.into_iter().filter(|(_, a, b)| a != b);
-                over.chain(verses.iter().map(|v| (bible_core::Ref::new(&r.book, r.chapter, *v).to_string(), of(&a, v), of(&b, v))).filter(|(_, a, b)| a != b)).collect()
-            }
-            None => vec![(name.clone(), notes::read_text(&of).ok().flatten().unwrap_or_default(), notes::read_text(&copy).ok().flatten().unwrap_or_default())],
-        };
-        let grid = gtk::Grid::builder().column_spacing(18).row_spacing(10).column_homogeneous(true).build();
-        let put = |s: &str, css: &str, col: i32, row: i32, wide: i32| {
-            let l = gtk::Label::builder().label(s).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).xalign(0.0).yalign(0.0).selectable(true).css_classes([css]).build();
-            grid.attach(&l, col, row, wide, 1);
-        };
-        put(&t("In your notes"), "heading", 0, 0, 1);
-        // when it was written: which computer that was, you know
-        let when = std::fs::metadata(&copy).and_then(|m| m.modified()).ok().filter(|_| !crate::clock::is_still()).map(chrono::DateTime::<chrono::Local>::from).map(|d| format!(" · {}, {}", crate::i18n::date(d.date_naive(), crate::i18n::Date::MonthDay), d.format("%H:%M")));
-        put(&format!("{}{}", t("The other copy"), when.unwrap_or_default()), "heading", 1, 0, 1);
-        if texts.is_empty() {
-            put(&t("The notes are the same. Only highlights differ."), "dim-label", 0, 1, 2);
-        }
-        for (i, (at, a, b)) in texts.iter().enumerate() {
-            let row = 1 + 2 * i as i32;
-            put(at, "caption-heading", 0, row, 2);
-            for (col, x) in [(0, a), (1, b)] {
-                put(&if x.is_empty() { t("Nothing here") } else { x.lines().map(crate::note_format::plain_words).collect::<Vec<_>>().join("\n") }, if x.is_empty() { "dim-label" } else { "body" }, col, row + 1, 1);
-            }
-        }
-        let sc = gtk::ScrolledWindow::builder().child(&grid).hscrollbar_policy(gtk::PolicyType::Never).propagate_natural_height(true).max_content_height(380).width_request(560).build();
-        let d = adw::AlertDialog::new(
-            Some(&crate::i18n::t("{} was changed on two computers").replace("{}", &name)),
-            Some(&t("Whatever you choose, the other copy is put in Sync, Set aside, in your notes folder.")),
-        );
-        d.set_extra_child(Some(&sc));
-        d.add_responses(&[("later", &t("Not Now")), ("theirs", &t("Use the Other")), ("mine", &t("Keep Mine")), ("both", &t("Keep Both"))]);
-        d.set_response_appearance("both", adw::ResponseAppearance::Suggested);
-        d.set_default_response(Some("both"));
-        d.set_close_response("later");
-        let w = Rc::downgrade(self);
-        d.connect_response(None, move |_, r| {
-            let Some(n) = w.upgrade().filter(|_| r != "later") else { return };
-            if let Err(e) = settle(&root, (&of, &copy), chapter.as_ref(), n.ctx.config.borrow().obsidian_links, r) {
-                n.ctx.toast(&format!("{} {e}", t("That couldn’t be done:")));
-            }
-            n.refresh_after_clash(&of);
+        let two = self.two.get_or_init(|| {
+            let w = Rc::downgrade(self);
+            let p = crate::notes_two::Page::new(&self.ctx, move |last| {
+                if let Some(n) = w.upgrade() {
+                    n.pages.set_visible_child_name("notes");
+                    *n.current.borrow_mut() = None;
+                    n.ctx.refresh_all();
+                    if let Some(p) = last {
+                        n.open_file(&p);
+                    }
+                    n.show_clash();
+                }
+            });
+            self.pages.add_named(&p.root, Some("two"));
+            p
         });
-        d.present(Some(&self.root));
-    }
-
-    fn refresh_after_clash(&self, of: &Path) {
-        *self.current.borrow_mut() = None;
-        self.ctx.refresh_all();
-        self.open_file(&of.to_path_buf());
-        self.show_clash();
+        two.set_narrow(self.narrow.get());
+        two.show();
+        self.pages.set_visible_child_name("two");
     }
 
     /// A file that can't be opened says so, and is never written to.
@@ -505,6 +565,9 @@ impl NotesView {
         let bible = self.ctx.bible();
         let mut verses: std::collections::BTreeSet<u16> = notes.highlights.keys().chain(notes.notes.keys()).copied().collect();
         verses.extend(notes.ranges.iter().map(|r| r.verse));
+        if at.chapter == 0 {
+            self.title.set_title(&crate::note_about::name(&at.book, 0, About::Book));
+        }
         let text = |t: &str, css: &[&str]| {
             let l = gtk::Label::new(Some(t));
             l.set_wrap(true);
@@ -532,11 +595,37 @@ impl NotesView {
         if !notes.preamble.trim().is_empty() {
             self.chapter.append(&self.note_text(&notes.preamble));
         }
+        // the book's or the chapter's, and the passages', in the verses' order
+        let mut more: Vec<(At, String)> = crate::note_print::notes_in(&notes, &at.book, at.chapter).into_iter().filter(|(a, _)| !matches!(a.about, About::Verses(x, y) if x == y)).collect();
+        let passage = |(a, words): &(At, String)| {
+            let card = gtk::Box::new(gtk::Orientation::Vertical, 8);
+            card.add_css_class("card");
+            card.add_css_class("today-card");
+            card.set_widget_name(&card_name(a));
+            let go = gtk::Button::builder().label(a.name()).halign(gtk::Align::Start).css_classes(["flat", "heading", "note-ref"]).tooltip_text(format!("{} {}", crate::i18n::t("Open"), a.name())).build();
+            let (c, ask) = (self.ctx.clone(), Ask { at: a.clone(), new: false, range: false });
+            go.connect_clicked(move |_| c.ask_note(&ask));
+            card.append(&go);
+            if let (About::Verses(x, y), Some(m)) = (a.about, &bible) {
+                let said: Vec<String> = (x..=y).filter_map(|v| m.verse_plain(&a.book, a.chapter, v).map(|t| format!("{v} {}", t.trim()))).collect();
+                card.append(&text(&said.join(" "), &["scripture"]));
+            }
+            card.append(&self.note_text(words));
+            self.chapter.append(&card);
+        };
+        let first = |a: &At| match a.about {
+            About::Verses(v, _) => v,
+            _ => 0,
+        };
         for v in &verses {
+            while more.first().is_some_and(|(a, _)| first(a) <= *v) {
+                passage(&more.remove(0));
+            }
             let r = bible_core::Ref::new(&at.book, at.chapter, *v);
             let card = gtk::Box::new(gtk::Orientation::Vertical, 8);
             card.add_css_class("card");
             card.add_css_class("today-card");
+            card.set_widget_name(&card_name(&At::new(&at.book, at.chapter, About::verse(*v), 0)));
             let go = gtk::Button::with_label(&r.to_string());
             go.add_css_class("flat");
             go.add_css_class("heading");
@@ -555,11 +644,12 @@ impl NotesView {
             for h in notes.ranges_for(*v) {
                 card.append(&colour(&h.color, Some(&h.text)));
             }
-            if let Some(n) = notes.notes.get(v) {
+            for n in notes.of(About::verse(*v)) {
                 card.append(&self.note_text(n));
             }
             self.chapter.append(&card);
         }
+        more.iter().for_each(passage);
         self.stack.set_visible_child_name("chapter");
     }
 
@@ -599,7 +689,7 @@ impl NotesView {
         }
         let done = bible_core::notes::read_text(&p).and_then(|now| {
             let other = now.filter(|n| *n != was && *n != text).map(|n| {
-                let to = beside(&p);
+                let to = crate::note_about::beside(&p);
                 bible_core::notes::write_text(&to, &n).map(|_| to)
             });
             let other = other.transpose()?;
@@ -641,13 +731,12 @@ impl NotesView {
     }
 }
 
-/// A free name beside a file: "John 03 (other version).md".
-fn beside(p: &std::path::Path) -> PathBuf {
-    let stem = p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
-    (1..)
-        .map(|i| p.with_file_name(if i == 1 { format!("{stem} (other version).md") } else { format!("{stem} (other version {i}).md") }))
-        .find(|x| !x.exists())
-        .expect("a free name")
+/// A note's card, by what it's on: the second on a verse is on the verse's.
+fn card_name(at: &At) -> String {
+    match at.about {
+        About::Verses(a, b) if a == b => format!("note-on-{a}"),
+        _ => format!("note-on-{:?}-{}", at.about, at.nth),
+    }
 }
 
 impl Section for NotesView {
@@ -664,10 +753,18 @@ impl Section for NotesView {
         self.root.clone().upcast()
     }
     fn shown(&self) {
+        self.pages.set_visible_child_name("notes");
         self.refresh();
     }
     fn keep(&self) {
         self.save_now();
+    }
+    fn set_narrow(&self, on: bool) {
+        self.narrow.set(on);
+        self.side.set_width_request(if on { 216 } else { 264 });
+        if let Some(t) = self.two.get() {
+            t.set_narrow(on);
+        }
     }
     fn refresh(&self) {
         self.save_now();
@@ -685,7 +782,13 @@ impl Section for NotesView {
                 .map(|s| s.to_string_lossy().to_string())
                 .unwrap_or_default();
             // "Psalms 23" for a chapter, not the file's "Psalms 023"
-            let name = self.chapter_of(f).map(|r| r.to_string()).unwrap_or(name);
+            let name = match self.chapter_of(f) {
+                Some(r) if r.chapter == 0 => crate::note_about::name(&r.book, 0, About::Book),
+                Some(r) => r.to_string(),
+                // (a study's has its title over it, which a file's name can't always be)
+                None if f.starts_with(crate::studies::dir(&root)) => bible_core::notes::read_text(f).ok().flatten().map_or(name, |t| crate::note_about::titled(f, &t).0),
+                None => name,
+            };
             let folder = f
                 .parent()
                 .and_then(|p| p.strip_prefix(&root).ok())
@@ -717,11 +820,13 @@ impl Section for NotesView {
             *self.current.borrow_mut() = None;
             self.text_btn.set_visible(false);
             self.files_btn.set_visible(false);
+            self.print.set_visible(false);
             self.open_btn.set_visible(false);
             self.title.set_title(&crate::i18n::t("Notes"));
             self.title.set_subtitle("");
         } else {
             self.files_btn.set_visible(true);
+            self.print.set_visible(true);
             let idx = had
                 .and_then(|h| files.iter().position(|f| *f == h))
                 .unwrap_or(0);
@@ -735,41 +840,67 @@ impl Section for NotesView {
 mod tests {
     use super::*;
 
-    /// Sync: a chapter changed on two computers has both, side by side, and
-    /// nothing of either is lost whatever you pick.
+    /// Sync: a chapter changed on two computers is said over the page, has both
+    /// side by side on a page of its own, and then it's the notes again.
     #[test]
     fn a_chapter_changed_on_two_computers_keeps_both() {
         crate::testutil::gtk_test(|| {
-            let ctx = crate::testutil::ctx();
-            let dir = std::env::temp_dir().join(format!("bible-clash-{}", std::process::id()));
-            for (pick, want, not) in [("both", vec!["from the desk", "from the laptop"], ""), ("mine", vec!["from the desk"], "laptop"), ("theirs", vec!["from the laptop"], "desk")] {
-                let _ = std::fs::remove_dir_all(&dir);
-                let was = std::mem::replace(&mut ctx.config.borrow_mut().notes_dir, dir.clone());
-                let of = dir.join("Bible/43 John/John 03.md");
-                let copy = dir.join("Bible/43 John/John 03.sync-conflict-20261231-101500-ABCDEF7.md");
-                std::fs::create_dir_all(of.parent().unwrap()).unwrap();
-                std::fs::write(&of, "---\nbook: John\nchapter: 3\n---\n\n## 3:16\nfrom the desk\n").unwrap();
-                std::fs::write(&copy, "---\nbook: John\nchapter: 3\n---\n\nmy thoughts there\n\n## 3:16\nfrom the laptop\n").unwrap();
-                let n = NotesView::new(&ctx);
-                let win = crate::testutil::in_window(&n.root);
-                n.refresh();
-                assert!(n.clash.is_revealed() && n.clash.title().contains("John 3 "), "{}", n.clash.title());
-                assert_eq!(n.files.borrow().len(), 1, "the copy isn't a note of its own");
-                n.look_at_both();
-                crate::testutil::pump();
-                let d = gtk::Window::list_toplevels().iter().flat_map(crate::testutil::descendants).find_map(|w| w.downcast::<adw::AlertDialog>().ok()).expect("both, side by side");
-                let said = crate::testutil::label_texts(d.upcast_ref());
-                assert!(said.iter().any(|l| l == "from the desk") && said.iter().any(|l| l == "from the laptop") && said.iter().any(|l| l == "my thoughts there"), "{said:?}");
-                d.emit_by_name::<()>("response", &[&pick]);
-                crate::testutil::pump();
-                let now = std::fs::read_to_string(&of).unwrap();
-                assert!(want.iter().all(|w| now.contains(w)) && (not.is_empty() || !now.contains(not)), "{pick}: {now}");
-                assert!(!copy.exists() && !n.clash.is_revealed());
-                let aside = std::fs::read_dir(dir.join("Sync/Set aside")).unwrap().count();
-                assert_eq!(aside, if pick == "theirs" { 2 } else { 1 }, "{pick}: nothing's thrown away");
-                win.close();
-                ctx.config.borrow_mut().notes_dir = was;
-            }
+            let (ctx, n, dir, was) = page("clash", &[
+                ("Bible/43 John/John 03.md", b"---\nbook: John\nchapter: 3\n---\n\n## 3:16\nfrom the desk\n"),
+                ("Bible/43 John/John 03.sync-conflict-20261231-101500-ABCDEF7.md", b"---\nbook: John\nchapter: 3\n---\n\nmy thoughts there\n\n## 3:16\nfrom the laptop\n"),
+            ]);
+            let win = crate::testutil::in_window(&n.root);
+            assert!(n.clash.is_revealed() && n.clash.title().contains("John 3 "), "{}", n.clash.title());
+            assert_eq!(n.files.borrow().len(), 1, "the copy isn't a note of its own");
+            n.look_at_both();
+            crate::testutil::pump();
+            assert_eq!(n.pages.visible_child_name().as_deref(), Some("two"));
+            let root: &gtk::Widget = n.pages.upcast_ref();
+            let said = crate::testutil::label_texts(root).join("|");
+            assert!(said.contains("from the desk") && said.contains("from the laptop") && said.contains("my thoughts there"), "{said}");
+            crate::testutil::find_named(root, "two-next").and_downcast::<gtk::Button>().unwrap().emit_clicked();
+            crate::testutil::pump();
+            assert_eq!(n.pages.visible_child_name().as_deref(), Some("notes"));
+            let now = std::fs::read_to_string(dir.join("Bible/43 John/John 03.md")).unwrap();
+            assert!(["from the desk", "from the laptop", "my thoughts there"].iter().all(|w| now.contains(w)), "{now}");
+            assert!(!n.clash.is_revealed());
+            assert_eq!(std::fs::read_dir(dir.join("Sync/Set aside")).unwrap().count(), 1);
+            win.close();
+            ctx.config.borrow_mut().notes_dir = was;
+            let _ = std::fs::remove_dir_all(&dir);
+        });
+    }
+
+    #[test]
+    fn a_file_with_every_kind_of_note_reads_in_order_and_is_found_by_its_words() {
+        crate::testutil::gtk_test(|| {
+            let text = "---\nbook: John\nchapter: 3\n---\n\n## Chapter 3\nby night\n\n## 3:14-18\nlifted up\n\n## 3:16 (2)\na second\n\n## 3:1\nNicodemus\n\n## 3:16\nthe gift\n";
+            let (ctx, n, dir, was) = page("kinds", &[("Bible/43 John/John 03.md", text.as_bytes()), ("Bible/43 John/John.md", b"---\nbook: John\n---\n\n## Whole book\nsigns\n"), ("Studies/Born/Again-.md", b"# Again?\n\nfrom above\n")]);
+            let win = crate::testutil::in_window(&n.root);
+            n.open_file(&dir.join("Bible/43 John/John 03.md"));
+            let w: &gtk::Widget = n.chapter.upcast_ref();
+            let heads: Vec<String> = crate::testutil::descendants(w).into_iter().filter(|x| x.has_css_class("note-ref")).filter_map(|x| x.downcast::<gtk::Button>().ok()).filter_map(|b| b.label()).map(|l| l.to_string()).collect();
+            assert_eq!(heads, ["John 3, whole chapter", "John 3:1", "John 3:14–18", "John 3:16"]);
+            let said = crate::testutil::label_texts(w).join("|");
+            assert!(said.contains("the gift") && said.contains("a second") && !said.contains("##"), "{said}");
+            let names = crate::testutil::label_texts(n.list.upcast_ref());
+            assert!(names.iter().any(|t| t == "John, whole book") && names.iter().any(|t| t == "Again?"), "{names:?}");
+            // pressed, a passage's note is asked for in the Bible
+            let asked = Rc::new(RefCell::new(None));
+            let a = asked.clone();
+            ctx.set_ask_note(move |x| *a.borrow_mut() = Some(x.clone()));
+            crate::testutil::button(w, "John 3:14–18").unwrap().emit_clicked();
+            assert_eq!(asked.borrow().as_ref().map(|a| a.at.clone()), Some(At::new("John", 3, About::Verses(14, 18), 0)));
+            n.show_found(crate::note_about::find(&ctx.notes(), "signs"));
+            assert_eq!(n.side_stack.visible_child_name().as_deref(), Some("found"));
+            n.open_hit(0);
+            assert_eq!(n.title.title(), "John, whole book");
+            assert!(crate::testutil::has_text(w, "signs"));
+            n.entry.set_text("");
+            n.look_for();
+            assert_eq!(n.side_stack.visible_child_name().as_deref(), Some("all"));
+            win.close();
+            ctx.config.borrow_mut().notes_dir = was;
             let _ = std::fs::remove_dir_all(&dir);
         });
     }

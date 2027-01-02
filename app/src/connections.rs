@@ -1,7 +1,7 @@
 //! Connections: the page that opens every drawing of what points to what,
 //! grouped by what you're asking, and the switch at the top of each drawing
 //! that lists them all. The drawings have pages of their own (crossrefs.rs,
-//! versemap.rs, drawings.rs); this knows their names and the way to each.
+//! versemap.rs, drawings/); this knows their names and the way to each.
 
 use crate::crossrefs_data::{HIVE, RIPPLES, SANKEY, VERSE_MAP};
 use crate::ctx::{page, Ctx, Section};
@@ -21,7 +21,7 @@ pub enum About {
 const ABOUT: [(About, &str, &str); 3] = [
     (About::Passages, "Passages", "What does this passage point to, and what points to it?"),
     (About::People, "People, places and time", "Who’s with whom, where, and when?"),
-    (About::Words, "Words", "Where is a word at home, and in what company?"),
+    (About::Words, "Words", "Where is a word at home?"),
 ];
 
 pub struct Drawing {
@@ -40,6 +40,10 @@ const fn old(id: &'static str, name: &'static str, says: &'static str, short: &'
     Drawing { id, name, says, short, about: About::Passages, view: Some(view) }
 }
 
+const fn new(id: &'static str, name: &'static str, says: &'static str, short: &'static str, about: About) -> Drawing {
+    Drawing { id, name, says, short, about, view: None }
+}
+
 /// Every one, in the order they're listed.
 pub const ALL: &[Drawing] = &[
     old("versemap", "Verse map", "The whole Bible on one page. Show a word or a theme and see where it is.", "The whole Bible on one page", VERSE_MAP),
@@ -49,6 +53,14 @@ pub const ALL: &[Drawing] = &[
     old("ripples", "Ripples", "One verse in the middle, and what it leads to.", "What one verse leads to", RIPPLES),
     old("rivers", "Rivers", "How much flows from one book to another.", "What flows from book to book", SANKEY),
     old("hive", "Hive", "Law, prophets, gospels and letters, joined up.", "Law, prophets, gospels, letters", HIVE),
+    new("between", "The Way Between", "From one passage to another by cross-references, in the fewest steps.", "From one passage to another", About::Passages),
+    new("back", "What It Points Back To", "A New Testament chapter, and the Old Testament verses it points to.", "A chapter’s Old Testament", About::Passages),
+    new("people", "Who’s with Whom", "Someone in the middle, and the people named in the same verses.", "Named in the same verses", About::People),
+    new("places", "On the Map", "Places that answer each other, joined on the map.", "Places that answer each other", About::People),
+    new("time", "Through Time", "Cross-references laid along the years, from Abraham to the apostles.", "Links along the years", About::People),
+    new("quoted", "What the Fathers Quoted", "The chapters the church fathers quote, in the volumes you have.", "Chapter by chapter", About::People),
+    new("river", "Word River", "How much there is of a word in each book, from Genesis to Revelation.", "Where it swells and thins", About::Words),
+    new("near", "Word Neighbours", "The words found with a word more often than chance would have it.", "The company it keeps", About::Words),
 ];
 
 /// The id of a drawing of crossrefs.rs.
@@ -65,7 +77,11 @@ pub fn open(ctx: &Rc<Ctx>, id: &str) {
     match named(id).map(|d| d.view) {
         Some(Some(VERSE_MAP)) => ctx.go("versemap"),
         Some(Some(v)) => ctx.show_xref_view(Some(v)),
-        _ => ctx.go("connections"),
+        Some(None) => {
+            ctx.drawing.set(named(id).map_or("people", |d| d.id));
+            ctx.go("drawing");
+        }
+        None => ctx.go("connections"),
     }
 }
 
@@ -86,14 +102,14 @@ fn to(ctx: &Rc<Ctx>, d: &'static Drawing, child: &impl IsA<gtk::Widget>, class: 
 
 /// A card's size, the same for all: the owner saw three heights and two
 /// widths in one page.
-const CARD: (i32, i32) = (146, 168);
-const GAP: u32 = 12;
+const CARD: (i32, i32) = (128, 168);
+const GAP: i32 = 12;
 
 fn card(ctx: &Rc<Ctx>, d: &'static Drawing) -> gtk::Button {
     let inside = gtk::Box::new(gtk::Orientation::Vertical, 4);
     inside.append(&crate::connections_art::picture(d.id));
-    inside.append(&gtk::Label::builder().label(t(d.name)).xalign(0.0).wrap(true).width_chars(14).max_width_chars(14).css_classes(["heading"]).build());
-    inside.append(&gtk::Label::builder().label(t(d.short)).xalign(0.0).wrap(true).width_chars(14).max_width_chars(16).lines(3).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["caption", "dim-label"]).build());
+    inside.append(&gtk::Label::builder().label(t(d.name)).xalign(0.0).wrap(true).width_chars(11).max_width_chars(11).css_classes(["heading"]).build());
+    inside.append(&gtk::Label::builder().label(t(d.short)).xalign(0.0).wrap(true).width_chars(11).max_width_chars(13).lines(3).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["caption", "dim-label"]).build());
     let b = to(ctx, d, &inside, "drawing-card", || {});
     b.set_size_request(CARD.0, CARD.1);
     b
@@ -102,9 +118,10 @@ fn card(ctx: &Rc<Ctx>, d: &'static Drawing) -> gtk::Button {
 /// The page's groups: a card for each drawing, with a small picture of it
 /// (the owner: "connections should show like this when opened"). Groups of
 /// a few stand side by side where there's room, every card in one grid.
-fn cards(ctx: &Rc<Ctx>) -> gtk::Box {
-    let all = gtk::Box::new(gtk::Orientation::Vertical, GAP as i32);
-    let few = gtk::Box::new(gtk::Orientation::Horizontal, GAP as i32);
+fn cards(ctx: &Rc<Ctx>) -> (gtk::Box, Few) {
+    let all = gtk::Box::new(gtk::Orientation::Vertical, GAP);
+    let few = gtk::Box::new(gtk::Orientation::Horizontal, GAP);
+    let mut grids = vec![];
     for (about, name, asks) in ABOUT {
         let mine: Vec<&'static Drawing> = ALL.iter().filter(|d| d.about == about).collect();
         if mine.is_empty() {
@@ -115,18 +132,41 @@ fn cards(ctx: &Rc<Ctx>) -> gtk::Box {
         head.append(&gtk::Label::builder().label(t(name)).xalign(0.0).valign(gtk::Align::Baseline).css_classes(["title-4"]).build());
         head.append(&gtk::Label::builder().label(t(asks)).xalign(0.0).valign(gtk::Align::Baseline).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["dim-label"]).build());
         b.append(&head);
-        let grid = gtk::FlowBox::builder().selection_mode(gtk::SelectionMode::None).min_children_per_line(2).max_children_per_line(6).column_spacing(GAP).row_spacing(GAP).homogeneous(true).halign(gtk::Align::Start).valign(gtk::Align::Start).build();
-        let many = mine.len() > 5;
+        let grid = gtk::FlowBox::builder().selection_mode(gtk::SelectionMode::None).min_children_per_line(2).max_children_per_line(mine.len().min(6) as u32).column_spacing(8).row_spacing(8).homogeneous(true).halign(gtk::Align::Start).valign(gtk::Align::Start).build();
+        let (many, count) = (mine.len() > 5, mine.len() as u32);
         for d in mine {
             grid.append(&gtk::FlowBoxChild::builder().child(&card(ctx, d)).focusable(false).build());
         }
         b.append(&grid);
-        if many { all.append(&b) } else { few.append(&b) }
+        if many {
+            all.append(&b);
+        } else {
+            few.append(&b);
+            grids.push((grid, count));
+        }
     }
     if few.first_child().is_some() {
         all.append(&few);
     }
-    all
+    let few = Few { all: few, grids };
+    few.set_narrow(false);
+    (all, few)
+}
+
+/// The groups of a few: side by side, each in one row, where there's room.
+struct Few {
+    all: gtk::Box,
+    /// and how many are in each
+    grids: Vec<(gtk::FlowBox, u32)>,
+}
+
+impl Few {
+    fn set_narrow(&self, on: bool) {
+        self.all.set_orientation(if on { gtk::Orientation::Vertical } else { gtk::Orientation::Horizontal });
+        for (g, n) in &self.grids {
+            g.set_min_children_per_line(if on { 2 } else { *n });
+        }
+    }
 }
 
 /// The switch's list, a column for each group; `on` is the one that's open.
@@ -211,6 +251,7 @@ pub struct Connections {
     ctx: Rc<Ctx>,
     root: adw::ToolbarView,
     count: gtk::Label,
+    few: Few,
 }
 
 impl Connections {
@@ -219,10 +260,11 @@ impl Connections {
         crate::ctx::margins(&b, 12);
         let count = gtk::Label::builder().xalign(0.0).wrap(true).css_classes(["dim-label"]).build();
         b.append(&count);
-        b.append(&cards(ctx));
+        let (all, few) = cards(ctx);
+        b.append(&all);
         let scroll = gtk::ScrolledWindow::builder().child(&adw::Clamp::builder().maximum_size(1240).tightening_threshold(1240).child(&b).build()).hscrollbar_policy(gtk::PolicyType::Never).build();
         let (root, _) = page(ctx, "Connections", "", &scroll);
-        Rc::new(Connections { ctx: ctx.clone(), root, count })
+        Rc::new(Connections { ctx: ctx.clone(), root, count, few })
     }
 }
 
@@ -238,6 +280,9 @@ impl Section for Connections {
     }
     fn widget(&self) -> gtk::Widget {
         self.root.clone().upcast()
+    }
+    fn set_narrow(&self, on: bool) {
+        self.few.set_narrow(on);
     }
     fn shown(&self) {
         let n = crate::crossrefs_data::grouped(bible_core::crossrefs::all().len());

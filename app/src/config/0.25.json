@@ -1,0 +1,16 @@
+{
+ "style": "dark", "text_size": 19.5, "red_letters": false, "friend": true, "friend_is": "lamb", "friend_at": [0.25, 0.5],
+ "children": true, "children_at": ["Exod", 4], "bar_off": ["strongs"], "verse_numbers": false, "show_apocrypha": true, "feature_tips": false,
+ "show_trail": false, "follow_verse": false, "right_click_panel": true, "side_panel": true, "side_panel_on": "xrefs", "notes_dir": "/home/ann/Nextcloud/Notes",
+ "obsidian_links": false, "note_marks": false, "tradition": "Eastern", "legal_notice": false, "read_aloud": false, "voice": "Ann", "speech_rate": 20,
+ "use_recordings": false, "narrated": true, "voiced": true, "feast_greeting": false, "feast_seen": "2026-12-25",
+ "tabs": [{"book": "John", "chapter": 3, "verse": 16, "bible": "KJV", "parallel": "WEB", "side_by_side": true, "commentary": "MHC", "trail": ["Num.21"]}],
+ "active_tab": 1, "current_study": "Sunday", "welcomed": true, "record_actions": false, "reading_begun": true, "check_updates": false, "offline": true,
+ "language": "es", "update_checked": "2026-12-30", "sources": [{"name": "Ours", "url": "https://example.org/sword", "enabled": true, "custom": true}],
+ "palette": [{"id": "promises", "name": "Promises of God", "hex": "#f0e442"}, {"id": "own-123456", "name": "Mine", "hex": "#123456"}],
+ "colour_set": "classic", "bible": "KJV", "parallel": "WEB", "side_by_side": true, "commentary": "MHC", "folds": ["family"], "book": "Ruth", "chapter": 2, "verse": 7,
+ "dismissed_tips": ["legal"], "daily_card": "off", "devotional": "SME", "today_off": ["year"], "daily_passage": false, "fasting": true, "vintage": true,
+ "splash": true, "splash_style": "verse", "loader": "lamp", "accent": "season", "startup_sound": "bell", "defaults_version": 3,
+ "plan": {"id": "nt-90", "start": "2026-12-01", "done": [0, 1, 4]}, "fathers_place": {"npnf107": 12}, "journeys": {"Acts": {"from": 13, "to": 14, "stops": ["13:4 Seleucia"]}},
+ "devotional_wanted": "Daily Light", "bookmarks": [{"osis": "John.3.16", "tags": ["hope"], "added": "2026-11-16"}]
+}

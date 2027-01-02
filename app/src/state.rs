@@ -53,7 +53,7 @@ impl State {
         };
         let (plain, mut mine) = (map(&crate::config::Config::default()), map(c));
         // what's this computer's own, and not how the app stands
-        let own = ["notes_dir", "computer", "machine", "sync_writes"];
+        let own = ["notes_dir", "computer", "machine", "sync_writes", "move_later"];
         mine.retain(|k, v| plain.get(k) != Some(v) && !own.contains(&k.as_str()));
         let passage = bible_core::Ref::new(&c.book, c.chapter.max(1), 0).to_string();
         State { page: "bible".into(), passage, day: None, settings: mine }
@@ -73,9 +73,9 @@ impl State {
     pub fn begin(&self) -> std::io::Result<()> {
         let mut c = self.config()?;
         let dir = std::env::temp_dir().join(format!("bible-state-{}", std::process::id()));
-        std::fs::create_dir_all(dir.join("bible-app"))?;
+        std::fs::create_dir_all(&dir)?;
         // (its own folder first: nothing may be written to yours)
-        std::env::set_var("XDG_CONFIG_HOME", &dir);
+        crate::folder::settings_apart(&dir);
         // (and never to your notes, even if it was saved from your settings)
         c.notes_dir = dir.join("Bible Notes");
         c.sync = false;

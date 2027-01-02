@@ -322,10 +322,17 @@ pub fn fetch_catalogue(src: &Source) -> io::Result<Vec<RemoteModule>> {
     Ok(all)
 }
 
+static CATALOGUES: std::sync::RwLock<Option<PathBuf>> = std::sync::RwLock::new(None);
+
+/// Says where the catalogues are kept: the app decides.
+pub fn set_catalogues(dir: PathBuf) {
+    *CATALOGUES.write().unwrap_or_else(|e| e.into_inner()) = Some(dir);
+}
+
 /// Where a source's catalogue is kept once fetched.
 fn catalogue_at(src: &Source) -> PathBuf {
     let name: String = src.url.trim_end_matches('/').chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
-    dirs::cache_dir().unwrap_or_else(std::env::temp_dir).join("bible-app/catalogue").join(name + ".tgz")
+    CATALOGUES.read().unwrap_or_else(|e| e.into_inner()).clone().unwrap_or_else(|| std::env::temp_dir().join("bible-catalogues")).join(name + ".tgz")
 }
 
 /// A source's catalogue as it was last fetched, without the internet.

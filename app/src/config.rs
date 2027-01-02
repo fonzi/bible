@@ -1,7 +1,8 @@
-//! User settings, stored as JSON in ~/.config/bible-app/config.json.
+//! User settings, stored as JSON in config.json, in this computer's folder
+//! (`folder.rs`).
 
 use serde::{Deserialize, Serialize};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 /// A journey as you left it: its first and last chapter, and the stops
 /// ("13:4 Seleucia").
@@ -194,6 +195,9 @@ pub struct Config {
     /// which computer that was, and how many times its file's been written
     pub machine: String,
     pub sync_writes: u64,
+    /// everything couldn't be moved into one folder, and it was left: "drive"
+    /// till the drive is there, "ask" till it's asked for in Preferences
+    pub move_later: String,
     /// bookmarked verses, "John.3.16", with their tags
     pub bookmarks: Vec<Bookmark>,
 }
@@ -213,10 +217,7 @@ fn yes() -> bool {
 
 impl Default for Config {
     fn default() -> Self {
-        let notes = dirs::document_dir()
-            .or_else(|| dirs::home_dir().map(|h| h.join("Documents")))
-            .unwrap_or_else(|| PathBuf::from("."))
-            .join("Bible Notes");
+        let notes = crate::folder::notes();
         Config {
             style: "system".into(),
             text_size: 15.0,
@@ -303,6 +304,7 @@ impl Default for Config {
             computer: String::new(),
             machine: String::new(),
             sync_writes: 0,
+            move_later: String::new(),
             devotional: String::new(),
             devotional_wanted: String::new(),
         }
@@ -312,30 +314,33 @@ impl Default for Config {
 const DEFAULTS_VERSION: u32 = 4;
 
 fn path() -> PathBuf {
-    dirs::config_dir()
-        .unwrap_or_else(|| PathBuf::from("."))
-        .join("bible-app")
-        .join("config.json")
+    crate::folder::settings().join("config.json")
 }
 
-/// Whether what's written in this folder of a sandbox is there next time:
-/// it's on something mounted from the computer, not on the sandbox's own
-/// disk, which is made in memory each time. `mounts` is /proc/self/mountinfo.
-fn stays(dir: &Path, mounts: &str) -> bool {
-    // (/home can be a link to /var/home; the folder itself may not be there yet)
-    let real = dir.ancestors().find_map(|a| Some(a.canonicalize().ok()?.join(dir.strip_prefix(a).ok()?))).unwrap_or_else(|| dir.into());
-    let on = mounts
-        .lines()
-        .filter_map(|l| {
-            let (left, right) = l.split_once(" - ")?;
-            let at = left.split(' ').nth(4)?.replace("\\040", " ").replace("\\011", "\t").replace("\\134", "\\");
-            Some((PathBuf::from(at), right.split(' ').next()?.to_string()))
-        })
-        .filter(|(at, _)| real.starts_with(at))
-        // the innermost; of two at one place, the one on top
-        .max_by_key(|(at, _)| at.components().count());
-    on.is_none_or(|(_, kind)| kind != "tmpfs")
+/// The settings as this version last wrote them. 0.25 opened in between writes
+/// only the ones it knows.
+fn kept() -> PathBuf {
+    path().with_file_name("config kept.json")
 }
+
+/// The settings that go with you to another computer: what you read and with
+/// what, your colours, your choices.
+pub const GO_WITH_YOU: &[&str] = &[
+    "red_letters", "children", "children_at", "bar_off", "verse_numbers", "show_apocrypha", "feature_tips", "show_trail", "right_click_panel",
+    "obsidian_links", "note_marks", "tradition", "legal_notice", "read_aloud", "use_recordings", "narrated", "voiced", "feast_greeting",
+    "reading_begun", "language", "sources", "palette", "colour_set", "bible", "parallel", "side_by_side", "beside_more", "beside_under",
+    "beside_marks", "commentary", "folds", "book", "chapter", "verse", "dismissed_tips", "daily_card", "devotional", "today_off",
+    "daily_passage", "fasting", "vintage", "splash", "splash_style", "loader", "plan", "fathers_place", "journeys", "ways", "bookmarks",
+];
+
+/// Those that stay with the computer: its screen, its voices, its windows, what
+/// it may do on the internet, and where things are on it.
+#[cfg(test)]
+pub const STAY_HERE: &[&str] = &[
+    "style", "text_size", "accent", "friend", "friend_is", "friend_at", "side_panel", "side_panel_on", "notes_dir", "voice", "voice_lang",
+    "speech_rate", "feast_seen", "tabs", "active_tab", "current_study", "welcomed", "record_actions", "check_updates", "offline",
+    "update_checked", "startup_sound", "defaults_version", "devotional_wanted", "sync", "computer", "machine", "sync_writes", "move_later",
+];
 
 /// A card on Today, as Preferences lists it.
 pub struct TodayCard {
@@ -428,16 +433,89 @@ impl Config {
 
     pub fn load() -> Config {
         let p = path();
-        let text = std::fs::read(&p).ok().map(|b| String::from_utf8_lossy(&b).into_owned());
+        let read = |p: &std::path::Path| std::fs::read(p).ok().map(|b| String::from_utf8_lossy(&b).into_owned());
+        let text = read(&p);
         // before anything is saved over it, keep a file we can't read whole
         if text.as_deref().is_some_and(|t| serde_json::from_str::<Config>(t).is_err()) {
             let _ = std::fs::copy(&p, p.with_extension("json.bad"));
         }
+        let text = text.map(|t| match read(&kept()) {
+            Some(k) => Config::filled(t, &k),
+            None => t,
+        });
         let mut c = Config::from_text(text);
-        if Path::new("/.flatpak-info").exists() {
-            c.keep_notes_for_good(&std::fs::read_to_string("/proc/self/mountinfo").unwrap_or_default());
+        // notes, highlights and studies go where they stay
+        if crate::folder::forgets(&c.notes_dir) {
+            c.notes_dir = crate::folder::own_notes();
         }
         c
+    }
+
+    /// Settings 0.25 wrote, with the newer ones it doesn't know as they were.
+    fn filled(text: String, kept: &str) -> String {
+        use serde_json::Value;
+        let (Ok(Value::Object(mut now)), Ok(Value::Object(was))) = (serde_json::from_str(&text), serde_json::from_str(kept)) else { return text };
+        let v = |m: &serde_json::Map<String, Value>| m.get("defaults_version").and_then(Value::as_u64).unwrap_or(0);
+        if v(&now) >= v(&was) {
+            return text;
+        }
+        now.insert("defaults_version".into(), v(&was).into());
+        for (k, x) in was {
+            now.entry(k).or_insert(x);
+        }
+        Value::Object(now).to_string()
+    }
+
+    /// What a new computer starts with: another's settings, without those that
+    /// stay there. `notes` is the folder here.
+    pub fn going_with_you(text: &str, notes: &std::path::Path) -> Option<String> {
+        serde_json::from_str::<serde_json::Value>(text).ok()?;
+        let mut c = Config { notes_dir: notes.into(), ..Config::default() };
+        c.take_along(text);
+        serde_json::to_string_pretty(&c).ok()
+    }
+
+    /// Takes the settings that go with you from another computer's file.
+    pub fn take_along(&mut self, text: &str) {
+        let of = |c: &Config| match serde_json::to_value(c) {
+            Ok(serde_json::Value::Object(m)) => m,
+            _ => Default::default(),
+        };
+        let (theirs, mut c) = (of(&Config::from_text(Some(text.into()))), of(self));
+        for k in GO_WITH_YOU {
+            if let Some(v) = theirs.get(*k) {
+                c.insert(k.to_string(), v.clone());
+            }
+        }
+        if let Ok(n) = serde_json::from_value(serde_json::Value::Object(c)) {
+            *self = Config { was_version: self.was_version, ..n };
+        }
+    }
+
+    /// Takes the bookmarks, the plan and the ticks another computer's file has
+    /// and this one doesn't.
+    pub fn add_from(&mut self, text: &str) {
+        let o = Config::from_text(Some(text.into()));
+        for b in o.bookmarks {
+            if !self.is_bookmarked(&b.osis) {
+                self.bookmarks.push(b);
+            }
+        }
+        for c in o.palette {
+            if !self.palette.iter().any(|m| m.id == c.id) {
+                self.palette.push(c);
+            }
+        }
+        self.plan = self.plan.take().or(o.plan);
+        for (k, v) in o.journeys {
+            self.journeys.entry(k).or_insert(v);
+        }
+        for (k, v) in o.ways {
+            self.ways.entry(k).or_insert(v);
+        }
+        for (k, v) in o.fathers_place {
+            self.fathers_place.entry(k).or_insert(v);
+        }
     }
 
     /// What can be read of a damaged settings file: each setting (and each
@@ -482,6 +560,8 @@ impl Config {
             // Preferences, and the page after an upgrade says so
             c.colour_set = crate::colours::CLASSIC_SET.into();
             crate::colours::switch_palette(&mut c.palette, true);
+            // the pages it had already need no introduction
+            c.dismissed_tips.extend(["timeline", "books", "search", "studies", "library"].map(|p| format!("met-{p}")));
         }
         c.was_version = existed.then_some(c.defaults_version);
         if had_panel {
@@ -491,27 +571,18 @@ impl Config {
         c
     }
 
-    /// Notes, highlights and studies go where they stay. In a Flatpak a folder
-    /// that isn't shared with the computer can be written to all the same, and
-    /// is gone when the app closes: then they go in the app's own folder.
-    fn keep_notes_for_good(&mut self, mounts: &str) {
-        if !stays(&self.notes_dir, mounts) {
-            if let Some(d) = dirs::data_dir() {
-                self.notes_dir = d.join("Bible Notes");
-            }
-        }
-    }
-
     pub fn save(&self) {
         let p = path();
         if let Some(d) = p.parent() {
             let _ = std::fs::create_dir_all(d);
         }
         if let Ok(s) = serde_json::to_string_pretty(self) {
-            let tmp = p.with_extension("json.tmp");
-            if std::fs::write(&tmp, s).is_ok() {
-                crate::log::only_mine(&tmp);
-                let _ = std::fs::rename(tmp, p);
+            for p in [p, kept()] {
+                let tmp = p.with_extension("json.tmp");
+                if std::fs::write(&tmp, &s).is_ok() {
+                    crate::log::only_mine(&tmp);
+                    let _ = std::fs::rename(tmp, p);
+                }
             }
         }
     }
@@ -584,48 +655,117 @@ impl Config {
 mod tests {
     use crate::testutil::{least_apart, rgb_of};
 
-    /// The folders of a Flatpak as Linux lists them, with and without
-    /// Documents/Bible Notes shared.
-    #[cfg(target_os = "linux")]
-    fn sandbox(shared: bool) -> String {
-        let mut m = String::from(
-            "601 500 0:60 /newroot / rw,nosuid,nodev,relatime - tmpfs tmpfs rw,uid=1000\n\
-             640 601 8:2 /home/ann/.var/app/io.github.fonzi.Bible /home/ann/.var/app/io.github.fonzi.Bible rw,relatime - ext4 /dev/sda2 rw\n\
-             650 601 0:45 / /run/user/1000/doc rw,relatime - fuse.portal portal rw\n",
-        );
-        if shared {
-            m += "660 601 8:2 /home/ann/Documents/Bible\\040Notes /home/ann/Documents/Bible\\040Notes rw,relatime - ext4 /dev/sda2 rw\n";
-        }
-        m
+    fn names(c: &Config) -> std::collections::BTreeSet<String> {
+        serde_json::to_value(c).unwrap().as_object().unwrap().keys().cloned().collect()
     }
 
-    /// The owner, 29 December 2026: studies were gone each time the Flatpak
-    /// was opened. So were notes and highlights: Documents wasn't shared.
-    #[cfg(target_os = "linux")]
+    /// A new setting has to be thought about: does it go with you to another
+    /// computer, or stay on this one?
     #[test]
-    fn notes_and_studies_are_never_put_where_a_flatpak_forgets_them() {
+    fn every_setting_goes_with_you_or_stays_here() {
         crate::testutil::isolate();
-        let notes = "/home/ann/Documents/Bible Notes";
-        assert!(!stays(Path::new(notes), &sandbox(false)));
-        assert!(stays(Path::new(notes), &sandbox(true)));
-        assert!(!stays(Path::new("/home/ann/Documents/Bible Notes 2"), &sandbox(true)));
-        for d in ["/home/ann/.var/app/io.github.fonzi.Bible/data/Bible Notes", "/run/user/1000/doc/3f2a/Notes"] {
-            assert!(stays(Path::new(d), &sandbox(false)), "{d}");
+        let all = names(&Config::default());
+        for k in &all {
+            let n = [GO_WITH_YOU, STAY_HERE].iter().flat_map(|l| l.iter()).filter(|x| *x == k).count();
+            assert_eq!(n, 1, "“{k}” belongs in GO_WITH_YOU or in STAY_HERE, and in one of them");
         }
-        let mut c = Config { notes_dir: notes.into(), ..Default::default() };
-        c.keep_notes_for_good(&sandbox(true));
-        assert_eq!(c.notes_dir, Path::new(notes), "shared: where they are");
-        c.keep_notes_for_good(&sandbox(false));
-        assert_eq!(c.notes_dir, dirs::data_dir().unwrap().join("Bible Notes"), "not shared: the app's own folder");
+        assert!(GO_WITH_YOU.iter().chain(STAY_HERE).all(|k| all.contains(*k)), "one that's no longer a setting");
     }
 
-    /// The Flatpak is given the folder the app keeps notes and studies in.
+    /// 0.25's settings, every one changed from how it comes.
+    fn file_of_0_25() -> serde_json::Value {
+        serde_json::from_str(include_str!("config/0.25.json")).unwrap()
+    }
+
+    /// As 0.25 reads a file: what it knows, and nothing of a kind it can't take.
+    fn as_0_25_reads(new: &serde_json::Value) -> serde_json::Value {
+        fn kind(a: &serde_json::Value, b: &serde_json::Value, at: &str) {
+            use serde_json::Value::*;
+            match (a, b) {
+                (Object(a), Object(b)) => b.iter().for_each(|(k, b)| if let Some(a) = a.get(k) { kind(a, b, &format!("{at}.{k}")) }),
+                (Array(a), Array(b)) => a.iter().zip(b).for_each(|(a, b)| kind(a, b, at)),
+                // (one that may not be there)
+                (_, Null) if at == "settings.plan" => {}
+                (Number(a), Number(b)) => assert!(a.is_f64() || !b.is_f64(), "{at}"),
+                _ => assert_eq!(std::mem::discriminant(a), std::mem::discriminant(b), "0.25 can't read {at}: {b}"),
+            }
+        }
+        let was = file_of_0_25();
+        let known: serde_json::Map<_, _> = new.as_object().unwrap().iter().filter(|(k, _)| was.get(k).is_some()).map(|(k, v)| (k.clone(), v.clone())).collect();
+        let known = serde_json::Value::Object(known);
+        kind(&was, &known, "settings");
+        known
+    }
+
     #[test]
-    fn the_flatpak_shares_the_notes_folder() {
-        let m: serde_json::Value = serde_json::from_str(include_str!("../../packaging/flatpak/io.github.fonzi.Bible.json")).unwrap();
-        let folder = Config::default().notes_dir.file_name().unwrap().to_string_lossy().into_owned();
-        let want = format!("--filesystem=xdg-documents/{folder}:create");
-        assert!(m["finish-args"].as_array().unwrap().iter().any(|a| a == want.as_str()), "{want}");
+    fn every_setting_of_0_25_is_read_here_and_every_one_goes_back() {
+        crate::testutil::isolate();
+        let was = file_of_0_25();
+        // (the file names every setting 0.25 had that's still one)
+        let new_since = ["beside_more", "beside_under", "beside_marks", "voice_lang", "ways", "sync", "computer", "machine", "sync_writes", "move_later"];
+        for k in names(&Config::default()).iter().filter(|k| !new_since.contains(&k.as_str())) {
+            assert!(was.get(k).is_some(), "config/0.25.json doesn't have “{k}”");
+        }
+        let plain = serde_json::to_value(Config::default()).unwrap();
+        for (k, v) in was.as_object().unwrap().iter().filter(|(k, _)| k.as_str() != "follow_verse") {
+            assert!(plain.get(k).is_some_and(|p| p != v) || k == "colour_set", "“{k}” is as it comes: that proves nothing");
+        }
+        let c = Config::from_text(Some(was.to_string()));
+        assert_eq!(c.was_version, Some(3));
+        let back = as_0_25_reads(&serde_json::to_value(&c).unwrap());
+        for (k, v) in was.as_object().unwrap() {
+            match k.as_str() {
+                // gone since; the rainbow is how it comes again; the file's own number
+                "follow_verse" | "colour_set" | "palette" | "defaults_version" => {}
+                // the pages it had are known already
+                "dismissed_tips" => assert!(v.as_array().unwrap().iter().all(|t| back[k].as_array().unwrap().contains(t)), "{k}"),
+                _ => assert_eq!(back.get(k), Some(v), "{k}"),
+            }
+        }
+        // the palette: its names and those chosen by hand, and the rest in the rainbow's
+        assert_eq!(c.colour("own-123456").unwrap().hex, "#123456");
+        assert!(c.palette.iter().any(|p| p.id == "promises" && p.name == "Promises of God" && p.hex == "#f5c211"), "{:?}", c.palette);
+    }
+
+    /// 0.25 opened in between writes only what it knows. What's new since is as
+    /// it was, and the rainbow isn't brought back a second time.
+    #[test]
+    fn the_settings_0_25_doesn_t_know_outlast_it() {
+        crate::testutil::isolate();
+        let mut c = Config { chapter: 3, beside_more: vec!["ASV".into()], computer: "desk-1".into(), sync_writes: 7, sync: false, ..Config::default() };
+        c.colour_set = crate::colours::SAFE.into();
+        crate::colours::switch_palette(&mut c.palette, false);
+        c.ways.insert("Paul".into(), vec!["Acts.13.4".into()]);
+        let kept = serde_json::to_string(&c).unwrap();
+        let mut old = as_0_25_reads(&serde_json::to_value(&c).unwrap());
+        old["chapter"] = 9.into();
+        old["defaults_version"] = 3.into();
+        let n = Config::from_text(Some(Config::filled(old.to_string(), &kept)));
+        assert_eq!((n.chapter, n.beside_more.len(), n.computer.as_str(), n.sync_writes, n.sync), (9, 1, "desk-1", 7, false));
+        assert_eq!((n.colour_set.as_str(), &n.palette, n.was_version), (crate::colours::SAFE, &c.palette, Some(4)));
+        assert_eq!(n.ways, c.ways);
+        // this version's own file is taken as it is
+        let own = Config { chapter: 5, sync: true, ..c.clone() };
+        assert!(Config::from_text(Some(Config::filled(serde_json::to_string(&own).unwrap(), &kept))).sync);
+    }
+
+    #[test]
+    fn a_new_computer_gets_what_goes_with_you() {
+        crate::testutil::isolate();
+        let text = Config::going_with_you(&file_of_0_25().to_string(), std::path::Path::new("/here/Bible Notes")).unwrap();
+        let (c, plain, was) = (serde_json::from_str::<serde_json::Value>(&text).unwrap(), serde_json::to_value(Config::default()).unwrap(), file_of_0_25());
+        for k in STAY_HERE.iter().filter(|k| **k != "notes_dir") {
+            assert_eq!(c[k], plain[k], "{k} stays");
+        }
+        for k in GO_WITH_YOU.iter().filter(|k| was.get(**k).is_some() && !["palette", "colour_set", "dismissed_tips"].contains(*k)) {
+            assert_eq!(c[k], was[k], "{k} goes along");
+        }
+        assert_eq!(c["notes_dir"], "/here/Bible Notes");
+        // and where there are settings already, only what's missing is added
+        let mut here = Config { bible: "ASV".into(), ..Config::default() };
+        here.toggle_bookmark("Gen.1.1");
+        here.add_from(&file_of_0_25().to_string());
+        assert_eq!((here.bible.as_str(), here.bookmarks.len()), ("ASV", 2));
     }
 
     #[test]

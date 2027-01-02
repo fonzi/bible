@@ -446,6 +446,7 @@ impl LibraryView {
         let sw = adw::ViewSwitcher::new();
         sw.set_stack(Some(&stack));
         sw.set_policy(adw::ViewSwitcherPolicy::Wide);
+        sw.set_widget_name("dl-switch");
         header.set_title_widget(Some(&sw));
         // where downloads come from is a setting: Preferences, open on it
         let sources = gtk::Button::from_icon_name("preferences-other-symbolic");

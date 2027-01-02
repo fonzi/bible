@@ -130,6 +130,7 @@ impl TimelineView {
         zoom_box.append(&zin);
         let jump = gtk::MenuButton::new();
         jump.set_label(crate::i18n::t("Jump to").as_str());
+        jump.set_widget_name("timeline-jump");
         jump.set_tooltip_text(Some(crate::i18n::t("Jump to a period").as_str()));
         hb.pack_end(&zoom_box);
         hb.pack_end(&jump);

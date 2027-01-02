@@ -154,7 +154,7 @@ impl BookmarksView {
             return;
         }
         let md = to_markdown(&self.ctx, &marks);
-        let dir = self.ctx.config.borrow().notes_dir.join("Exports");
+        let dir = crate::folder::exports(&self.ctx.config.borrow().notes_dir);
         let name = match self.filter.borrow().as_ref() {
             Some(t) => format!("{}.md", bible_import::write::file_name(&format!("Bookmarks #{t}"))),
             None => "Bookmarks.md".to_string(),

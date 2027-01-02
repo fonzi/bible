@@ -18,12 +18,18 @@ mod connections;
 mod connections_art;
 mod drawing_panel;
 mod theme_picker;
+mod drawings;
 mod ctx;
 mod export;
 mod fasting;
 mod familytree;
 mod fathers;
 mod fathers_data;
+mod folder;
+mod gather;
+mod onefile;
+mod takeaway;
+mod upgrade;
 mod history;
 mod initial;
 mod library;
@@ -40,6 +46,7 @@ mod statusbar;
 mod stories;
 mod studies;
 mod studies_view;
+mod study_notes;
 mod tour;
 mod translations;
 mod report;
@@ -47,6 +54,9 @@ mod tabs;
 mod speech;
 mod welcome;
 mod note_format;
+mod note_about;
+mod note_print;
+mod notes_two;
 mod notes_view;
 mod plans;
 mod peek;
@@ -251,6 +261,11 @@ fn main() -> gtk::glib::ExitCode {
             return gtk::glib::ExitCode::FAILURE;
         }
     }
+    // where everything is, and whether it's still to be moved into one folder
+    let found = STATE.with(|s| s.borrow().is_none()).then(|| {
+        gather::heal(&folder::Old::here());
+        folder::begin()
+    });
     let crashed = std::fs::read_to_string(log::path()).is_ok_and(|t| report::crashed(&t));
     CRASHED.with(|c| c.set(crashed));
     log::init();
@@ -279,7 +294,11 @@ fn main() -> gtk::glib::ExitCode {
     for (name, says) in [("state", "Open as a state file says, leaving your own settings alone"), ("save-state", "Write how the app stands to a file")] {
         app.add_main_option(name, gtk::glib::Char::from(0), gtk::glib::OptionFlags::NONE, gtk::glib::OptionArg::Filename, says, Some("FILE"));
     }
-    app.connect_startup(|app| {
+    let found = RefCell::new(found);
+    app.connect_startup(move |app| {
+        if let Some(f) = found.take() {
+            upgrade::prepare(f);
+        }
         // however the app is started: its icon, a bible:// link, a search
         set_up(&config::Config::load());
         searchprovider::register(app);
@@ -292,59 +311,70 @@ fn main() -> gtk::glib::ExitCode {
         }
     });
     app.connect_activate(|app| {
-        let first = CTX.with(|c| c.borrow().is_none());
-        let cfg = config::Config::load();
-        set_up(&cfg);
-        if first {
-            sounds::play(&cfg.startup_sound);
+        let a = app.clone();
+        if !upgrade::first(app, move || open_up(&a)) {
+            open_up(app);
         }
-        // on Christmas Eve and Day, a greeting once, splash or no splash
-        let today = clock::today();
-        let feast = if first { splash::feast_today(&cfg, today) } else { None };
-        if let Some((_, _)) = &feast {
-            let mut c = cfg.clone();
-            c.feast_seen = today.format("%Y-%m-%d").to_string();
-            c.save();
-        }
-        if first && (cfg.splash || feast.is_some()) && STATE.with(|s| s.borrow().is_none()) {
-            // the splash shows while the window is built behind it
-            let a = app.clone();
-            let (style, verse, ms) = match feast {
-                Some((style, name)) => (style.to_string(), (name, String::new()), 2600),
-                None if cfg.splash_style == "verse" => (cfg.splash_style.clone(), splash::verse_of_the_day(), 1800),
-                None => (cfg.splash_style.clone(), Default::default(), 1800),
-            };
-            splash::show(app, &style, verse, ms, move || {
-                with_ctx(|c| {
-                    if let Some(w) = c.window.get() {
-                        w.present();
-                    }
-                });
-                if let Some(c) = CTX.with(|c| c.borrow().clone()) {
-                    welcome_if_new(&c);
-                }
-                let _ = &a;
-            });
-            let a = app.clone();
-            gtk::glib::idle_add_local_once(move || {
-                let c = window::build(&a, false);
-                CTX.with(|cell| *cell.borrow_mut() = Some(c));
-            });
-            return;
-        }
-        ensure_window(app);
     });
     // bible://John.3.16 links, e.g. clicked in Obsidian
     app.connect_open(|app, files, _| {
-        let ctx = ensure_window(app);
-        for f in files {
-            let uri = f.uri().to_string();
-            if let Some(r) = bible_core::Ref::from_uri(&uri) {
+        let (a, uris) = (app.clone(), files.iter().map(|f| f.uri().to_string()).collect::<Vec<_>>());
+        let go = move || {
+            let ctx = ensure_window(&a);
+            uris.iter().filter_map(|u| bible_core::Ref::from_uri(u)).for_each(|r| {
                 ctx.open_ref(&r);
-            }
+            });
+        };
+        if !upgrade::first(app, go.clone()) {
+            go();
         }
     });
     let code = app.run();
     log::info(report::CLOSED.trim_end());
     code
+}
+
+/// The app opens, or comes to the front.
+fn open_up(app: &adw::Application) {
+    let first = CTX.with(|c| c.borrow().is_none());
+    let cfg = config::Config::load();
+    set_up(&cfg);
+    if first {
+        sounds::play(&cfg.startup_sound);
+    }
+    // on Christmas Eve and Day, a greeting once, splash or no splash
+    let today = clock::today();
+    let feast = if first { splash::feast_today(&cfg, today) } else { None };
+    if let Some((_, _)) = &feast {
+        let mut c = cfg.clone();
+        c.feast_seen = today.format("%Y-%m-%d").to_string();
+        c.save();
+    }
+    if first && (cfg.splash || feast.is_some()) && STATE.with(|s| s.borrow().is_none()) {
+        // the splash shows while the window is built behind it
+        let a = app.clone();
+        let (style, verse, ms) = match feast {
+            Some((style, name)) => (style.to_string(), (name, String::new()), 2600),
+            None if cfg.splash_style == "verse" => (cfg.splash_style.clone(), splash::verse_of_the_day(), 1800),
+            None => (cfg.splash_style.clone(), Default::default(), 1800),
+        };
+        splash::show(app, &style, verse, ms, move || {
+            with_ctx(|c| {
+                if let Some(w) = c.window.get() {
+                    w.present();
+                }
+            });
+            if let Some(c) = CTX.with(|c| c.borrow().clone()) {
+                welcome_if_new(&c);
+            }
+            let _ = &a;
+        });
+        let a = app.clone();
+        gtk::glib::idle_add_local_once(move || {
+            let c = window::build(&a, false);
+            CTX.with(|cell| *cell.borrow_mut() = Some(c));
+        });
+        return;
+    }
+    ensure_window(app);
 }

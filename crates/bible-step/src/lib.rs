@@ -354,15 +354,15 @@ fn convert_lex_line(line: &str) -> Option<String> {
     ))
 }
 
-/// Where packs live: ~/.local/share/bible-app/step
+static DATA: std::sync::RwLock<Option<PathBuf>> = std::sync::RwLock::new(None);
+
+/// Says where packs live: the app decides.
+pub fn set_data_dir(dir: PathBuf) {
+    *DATA.write().unwrap_or_else(|e| e.into_inner()) = Some(dir);
+}
+
 pub fn data_dir() -> PathBuf {
-    std::env::var_os("XDG_DATA_HOME")
-        .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))
-        .or_else(|| std::env::var_os("LOCALAPPDATA").map(PathBuf::from))
-        .unwrap_or_else(|| PathBuf::from("."))
-        .join("bible-app")
-        .join("step")
+    DATA.read().unwrap_or_else(|e| e.into_inner()).clone().unwrap_or_else(|| std::env::temp_dir().join("bible-step"))
 }
 
 fn words_file(dir: &Path, p: Pack) -> PathBuf {

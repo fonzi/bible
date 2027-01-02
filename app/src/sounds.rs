@@ -31,9 +31,7 @@ pub fn play(id: &str) {
     if gst::init().is_err() {
         return;
     }
-    let dir = dirs::cache_dir()
-        .unwrap_or_else(std::env::temp_dir)
-        .join("bible-app/sounds");
+    let dir = crate::folder::cache().join("sounds");
     let path = dir.join(format!("{id}.ogg"));
     if std::fs::metadata(&path).map(|m| m.len()).ok() != Some(bytes.len() as u64) {
         let _ = std::fs::create_dir_all(&dir);
@@ -110,7 +108,7 @@ mod tests {
             }
             let (id, _, bytes) = SOUNDS[1];
             play(id);
-            let path = dirs::cache_dir().unwrap_or_else(std::env::temp_dir).join(format!("bible-app/sounds/{id}.ogg"));
+            let path = crate::folder::cache().join(format!("sounds/{id}.ogg"));
             assert_eq!(std::fs::read(&path).unwrap(), bytes, "written to the cache exactly");
             // a second play reuses the file and replaces the first player
             play(id);

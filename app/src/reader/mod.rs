@@ -19,6 +19,7 @@ mod fathers;
 mod find;
 mod interlinear;
 mod intro;
+mod notes;
 mod place;
 mod point;
 mod signals;
@@ -107,6 +108,19 @@ pub struct Reader {
     com_turn: Cell<u32>,
     com_stack: gtk::Stack,
     note_ref: gtk::Label,
+    /// what the note is on (a press changes it), its from and to, its ⋮,
+    /// the others on the verse, and print and the plus in the heading
+    note_about: gtk::Button,
+    note_arrow: gtk::Widget,
+    note_editor: gtk::Box,
+    note_range: gtk::Revealer,
+    note_steps: [notes::Step; 2],
+    note_whole: gtk::Button,
+    note_done: gtk::Button,
+    note_menu: gtk::Box,
+    note_cards: gtk::Box,
+    note_head: gtk::Box,
+    note_print: gtk::Button,
     note_view: gtk::TextView,
     /// styles the editor as you type
     note_bar: Rc<crate::note_format::Bar>,
@@ -185,14 +199,17 @@ pub struct Reader {
     redraw: Cell<bool>,
     /// you've scrolled since a verse was last picked or opened
     read_on: Cell<bool>,
-    /// the verse whose note is in the editor, and the one whose note waits
-    /// to be saved: (book, chapter, verse)
-    note_at: RefCell<Option<(String, u16, u16)>>,
-    note_waits: RefCell<Option<(String, u16, u16)>>,
+    /// the note in the editor, and the one that waits to be saved
+    note_at: RefCell<Option<crate::note_about::At>>,
+    note_waits: RefCell<Option<crate::note_about::At>>,
+    /// one you picked or began, in place of the verse's own
+    note_picked: RefCell<notes::Picked>,
+    /// its from and to while one of them is dragged
+    note_drag: Cell<Option<(u16, u16)>>,
     /// that note as last read or saved, to see what changed elsewhere since
     note_had: RefCell<String>,
     /// notes the disk refused, kept until it takes them
-    unsaved: RefCell<Vec<Unsaved>>,
+    unsaved: RefCell<Vec<notes::Unsaved>>,
     filling: Cell<bool>,
 }
 
@@ -240,14 +257,6 @@ fn plain_offset(shown: &str, prefix: isize, at: usize, plain: &str) -> usize {
     (at as isize - prefix - marks as isize).clamp(0, plain.chars().count() as isize) as usize
 }
 
-/// A note that couldn't be saved: its verse, its words, and what the file
-/// had when it was last read.
-struct Unsaved {
-    at: (String, u16, u16),
-    text: String,
-    had: String,
-}
-
 /// Who a verse names, up to six, the one pressed first: this Ruth, and not
 /// another of the name.
 fn named_in(book: &str, chapter: u16, v: u16, pressed: Option<&str>) -> Vec<(usize, String)> {
@@ -291,7 +300,7 @@ impl Reader {
         main_area.append(&content_stack);
         main_area.append(&il_revealer);
 
-        let build::StudyPanel { panel_stack, fathers, xref_list, xref_more, xref_none, panel_ref, away, away_text, away_jump, com_dd, com_ref, com_text, com_none, com_get, com_stack, note_ref, hl_box, note_view, note_bar, note_files, note_status, w_lemma, w_sub, w_form, w_gloss, w_def, w_dicts, w_search, w_stack, map, split, under, width_sense } = build::study_panel(ctx, build::PanelParts { header: header.clone(), il_box: il_box.clone(), il_stack: il_stack.clone(), il_toggle: il_toggle.clone(), panel_toggle: panel_toggle.clone(), arcs_b: arcs_b.clone(), main_area: main_area.clone(), player: player.clone() });
+        let build::StudyPanel { panel_stack, fathers, xref_list, xref_more, xref_none, panel_ref, away, away_text, away_jump, com_dd, com_ref, com_text, com_none, com_get, com_stack, notes, hl_box, note_view, note_bar, note_files, note_status, w_lemma, w_sub, w_form, w_gloss, w_def, w_dicts, w_search, w_stack, map, split, under, width_sense } = build::study_panel(ctx, build::PanelParts { header: header.clone(), il_box: il_box.clone(), il_stack: il_stack.clone(), il_toggle: il_toggle.clone(), panel_toggle: panel_toggle.clone(), arcs_b: arcs_b.clone(), main_area: main_area.clone(), player: player.clone() });
         let root = split.clone();
 
         let cfg = ctx.config.borrow();
@@ -358,7 +367,18 @@ impl Reader {
             com_none,
             com_turn: Cell::new(0),
             com_stack,
-            note_ref,
+            note_ref: notes.note_ref,
+            note_about: notes.about,
+            note_arrow: notes.arrow,
+            note_editor: notes.editor,
+            note_range: notes.range,
+            note_steps: notes.steps,
+            note_whole: notes.whole,
+            note_done: notes.done,
+            note_menu: notes.menu,
+            note_cards: notes.cards,
+            note_head: notes.head,
+            note_print: notes.print,
             note_view,
             note_bar,
             note_files: note_files.clone(),
@@ -416,6 +436,8 @@ impl Reader {
             read_on: Cell::new(false),
             note_at: RefCell::new(None),
             note_waits: RefCell::new(None),
+            note_picked: RefCell::default(),
+            note_drag: Cell::new(None),
             note_had: RefCell::default(),
             unsaved: RefCell::default(),
             filling: Cell::new(false),
@@ -1195,6 +1217,9 @@ impl Reader {
             let mut said = vec![];
             if has_note {
                 said.push(crate::i18n::t("Has your note"));
+            }
+            for n in notes.more.iter().filter(|n| n.about.covers(v) && n.about != bible_core::notes::About::Chapter) {
+                said.push(crate::i18n::t("In your note on {}").replace("{}", &crate::note_about::name(&book, chapter, n.about)));
             }
             if let Some(c) = notes.highlights.get(&v).and_then(|id| cfg.colour(id)) {
                 said.push(format!("{} {}", crate::i18n::t("Highlighted as"), c.name));
@@ -2650,6 +2675,8 @@ impl Reader {
 
     /// Select a verse and open its note in the side panel, ready to type.
     fn open_note(&self, v: u16) {
+        self.flush_note();
+        *self.note_picked.borrow_mut() = None;
         self.state.borrow_mut().sel = v;
         self.mark_selected();
         self.update_panel();
@@ -2762,47 +2789,7 @@ impl Reader {
             let st = self.state.borrow();
             (st.book.clone(), st.chapter, st.sel, st.notes.highlights.get(&st.sel).cloned())
         };
-        self.loading_note.set(true);
-        if sel > 0 {
-            let at = Ref::new(&book, chapter, sel).to_string();
-            self.note_ref.set_text(&at);
-            self.note_view.update_property(&[gtk::accessible::Property::Label(&format!("{} {at}", crate::i18n::t("Your note on")))]);
-            let readable = self.ctx.notes().try_load(&book, chapter);
-            self.note_view.set_sensitive(readable.is_ok());
-            self.note_bar.set_marks(self.ctx.config.borrow().note_marks);
-            // the note being written isn't put in again: that would move the
-            // cursor, and take the space just typed at its end
-            let at = Some((book.clone(), chapter, sel));
-            // as the file has it now, which can be newer than the page; or
-            // the words the disk wouldn't take, still here
-            let on_disk = readable.as_ref().ok().and_then(|n| n.notes.get(&sel).cloned()).unwrap_or_default();
-            let kept = self.unsaved.borrow().iter().find(|u| Some(&u.at) == at.as_ref()).map(|u| (u.text.clone(), u.had.clone()));
-            let (note, had) = kept.unwrap_or_else(|| (on_disk.clone(), on_disk));
-            *self.note_had.borrow_mut() = had;
-            let same = *self.note_at.borrow() == at && crate::note_format::all_text(&self.note_view.buffer()).trim() == note.trim();
-            if !same {
-                self.note_view.buffer().set_text(&note);
-            }
-            *self.note_at.borrow_mut() = at;
-            let path = self.ctx.notes().chapter_path(&book, chapter);
-            let shown = path
-                .strip_prefix(dirs::home_dir().unwrap_or_default())
-                .map(|p| format!("~/{}", p.display()))
-                .unwrap_or_else(|_| path.display().to_string());
-            self.note_status.set_text(&match readable {
-                // (not "saved" under an empty box)
-                Ok(n) => if n.notes.get(&sel).is_some_and(|x| !x.trim().is_empty()) { format!("{} {shown}", crate::i18n::t("Saved in")) } else { crate::i18n::t("What you write is saved as you type.") },
-                Err(e) => format!("This chapter’s notes can’t be opened, so they’re left as they are: {e}. The file is {shown}"),
-            });
-            self.note_files.set_visible(true);
-        } else {
-            *self.note_at.borrow_mut() = None;
-            self.note_ref.set_text("Select a verse to write a note");
-            self.note_view.buffer().set_text("");
-            self.note_view.set_sensitive(false);
-            self.note_status.set_text("Your notes are files of your own, one for each chapter. Any text editor opens them, and note apps like Obsidian.");
-            self.note_files.set_visible(false);
-        }
+        self.fill_notes(&book, chapter, sel);
         while let Some(c) = self.hl_box.first_child() {
             self.hl_box.remove(&c);
         }
@@ -2815,7 +2802,7 @@ impl Reader {
                 self.hl_box.append(&l);
             }
         }
-        self.loading_note.set(false);
+        self.hl_box.set_visible(self.hl_box.first_child().is_some());
     }
 
     fn update_commentary(&self) {
@@ -2894,97 +2881,6 @@ impl Reader {
             }
             glib::ControlFlow::Continue
         });
-    }
-
-    fn schedule_note_save(self: &Rc<Self>) {
-        if self.loading_note.get() {
-            return;
-        }
-        *self.note_waits.borrow_mut() = {
-            let st = self.state.borrow();
-            (st.sel > 0).then(|| (st.book.clone(), st.chapter, st.sel))
-        };
-        let gen = self.save_gen.get() + 1;
-        self.save_gen.set(gen);
-        self.note_status.set_text("Editing…");
-        let w = Rc::downgrade(self);
-        glib::timeout_add_local_once(std::time::Duration::from_millis(700), move || {
-            let Some(r) = w.upgrade() else { return };
-            if r.save_gen.get() != gen || !r.flush_note() {
-                return;
-            }
-            // the note's mark beside the verse; not under an open menu, which
-            // would go with the page: that waits until it closes
-            if r.menu.upgrade().is_some() {
-                r.redraw.set(true);
-            } else {
-                let focus = r.note_view.has_focus();
-                r.render_in_place();
-                if focus {
-                    r.note_view.grab_focus();
-                }
-            }
-            r.note_status.set_text("Saved");
-            r.ctx.say(&crate::i18n::t("Saved"));
-        });
-    }
-
-    /// Save the note being written, if it still waits to be, on the verse it
-    /// was written for. False if nothing waited or it couldn't be saved:
-    /// then it goes on waiting, and is tried again the next time.
-    fn flush_note(&self) -> bool {
-        if let Some(at) = self.note_waits.borrow_mut().take() {
-            let text = crate::note_format::all_text(&self.note_view.buffer());
-            let had = self.note_had.borrow().clone();
-            let mut un = self.unsaved.borrow_mut();
-            un.retain(|u| u.at != at);
-            un.push(Unsaved { at, text, had });
-        }
-        let waiting = self.unsaved.take();
-        let any = !waiting.is_empty();
-        let mut failed = None;
-        for u in waiting {
-            let (book, chapter, verse) = &u.at;
-            let text = u.text.trim();
-            let mut both = false;
-            let saved = self.ctx.notes().update(book, *chapter, |n| {
-                let now = n.notes.get(verse).map(|t| t.trim().to_string()).unwrap_or_default();
-                // changed somewhere else since it was read: keep both
-                both = !now.is_empty() && now != u.had.trim() && !text.contains(&now);
-                if both && !text.is_empty() {
-                    n.notes.insert(*verse, format!("{now}\n\n{text}"));
-                } else if both || !text.is_empty() {
-                    n.notes.insert(*verse, if both { now } else { text.to_string() });
-                } else {
-                    n.notes.remove(verse);
-                }
-            });
-            match saved {
-                Ok(_) => {
-                    // read back: the file says some things its own way
-                    let n = self.ctx.notes().load(book, *chapter);
-                    if both {
-                        self.ctx.toast(crate::i18n::t("This note was changed somewhere else too. Both are kept.").as_str());
-                    }
-                    if self.note_at.borrow().as_ref() == Some(&u.at) {
-                        *self.note_had.borrow_mut() = n.notes.get(verse).cloned().unwrap_or_default();
-                    }
-                    let mut st = self.state.borrow_mut();
-                    if st.book == *book && st.chapter == *chapter {
-                        st.notes = n;
-                    }
-                }
-                Err(e) => {
-                    failed = Some(e);
-                    self.unsaved.borrow_mut().push(u);
-                }
-            }
-        }
-        if let Some(e) = &failed {
-            self.note_status.set_text(&format!("Couldn’t save: {e}"));
-            self.ctx.toast(&format!("Couldn’t save your note yet: {e}"));
-        }
-        any && failed.is_none()
     }
 }
 
@@ -3075,6 +2971,9 @@ impl Section for Reader {
         };
         if chapter > 0 && self.ctx.notes().load(&book, chapter) != had {
             self.render_in_place();
+        } else {
+            let sel = self.state.borrow().sel;
+            self.fill_note_cards(&book, chapter, sel);
         }
         // and a volume of the fathers downloaded or removed
         self.fill_fathers();

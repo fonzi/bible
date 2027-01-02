@@ -24,12 +24,7 @@ static ACTIVE: AtomicBool = AtomicBool::new(false);
 
 /// The real settings folder, as it was before test mode moved things.
 pub fn real_settings() -> PathBuf {
-    REAL.get_or_init(|| {
-        dirs::config_dir()
-            .unwrap_or_else(|| PathBuf::from("."))
-            .join("bible-app")
-    })
-    .clone()
+    REAL.get_or_init(crate::folder::settings).clone()
 }
 
 /// Whether this launch should start fresh: `--fresh`, or the switch is on.
@@ -138,7 +133,9 @@ pub fn begin() -> std::io::Result<PathBuf> {
     std::env::set_var("XDG_CONFIG_HOME", h.join(".config"));
     std::env::set_var("XDG_DATA_HOME", h.join(".local/share"));
     std::env::set_var("XDG_CACHE_HOME", h.join(".cache"));
+    std::env::set_var("XDG_STATE_HOME", h.join(".local/state"));
     std::env::set_var("XDG_DOCUMENTS_DIR", h.join("Documents"));
+    crate::folder::begin();
     ACTIVE.store(true, Ordering::Relaxed);
     Ok(root)
 }

@@ -80,6 +80,14 @@ pub fn told_apart(p: &Person) -> String {
     all.get(&p.id).cloned().unwrap_or_else(|| p.name.clone())
 }
 
+/// Whether a verse's words have their name, or another name of theirs: the
+/// data has Judah on verses about the Jews, and Judaea, and gives "Jews" and
+/// "David" among his names.
+pub fn called_in(p: &Person, text: &str) -> bool {
+    let his = |n: &&String| p.english != "Judah" || !["Jew", "Jews", "David"].contains(&n.as_str());
+    std::iter::once(&p.name).chain(std::iter::once(&p.english)).chain(&p.also).filter(his).any(|n| text.split(|c: char| !c.is_alphabetic()).any(|w| w == n))
+}
+
 /// What someone is to each of their family, the best known first: "mother of
 /// Jesus". Only what's certain.
 fn by_family(p: &Person) -> Vec<String> {

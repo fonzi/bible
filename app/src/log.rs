@@ -1,17 +1,12 @@
 //! A small log file, so problems can be reported: panics with backtraces,
 //! GTK/GStreamer warnings (without the words they quote), and the app's own notes (downloads, playback).
-//! Kept at ~/.local/state/bible-app/bible-app.log and trimmed at startup.
+//! Kept with this computer's settings (`folder.rs`) and trimmed at startup.
 
 use std::io::Write;
 use std::path::PathBuf;
 
 pub fn dir() -> PathBuf {
-    std::env::var_os("XDG_STATE_HOME")
-        .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/state")))
-        .or_else(|| std::env::var_os("LOCALAPPDATA").map(PathBuf::from))
-        .unwrap_or_else(std::env::temp_dir)
-        .join("bible-app")
+    crate::folder::log()
 }
 
 pub fn path() -> PathBuf {
@@ -143,7 +138,6 @@ mod tests {
         // "2026-12-06 18:51:00 " first
         let stamp = &mine[0][..19];
         assert!(chrono::NaiveDateTime::parse_from_str(stamp, "%Y-%m-%d %H:%M:%S").is_ok(), "{stamp}");
-        assert!(dir().ends_with("bible-app"));
     }
 
     #[test]

@@ -5,8 +5,9 @@
 set -u
 bin=${1:-target/debug/bible-app}
 h=$(mktemp -d)
+# (settings that say the move into one folder is put off: that has a window of its own)
 mkdir -p "$h/.config/bible-app" "$h/run"
-printf '{"splash": true}\n' > "$h/.config/bible-app/config.json"
+printf '{"splash": true, "move_later": "ask"}\n' > "$h/.config/bible-app/config.json"
 HOME=$h XDG_CONFIG_HOME=$h/.config XDG_RUNTIME_DIR=$h/run GSK_RENDERER=cairo GDK_BACKEND=x11 \
   NO_AT_BRIDGE=1 "$bin" > "$h/log" 2>&1 &
 pid=$!

@@ -346,7 +346,7 @@ pub fn speak(lang: &str) {
 }
 
 /// Whether Spanish is spoken.
-pub(crate) fn in_spanish() -> bool {
+pub fn in_spanish() -> bool {
     LOCAL.get().is_some()
 }
 

@@ -265,7 +265,7 @@ fn room() -> Option<u64> {
     if crate::clock::is_still() {
         return Some(100_000_000_000);
     }
-    let mut d = dirs::data_dir()?;
+    let mut d = crate::folder::downloads();
     while !d.exists() {
         d = d.parent()?.to_path_buf();
     }

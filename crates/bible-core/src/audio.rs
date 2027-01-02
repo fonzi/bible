@@ -1,7 +1,7 @@
 //! Audio Bibles: where each chapter's recording comes from and where it is kept.
 //!
 //! Audio is downloaded a chapter at a time into
-//! ~/.local/share/bible-app/audio/<source>/<Book>/<chapter>.mp3
+//! <where the app says>/<source>/<Book>/<chapter>.mp3
 
 use std::path::{Path, PathBuf};
 
@@ -141,13 +141,15 @@ pub fn for_version(module: &str) -> Option<&'static AudioSource> {
     SOURCES.iter().find(|s| s.reads(module))
 }
 
+static ROOT: std::sync::RwLock<Option<PathBuf>> = std::sync::RwLock::new(None);
+
+/// Says where the recordings are kept: the app decides.
+pub fn set_root(dir: PathBuf) {
+    *ROOT.write().unwrap_or_else(|e| e.into_inner()) = Some(dir);
+}
+
 pub fn root() -> PathBuf {
-    std::env::var_os("XDG_DATA_HOME")
-        .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))
-        .or_else(|| std::env::var_os("LOCALAPPDATA").map(PathBuf::from))
-        .unwrap_or_else(|| PathBuf::from("."))
-        .join("bible-app/audio")
+    ROOT.read().unwrap_or_else(|e| e.into_inner()).clone().unwrap_or_else(|| std::env::temp_dir().join("bible-audio"))
 }
 
 pub fn path(src: &AudioSource, book: &str, chapter: u16) -> PathBuf {
@@ -282,8 +284,8 @@ mod tests {
     fn chapters_are_found_and_removed_where_the_app_keeps_them() {
         let dir = std::env::temp_dir().join(format!("audio-root-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        std::env::set_var("XDG_DATA_HOME", &dir);
-        assert_eq!(root(), dir.join("bible-app/audio"));
+        set_root(dir.join("audio"));
+        assert_eq!(root(), dir.join("audio"));
         let s = for_version("BSB").or_else(|| source("bsb-souer")).unwrap();
         for c in [1, 2] {
             let p = path(s, "Ruth", c);

@@ -199,6 +199,7 @@ impl Books {
         list_tv.add_top_bar(&lh);
         // sections down the left with counts, as in Downloads
         let cats = gtk::ListBox::new();
+        cats.set_widget_name("books-kinds");
         cats.add_css_class("navigation-sidebar");
         cats.set_selection_mode(gtk::SelectionMode::Single);
         crate::ctx::arrows_only_move(&cats);

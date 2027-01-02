@@ -207,7 +207,8 @@ fn walk(dir: &Path, depth: usize, found: &mut Vec<Found>, seen: &mut std::collec
             continue;
         }
         if ft.is_dir() {
-            let hidden = p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with('.'));
+            // (nor in the app's own copies of what was brought over before)
+            let hidden = p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with('.') || n == bible_core::notes::APP_FILES);
             if depth > 0 && !hidden {
                 walk(&p, depth - 1, found, seen);
             }

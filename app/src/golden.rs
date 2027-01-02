@@ -122,6 +122,10 @@ fn bytes(s: &mut cairo::ImageSurface) -> Vec<u8> {
     s.data().unwrap().to_vec()
 }
 
+/// Dots that may differ: another processor rounds the edge of a curve its own
+/// way now and then (one dot of a million, on GitHub's).
+const ROUNDING: usize = 3;
+
 /// The picture once it stands still: what's worked out behind the page is in.
 fn settled(win: &adw::ApplicationWindow) -> cairo::ImageSurface {
     let (mut was, mut same, t) = (vec![], 0, Instant::now());
@@ -173,10 +177,16 @@ fn act(ctx: &std::rc::Rc<crate::ctx::Ctx>, win: &adw::ApplicationWindow, step: &
     match what {
         "go" => ctx.go(on),
         "view" => ctx.show_xref_view(on.parse().ok()),
+        "draw" => crate::connections::open(ctx, on),
         "read" => {
             ctx.open_ref(&bible_core::refs::parse(on).unwrap_or_else(|| missing()));
         }
         "welcome" => crate::welcome::show_welcome(ctx),
+        // the first open after an upgrade: a window before the app's own
+        "upgrade" => {
+            crate::upgrade::show(&win.application().and_downcast().unwrap(), on);
+            wait(400);
+        }
         "word" => ctx.open_word_study(on),
         "do" => {
             win.application().unwrap().activate_action(on, None);
@@ -226,6 +236,11 @@ fn act(ctx: &std::rc::Rc<crate::ctx::Ctx>, win: &adw::ApplicationWindow, step: &
         "press" => {
             if let Some(t) = seen().filter(called).find_map(|w| w.downcast::<gtk::ToggleButton>().ok()) {
                 t.set_active(!t.is_active());
+                wait(250);
+                return;
+            }
+            if let Some(c) = seen().filter(called).find_map(|w| w.downcast::<gtk::CheckButton>().ok()) {
+                c.set_active(true);
                 wait(250);
                 return;
             }
@@ -378,7 +393,7 @@ fn golden() {
             std::fs::write(c.notes_dir.join(file), text).unwrap();
         }
         for (file, text) in &p.data {
-            let to = dirs::data_dir().unwrap().join("bible-app").join(file);
+            let to = crate::folder::downloads().join(file);
             std::fs::create_dir_all(to.parent().unwrap()).unwrap();
             if text == "picture" {
                 write(&landscape(), &to);
@@ -387,7 +402,7 @@ fn golden() {
             }
         }
         if p.xiphos {
-            bible_import::sample::xiphos(&dirs::home_dir().unwrap());
+            bible_import::sample::xiphos(&crate::folder::home());
         }
         c.save();
         crate::clock::pretend(p.state.day());
@@ -418,8 +433,19 @@ fn golden() {
             match read(&kept.join(&file)) {
                 None => bad.push(format!("{end}: no golden picture yet")),
                 Some(mut old) => {
-                    let (n, diff) = differs(&mut old, &mut new);
-                    if n > 0 {
+                    let (mut n, mut diff) = differs(&mut old, &mut new);
+                    // a slow computer stands still halfway too: it's looked at
+                    // again before it's called different
+                    for _ in 0..3 {
+                        if n <= ROUNDING {
+                            break;
+                        }
+                        wait(2000);
+                        new = settled(&win);
+                        write(&new, &out.join(&file));
+                        (n, diff) = differs(&mut old, &mut new);
+                    }
+                    if n > ROUNDING {
                         write(&diff, &out.join(format!("{want}-{end}.differs.png")));
                         bad.push(format!("{end}: {n} dots differ"));
                     }

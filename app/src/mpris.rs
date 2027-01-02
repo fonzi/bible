@@ -220,7 +220,7 @@ pub fn set_status(status: &'static str) {
 
 /// A square cover: the chapter on a deep blue field with an open book.
 fn cover(title: &str, album: &str) -> Option<PathBuf> {
-    let dir = dirs::cache_dir()?.join("bible-app/covers");
+    let dir = crate::folder::cache().join("covers");
     std::fs::create_dir_all(&dir).ok()?;
     let safe: String = title.chars().map(|c| if c.is_alphanumeric() { c } else { '_' }).collect();
     let path = dir.join(format!("{safe}.png"));
